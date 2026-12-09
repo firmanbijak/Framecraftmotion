@@ -43,7 +43,7 @@ def probe(path,w,h,fps,count,engine=None):
     assert ("mp4" if a.format=="mp4" else "webm") in names,names
     assert s["codec_name"] in (("h264",) if a.format=="mp4" else ("vp8","vp9")),s["codec_name"]
     subprocess.run(["ffmpeg","-v","error","-xerror","-i",str(path),"-f","null","-"],check=True)
-    return {"frames":len(pts),"target_frames":count,"target_duration":count/fps,"duration":duration,"container":names,"timing_mode":"exact" if engine=="webcodecs" else "realtime_observed","fps_metadata":fps_values,"max_pts_error_s":max_error,"codec":s["codec_name"],"sha256":sha(path)}
+    return {"frames":len(pts),"target_frames":count,"target_duration":count/fps,"duration":duration,"container":names,"timing_mode":"exact" if engine=="webcodecs" else "realtime_observed","fps_metadata":fps_values,"max_pts_error_s":max_error,"codec":s["codec_name"],"profile":s.get("profile"),"level":s.get("level"),"sha256":sha(path)}
 def inspect_rejected_avc(raw):
     # Synthetic recorder chunks only; no browser download, no project write,
     # no media retained in evidence artifacts. Parse decoder configuration and SPS.
@@ -130,9 +130,18 @@ try:
           ['specific-unknown',{format:'webm',mime:'video/webm;codecs=vp8'},'video/webm',true,null],
           ['codec-mismatch',{format:'mp4',mime:'video/mp4;codecs=avc1.420034'},'video/mp4;codecs=av01',false,null],
           ['container-mismatch',{format:'mp4',mime:'video/mp4'},'video/webm',false,null],
-          ['missing-mime',{format:'mp4',mime:'video/mp4'},'',false,null]];
-          return cases.map(([name,path,mime,allowed,codec])=>{try{let d=fcRecorderDisclosure(path,mime);return {name,pass:allowed&&d.reportedCodec===codec&&d.verifiedCodec===null&&d.reportedMime===mime}}catch(e){return {name,pass:!allowed,error:e.message}}})}""")
-        assert all(x["pass"] for x in result["disclosure_controls"]),result["disclosure_controls"]
+          ['missing-mime',{format:'mp4',mime:'video/mp4'},'',false,null],
+          ['level-variation',{format:'mp4',method:'MediaRecorder',mime:'video/mp4;codecs=avc1.420034'},'video/mp4;codecs=avc1.42001f',true,'avc1.42001f','WARN'],
+          ['native-no-exception',{format:'mp4',method:'WebCodecs',mime:'video/mp4;codecs=avc1.420034'},'video/mp4;codecs=avc1.42001f',false,null],
+          ['profile-mismatch',{format:'mp4',method:'MediaRecorder',mime:'video/mp4;codecs=avc1.420034'},'video/mp4;codecs=avc1.64001f',false,null],
+          ['constraint-mismatch',{format:'mp4',method:'MediaRecorder',mime:'video/mp4;codecs=avc1.420034'},'video/mp4;codecs=avc1.42c01f',false,null],
+          ['unknown-level',{format:'mp4',method:'MediaRecorder',mime:'video/mp4;codecs=avc1.420034'},'video/mp4;codecs=avc1.4200ff',false,null],
+          ['malformed',{format:'mp4',method:'MediaRecorder',mime:'video/mp4;codecs=avc1.420034'},'video/mp4;codecs=avc1.4200',false,null],
+          ['family-only-not-authorized',{format:'mp4',method:'MediaRecorder',mime:'video/mp4;codecs=avc1.420034'},'video/mp4;codecs=avc1',false,null],
+          ['case-quoted',{format:'mp4',method:'MediaRecorder',mime:'video/mp4;codecs=avc1.420034'},'VIDEO/MP4; CODECS="AVC1.420034"',true,'AVC1.420034'],
+          ['ambiguous-codecs',{format:'mp4',method:'MediaRecorder',mime:'video/mp4;codecs=avc1.420034'},'video/mp4;codecs=avc1.42001f;codecs=av01',false,null]];
+          return cases.map(([name,path,mime,allowed,codec,verdict="PASS"])=>{try{let d=fcRecorderDisclosure(path,mime);return {name,pass:allowed&&d.reportedCodec===codec&&d.verifiedCodec===null&&d.reportedMime===mime&&d.verdict===verdict,verdict:d.verdict,classification:d.classification}}catch(e){return {name,pass:!allowed,error:e.message}}})}""")
+        assert len(result["disclosure_controls"])==16 and all(x["pass"] for x in result["disclosure_controls"]),result["disclosure_controls"]
         negative=result["negative_runtime"]
         assert all(negative[k] for k in ("loaderAbsent","vendorEncoderAbsent","vendorOptionAbsent","vendorGlobalAbsent")),negative
         assert all(negative["errors"].get(mode) for mode in ("auto","webcodecs","realtime")),negative
@@ -238,7 +247,32 @@ try:
             target=out/f"recorder-ui-initial.{a.format}"
             await_download().save_as(target)
             attempt["independent_probe"]=probe(target,480,854,24,24)
+            if a.format=="mp4":
+                evidence=result["recorder_mime_evidence"][-1]
+                bitstream=result["synthetic_bitstream_probe"]
+                assert bitstream["sha256"]==attempt["independent_probe"]["sha256"],"recorded chunks differ from downloaded MP4"
+                assert bitstream["level"]==attempt["independent_probe"]["level"] and bitstream["profile"]==attempt["independent_probe"]["profile"],bitstream
+                if evidence["requestedMime"].lower()!=evidence["reportedMime"].lower():
+                    assert "WARN: Level AVC" in state["message"],state
+                    token=evidence["reportedMime"].split("=")[-1].strip('"').lower()
+                    assert token.startswith("avc1.") and int(token[-2:],16)==bitstream["level"],bitstream
+                    assert all(x["level_idc"]==bitstream["level"] for x in bitstream["sps"]),bitstream
+                attempt["browser_mime"]=evidence
             attempt["status"]="PASS"
+            # Negative control: synthetic metadata substitution at the guard, not an actual browser codec switch.
+            # Real recorder and real UI run; production validator remains in force.
+            observed.clear()
+            page.evaluate("""fmt=>{window.qaOriginalDisclosure=fcRecorderDisclosure;fcRecorderDisclosure=(path,mime)=>qaOriginalDisclosure(path,fmt==='mp4'?'video/mp4;codecs=av01':'video/mp4;codecs=avc1.42001f')}""",a.format)
+            try:
+                page.locator("#downloadVideoBtn").click()
+                page.wait_for_function("exportController===null",timeout=60000)
+                rejected=snapshot()
+                page.wait_for_timeout(300)
+                assert "Ekspor gagal:" in rejected["message"] and rejected["noPartial"] and rejected["controlsRestored"] and rejected["cancelHidden"] and rejected["captureFrames"]==0 and not observed,rejected
+                assert page.evaluate("JSON.stringify(project)")==before
+                result["synthetic_ui_mismatch"]={"status":"PASS","state":rejected,"downloads":len(observed),"projectUnchanged":True}
+            finally:
+                page.evaluate("fcRecorderDisclosure=qaOriginalDisclosure;delete window.qaOriginalDisclosure")
             page.remove_listener("download",collect_download)
             page.evaluate("window.qaRecorderPhase='direct and subsequent UI tests'")
         # Use actual export functions, actual renderer, actual browser download. No mock/native bridge.
@@ -279,6 +313,9 @@ try:
             if a.engine=="realtime":
                 d=record["browser"]["disclosure"]
                 assert d["reportedMime"].split(";")[0].strip().lower()=="video/"+a.format and d["verifiedCodec"] is None,d
+                assert d["verdict"] in ("PASS","WARN"),d
+                if d["verdict"]=="WARN":
+                    assert a.format=="mp4" and d["classification"]=="AVC_LEVEL_VARIATION" and int(d["reportedCodec"][-2:],16)==record["independent_probe"]["level"],d
                 codec=d["reportedCodec"]
                 if codec:
                     family=codec.lower().split(".")[0]
