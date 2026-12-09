@@ -1,6 +1,7 @@
 """Rolling visual regression and real non-hard-cut Cinematic export. No renderer/encoder substitute."""
 import argparse,base64,functools,hashlib,http.server,json,pathlib,ssl,subprocess,threading,traceback
 from fractions import Fraction
+from PIL import Image
 from playwright.sync_api import sync_playwright
 p=argparse.ArgumentParser()
 p.add_argument("--mode",choices=["visual","wasm","webcodecs"],required=True)
@@ -46,10 +47,16 @@ try:
                           const s=captureSession(code,w,h);const grab=async(session,t)=>{const bm=await session.capture(t);try{const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(bm,0,0);return c.toDataURL('image/png');}finally{bm.close()}};
                           try{const mid=await grab(s,1.5),start=await grab(s,0),end=await grab(s,2.9583333333),repeat=await grab(s,1.5);const fresh=captureSession(code,w,h);try{const again=await grab(fresh,1.5);const image=new Image();image.src=mid;await image.decode();const c=document.createElement('canvas');c.width=8;c.height=12;const g=c.getContext('2d');g.drawImage(image,0,0,8,12);const d=g.getImageData(0,0,8,12).data;return {mid,identical:mid===repeat&&mid===again,changes:mid!==start||mid!==end,width:image.width,height:image.height,luma:Array.from({length:96},(_,i)=>Math.round(.2126*d[i*4]+.7152*d[i*4+1]+.0722*d[i*4+2]))};}finally{fresh.close()}}finally{s.close()}
                         }""",{"code":code,"w":w,"h":h})
-                        ref=gold[kind]["midpoint_luma"][i];mae=sum(abs(x-y) for x,y in zip(ref,obj["luma"]))/96
+                        file=out/f"{kind}-{i+1}-{w}.png";write_png(file,obj["mid"])
+                        with Image.open(file) as image:
+                            thumb=image.convert("RGB").resize((8,12),Image.Resampling.BOX)
+                            luma=[round(.2126*x+.7152*y+.0722*z) for x,y,z in thumb.get_flattened_data()]
+                        ref=gold[kind]["midpoint_luma"][i]
+                        assert len(ref)==len(luma)==96
+                        mae=sum(abs(x-y) for x,y in zip(ref,luma))/96
                         rec={"kind":kind,"scene":i+1,"width":w,"height":h,"repeatable":obj["identical"],"changes":obj["changes"],"golden_luma_mae":mae}
                         rec["status"]="PASS" if obj["identical"] and obj["changes"] and (obj["width"],obj["height"])==(w,h) and mae<=12 else "FAIL"
-                        file=out/f"{kind}-{i+1}-{w}.png";write_png(file,obj["mid"]);rec["sha256"]=sha(file);r["cases"].append(rec);save()
+                        rec["sha256"]=sha(file);rec["oracle_method"]="Pillow BOX";r["cases"].append(rec);save()
             assert len(r["cases"])==12 and all(x["status"]=="PASS" for x in r["cases"]),r["cases"]
         else:
             raw=(fixtures/"rc66-cinematic-batch.html").read_text().strip()

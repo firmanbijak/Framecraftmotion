@@ -47,7 +47,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ffmpeg openssl
           python3 -m venv .qa-venv
-          .qa-venv/bin/pip install playwright==1.51.0
+          .qa-venv/bin/pip install playwright==1.51.0 Pillow==12.3.0
           .qa-venv/bin/playwright install --with-deps chromium
           if [ "${{ matrix.browser }}" = chrome ]; then .qa-venv/bin/playwright install chrome; fi
       - name: Build candidate vendor package
