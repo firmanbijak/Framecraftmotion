@@ -98,6 +98,42 @@ try:
         # A second normal session after cancellation proves recovery.
         assert page.evaluate("""async code=>{let s=captureSession(code,64,64);try{let b=await s.capture(0);let ok=b.width===64;b.close();return ok}finally{s.close()}}""",capcode)
         record("fresh capture after cancellation")
+        # Fixture holds bitmap creation pending until the host aborts or a bounded
+        # fallback expires. Production bridge and captureSession remain unchanged.
+        pendingcode="""<!doctype html><html><body><canvas></canvas><script>
+        window.renderAt=(t,size)=>{const c=document.querySelector('canvas');c.width=size.width;c.height=size.height;c.getContext('2d').fillRect(0,0,c.width,c.height)};
+        const nativeBitmap=window.createImageBitmap.bind(window);
+        window.createImageBitmap=async (...args)=>{
+          parent.postMessage({qaPendingBitmap:true},'*');
+          await new Promise(resolve=>setTimeout(resolve,2500));
+          return nativeBitmap(...args);
+        };
+        </script></body></html>"""
+        active=page.evaluate("""async code=>{
+          const controller=new AbortController(),n=document.querySelectorAll('iframe').length;
+          let session=captureSession(code,64,64,controller.signal);
+          const target=Array.from(document.querySelectorAll('iframe')).at(-1).contentWindow;
+          let posted=false,settled=false,errorName=null,clean=false,expired=false;
+          const listener=e=>{
+            if(e.source!==target||e.data?.qaPendingBitmap!==true||settled)return;
+            posted=true;controller.abort();
+          };
+          window.addEventListener('message',listener);
+          const timeout=setTimeout(()=>{expired=true;controller.abort()},4000);
+          try{
+            try{let bitmap=await session.capture(0);bitmap.close()}
+            catch(e){errorName=e.name}
+            settled=true;
+            clean=document.querySelectorAll('iframe').length===n;
+            return {posted,errorName,clean,expired};
+          }finally{
+            clearTimeout(timeout);window.removeEventListener('message',listener);session.close();
+          }
+        }""",pendingcode)
+        assert active=={"posted":True,"errorName":"AbortError","clean":True,"expired":False},active
+        record("active capture cancellation after request receipt",observed=active)
+        assert page.evaluate("""async code=>{let s=captureSession(code,64,64);try{let b=await s.capture(0);let ok=b.width===64;b.close();return ok}finally{s.close()}}""",capcode)
+        record("recovery after active cancellation")
         assert not r["page_errors"],r["page_errors"]
         r["status"]="SCOPED_PASS"
         r["not_tested"]=["self/top navigation containment","same-frame bridge impersonation with matching request","bitmap rejection boundaries","CPU starvation","physical devices","other browser engines","production hosting"]
