@@ -1,3 +1,31 @@
+# Addendum v1.6.27 — Native V5 export scope (2026-12-09)
+
+Decision: Issue #29, GPT-2 formal disposition comment 7552333050. Candidate PR #31, head e84821445e4b63cc08f5d6513b7639202108c454; not yet integrated or released. This addendum supersedes only conflicting V5 encoder selection, diagnostic and vendor-distribution requirements in earlier versions. All other requirements and historical evidence remain intact.
+
+- FR-export-native: exact export uses WebCodecs and existing internal muxer, MP4 H.264 or WebM VP8 where supported. Auto must not silently change format, FPS, resolution or switch to realtime. Unsupported configuration must fail visibly. Preserve deterministic timeline, project data, style locks and legacy schema.
+- FR-export-quick: explicitly selected MediaRecorder Quick Export where supported; disclose actual container/codec and measured timing. Do not promise frame-exact realtime output. No implicit fallback.
+- FR-export-diagnostic: local capability/outcome diagnostic must reflect supported native exact mode, preserve project, avoid telemetry and share cancellation/busy guards. Verify actual output rather than capability probe alone. Diagnostic-specific regression remains to be traced and tested.
+- FR-export-cancel: cancel/retry, no partial download, restored controls and project preservation; retain visibility and resource guards. Test mid-export and flush/stop, long/high-resolution and physical-device cases.
+- FR-distribution-native: no FFmpeg runtime, vendor assets or vendor network dependency in native V5 distribution. Historical FFmpeg installer, QA and requirements remain historical; FC-025/026 historical FAIL retained, deferred from native V5 scope, not a license waiver. QA-only archive is not a public release package. Require actual production allowlist, provenance/licensing of included dependencies, trusted HTTPS and distribution approval.
+- V5 remains video-only; audio synchronization remains applicable to future audio scope (V8). No change to external AI workflow, zero end-user installation, creative acceptance, security, physical-device, hosting or V6–V10 requirements.
+
+## Candidate traceability snapshot
+
+| Requirement | Evidence | Disposition |
+|---|---|---|
+| FR-export-native / quick | CI 48309821143, 8 short outputs + 4 UI retry outputs; native exact timing, realtime measured | Scoped PASS; broader devices/long-high pending |
+| FR-export-cancel | same run, 4 direct + 4 UI cancellation | Scoped PASS; mid/flush/stop pending |
+| FR-export-diagnostic | original RC66 requirement retained with native scope | NOT TESTED as dedicated current diagnostic |
+| FR-distribution-native | CI 48309821143/48309821203, exact 3-file QA archive, dependencies=[], distribution_approved=false; FC-GPT3-VER-034 offline synthetic 6/6 | QA scope PASS; production package BLOCKED |
+| Determinism/visual | CI 48309821203, 12 historical +24 analytic +22 decoded comparisons | Scoped PASS; artistic/AI acceptance pending |
+| Import/legacy | CI 48309821575, 25/25 | Scoped PASS; broader legacy pending |
+| Sandbox | CI 48309821011, 13/13 | Scoped PASS only; FC-031/020 FAIL |
+| Physical/hosting | no new physical/trusted production evidence | BLOCKED |
+
+Independent exact-head review FC-GPT3-VER-033/034; no independent browser rerun or actual production ZIP certification. All mandatory release gates remain non-passing until complete evidence and Founder approval. No Stable promotion.
+
+---
+
 # Addendum v1.6.26 — RC.6.6 Cross-Device Quality Audit
 
 Current baseline RC.6.6, audit candidate; V5 Stable remains blocked. Retain previous product requirements, including mobile-first/zero user installation, style/character generators, lifecycle and marketplace.
