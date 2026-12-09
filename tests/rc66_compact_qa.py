@@ -15,7 +15,8 @@ try:
     threading.Thread(target=server.serve_forever,daemon=True).start()
     with sync_playwright() as pw:
         b=pw.chromium.launch(channel="chromium");r["browser"]=b.version
-        page=b.new_page(ignore_https_errors=True,accept_downloads=True)
+        browser_context=b.new_context(ignore_https_errors=True,accept_downloads=True)
+        page=browser_context.new_page()
         page.on("pageerror",lambda e:r["page_errors"].append(str(e)))
         dialogs=[]
         page.on("dialog",lambda d:(dialogs.append(d.message),d.accept()))
