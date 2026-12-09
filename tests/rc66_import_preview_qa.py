@@ -104,14 +104,25 @@ try:
                 assert st["step"]==0 and not st["mounted"] and not st["markers"] and not st["playing"],st
                 assert page.evaluate("JSON.stringify(project)")==before
                 record(kind+" reload starts on Project without automatic execution")
-                # Existing session-only policy: navigation after reload is distinct
-                # from immediate import. Record observed behavior, not consent approval.
-                page.evaluate("goStep(5)")
-                page.wait_for_function("window.qaImportMarkers.includes(1)&&ready",timeout=10000)
+                # FC-024: restored projects are unreviewed on each new page load.
+                page.evaluate("goStep(5)");page.wait_for_timeout(500)
                 st=state()
-                assert st["mounted"] and not st["playing"],st
-                record(kind+" post-reload Video navigation executes scene","OBSERVED_RISK",observed={k:v for k,v in st.items() if k!="source"})
+                assert st["step"]==5 and not st["mounted"] and not st["markers"] and not st["playing"],st
+                page.evaluate("goStep(0);goStep(5)");page.wait_for_timeout(500)
+                st=state()
+                assert not st["mounted"] and not st["markers"],st
+                record(kind+" post-reload passive navigation stays inert")
+                page.locator("#scenePlayBtn").click()
+                page.wait_for_function("window.qaImportMarkers.includes(1)&&ready",timeout=10000)
+                assert page.evaluate("playing && frame!==null")
                 page.locator("#stopBtn").click()
+                record(kind+" deliberate Play after reload works")
+                page.reload(wait_until="load");page.wait_for_timeout(350)
+                assert page.evaluate("uxStep===0 && frame===null && deferImportedPreview")
+                page.evaluate("goStep(5)");page.wait_for_timeout(500)
+                st=state()
+                assert not st["mounted"] and not st["markers"],st
+                record(kind+" subsequent reload resets session preview permission")
                 page.evaluate("goStep(0)")
         # Cancel and malformed import must preserve memory and existing localStorage bytes.
         before=page.evaluate("JSON.stringify(project)");stored=page.evaluate("localStorage.getItem(KEY)")
