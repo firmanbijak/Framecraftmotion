@@ -4,6 +4,20 @@ ROOT=pathlib.Path(__file__).resolve().parent
 PACKAGES=[('@ffmpeg/ffmpeg','0.12.15'),('@ffmpeg/core','0.12.10')]
 def get(url):
     with urllib.request.urlopen(url,timeout=180) as response: return response.read()
+def publish_qa_zip(source,out):
+    """Publish only a complete verified archive; close handles before cleanup."""
+    staging=None
+    try:
+        with tempfile.NamedTemporaryFile(dir=out.parent,prefix='.qa-package-',delete=False) as staged:
+            staging=pathlib.Path(staged.name)
+            with source.open('rb') as stream: shutil.copyfileobj(stream,staged)
+            staged.flush();os.fsync(staged.fileno())
+        with zipfile.ZipFile(staging) as archive:
+            if archive.testzip(): raise RuntimeError('Staged ZIP integrity failed')
+        os.replace(staging,out)
+    finally:
+        if staging is not None: staging.unlink(missing_ok=True)
+
 def main():
     parser=argparse.ArgumentParser(description="Internal encoder QA only; release packaging disabled pending approval.")
     parser.add_argument("--qa-only",action="store_true",help="Build internal test fixture, not for distribution")
@@ -40,19 +54,17 @@ def main():
         temporary=pathlib.Path(work)/'qa-package.zip'
         with zipfile.ZipFile(temporary,'w',zipfile.ZIP_DEFLATED,compresslevel=6) as z:
             z.write(ROOT/'index.html','index.html')
+            z.writestr('QA-ONLY-NOT-FOR-DISTRIBUTION.txt',
+                       'INTERNAL QA ONLY. DO NOT DEPLOY OR DISTRIBUTE. FC-025/026 remain open.\n'
+                       'Vendor license, source and independent provenance approval pending.\n')
+            z.writestr('QA-PACKAGE-MANIFEST.json',json.dumps({
+                'purpose':'internal_qa','distribution_approved':False,
+                'packages':[{'name':name,'version':version} for name,version in PACKAGES]
+            },indent=2))
             for p in vendor.rglob('*'):
                 if p.is_file(): z.write(p,p.relative_to(pathlib.Path(work)).as_posix())
         with zipfile.ZipFile(temporary) as z:
             if z.testzip(): raise RuntimeError('ZIP integrity failed')
-        # Stage on destination filesystem, then atomically publish only a verified QA ZIP.
-        with tempfile.NamedTemporaryFile(dir=ROOT,prefix='.qa-package-',delete=False) as staged:
-            staging=pathlib.Path(staged.name)
-            try:
-                with temporary.open('rb') as source: shutil.copyfileobj(source,staged)
-                staged.flush();os.fsync(staged.fileno())
-            except BaseException:
-                staging.unlink(missing_ok=True);raise
-        try: os.replace(staging,out)
-        finally: staging.unlink(missing_ok=True)
+        publish_qa_zip(temporary,out)
         print('Internal QA only:',out)
 if __name__=='__main__': main()
