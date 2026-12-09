@@ -93,7 +93,9 @@ try:
             # An explicit batch import retains the existing preview-first contract.
             obj=fixture("Explicit batch","empty");obj["scenes"]=obj["scenes"][:1];obj["scenes"][0]["duration"]=3
             do_import(obj)
-            page.evaluate("goStep(4);document.getElementById('autoBatchDownload').checked=false;document.getElementById('videoResolution').value='854'")
+            # Seed a synthetic, valid locked storyboard (not a real external AI response).
+            # Keep requireStyleReady enabled; the original fixture had not established this prerequisite.
+            page.evaluate("""()=>{project.storyboardImported=true;C().styleProfile='livingtoon-classic@2';C().styleNeedsStoryboard=false;lockAuto({...rawSettings(),styleProfile:'livingtoon-classic@2'});C().storyboardSignature=storyboardSnapshot();requireStyleReady();goStep(4);document.getElementById('autoBatchDownload').checked=false;document.getElementById('videoResolution').value='854';}""")
             batch='<!doctype html><html><head><meta name="framecraft-batch" content="1"></head><body><canvas></canvas><script>window.renderScene=(n,t,size)=>{const c=document.querySelector("canvas");c.width=size?.width||100;c.height=size?.height||100;const g=c.getContext("2d");g.fillStyle="#456789";g.fillRect(0,0,c.width,c.height)};</script></body></html>'
             page.evaluate("raw=>importBatch(raw,batchIndex,targetSignature(...bounds()))",batch)
             page.wait_for_function("uxStep===5&&frame!==null&&ready&&playing",timeout=15000)
