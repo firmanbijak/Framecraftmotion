@@ -70,14 +70,22 @@ try:
             assert page.evaluate("JSON.stringify(project)")==safe
             r["cases"].append({"name":"explicit corrected preview retry","status":"PASS"})
             before=set_code(fixture("framecheck"))
-            start=time.monotonic();page.locator("#checkFramesBtn").click()
+            def framecheck_button():
+                panel=page.locator("#exportReadiness")
+                if not panel.evaluate("(el)=>el.open"):
+                    panel.locator("summary").click()
+                assert panel.evaluate("(el)=>el.open")
+                button=page.locator("#checkFramesBtn")
+                assert button.is_visible() and button.is_enabled()
+                return button
+            start=time.monotonic();framecheck_button().click()
             page.wait_for_function("frameCheckController===null",timeout=12000)
             elapsed=round((time.monotonic()-start)*1000)
             result=page.evaluate("""()=>({rows:$('frameCheckRows').textContent,status:$('frameCheckStatus').textContent,unlocked:!$('checkFramesBtn').disabled,cancelHidden:$('cancelFramesBtn').hidden,iframes:document.querySelectorAll('iframe[aria-hidden=true]').length,sessions:qaContainment.count()})""")
             assert "diblokir" in result["rows"] and result["unlocked"] and result["cancelHidden"] and result["iframes"]==0 and result["sessions"]==0,result
             assert elapsed<8500 and page.evaluate("JSON.stringify(project)")==before
             r["cases"].append({"name":"frame-check fail closed","status":"PASS","elapsed_ms":elapsed,"ui":result})
-            safe=set_code(benign);page.locator("#checkFramesBtn").click()
+            safe=set_code(benign);framecheck_button().click()
             page.wait_for_function("frameCheckController===null",timeout=12000)
             assert "1/1 lulus" in page.locator("#frameCheckStatus").inner_text()
             assert page.evaluate("JSON.stringify(project)")==safe
@@ -111,8 +119,42 @@ try:
             r["signals"]=page.evaluate("qaContainment.evidence")
             assert len(r["signals"])>=(3 if cap else 2)
             assert page.url==origin+"/index.html"
-            browser.close()
+            # Separate disposable context so attribution controls do not contaminate functional retry.
+            context.close()
+            context=browser.new_context(ignore_https_errors=True)
+            page=context.new_page();page.on("pageerror",lambda e:r["errors"].append(str(e)))
+            page.goto(origin+"/index.html")
+            before=set_code(benign);click_render();page.wait_for_function("ready&&$('previewTag').textContent==='READY'")
+            page.evaluate("""()=>{window.qaForged=new Event('securitypolicyviolation',{bubbles:true});Object.defineProperty(qaForged,'effectiveDirective',{value:'frame-src'});document.dispatchEvent(qaForged)}""")
+            assert page.evaluate("!qaForged.isTrusted&&qaContainment.evidence.length===0&&ready&&!!frame&&qaContainment.blocked()===0")
+            assert page.evaluate("JSON.stringify(project)")==before
+            r["cases"].append({"name":"forged synthetic event ignored","status":"PASS"})
+            # Independent host-created benign iframe is blocked by the actual response policy.
+            # Its event cannot be reliably attributed to the active preview; record collateral shutdown as FAIL.
+            page.evaluate("""url=>{const el=document.createElement('iframe');el.id='qaUnrelated';el.src=url;document.body.append(el)}""",origin+"/qa-canary/unrelated")
+            page.wait_for_function("qaContainment.evidence.length===1",timeout=8000)
+            collateral=page.evaluate("frame===null&&$('previewTag').textContent==='BLOCKED'")
+            assert page.evaluate("JSON.stringify(project)")==before
+            r["cases"].append({"name":"unrelated trusted CSP event attribution","status":"FAIL" if collateral else "PASS","collateral_preview_blocked":collateral,"signal":page.evaluate("qaContainment.evidence.at(-1)")})
+            context.close()
+            context=browser.new_context(ignore_https_errors=True)
+            page=context.new_page();page.on("pageerror",lambda e:r["errors"].append(str(e)))
+            page.goto(origin+"/index.html")
+            before=set_code(benign);click_render();page.wait_for_function("ready&&$('previewTag').textContent==='READY'")
+            # Direct harness session (not simultaneous public UI operations) with distinct synthetic source.
+            page.evaluate("""code=>{window.qaOther=captureSession(code,64,64);window.qaOtherResult=qaOther.capture(0).then(b=>{b.close();return 'captured'},e=>String(e.message));}""",benign+"<!-- distinct benign capture -->")
+            assert page.evaluate("qaOtherResult")=="captured"
+            assert page.evaluate("qaContainment.count()===1&&!!frame")
+            page.evaluate("""url=>{const el=document.createElement('iframe');el.src=url;document.body.append(el)}""",origin+"/qa-canary/concurrent-unrelated")
+            page.wait_for_function("qaContainment.evidence.length===1",timeout=8000)
+            concurrent=page.evaluate("""async()=>{let error=null;try{let b=await qaOther.capture(0);b.close()}catch(e){error=String(e.message)}return {previewBlocked:frame===null&&$('previewTag').textContent==='BLOCKED',captureClosed:!!error,error,sessions:qaContainment.count(),quarantined:qaContainment.blocked(),signal:qaContainment.evidence.at(-1)}}""")
+            assert page.evaluate("JSON.stringify(project)")==before
+            r["cases"].append({"name":"concurrent distinct-session attribution","status":"FAIL" if concurrent["previewBlocked"] or concurrent["captureClosed"] else "PASS","observed":concurrent})
+            assert r["requests"]==["/qa-canary/host-positive"],r["requests"]
+            assert not r["errors"],r["errors"]
+            r["attribution_certified"]=not collateral and not concurrent["previewBlocked"] and not concurrent["captureClosed"]
+            context.close();browser.close()
         server.shutdown()
-    r["status"]="SCOPED_PROTOTYPE_PASS"
+    r["status"]="SCOPED_UX_PASS_ATTRIBUTION_NOT_ESTABLISHED" if not r["attribution_certified"] else "SCOPED_PROTOTYPE_PASS"
 finally:
     (out/"result.json").write_text(json.dumps(r,indent=2));print(json.dumps(r),flush=True)
