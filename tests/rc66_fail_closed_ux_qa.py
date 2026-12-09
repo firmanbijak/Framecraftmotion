@@ -1,0 +1,118 @@
+"""Issue #40 isolated prototype. Real host header, no interception, no production edits."""
+import argparse, functools, hashlib, http.server, json, pathlib, ssl, subprocess, tempfile, threading, time
+from playwright.sync_api import sync_playwright
+
+p=argparse.ArgumentParser()
+p.add_argument("--browser",choices=["chromium","firefox","webkit"],required=True)
+a=p.parse_args()
+root=pathlib.Path(".").resolve()
+out=root/"evidence"/"fail-closed";out.mkdir(parents=True,exist_ok=True)
+sha=subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip()
+source=(root/"index.html").read_bytes()
+assert source==subprocess.check_output(["git","show",sha+":index.html"])
+prototype=(root/"tests"/"fc031_fail_closed_prototype.js").read_bytes()
+assert source.count(b"</script></body></html>")==1
+candidate=source.replace(b"</script></body></html>",b"\n"+prototype+b"\n</script></body></html>")
+r={"tested_sha":sha,"source_sha256":hashlib.sha256(source).hexdigest(),"prototype_sha256":hashlib.sha256(prototype).hexdigest(),"browser":a.browser,"cases":[],"requests":[],"errors":[],"status":"FAIL"}
+class Handler(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path=="/index.html":
+            self.send_response(200);self.send_header("Content-Type","text/html; charset=utf-8")
+            self.send_header("Content-Security-Policy","frame-src 'none'")
+            self.send_header("Cache-Control","no-store");self.end_headers();self.wfile.write(candidate)
+        elif self.path.startswith("/qa-canary/"):
+            r["requests"].append(self.path);self.send_response(200);self.end_headers();self.wfile.write(b"synthetic")
+        else:self.send_error(404)
+    def log_message(self,*args):pass
+try:
+    with tempfile.TemporaryDirectory() as tmp:
+        cert=pathlib.Path(tmp)/"cert.pem";key=pathlib.Path(tmp)/"key.pem"
+        subprocess.run(["openssl","req","-x509","-newkey","rsa:2048","-nodes","-days","1","-subj","/CN=localhost","-keyout",str(key),"-out",str(cert)],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+        server=http.server.ThreadingHTTPServer(("127.0.0.1",0),Handler)
+        ctx=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER);ctx.load_cert_chain(cert,key)
+        server.socket=ctx.wrap_socket(server.socket,server_side=True)
+        threading.Thread(target=server.serve_forever,daemon=True).start()
+        origin=f"https://127.0.0.1:{server.server_port}"
+        benign="""<!doctype html><html><body><canvas></canvas><script>
+        window.renderAt=(t,size)=>{const c=document.querySelector('canvas');c.width=size?.width||480;c.height=size?.height||854;const g=c.getContext('2d');g.fillStyle='#345678';g.fillRect(0,0,c.width,c.height)};
+        </script></body></html>"""
+        def fixture(marker,delay=False):
+            trigger="setTimeout(()=>{location.href=URL},500);" if delay else "const old=window.renderAt;window.renderAt=(t,s)=>{old(t,s);if(!window.qaOnce){window.qaOnce=true;location.href=URL}};"
+            return benign.replace("</script>",trigger.replace("URL",json.dumps(origin+"/qa-canary/"+marker))+"</script>")
+        with sync_playwright() as pw:
+            browser=getattr(pw,a.browser).launch();r["version"]=browser.version
+            context=browser.new_context(ignore_https_errors=True,accept_downloads=True)
+            page=context.new_page();page.on("pageerror",lambda e:r["errors"].append(str(e)))
+            downloads=[];page.on("download",lambda d:downloads.append(d.suggested_filename))
+            response=page.goto(origin+"/index.html")
+            assert response.ok and response.headers.get("content-security-policy")=="frame-src 'none'"
+            assert page.evaluate("isSecureContext")
+            assert page.evaluate("async u=>(await fetch(u)).ok",origin+"/qa-canary/host-positive")
+            def set_code(code):
+                page.evaluate("""code=>{pause();destroyFrame();project.name='FC031 synthetic';project.ratio='9:16';project.scenes=[{...makeScene(1),duration:3,transition:'Hard cut',code}];selected=0;globalTime=0;updateLists();goStep(5);clearTimeout(saveTimer);save();}""",code)
+                return page.evaluate("JSON.stringify(project)")
+            def click_render():
+                # Existing app button handler; DOM click if the control belongs to another wizard page.
+                page.evaluate("$('renderBtn').click()")
+            def preview_blocked():
+                return page.evaluate("""()=>({tag:$('previewTag').textContent,ready,sceneError,playing,frame:!!frame,message:$('renderStatus').textContent})""")
+            before=set_code(fixture("preview",True));click_render()
+            page.wait_for_function("$('previewTag').textContent==='BLOCKED'",timeout=8000)
+            state=preview_blocked()
+            assert state["tag"]=="BLOCKED" and not state["ready"] and state["sceneError"] and not state["playing"] and not state["frame"],state
+            assert page.evaluate("JSON.stringify(project)")==before
+            count=page.evaluate("qaContainment.evidence.length")
+            page.wait_for_timeout(500)
+            assert page.evaluate("qaContainment.evidence.length")==count and page.evaluate("frame===null")
+            click_render();assert page.evaluate("frame===null&&$('previewTag').textContent==='BLOCKED'")
+            r["cases"].append({"name":"preview fail closed; no automatic or same-code rerun","status":"PASS","state":state})
+            safe=set_code(benign);click_render();page.wait_for_function("ready&&$('previewTag').textContent==='READY'")
+            assert page.evaluate("JSON.stringify(project)")==safe
+            r["cases"].append({"name":"explicit corrected preview retry","status":"PASS"})
+            before=set_code(fixture("framecheck"))
+            start=time.monotonic();page.locator("#checkFramesBtn").click()
+            page.wait_for_function("frameCheckController===null",timeout=12000)
+            elapsed=round((time.monotonic()-start)*1000)
+            result=page.evaluate("""()=>({rows:$('frameCheckRows').textContent,status:$('frameCheckStatus').textContent,unlocked:!$('checkFramesBtn').disabled,cancelHidden:$('cancelFramesBtn').hidden,iframes:document.querySelectorAll('iframe[aria-hidden=true]').length,sessions:qaContainment.count()})""")
+            assert "diblokir" in result["rows"] and result["unlocked"] and result["cancelHidden"] and result["iframes"]==0 and result["sessions"]==0,result
+            assert elapsed<8500 and page.evaluate("JSON.stringify(project)")==before
+            r["cases"].append({"name":"frame-check fail closed","status":"PASS","elapsed_ms":elapsed,"ui":result})
+            safe=set_code(benign);page.locator("#checkFramesBtn").click()
+            page.wait_for_function("frameCheckController===null",timeout=12000)
+            assert "1/1 lulus" in page.locator("#frameCheckStatus").inner_text()
+            assert page.evaluate("JSON.stringify(project)")==safe
+            r["cases"].append({"name":"explicit corrected frame-check retry","status":"PASS"})
+            for k,v in {"videoScope":"all","videoEngine":"webcodecs","videoFormat":"webm","videoResolution":"854","videoFPS":"24"}.items():
+                page.locator("#"+k).select_option(v)
+            cap=page.evaluate("""async()=>{try{return (await VideoEncoder.isConfigSupported({codec:'vp8',width:480,height:854,bitrate:1000000,framerate:24})).supported}catch(e){return false}}""")
+            if cap:
+                before=set_code(fixture("export"))
+                start=time.monotonic();page.locator("#downloadVideoBtn").click()
+                page.wait_for_function("exportController===null",timeout=30000)
+                state=page.evaluate("""()=>({message:$('videoStatus').textContent,unlocked:['videoEngine','videoFormat','videoResolution','videoFPS','videoScope','downloadVideoBtn','checkFramesBtn'].every(id=>!$(id).disabled),cancelHidden:$('cancelVideoBtn').hidden,noPartial:readyVideoURL===null&&$('videoDownloadFallback').hidden,iframes:document.querySelectorAll('iframe[aria-hidden=true]').length,sessions:qaContainment.count()})""")
+                assert "diblokir" in state["message"] and state["unlocked"] and state["cancelHidden"] and state["noPartial"] and state["iframes"]==0 and state["sessions"]==0,state
+                assert not downloads and page.evaluate("JSON.stringify(project)")==before
+                r["cases"].append({"name":"native export blocked/no partial/locks","status":"PASS","elapsed_ms":round((time.monotonic()-start)*1000),"ui":state})
+                safe=set_code(benign)
+                with page.expect_download(timeout=60000) as dl:page.locator("#downloadVideoBtn").click()
+                file=out/"retry.webm";dl.value.save_as(file)
+                page.wait_for_function("exportController===null",timeout=60000)
+                probe=json.loads(subprocess.check_output(["ffprobe","-v","error","-select_streams","v:0","-count_frames","-show_streams","-show_format","-of","json",str(file)],text=True))
+                stream=probe["streams"][0]
+                assert stream["codec_name"]=="vp8" and stream["width"]==480 and stream["height"]==854 and int(stream["nb_read_frames"])==72,stream
+                subprocess.run(["ffmpeg","-v","error","-i",str(file),"-f","null","-"],check=True)
+                assert page.evaluate("JSON.stringify(project)")==safe
+                r["cases"].append({"name":"explicit corrected native export/independent decode","status":"PASS","codec":stream["codec_name"],"frames":stream["nb_read_frames"]})
+                file.unlink()
+            else:r["cases"].append({"name":"native WebM export","status":"NOT_TESTED","reason":"VP8 WebCodecs capability unavailable"})
+            if a.browser=="chromium":assert cap,"Chromium VP8 positive control required"
+            assert r["requests"]==["/qa-canary/host-positive"],r["requests"]
+            assert not r["errors"],r["errors"]
+            r["signals"]=page.evaluate("qaContainment.evidence")
+            assert len(r["signals"])>=(3 if cap else 2)
+            assert page.url==origin+"/index.html"
+            browser.close()
+        server.shutdown()
+    r["status"]="SCOPED_PROTOTYPE_PASS"
+finally:
+    (out/"result.json").write_text(json.dumps(r,indent=2));print(json.dumps(r),flush=True)
