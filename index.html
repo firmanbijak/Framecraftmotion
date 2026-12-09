@@ -423,7 +423,29 @@ function fcDeviceProfile(){const mobile=!!(navigator.userAgentData?.mobile||/And
 async function encodeExact(scenes,opts,path,progress){let {width:w,height:h,fps,signal}=opts,samples=[],bytes=0,desc,fail=null,encoder,submitted=0,expected=new Map(),limit=fcDeviceProfile().exactLimit;try{encoder=new VideoEncoder({output(chunk,meta){try{if(fail)return;let duration=expected.get(chunk.timestamp);if(!duration||samples.length&&chunk.timestamp<=samples.at(-1).timestamp)throw Error('Encoder menghasilkan timestamp tidak berurutan atau tidak dikenal.');expected.delete(chunk.timestamp);let data=new Uint8Array(chunk.byteLength);chunk.copyTo(data);bytes+=data.length;if(bytes>limit)throw Error('Batas hasil terkompresi '+(limit/1048576)+' MiB terlampaui. Pilih batch lebih pendek.');let d=meta?.decoderConfig?.description;if(d){let v=new Uint8Array(d instanceof ArrayBuffer?d:d.buffer,d.byteOffset||0,d.byteLength).slice();if(desc&&(desc.length!==v.length||desc.some((x,i)=>x!==v[i])))throw Error('Konfigurasi codec berubah saat ekspor.');desc=v;}samples.push({data,timestamp:chunk.timestamp,duration,key:chunk.type==='key'});}catch(e){fail=e;}},error:e=>{fail=e;}});encoder.configure(path.config);for await(let f of projectFrames(scenes,opts)){checkAbort(signal);if(fail)throw fail;let deadline=performance.now()+10000;while(encoder.encodeQueueSize>4||expected.size>12){if(fail)throw fail;if(performance.now()>deadline)throw Error('Timeout antrean encoder');await waitExport(5,signal);}expected.set(f.timestamp,f.duration);let frame=new VideoFrame(f.canvas,{timestamp:f.timestamp,duration:f.duration});try{encoder.encode(frame,{keyFrame:f.index%Math.max(1,fps*2)===0||f.localTime<1/fps});}finally{frame.close();}submitted++;progress(submitted,f.count,'WebCodecs');}await boundedExport(encoder.flush(),signal,30000,'Timeout finalisasi encoder');checkAbort(signal);if(fail)throw fail;if(samples.length!==submitted||expected.size||!samples[0]?.key)throw Error('Encoder tidak menghasilkan seluruh frame.');return path.format==='mp4'?muxMP4(samples,desc,w,h):muxWebM(samples,w,h,fps,path.codec);}finally{if(encoder&&encoder.state!=='closed')encoder.close();}}
 async function addRecorderWebMDuration(blob,elapsedMs){try{let b=new Uint8Array(await blob.slice(0,65536).arrayBuffer());function vint(i,id=false){let mask=128,n=1;while(n<=8&&!(b[i]&mask)){mask>>=1;n++;}if(n>8||i+n>b.length)throw Error('EBML');let value=id?b[i]:b[i]&(mask-1),unknown=!id&&value===mask-1;for(let j=1;j<n;j++){value=value*256+b[i+j];unknown=unknown&&b[i+j]===255;}return {n,value,unknown};}function element(i){let id=vint(i,true),sz=vint(i+id.n),start=i+id.n+sz.n;return {id:id.value,unknown:sz.unknown,start,end:sz.unknown?Infinity:start+sz.value};}let header=element(0),seg=element(header.end);if(seg.id!==0x18538067||!seg.unknown)return blob;for(let pos=seg.start;pos<b.length;){let e=element(pos);if(e.id===0x114d9b74||e.unknown||e.end>b.length)return blob;if(e.id===0x1549a966){let scale=1000000;for(let j=e.start;j<e.end;){let x=element(j);if(x.unknown||x.end>e.end)return blob;if(x.id===0x4489)return blob;if(x.id===0x2ad7b1){scale=0;for(let k=x.start;k<x.end;k++)scale=scale*256+b[k];}j=x.end;}if(!scale)return blob;let d=new Uint8Array(8);new DataView(d.buffer).setFloat64(0,elapsedMs*1000000/scale);let info=eb('1549a966',b.slice(e.start,e.end),eb('4489',d));return new Blob([blob.slice(0,pos),info,blob.slice(e.end)],{type:blob.type});}pos=e.end;}}catch{}return blob;}
 function fcRecorderDisclosure(path,reportedMime){
- const parse=m=>{const raw=String(m??''),base=raw.split(';')[0].trim().toLowerCase(),matches=[...raw.matchAll(/(?:^|;)\s*codecs\s*=\s*(?:"([^"]*)"|([^;]*))/gi)];if(matches.length>1)throw Error('Parameter codec ambigu.');const codec=(matches[0]?.[1]??matches[0]?.[2]??'').trim();if(matches.length&&!codec)throw Error('Token codec kosong.');return {raw,base,codec:codec||null}};
+ const parse=m=>{
+  const raw=String(m??''),invalid=()=>{throw Error('Sintaks MIME tidak valid.');};
+  // Consume the complete type and parameter list, including quoted delimiters.
+  // Only HTTP token characters and printable quoted text/quoted-pairs are accepted.
+  const token=/[!#$%&'*+\-.^_\x60|~0-9A-Za-z]+/y,ows=/[ \t]*/y;
+  let i=0;const take=re=>{re.lastIndex=i;const x=re.exec(raw);if(!x)invalid();i=re.lastIndex;return x[0];};
+  take(ows);const type=take(token);if(raw[i++]!=='/')invalid();const subtype=take(token),base=(type+'/'+subtype).toLowerCase();
+  const params=new Map();take(ows);
+  while(i<raw.length){
+   if(raw[i++]!==';')invalid();take(ows);const name=take(token).toLowerCase();take(ows);
+   if(raw[i++]!=='=')invalid();take(ows);let value='';
+   if(raw[i]==='"'){
+    i++;let closed=false;
+    while(i<raw.length){let ch=raw[i++];if(ch==='"'){closed=true;break;}if(ch==='\\'){if(i>=raw.length)invalid();ch=raw[i++];}
+     if(!/^[\t\x20-\x7e]$/.test(ch))invalid();value+=ch;}
+    if(!closed)invalid();
+   }else value=take(token);
+   if(params.has(name))throw Error('Parameter MIME ambigu.');params.set(name,value);take(ows);
+  }
+  const codec=params.has('codecs')?params.get('codecs').trim():null;
+  if(codec==='')throw Error('Token codec kosong.');
+  return {raw,base,codec};
+ };
  const requested=parse(path.mime),reported=parse(reportedMime),base='video/'+path.format;
  if(!['video/mp4','video/webm'].includes(base)||requested.base!==base||reported.base!==base)throw Error('Container rekaman berbeda dari format pilihan.');
  const levels=new Set(['0a','0b','0c','0d','14','15','16','1e','1f','20','28','29','2a','32','33','34','3c','3d','3e']);
