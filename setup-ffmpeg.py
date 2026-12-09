@@ -1,10 +1,18 @@
 """Run in extracted RC.6.6 setup folder. Downloads pinned official npm artifacts."""
-import hashlib, io, json, tarfile, urllib.request, zipfile, pathlib, tempfile, shutil, base64
+import hashlib, io, json, tarfile, urllib.request, zipfile, pathlib, tempfile, shutil, base64, argparse, os
 ROOT=pathlib.Path(__file__).resolve().parent
 PACKAGES=[('@ffmpeg/ffmpeg','0.12.15'),('@ffmpeg/core','0.12.10')]
 def get(url):
     with urllib.request.urlopen(url,timeout=180) as response: return response.read()
 def main():
+    parser=argparse.ArgumentParser(description="Internal encoder QA only; release packaging disabled pending approval.")
+    parser.add_argument("--qa-only",action="store_true",help="Build internal test fixture, not for distribution")
+    args=parser.parse_args()
+    if not args.qa_only:
+        lock=json.loads((ROOT/"vendor-release-lock.json").read_text())
+        raise RuntimeError("Release packaging blocked: "+str(lock.get("status"))+"; approved release verifier not implemented.")
+    out=ROOT/"framecraft-v5-rc.6.6-qa-only.zip"
+    if out.exists(): out.unlink()
     if not (ROOT/'index.html').is_file(): raise RuntimeError('Extract the entire setup ZIP first.')
     with tempfile.TemporaryDirectory() as work:
         vendor=pathlib.Path(work)/'vendor'/'ffmpeg'; vendor.mkdir(parents=True)
@@ -29,12 +37,22 @@ def main():
             if not (vendor/name).is_file() or (vendor/name).stat().st_size<100: raise RuntimeError('Missing '+name)
         with (vendor/'ffmpeg-core.wasm').open('rb') as f:
             if f.read(4)!=b'\x00asm': raise RuntimeError('Invalid WASM')
-        out=ROOT/'framecraft-v5-rc.6.6-with-vendor.zip'
-        with zipfile.ZipFile(out,'w',zipfile.ZIP_DEFLATED,compresslevel=6) as z:
+        temporary=pathlib.Path(work)/'qa-package.zip'
+        with zipfile.ZipFile(temporary,'w',zipfile.ZIP_DEFLATED,compresslevel=6) as z:
             z.write(ROOT/'index.html','index.html')
             for p in vendor.rglob('*'):
                 if p.is_file(): z.write(p,p.relative_to(pathlib.Path(work)).as_posix())
-        with zipfile.ZipFile(out) as z:
+        with zipfile.ZipFile(temporary) as z:
             if z.testzip(): raise RuntimeError('ZIP integrity failed')
-        print('Ready:',out)
+        # Stage on destination filesystem, then atomically publish only a verified QA ZIP.
+        with tempfile.NamedTemporaryFile(dir=ROOT,prefix='.qa-package-',delete=False) as staged:
+            staging=pathlib.Path(staged.name)
+            try:
+                with temporary.open('rb') as source: shutil.copyfileobj(source,staged)
+                staged.flush();os.fsync(staged.fileno())
+            except BaseException:
+                staging.unlink(missing_ok=True);raise
+        try: os.replace(staging,out)
+        finally: staging.unlink(missing_ok=True)
+        print('Internal QA only:',out)
 if __name__=='__main__': main()
