@@ -8,6 +8,7 @@ on:
       - 'index.html'
       - 'setup-ffmpeg.py'
       - 'vendor-release-lock.json'
+      - 'tests/rc66_qa_archive_inventory.py'
       - 'tests/rc66_vendor_gate_test.py'
   push:
     branches: [develop]
@@ -17,6 +18,7 @@ on:
       - 'index.html'
       - 'setup-ffmpeg.py'
       - 'vendor-release-lock.json'
+      - 'tests/rc66_qa_archive_inventory.py'
       - 'tests/rc66_vendor_gate_test.py'
   workflow_dispatch:
 permissions:
@@ -56,9 +58,10 @@ jobs:
           mkdir -p evidence runtime
           git rev-parse HEAD > evidence/checked-out-sha.txt
           test "$(cat evidence/checked-out-sha.txt)" = "$GITHUB_SHA"
-          sha256sum index.html setup-ffmpeg.py > evidence/source-sha256.txt
+          sha256sum index.html setup-ffmpeg.py vendor-release-lock.json > evidence/source-sha256.txt
           set -o pipefail
           python3 setup-ffmpeg.py --qa-only 2>&1 | tee evidence/vendor-setup.log
+          python3 tests/rc66_qa_archive_inventory.py
           unzip -q framecraft-v5-rc.6.6-qa-only.zip -d runtime
       - name: Run actual browser runtime and independent FFprobe
         run: .qa-venv/bin/python tests/rc66_encoder_qa.py --engine ${{ matrix.engine }} --format ${{ matrix.format }} --browser ${{ matrix.browser || 'chromium' }}
