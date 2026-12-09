@@ -8,6 +8,7 @@ on:
       - 'index.html'
       - 'setup-ffmpeg.py'
       - 'vendor-release-lock.json'
+      - 'tests/rc66_vendor_gate_test.py'
   push:
     branches: [develop]
     paths:
@@ -16,6 +17,7 @@ on:
       - 'index.html'
       - 'setup-ffmpeg.py'
       - 'vendor-release-lock.json'
+      - 'tests/rc66_vendor_gate_test.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -39,6 +41,8 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
+      - name: Offline vendor gate regression
+        run: python3 tests/rc66_vendor_gate_test.py
       - name: Install QA tools
         run: |
           sudo apt-get update
