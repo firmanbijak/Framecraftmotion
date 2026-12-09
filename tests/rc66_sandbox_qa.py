@@ -54,6 +54,7 @@ try:
         assert all(v=="SecurityError" for v in observed["data"]["result"].values()),observed
         assert page.evaluate("qaHostMarker==='synthetic' && localStorage.getItem('qa-host-marker')==='synthetic'")
         record("opaque origin and parent/storage isolation",observed=observed)
+        assert observed["data"]["resources"]==[{"status":"rejected"},{"status":"fulfilled","value":"blocked"}],observed
         page.wait_for_timeout(300)
         assert not any(p in r["canary_requests"] for p in ["/qa-canary/fetch","/qa-canary/image"]),r["canary_requests"]
         record("ordinary fetch/image loopback blocked")
