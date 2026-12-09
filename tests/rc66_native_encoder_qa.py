@@ -139,9 +139,23 @@ try:
           ['malformed',{format:'mp4',method:'MediaRecorder',mime:'video/mp4;codecs=avc1.420034'},'video/mp4;codecs=avc1.4200',false,null],
           ['family-only-not-authorized',{format:'mp4',method:'MediaRecorder',mime:'video/mp4;codecs=avc1.420034'},'video/mp4;codecs=avc1',false,null],
           ['case-quoted',{format:'mp4',method:'MediaRecorder',mime:'video/mp4;codecs=avc1.420034'},'VIDEO/MP4; CODECS="AVC1.420034"',true,'AVC1.420034'],
-          ['ambiguous-codecs',{format:'mp4',method:'MediaRecorder',mime:'video/mp4;codecs=avc1.420034'},'video/mp4;codecs=avc1.42001f;codecs=av01',false,null]];
+          ['ambiguous-codecs',{format:'mp4',method:'MediaRecorder',mime:'video/mp4;codecs=avc1.420034'},'video/mp4;codecs=avc1.42001f;codecs=av01',false,null],
+          ['quoted-trailing-junk',{format:'mp4',method:'MediaRecorder',mime:'video/mp4;codecs=avc1.420034'},'video/mp4;codecs="avc1.42001f"junk',false,null],
+          ['bare-codecs',{format:'mp4',mime:'video/mp4'},'video/mp4;codecs',false,null],
+          ['malformed-duplicate',{format:'mp4',mime:'video/mp4'},'video/mp4;codecs=avc1.42001f;CODECS',false,null],
+          ['duplicate-case',{format:'mp4',mime:'video/mp4'},'video/mp4;codecs=avc1.42001f;CODECS=avc1.42001f',false,null],
+          ['duplicate-other-param',{format:'mp4',mime:'video/mp4'},'video/mp4;x=a;X=b',false,null],
+          ['bare-other-param',{format:'mp4',mime:'video/mp4'},'video/mp4;other',false,null],
+          ['trailing-separator',{format:'mp4',mime:'video/mp4'},'video/mp4;',false,null],
+          ['empty-codec',{format:'mp4',mime:'video/mp4'},'video/mp4;codecs=""',false,null],
+          ['unclosed-quote',{format:'mp4',mime:'video/mp4'},'video/mp4;codecs="avc1.42001f',false,null],
+          ['requested-malformed',{format:'mp4',mime:'video/mp4;codecs'},'video/mp4',false,null],
+          ['quoted-semicolon-other',{format:'mp4',method:'MediaRecorder',mime:'video/mp4;codecs=avc1.420034'},'video/mp4;note="a;b";codecs="avc1.42001f"',true,'avc1.42001f','WARN'],
+          ['valid-unknown-param',{format:'mp4',mime:'video/mp4'},'video/mp4;note="a;b"',true,null],
+          ['valid-ows',{format:'mp4',mime:'video/mp4'},' VIDEO/MP4 ; CODECS = "avc1.42001f" ',true,'avc1.42001f'],
+          ['invalid-unquoted-space',{format:'mp4',mime:'video/mp4'},'video/mp4;codecs=avc1.42001f junk',false,null]];
           return cases.map(([name,path,mime,allowed,codec,verdict="PASS"])=>{try{let d=fcRecorderDisclosure(path,mime);return {name,pass:allowed&&d.reportedCodec===codec&&d.verifiedCodec===null&&d.reportedMime===mime&&d.verdict===verdict,verdict:d.verdict,classification:d.classification}}catch(e){return {name,pass:!allowed,error:e.message}}})}""")
-        assert len(result["disclosure_controls"])==16 and all(x["pass"] for x in result["disclosure_controls"]),result["disclosure_controls"]
+        assert len(result["disclosure_controls"])==30 and all(x["pass"] for x in result["disclosure_controls"]),result["disclosure_controls"]
         negative=result["negative_runtime"]
         assert all(negative[k] for k in ("loaderAbsent","vendorEncoderAbsent","vendorOptionAbsent","vendorGlobalAbsent")),negative
         assert all(negative["errors"].get(mode) for mode in ("auto","webcodecs","realtime")),negative
@@ -259,20 +273,26 @@ try:
                     assert all(x["level_idc"]==bitstream["level"] for x in bitstream["sps"]),bitstream
                 attempt["browser_mime"]=evidence
             attempt["status"]="PASS"
-            # Negative control: synthetic metadata substitution at the guard, not an actual browser codec switch.
-            # Real recorder and real UI run; production validator remains in force.
-            observed.clear()
-            page.evaluate("""fmt=>{window.qaOriginalDisclosure=fcRecorderDisclosure;fcRecorderDisclosure=(path,mime)=>qaOriginalDisclosure(path,fmt==='mp4'?'video/mp4;codecs=av01':'video/mp4;codecs=avc1.42001f')}""",a.format)
-            try:
-                page.locator("#downloadVideoBtn").click()
-                page.wait_for_function("exportController===null",timeout=60000)
-                rejected=snapshot()
-                page.wait_for_timeout(300)
-                assert "Ekspor gagal:" in rejected["message"] and rejected["noPartial"] and rejected["controlsRestored"] and rejected["cancelHidden"] and rejected["captureFrames"]==0 and not observed,rejected
-                assert page.evaluate("JSON.stringify(project)")==before
-                result["synthetic_ui_mismatch"]={"status":"PASS","state":rejected,"downloads":len(observed),"projectUnchanged":True}
-            finally:
-                page.evaluate("fcRecorderDisclosure=qaOriginalDisclosure;delete window.qaOriginalDisclosure")
+            # Real UI/recorder with synthetic MIME metadata only. Never alter actual bytes.
+            # Each malformed input must fail closed; a later normal export tests recovery.
+            result["synthetic_ui_mismatch_cases"]=[]
+            for label,invalid_mime in [
+                ("substitution","video/mp4;codecs=av01" if a.format=="mp4" else "video/mp4;codecs=avc1.42001f"),
+                ("quoted-trailing-junk",'video/'+a.format+';codecs="'+("avc1.42001f" if a.format=="mp4" else "vp8")+'"junk'),
+                ("bare-codecs","video/"+a.format+";codecs")]:
+                observed.clear()
+                page.evaluate("""mime=>{window.qaOriginalDisclosure=fcRecorderDisclosure;fcRecorderDisclosure=(path,reported)=>qaOriginalDisclosure(path,mime)}""",invalid_mime)
+                try:
+                    page.locator("#downloadVideoBtn").click()
+                    page.wait_for_function("exportController===null",timeout=60000)
+                    rejected=snapshot()
+                    page.wait_for_timeout(300)
+                    assert "Ekspor gagal:" in rejected["message"] and rejected["noPartial"] and rejected["controlsRestored"] and rejected["cancelHidden"] and rejected["captureFrames"]==0 and not observed,rejected
+                    assert page.evaluate("JSON.stringify(project)")==before
+                    result["synthetic_ui_mismatch_cases"].append({"name":label,"status":"PASS","state":rejected,"downloads":len(observed),"projectUnchanged":True})
+                finally:
+                    page.evaluate("fcRecorderDisclosure=qaOriginalDisclosure;delete window.qaOriginalDisclosure")
+            result["synthetic_ui_mismatch"]={"status":"PASS","cases":len(result["synthetic_ui_mismatch_cases"])}
             page.remove_listener("download",collect_download)
             page.evaluate("window.qaRecorderPhase='direct and subsequent UI tests'")
         # Use actual export functions, actual renderer, actual browser download. No mock/native bridge.
