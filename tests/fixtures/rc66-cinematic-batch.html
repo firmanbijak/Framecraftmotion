@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset="utf-8"><meta name="framecraft-batch" content="1,2,3"><style>html,body{margin:0;width:100%;height:100%;overflow:hidden}canvas{display:block;width:100%;height:100%}</style></head><body><canvas id="scene"></canvas><script>
 const c=document.getElementById('scene'),g=c.getContext('2d'),F=window.FCCharacter,M=window.FCMotion,E=window.FCEnvironment,A=window.FCActing,C=window.FCCinematic;
-function ellipse(x,y,rx,ry,col,stroke){g.beginPath();g.ellipse(x,y,rx,ry,0,Math.PI*2);g.fillStyle=col;g.fill();if(stroke){g.strokeStyle=stroke;g.lineWidth=1.7;g.stroke()}}
+function ellipse(x,y,rx,ry,col,stroke){g.beginPath();g.ellipse(x,y,rx,ry,0,0,Math.PI*2);g.fillStyle=col;g.fill();if(stroke){g.strokeStyle=stroke;g.lineWidth=1.7;g.stroke()}}
 function rect(x,y,w,h,col,r=0){g.beginPath();g.roundRect(x,y,w,h,r);g.fillStyle=col;g.fill()}
 function line(a,b,d,e,col,w=1){g.beginPath();g.moveTo(a,b);g.lineTo(d,e);g.strokeStyle=col;g.lineWidth=w;g.lineCap='round';g.stroke()}
 function txt(s,x,y,size,col){g.font='800 '+size+'px system-ui';g.textAlign='center';g.textBaseline='middle';g.fillStyle=col;g.fillText(s,x,y)}
