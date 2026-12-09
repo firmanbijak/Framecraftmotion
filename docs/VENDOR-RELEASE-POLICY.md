@@ -44,3 +44,7 @@ Proposed release packager must fail closed before output if lock absent/unapprov
 - [ ] Authorized staging HTTPS/MIME/security-header/hosting evidence.
 
 FC-025/026 remain FAIL; FC-022 hosting BLOCKED. This document is not a license notice bundle, legal opinion, authenticated lock, or permission to distribute.
+
+## Approval record and complete inventory requirements
+
+The future machine-readable approved lock must identify schema version, review owner, UTC approval date, independent reviewer, source evidence references and hashes, exact package tarball digests, and the complete distributed file manifest (including notices and source maps, not merely four runtime files). The six historic CI inventories contain eight files; only four runtime digests are documented here, so the full eight-file manifest remains pending retrieval and independent verification. An UNAPPROVED lock cannot authorize release. A self-declared APPROVED flag is insufficient without a verified approval record and evidence. Require atomic publication on the destination filesystem, verification before rename, no reuse of stale output after failure, and explicit Linux/Windows negative tests. Quarantine old release archives only with owner authorization; preserve hash and audit trail. Internal QA artifacts require private storage and an in-archive non-distribution label; neither label nor filename enforces access control. Actual access controls require independent review.
