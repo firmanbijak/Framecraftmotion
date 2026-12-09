@@ -44,6 +44,48 @@ try:
         fixtures={"benign":benign,"preview":fixture("preview",True),"framecheck":fixture("framecheck"),"export":fixture("export"),"concurrent":concurrent_benign,"missing-head":invalid}
         with sync_playwright() as pw:
             browser=getattr(pw,a.browser).launch();r["version"]=browser.version
+            # WebKit-only lifecycle diagnostics. A closed target is not an unsupported codec.
+            if a.browser=="webkit":
+                r["webkit_diagnostic"]={"events":[],"phases":[]}
+                def wk_event(label,kind,detail=None):
+                    r["webkit_diagnostic"]["events"].append({"label":label,"kind":kind,"detail":detail,"monotonic_ms":round(time.monotonic()*1000)})
+                def wk_watch(b,c,target,label):
+                    b.on("disconnected",lambda *_:wk_event(label,"browser-disconnected"))
+                    c.on("close",lambda *_:wk_event(label,"context-close"))
+                    target.on("close",lambda *_:wk_event(label,"page-close"))
+                    target.on("crash",lambda *_:wk_event(label,"page-crash"))
+                    target.on("console",lambda msg:wk_event(label,"console-error",msg.text[:500]) if msg.type=="error" else None)
+                    target.on("pageerror",lambda error:wk_event(label,"pageerror",str(error)))
+                def wk_probe(target,b,label):
+                    phase={"label":label,"connected_before":b.is_connected(),"page_closed_before":target.is_closed()}
+                    r["webkit_diagnostic"]["phases"].append(phase)
+                    start=time.monotonic()
+                    try:
+                        phase["preflight"]=target.evaluate("""()=>({secure:isSecureContext,visibility:document.visibilityState,encoder:typeof VideoEncoder,decoder:typeof VideoDecoder})""")
+                        phase["result"]=target.evaluate("""async()=>{if(typeof VideoEncoder==='undefined')return {state:'api-absent',supported:false};if(typeof VideoEncoder.isConfigSupported!=='function')return {state:'method-absent',supported:false};let timer;try{return await Promise.race([VideoEncoder.isConfigSupported({codec:'vp8',width:480,height:854,bitrate:1000000,framerate:24}).then(v=>({state:'resolved',supported:v.supported===true})),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('QA capability probe timeout')),8000)})])}finally{clearTimeout(timer)}}""")
+                        return phase["result"]["supported"]
+                    except Exception as error:
+                        phase["error_type"]=type(error).__name__;phase["error"]=str(error)
+                        raise
+                    finally:
+                        phase["elapsed_ms"]=round((time.monotonic()-start)*1000)
+                        phase["connected_after"]=b.is_connected();phase["page_closed_after"]=target.is_closed()
+                # Separate browser process and clean application context: no preceding capture.
+                # Failure is recorded, not used as a substitute for the original main probe.
+                control=None
+                try:
+                    control=pw.webkit.launch()
+                    cc=control.new_context(ignore_https_errors=True)
+                    cp=cc.new_page();wk_watch(control,cc,cp,"fresh-process-control")
+                    res=cp.goto(origin+"/index.html")
+                    assert res.ok and res.headers.get("content-security-policy")=="frame-src 'none'"
+                    wk_probe(cp,control,"fresh-process-control")
+                except Exception as error:
+                    r["webkit_diagnostic"]["control_error"]={"type":type(error).__name__,"message":str(error)}
+                finally:
+                    if control is not None:
+                        wk_event("fresh-process-control","expected-close")
+                        control.close()
             context=browser.new_context(ignore_https_errors=True,accept_downloads=True)
             page=context.new_page();page.on("pageerror",lambda e:r["errors"].append(str(e)))
             downloads=[];page.on("download",lambda d:downloads.append(d.suggested_filename))
@@ -224,6 +266,7 @@ try:
             response=page.goto(origin+"/index.html")
             assert response.ok and response.headers.get("content-security-policy")=="frame-src 'none'" and page.evaluate("isSecureContext")
             install_observers(page,"capture-only")
+            if a.browser=="webkit":wk_watch(browser,context,page,"capture-only")
             set_code(benign)
             page.wait_for_function("ready&&!!frame&&$('previewTag').textContent==='READY'",timeout=8000)
             def set_capture_only(code,expected_blocked):
@@ -258,8 +301,14 @@ try:
             require_capture_trace("corrected frame-check","benign",False)
             r["cases"].append({"name":"explicit corrected frame-check retry","status":"PASS"})
             for k,v in {"videoScope":"all","videoEngine":"webcodecs","videoFormat":"webm","videoResolution":"854","videoFPS":"24"}.items():
+                if a.browser=="webkit":wk_event("capture-only","select-start",k)
                 page.locator("#"+k).select_option(v)
-            cap=page.evaluate("""async()=>{try{return (await VideoEncoder.isConfigSupported({codec:'vp8',width:480,height:854,bitrate:1000000,framerate:24})).supported}catch(e){return false}}""")
+                if a.browser=="webkit":wk_event("capture-only","select-end",k)
+            if a.browser=="webkit":
+                wk_event("capture-only","pre-probe")
+                cap=wk_probe(page,browser,"post-capture-main")
+            else:
+                cap=page.evaluate("""async()=>{try{return (await VideoEncoder.isConfigSupported({codec:'vp8',width:480,height:854,bitrate:1000000,framerate:24})).supported}catch(e){return false}}""")
             if cap:
                 before=set_capture_only(fixtures["export"],1);prior=before_operation("blocked native export")
                 start=time.monotonic();page.locator("#downloadVideoBtn").click()
@@ -295,6 +344,7 @@ try:
             assert all(s["captures"]>=1 and not s["preview"] for s in r["signals"])
             assert page.url==origin+"/index.html"
             # Separate disposable context so attribution controls do not contaminate functional retry.
+            if a.browser=="webkit":wk_event("capture-only","expected-close")
             context.close()
             context=browser.new_context(ignore_https_errors=True)
             page=context.new_page();page.on("pageerror",lambda e:r["errors"].append(str(e)))
@@ -329,6 +379,8 @@ try:
             assert not r["errors"],r["errors"]
             r["attribution_certified"]=not collateral and not concurrent["previewBlocked"] and not concurrent["captureClosed"]
             context.close();browser.close()
+            if a.browser=="webkit":
+                assert "control_error" not in r["webkit_diagnostic"],r["webkit_diagnostic"]
         server.shutdown()
     r["status"]="SCOPED_UX_PASS_ATTRIBUTION_NOT_ESTABLISHED" if not r["attribution_certified"] else "SCOPED_PROTOTYPE_PASS"
 finally:
