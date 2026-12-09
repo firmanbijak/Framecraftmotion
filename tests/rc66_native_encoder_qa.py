@@ -21,7 +21,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def log_message(self,fmt,*args):
         result["http_requests"].append(fmt%args)
         super().log_message(fmt,*args)
-def probe(path,w,h,fps,count):
+def probe(path,w,h,fps,count,engine=None):
+    engine=engine or a.engine
     raw=subprocess.check_output(["ffprobe","-v","error","-select_streams","v:0","-show_streams","-show_frames","-show_format","-of","json",str(path)],text=True)
     path.with_suffix(path.suffix+".ffprobe.json").write_text(raw)
     x=json.loads(raw); s=x["streams"][0]
@@ -32,7 +33,7 @@ def probe(path,w,h,fps,count):
     assert (s["width"],s["height"])==(w,h),(s["width"],s["height"])
     assert pts and duration>0 and all(y>=x for x,y in zip(pts,pts[1:])),(duration,pts)
     max_error=max(abs(t-i/fps) for i,t in enumerate(pts))
-    if a.engine=="webcodecs":
+    if engine=="webcodecs":
         assert len(pts)==count,(len(pts),count)
         assert abs(duration-count/fps)<=.006,(duration,count/fps)
         assert rates and any(abs(r-fps)<.05 for r in rates),fps_values
@@ -42,7 +43,8 @@ def probe(path,w,h,fps,count):
     assert ("mp4" if a.format=="mp4" else "webm") in names,names
     assert s["codec_name"] in (("h264",) if a.format=="mp4" else ("vp8","vp9")),s["codec_name"]
     subprocess.run(["ffmpeg","-v","error","-xerror","-i",str(path),"-f","null","-"],check=True)
-    return {"frames":len(pts),"target_frames":count,"target_duration":count/fps,"duration":duration,"container":names,"timing_mode":"exact" if a.engine=="webcodecs" else "realtime_observed","fps_metadata":fps_values,"max_pts_error_s":max_error,"codec":s["codec_name"],"sha256":sha(path)}
+    return {"frames":len(pts),"target_frames":count,"target_duration":count/fps,"duration":duration,"container":names,"timing_mode":"exact" if engine=="webcodecs" else "realtime_observed","fps_metadata":fps_values,"max_pts_error_s":max_error,"codec":s["codec_name"],"sha256":sha(path)}
+pw=browser=None
 try:
     result["source_sha256"]=sha(root/"index.html")
     expected=subprocess.check_output(["git","show",result["tested_sha"]+":index.html"])
@@ -56,7 +58,8 @@ try:
     (out/"qa-key.pem").unlink();(out/"qa-cert.pem").unlink()
     server.socket=ctx.wrap_socket(server.socket,server_side=True)
     threading.Thread(target=server.serve_forever,daemon=True).start()
-    with sync_playwright() as pw:
+    pw=sync_playwright().start()
+    try:
         browser=pw.chromium.launch(channel=a.browser)
         result["browser"]=browser.version
         # Trust bypass ONLY for self-signed local test certificate; no public deployment.
@@ -118,6 +121,79 @@ try:
             result["built_in_audit"]=page.evaluate("fcAuditResult")
             assert result["built_in_audit"]["status"]=="pass",result["built_in_audit"]
         assert page.evaluate("exportController===null")
+        if a.engine=="realtime":
+            # Observe exact arguments of the production validator without changing its decision.
+            # Synthetic QA project only; no application telemetry or user data.
+            result["recorder_mime_evidence"]=[]
+            def collect_mime(m):
+                prefix="QA_RECORDER_MIME "
+                if m.text.startswith(prefix):
+                    result["recorder_mime_evidence"].append(json.loads(m.text[len(prefix):]))
+                    save()
+            page.on("console",collect_mime)
+            page.evaluate("""()=>{const original=fcRecorderDisclosure;
+              window.qaRecorderPhase='UI attempt';
+              fcRecorderDisclosure=function(path,reportedMime){
+                const evidence={phase:window.qaRecorderPhase,selectedContainer:path.format,requestedMime:path.mime,reportedMime,
+                  requestedSupported:MediaRecorder.isTypeSupported(path.mime),reportedSupported:MediaRecorder.isTypeSupported(reportedMime)};
+                console.log('QA_RECORDER_MIME '+JSON.stringify(evidence));
+                return original(path,reportedMime);
+              };
+            }""")
+            page.evaluate("""()=>{pause();destroyFrame();project.name='Recorder MIME evidence QA';project.ratio='9:16';project.scenes=[{...makeScene(1),duration:1,transition:'Hard cut',code:demoCode(1)}];selected=0;globalTime=0;updateLists();goStep(5);clearTimeout(saveTimer);save();}""")
+            for k,v in {"videoScope":"all","videoEngine":"realtime","videoFormat":a.format,"videoResolution":"854","videoFPS":"24"}.items():
+                page.locator("#"+k).select_option(v)
+            before=page.evaluate("JSON.stringify(project)")
+            observed=[]
+            def collect_download(d): observed.append(d)
+            page.on("download",collect_download)
+            def snapshot():
+                return page.evaluate("""()=>({message:$('videoStatus').textContent,controlsRestored:['videoEngine','videoFormat','videoResolution','videoFPS','videoScope','downloadVideoBtn','checkFramesBtn'].every(id=>!$(id).disabled),cancelHidden:$('cancelVideoBtn').hidden,noPartial:readyVideoURL===null&&$('videoDownloadFallback').hidden&&!$('videoDownloadFallback').hasAttribute('href'),captureFrames:document.querySelectorAll('iframe[aria-hidden=true]').length})""")
+            def await_download():
+                for _ in range(100):
+                    if observed: return observed[-1]
+                    page.wait_for_timeout(100)
+                raise AssertionError("Expected completed UI download missing")
+            page.locator("#downloadVideoBtn").click()
+            page.wait_for_function("exportController===null",timeout=60000)
+            state=snapshot()
+            attempt=result["recorder_ui_attempt"]={"state":state,"projectUnchanged":page.evaluate("JSON.stringify(project)")==before}
+            assert result["recorder_mime_evidence"],"No pre-validation MIME observation"
+            assert state["controlsRestored"] and state["cancelHidden"] and state["captureFrames"]==0 and attempt["projectUnchanged"],attempt
+            if "Ekspor gagal:" in state["message"]:
+                primary=state["message"]
+                result["primary_application_error"]=primary
+                page.wait_for_timeout(300)
+                attempt["downloads"]=len(observed)
+                assert state["noPartial"] and not observed,attempt
+                # No automatic downgrade: the tester explicitly chooses the precise encoder.
+                page.locator("#videoEngine").select_option("webcodecs")
+                page.evaluate("window.qaRecorderPhase='explicit native retry'")
+                retry=result["explicit_native_retry"]={"status":"NOT TESTED"}
+                try:
+                    page.locator("#downloadVideoBtn").click()
+                    page.wait_for_function("exportController===null",timeout=60000)
+                    retry["state"]=snapshot()
+                    retry["projectUnchanged"]=page.evaluate("JSON.stringify(project)")==before
+                    assert "selesai" in retry["state"]["message"] and "WebCodecs" in retry["state"]["message"],retry
+                    assert retry["state"]["controlsRestored"] and retry["state"]["cancelHidden"] and retry["state"]["captureFrames"]==0 and retry["projectUnchanged"],retry
+                    target=out/f"explicit-native-retry.{a.format}"
+                    await_download().save_as(target)
+                    assert len(observed)==1
+                    retry["independent_probe"]=probe(target,480,854,24,24,engine="webcodecs")
+                    retry["status"]="PASS"
+                except Exception:
+                    retry["status"]="FAIL";retry["error"]=traceback.format_exc()
+                finally:
+                    save()
+                raise AssertionError(primary)
+            assert "selesai" in state["message"] and "MediaRecorder" in state["message"],attempt
+            target=out/f"recorder-ui-initial.{a.format}"
+            await_download().save_as(target)
+            attempt["independent_probe"]=probe(target,480,854,24,24)
+            attempt["status"]="PASS"
+            page.remove_listener("download",collect_download)
+            page.evaluate("window.qaRecorderPhase='direct and subsequent UI tests'")
         # Use actual export functions, actual renderer, actual browser download. No mock/native bridge.
         js=r"""async ({engine,format,fps,seconds,width,height,cancel})=>{
           const controller=new AbortController(),signal=controller.signal;
@@ -204,7 +280,17 @@ try:
         assert not any("vendor/" in x.lower() or "ffmpeg" in x.lower() for x in result["http_requests"]),result["http_requests"]
         result["status"]="PASS"
         print(json.dumps(result,ensure_ascii=False,default=str),flush=True)
-        browser.close()
+    finally:
+        # Preserve the primary application/test exception even if Playwright cleanup fails.
+        active_error=__import__("sys").exc_info()[1]
+        if active_error is not None:
+            result["primary_exception"]="".join(traceback.format_exception(type(active_error),active_error,active_error.__traceback__))
+        for name,cleanup in [("browser.close",lambda:browser.close() if browser else None),("playwright.stop",lambda:pw.stop() if pw else None)]:
+            try: cleanup()
+            except Exception:
+                result.setdefault("cleanup_errors",[]).append({"phase":name,"error":traceback.format_exc()})
+        if active_error is None and result.get("cleanup_errors"):
+            raise RuntimeError("QA cleanup failed; see secondary diagnostics")
 except SystemExit: raise
 except Exception:
     result["status"]="FAIL";result["error"]=traceback.format_exc()
