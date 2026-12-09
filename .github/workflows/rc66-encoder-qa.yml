@@ -7,6 +7,13 @@ on:
       - 'tests/rc66_encoder_qa.py'
       - 'index.html'
       - 'setup-ffmpeg.py'
+  push:
+    branches: [develop]
+    paths:
+      - '.github/workflows/rc66-encoder-qa.yml'
+      - 'tests/rc66_encoder_qa.py'
+      - 'index.html'
+      - 'setup-ffmpeg.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -29,7 +36,6 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - name: Install QA tools
         run: |
@@ -39,10 +45,11 @@ jobs:
           .qa-venv/bin/pip install playwright==1.51.0
           .qa-venv/bin/playwright install --with-deps chromium
           if [ "${{ matrix.browser }}" = chrome ]; then .qa-venv/bin/playwright install chrome; fi
-      - name: Build exact baseline vendor package
+      - name: Build exact checked-out candidate vendor package
         run: |
           mkdir -p evidence runtime
           git rev-parse HEAD > evidence/checked-out-sha.txt
+          test "$(cat evidence/checked-out-sha.txt)" = "$GITHUB_SHA"
           sha256sum index.html setup-ffmpeg.py > evidence/source-sha256.txt
           set -o pipefail
           python3 setup-ffmpeg.py 2>&1 | tee evidence/vendor-setup.log
