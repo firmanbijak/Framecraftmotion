@@ -1,5 +1,5 @@
 """Issue #29 native candidate QA; system ffprobe is QA-only, never distributed."""
-import argparse, functools, hashlib, http.server, json, os, pathlib, ssl, subprocess, threading, traceback
+import argparse, base64, functools, hashlib, http.server, json, os, pathlib, platform, ssl, subprocess, tempfile, threading, traceback
 from fractions import Fraction
 from playwright.sync_api import sync_playwright
 
@@ -44,6 +44,28 @@ def probe(path,w,h,fps,count,engine=None):
     assert s["codec_name"] in (("h264",) if a.format=="mp4" else ("vp8","vp9")),s["codec_name"]
     subprocess.run(["ffmpeg","-v","error","-xerror","-i",str(path),"-f","null","-"],check=True)
     return {"frames":len(pts),"target_frames":count,"target_duration":count/fps,"duration":duration,"container":names,"timing_mode":"exact" if engine=="webcodecs" else "realtime_observed","fps_metadata":fps_values,"max_pts_error_s":max_error,"codec":s["codec_name"],"sha256":sha(path)}
+def inspect_rejected_avc(raw):
+    # Synthetic recorder chunks only; no browser download, no project write,
+    # no media retained in evidence artifacts. Parse decoder configuration and SPS.
+    with tempfile.TemporaryDirectory(prefix="native-avc-qa-") as tmp:
+        sample=pathlib.Path(tmp)/"synthetic.mp4"
+        sample.write_bytes(raw)
+        data=json.loads(subprocess.check_output(["ffprobe","-v","error","-select_streams","v:0","-show_streams","-show_data","-of","json",str(sample)],text=True))
+        stream=data["streams"][0]
+        assert stream["codec_name"]=="h264",stream["codec_name"]
+        extradata=b"".join(bytes.fromhex(line.split(":",1)[1].strip().split("  ",1)[0]) for line in stream["extradata"].splitlines() if ":" in line)
+        assert len(extradata)>=7 and extradata[0]==1,"Expected AVCDecoderConfigurationRecord"
+        pos=6
+        sps=[]
+        for _ in range(extradata[5]&31):
+            assert pos+2<=len(extradata)
+            size=int.from_bytes(extradata[pos:pos+2],"big");pos+=2
+            nal=extradata[pos:pos+size];pos+=size
+            assert size>=4 and len(nal)==size and nal[0]&31==7,"Invalid SPS NAL"
+            sps.append({"profile_idc":nal[1],"constraint_byte":nal[2],"level_idc":nal[3],"sha256":hashlib.sha256(nal).hexdigest()})
+        assert sps,"No SPS in AVC config"
+        subprocess.run(["ffmpeg","-v","error","-xerror","-i",str(sample),"-f","null","-"],check=True)
+        return {"codec":stream["codec_name"],"codec_tag":stream.get("codec_tag_string"),"profile":stream.get("profile"),"level":stream.get("level"),"width":stream["width"],"height":stream["height"],"avcC":{"profile_idc":extradata[1],"constraint_byte":extradata[2],"level_idc":extradata[3]},"sps":sps,"bytes":len(raw),"sha256":hashlib.sha256(raw).hexdigest(),"independent_decode":"PASS","retention":"temporary synthetic bytes deleted; not a published export"}
 pw=browser=None
 try:
     result["source_sha256"]=sha(root/"index.html")
@@ -62,6 +84,7 @@ try:
     try:
         browser=pw.chromium.launch(channel=a.browser)
         result["browser"]=browser.version
+        result["platform"]={"os":platform.system(),"release":platform.release(),"machine":platform.machine(),"hardware_encoder":"unknown; MediaRecorder does not expose actual encoder implementation"}
         # Trust bypass ONLY for self-signed local test certificate; no public deployment.
         page=browser.new_page(ignore_https_errors=True,accept_downloads=True)
         page.on("console",lambda m:result["console"].append({"type":m.type,"text":m.text}))
@@ -147,6 +170,19 @@ try:
             observed=[]
             def collect_download(d): observed.append(d)
             page.on("download",collect_download)
+            if a.format=="mp4":
+                # Observe actual dataavailable chunks before the production guard.
+                # Do not modify the requested MIME, recording, validation or output path.
+                result["pre_start_capability"]=page.evaluate("""async fmt=>{const p=await chooseVideoPath(fmt,480,854,24,1000000);return {requestedMime:p.mime,supported:MediaRecorder.isTypeSupported(p.mime),phase:'before UI start'}}""",a.format)
+                page.evaluate("""()=>{const original=MediaRecorder.prototype.start;
+                    window.qaRejectedChunks=[];window.qaRecorderStarts=[];
+                    MediaRecorder.prototype.start=function(...args){
+                      qaRecorderStarts.push({mimeBeforeStart:this.mimeType,supported:MediaRecorder.isTypeSupported(this.mimeType)});
+                      this.addEventListener('dataavailable',e=>{if(e.data.size)qaRejectedChunks.push(e.data)});
+                      return original.apply(this,args)
+                    };
+                    window.qaRestoreRecorderStart=()=>{MediaRecorder.prototype.start=original};
+                }""")
             def snapshot():
                 return page.evaluate("""()=>({message:$('videoStatus').textContent,controlsRestored:['videoEngine','videoFormat','videoResolution','videoFPS','videoScope','downloadVideoBtn','checkFramesBtn'].every(id=>!$(id).disabled),cancelHidden:$('cancelVideoBtn').hidden,noPartial:readyVideoURL===null&&$('videoDownloadFallback').hidden&&!$('videoDownloadFallback').hasAttribute('href'),captureFrames:document.querySelectorAll('iframe[aria-hidden=true]').length})""")
             def await_download():
@@ -157,6 +193,16 @@ try:
             page.locator("#downloadVideoBtn").click()
             page.wait_for_function("exportController===null",timeout=60000)
             state=snapshot()
+            if a.format=="mp4":
+                page.evaluate("qaRestoreRecorderStart()")
+                result["recorder_start_evidence"]=page.evaluate("qaRecorderStarts")
+                try:
+                    encoded=page.evaluate("""async()=>{const parts=qaRejectedChunks;window.qaRejectedChunks=[];const bytes=new Uint8Array(await new Blob(parts).arrayBuffer());if(!bytes.length||bytes.length>16*1024*1024)throw Error('Synthetic evidence size invalid');let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(binary)}""")
+                    result["synthetic_bitstream_probe"]=inspect_rejected_avc(base64.b64decode(encoded,validate=True))
+                    del encoded
+                except Exception:
+                    result["synthetic_bitstream_probe"]={"status":"NOT_ESTABLISHED","error":traceback.format_exc()}
+                save()
             attempt=result["recorder_ui_attempt"]={"state":state,"projectUnchanged":page.evaluate("JSON.stringify(project)")==before}
             assert result["recorder_mime_evidence"],"No pre-validation MIME observation"
             assert state["controlsRestored"] and state["cancelHidden"] and state["captureFrames"]==0 and attempt["projectUnchanged"],attempt
@@ -188,6 +234,7 @@ try:
                     save()
                 raise AssertionError(primary)
             assert "selesai" in state["message"] and "MediaRecorder" in state["message"],attempt
+            if a.format=="mp4": assert result["synthetic_bitstream_probe"].get("independent_decode")=="PASS",result["synthetic_bitstream_probe"]
             target=out/f"recorder-ui-initial.{a.format}"
             await_download().save_as(target)
             attempt["independent_probe"]=probe(target,480,854,24,24)
