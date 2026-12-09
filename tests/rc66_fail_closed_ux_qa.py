@@ -56,6 +56,28 @@ try:
                 page.evaluate("$('renderBtn').click()")
             def preview_blocked():
                 return page.evaluate("""()=>({tag:$('previewTag').textContent,ready,sceneError,playing,frame:!!frame,message:$('renderStatus').textContent})""")
+            def framecheck_button():
+                panel=page.locator("#exportReadiness")
+                summary=page.locator("#exportReadiness > summary")
+                assert panel.count()==1 and summary.count()==1
+                assert summary.is_visible() and summary.is_enabled()
+                if not panel.evaluate("(el)=>el.open"):
+                    summary.click()
+                assert panel.evaluate("(el)=>el.open")
+                button=page.locator("#checkFramesBtn")
+                assert button.count()==1 and button.is_visible() and button.is_enabled()
+                return button
+            # Bounded navigation preflight on the full app before functional tests.
+            set_code(benign)
+            panel=page.locator("#exportReadiness")
+            summary=page.locator("#exportReadiness > summary")
+            assert not panel.evaluate("(el)=>el.open")
+            assert panel.locator("summary").count()==2
+            assert not page.locator("#checkFramesBtn").is_visible()
+            framecheck_button()
+            r["navigation_smoke"]={"status":"PASS","descendant_summaries":2,"direct_summaries":summary.count(),"opened":True,"button_visible_enabled":True}
+            summary.click()
+            assert not panel.evaluate("(el)=>el.open")
             before=set_code(fixture("preview",True));click_render()
             page.wait_for_function("$('previewTag').textContent==='BLOCKED'",timeout=8000)
             state=preview_blocked()
@@ -70,14 +92,6 @@ try:
             assert page.evaluate("JSON.stringify(project)")==safe
             r["cases"].append({"name":"explicit corrected preview retry","status":"PASS"})
             before=set_code(fixture("framecheck"))
-            def framecheck_button():
-                panel=page.locator("#exportReadiness")
-                if not panel.evaluate("(el)=>el.open"):
-                    panel.locator("summary").click()
-                assert panel.evaluate("(el)=>el.open")
-                button=page.locator("#checkFramesBtn")
-                assert button.is_visible() and button.is_enabled()
-                return button
             start=time.monotonic();framecheck_button().click()
             page.wait_for_function("frameCheckController===null",timeout=12000)
             elapsed=round((time.monotonic()-start)*1000)
