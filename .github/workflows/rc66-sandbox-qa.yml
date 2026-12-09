@@ -1,0 +1,32 @@
+name: RC66 isolated sandbox and bridge QA
+on:
+  pull_request:
+    branches: [develop]
+    paths: ['index.html', 'tests/rc66_sandbox_qa.py', '.github/workflows/rc66-sandbox-qa.yml']
+  push:
+    branches: [develop]
+    paths: ['index.html', 'tests/rc66_sandbox_qa.py', '.github/workflows/rc66-sandbox-qa.yml']
+permissions:
+  contents: read
+jobs:
+  sandbox:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install browser
+        run: |
+          python3 -m venv .qa-venv
+          .qa-venv/bin/pip install playwright==1.51.0
+          .qa-venv/bin/playwright install --with-deps chromium
+      - name: Run synthetic loopback-only QA
+        run: .qa-venv/bin/python tests/rc66_sandbox_qa.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: rc66-sandbox-qa
+          path: evidence/sandbox/result.json
+          if-no-files-found: warn
+          retention-days: 30
