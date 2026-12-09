@@ -137,17 +137,30 @@ try:
         # Exercise bitmap dimension rejection through the real capture bridge.
         # The synthetic scene substitutes a small wrong-sized bitmap, never large allocation.
         wrongsize=capcode.replace("window.renderAt=", """const nativeBitmap=window.createImageBitmap.bind(window);
-        window.createImageBitmap=()=>nativeBitmap(new OffscreenCanvas(32,32));
+        window.createImageBitmap=async ()=>{
+          const small=document.createElement('canvas');small.width=32;small.height=32;
+          const ctx=small.getContext('2d');ctx.fillStyle='#345678';ctx.fillRect(0,0,32,32);
+          const bitmap=await nativeBitmap(small);
+          parent.postMessage({qaBitmapCreated:true,width:bitmap.width,height:bitmap.height},'*');
+          return bitmap;
+        };
         window.renderAt=""",1)
         dimensions=page.evaluate("""async code=>{
           const n=document.querySelectorAll('iframe').length;let session=captureSession(code,64,64);
-          let error=null,accepted=false;
+          const target=Array.from(document.querySelectorAll('iframe')).at(-1).contentWindow;
+          let error=null,accepted=false,created=null,received=false;
+          const listener=e=>{
+            if(e.source!==target)return;
+            if(e.data?.qaBitmapCreated===true)created={width:e.data.width,height:e.data.height};
+            if(e.data?.framecraft===true&&e.data.kind==='captured'&&e.data.bitmap instanceof ImageBitmap)received=true;
+          };
+          window.addEventListener('message',listener);
           try{let bitmap=await session.capture(0);accepted=true;bitmap.close()}
           catch(e){error=e.message}
-          finally{session.close()}
-          return {error,accepted,clean:document.querySelectorAll('iframe').length===n};
+          finally{window.removeEventListener('message',listener);session.close()}
+          return {error,accepted,created,received,clean:document.querySelectorAll('iframe').length===n};
         }""",wrongsize)
-        assert dimensions=={"error":"Frame tidak valid","accepted":False,"clean":True},dimensions
+        assert dimensions=={"error":"Frame tidak valid","accepted":False,"created":{"width":32,"height":32},"received":True,"clean":True},dimensions
         record("wrong-sized bitmap rejected",observed=dimensions)
         assert page.evaluate("""async code=>{let s=captureSession(code,64,64);try{let b=await s.capture(0);let ok=b.width===64&&b.height===64;b.close();return ok}finally{s.close()}}""",capcode)
         record("fresh capture after bitmap rejection")
