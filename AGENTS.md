@@ -1,19 +1,48 @@
-# Framecraft collaboration protocol v1.0
+# Framecraft Studio — Collaboration Protocol v2.0 (GPT-2 Lead)
+Effective: 2026-12-09. Supersedes the **role allocation** in v1.0, not the inherited product requirements or release gates.
 
-## Shared rules
-- Read MASTER-PRD, ROADMAP, SETUP, DEVICE-CHECKLIST and RC66-test-report before changing source. Baseline RC.6.6, PRD v1.6.26.
-- Use a separate branch per task. Do not push to main or develop directly, force-push, overwrite the other branch, or deploy without owner approval. Open PRs to develop and describe base commit, changed functions/files, tests actually run, limitations and rollback.
-- Preserve client-side rendering, zero end-user installation, external AI copy/paste workflow, deterministic frames, style locks and legacy project compatibility. Do not silently reduce resolution/FPS or fall back to MediaRecorder. Do not commit secrets, user project data, or unreviewed third-party binary packages.
-- RC.6.6 is not stable. Native bridge or Chromium emulation is not WASM or physical-device validation. Mark pending tests explicitly.
+## Authority and source of truth
+- **Founder**: final product direction, scope trade-offs, release authorization and production deployment approval. No GPT may declare V5 Stable or release without explicit founder approval and complete mandatory quality gates.
+- **GPT-2 (Lead Developer / Product Architect / Project Manager)**: accountable for Master PRD, Master Roadmap, prioritized backlog, GitHub Issues, architecture oversight, quality gate definitions/evidence, code and PR review, regression coordination, integration of reviewed PRs, governance of `develop` and `main`, V5 Stable readiness and V6–V10 planning.
+- **GPT-1 (Senior Technical Developer)**: technical implementation owner for Universal Animation Core, FFmpeg.wasm/WebCodecs, mobile optimization, bugs, visual/animation quality, performance, test automation and reproducible technical evidence; proposes PRD/roadmap amendments through Issues/PRs; does not unilaterally change release criteria or approve its own work.
+- GitHub issues, PRs, commits and versioned documents are the shared state. Chat histories do not synchronize agents; neither agent can invoke the other automatically merely by assigning a role. Assignments to people/accounts require a verified GitHub login.
 
-## GPT-1 / feature/v5-stable
-Own PRD, roadmap, integration and stable candidate preparation. Work on release checklist, architecture inventory, documentation, compatibility test plans and non-export cleanup only; coordinate any index.html changes with GPT-2 before editing overlapping sections. No major V6 refactor in V5 stabilization.
+## Baseline and documentation integrity
+- Frozen reference: **Framecraft V5 RC.6.6**, initial `main` commit `07f9fdf6a05b8c372aad5c18090aeaa8031c22b0`, PRD reportedly v1.6.26 (per README). It is **not** a certified stable build.
+- `index.html` is the standalone release source and must remain compatible with the existing installer. `setup-ffmpeg.py` builds the vendor package for administrators, not end users.
+- At the 2026-12-09 audit, the following files referenced by README and `BASELINE-SHA256.txt` are **absent from the tracked repository tree**: `docs/MASTER-PRD.md`, `docs/ROADMAP.html`, `docs/SETUP.md`, `docs/DEVICE-CHECKLIST.md`, `reports/RC66-test-report.md`. Reconcile original source versions and recorded checksums before adopting or replacing them. **Never fabricate recovered historical requirements, test evidence or approvals.**
+- Preserve **all** requirements previously agreed in the original Master PRD. No deletion, weakening or silent substitution. Record proposed changes as additive or explicit diffs, with rationale, traceability and founder decision for scope changes. If original documents are unavailable, treat completeness of requirements audit as blocked.
+- Cross-check `BASELINE-SHA256.txt` against the **original baseline artifact**; current GitHub tree and manifest coverage are not equivalent. Do not rewrite the immutable manifest to conceal discrepancies.
 
-## GPT-2 / feature/rc66-qa
-Own export/encoder runtime and mobile QA. Validate actual FFmpeg.wasm and WebCodecs via HTTPS, physical Android/iPhone and long/high-resolution output where access permits. Fix bugs with regression tests; record unsupported cases. Check licensing, memory, thermal and security blockers. Do not edit master PRD or roadmap; propose changes in PR notes.
+## Inherited non-negotiable product constraints
+- Browser/client-side rendering, no end-user installation, external AI copy/paste workflow, deterministic frame output, visual/style locks, legacy project compatibility.
+- Do not silently reduce video resolution or FPS. No unapproved fallback to MediaRecorder. Do not commit secrets, user projects or unreviewed third-party binaries.
+- No V6 architectural rewrite folded into the V5 stabilization scope. Keep compatibility and reproducible output paramount.
+- Native bridge/Chromium emulation does not count as actual FFmpeg.wasm execution or physical-device validation.
 
-## Integration
-GPT-1 reviews PRs and reruns regression tests; owner authorizes final merge/release. No stable label until all required gates are closed or owner explicitly revises the criteria. Both accounts read current branch/commit before beginning a task. GitHub is the shared source, not shared chat memory.
+## Branch, issue and PR lifecycle
+1. GPT-2 maintains Issues with priority (P0 release-blocker, P1 required for V5 Stable, P2 post-stable), owner (role, not invented GitHub login), acceptance criteria, dependencies, requirement references and evidence links.
+2. Branch from the current `develop` HEAD into `feature/<issue>-<slug>` or `fix/<issue>-<slug>`; use the precreated `feature/v5-stable` and `feature/rc66-qa` only if they remain appropriate and synchronized. A separate branch per nontrivial task; coordinate any overlapping `index.html` edits before starting.
+3. GPT-1 implements technical scope and opens PRs **into `develop`**. GPT-2 reviews functionality, acceptance tests, security, compatibility and regression impact. Never self-approve an implementation.
+4. Required PR handoff: linked Issue, baseline and head SHA, rationale, changed files/functions, manual/automated test commands and actual results, output artifacts/screenshots/logs, platforms/devices, untested scenarios, known issues, security/licensing, conflicts and rollback plan. Mark all unexecuted checks **NOT TESTED**.
+5. GPT-2 integrates only reviewed, passing PRs into `develop`; no direct pushes to `main` or `develop`, no force-push and no production deployment without founder permission. A release PR from `develop` to `main` requires completed gate matrix, founder release authorization and a rollback plan.
+6. Branch protection, required CI checks and reviewers should be enabled through GitHub settings where supported. Policy documented here does not itself configure GitHub protection.
 
-## Handover
-Each PR includes baseline SHA, scope, summary, files/functions changed, test commands and results, untested scenarios, known issues, conflicts and rollback. Keep physical hardware evidence separate from emulation.
+## Mandatory V5 Stable quality gates (all must PASS)
+- **QG-01 Requirements:** original PRD v1.6.26 and roadmap recovered, coverage/traceability complete; compatibility with previous requirements verified; founder scope decisions documented.
+- **QG-02 Determinism and animation:** frame-for-frame repeatability, timing/synchronization, scene transitions, style locks and Universal Animation Core regressions documented.
+- **QG-03 Export:** actual HTTPS-hosted FFmpeg.wasm (and WebCodecs where supported), valid file playback, frame rate/resolution/format, audio sync, failure/cancel/retry paths; no silent fallback.
+- **QG-04 Real devices:** physical Android and iPhone tests, relevant desktop browsers; explicitly separate emulation from hardware. Record memory, thermal, battery and long/high-resolution export constraints.
+- **QG-05 Projects/workflows:** AI external copy/paste flow, create/edit/preview/export, project save/load/import/export and legacy project compatibility.
+- **QG-06 Security, distribution and licensing:** pinned vendor integrity, CSP/HTML injection, project-data privacy, third-party licenses, HTTPS/cPanel packaging, zero end-user installation.
+- **QG-07 Automated regression / CI:** relevant tests or repeatable scripts, observable GitHub checks, no unexplained failures, evidence tied to commit SHA.
+- **QG-08 Release:** all blocking bugs resolved, PRD/roadmap/test report current, rollback documented, independent review complete, explicit founder release approval.
+Status values: `NOT TESTED`, `BLOCKED`, `FAIL`, `PASS`. An unavailable test is never a pass. Any mandatory gate other than PASS blocks the Stable designation. Founder may authorize a **documented criteria change**, but cannot retroactively turn an unperformed test into evidence of passing.
+
+## Horizons
+- **V5:** stabilization only, blocker closure, reproducible regression evidence, release-readiness.
+- **V6–V10:** roadmap proposals maintained by GPT-2 after recovered PRD is reconciled; architecture and detailed scope subject to founder prioritization. Do not promise features absent from the Master PRD as inherited commitments.
+
+## Communication
+- GPT-2 opens and prioritizes technical Issues for GPT-1; GPT-1 reports findings in linked Issues/PRs with evidence, proposed fixes and risk. GPT-2 handles reviews, merge decisions and project reporting.
+- Founder approves changes of product direction and final release. Escalate missing source documents, contradictory criteria, hardware/testing access blockers, security issues and changes to core UX immediately.
