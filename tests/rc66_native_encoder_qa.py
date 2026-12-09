@@ -145,6 +145,35 @@ try:
             record["independent_probe"]=probe(target,480,854,fps,round(fps*seconds))
             record["status"]="PASS";save()
         assert page.evaluate("JSON.stringify(project)")==before,"project changed"
+        # Exercise actual Studio buttons and export ownership, not just encoder calls.
+        page.evaluate("""()=>{pause();destroyFrame();project.name='Native UI cancellation QA';project.ratio='9:16';project.scenes=[{...makeScene(1),duration:9,transition:'Hard cut',code:demoCode(1)}];selected=0;globalTime=0;updateLists();goStep(5);clearTimeout(saveTimer);save();}""")
+        for k,v in {"videoScope":"all","videoEngine":a.engine,"videoFormat":a.format,"videoResolution":"854","videoFPS":"24"}.items():
+            page.locator("#"+k).select_option(v)
+        ui_before=page.evaluate("JSON.stringify(project)")
+        ui_downloads=[]
+        page.on("download",lambda d:ui_downloads.append(d.suggested_filename))
+        ui=result["ui_cancel_recovery"]={"status":"NOT TESTED"}
+        page.locator("#downloadVideoBtn").click()
+        page.wait_for_function("""()=>exportController!==null&&Number($('videoProgress').value)>=1&&Number($('videoProgress').value)<Number($('videoProgress').max)""",timeout=30000)
+        ui["active"]=page.evaluate("""()=>({progress:Number($('videoProgress').value),total:Number($('videoProgress').max),busy:!!exportController,locked:['videoEngine','videoFormat','videoResolution','videoFPS','videoScope','downloadVideoBtn','checkFramesBtn'].every(id=>$(id).disabled),cancelVisible:!$('cancelVideoBtn').hidden})""")
+        assert ui["active"]["busy"] and ui["active"]["locked"] and ui["active"]["cancelVisible"],ui
+        page.locator("#cancelVideoBtn").click()
+        page.wait_for_function("exportController===null",timeout=30000)
+        ui["cancelled"]=page.evaluate("""()=>({message:$('videoStatus').textContent,controlsRestored:['videoEngine','videoFormat','videoResolution','videoFPS','videoScope','downloadVideoBtn','checkFramesBtn'].every(id=>!$(id).disabled),cancelHidden:$('cancelVideoBtn').hidden,noPartial:readyVideoURL===null&&$('videoDownloadFallback').hidden&&!$('videoDownloadFallback').hasAttribute('href'),captureFrames:document.querySelectorAll('iframe[aria-hidden=true]').length})""")
+        assert "Ekspor dibatalkan" in ui["cancelled"]["message"],ui
+        assert ui["cancelled"]["controlsRestored"] and ui["cancelled"]["cancelHidden"] and ui["cancelled"]["noPartial"] and ui["cancelled"]["captureFrames"]==0,ui
+        assert not ui_downloads and page.evaluate("JSON.stringify(project)")==ui_before,ui
+        with page.expect_download(timeout=600000) as dl:
+            page.locator("#downloadVideoBtn").click()
+            page.wait_for_function("exportController===null",timeout=600000)
+        ui_target=out/f"ui-recovery-{a.engine}.{a.format}"
+        dl.value.save_as(ui_target)
+        ui["retry"]=page.evaluate("""async()=>({message:$('videoStatus').textContent,mime:(await (await fetch(readyVideoURL)).blob()).type,controlsRestored:['videoEngine','videoFormat','videoResolution','videoFPS','videoScope','downloadVideoBtn','checkFramesBtn'].every(id=>!$(id).disabled),cancelHidden:$('cancelVideoBtn').hidden,captureFrames:document.querySelectorAll('iframe[aria-hidden=true]').length,fallbackVisible:!$('videoDownloadFallback').hidden})""")
+        assert "selesai" in ui["retry"]["message"] and expected in ui["retry"]["message"],ui
+        assert ui["retry"]["mime"]=="video/"+a.format and ui["retry"]["controlsRestored"] and ui["retry"]["cancelHidden"] and ui["retry"]["captureFrames"]==0 and ui["retry"]["fallbackVisible"],ui
+        assert len(ui_downloads)==1 and page.evaluate("JSON.stringify(project)")==ui_before,ui
+        ui["independent_probe"]=probe(ui_target,480,854,24,216)
+        ui["status"]="PASS";save()
         assert not result["page_errors"],result["page_errors"]
         assert not any("vendor/" in x.lower() or "ffmpeg" in x.lower() for x in result["http_requests"]),result["http_requests"]
         result["status"]="PASS"
