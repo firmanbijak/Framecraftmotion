@@ -134,9 +134,26 @@ try:
         record("active capture cancellation after request receipt",observed=active)
         assert page.evaluate("""async code=>{let s=captureSession(code,64,64);try{let b=await s.capture(0);let ok=b.width===64;b.close();return ok}finally{s.close()}}""",capcode)
         record("recovery after active cancellation")
+        # Exercise bitmap dimension rejection through the real capture bridge.
+        # The synthetic scene substitutes a small wrong-sized bitmap, never large allocation.
+        wrongsize=capcode.replace("window.renderAt=", """const nativeBitmap=window.createImageBitmap.bind(window);
+        window.createImageBitmap=()=>nativeBitmap(new OffscreenCanvas(32,32));
+        window.renderAt=""",1)
+        dimensions=page.evaluate("""async code=>{
+          const n=document.querySelectorAll('iframe').length;let session=captureSession(code,64,64);
+          let error=null,accepted=false;
+          try{let bitmap=await session.capture(0);accepted=true;bitmap.close()}
+          catch(e){error=e.message}
+          finally{session.close()}
+          return {error,accepted,clean:document.querySelectorAll('iframe').length===n};
+        }""",wrongsize)
+        assert dimensions=={"error":"Frame tidak valid","accepted":False,"clean":True},dimensions
+        record("wrong-sized bitmap rejected",observed=dimensions)
+        assert page.evaluate("""async code=>{let s=captureSession(code,64,64);try{let b=await s.capture(0);let ok=b.width===64&&b.height===64;b.close();return ok}finally{s.close()}}""",capcode)
+        record("fresh capture after bitmap rejection")
         assert not r["page_errors"],r["page_errors"]
         r["status"]="SCOPED_PASS"
-        r["not_tested"]=["self/top navigation containment","same-frame bridge impersonation with matching request","bitmap rejection boundaries","CPU starvation","physical devices","other browser engines","production hosting"]
+        r["not_tested"]=["self/top navigation containment","same-frame bridge impersonation with matching request","other bitmap rejection boundaries","CPU starvation","physical devices","other browser engines","production hosting"]
         c.close();b.close()
 except Exception:r["error"]=traceback.format_exc()
 finally:save();print(json.dumps(r),flush=True)
