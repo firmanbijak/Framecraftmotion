@@ -1,0 +1,28 @@
+name: RC66 host policy feasibility experiment
+on:
+  pull_request:
+    branches: [develop]
+    paths: ['tests/rc66_host_policy_qa.py', '.github/workflows/rc66-host-policy-qa.yml']
+permissions:
+  contents: read
+jobs:
+  experiment:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install browser
+        run: |
+          python3 -m venv .qa-venv
+          .qa-venv/bin/pip install playwright==1.51.0
+          .qa-venv/bin/playwright install --with-deps chromium
+      - name: Isolated host policy experiment
+        run: .qa-venv/bin/python tests/rc66_host_policy_qa.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: rc66-host-policy-experiment
+          path: evidence/host-policy/result.json
+          retention-days: 30
