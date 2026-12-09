@@ -1,3 +1,13 @@
+# Native V5 — operating overlay (PRD v1.6.27; Issue #35)
+
+**Current candidate procedure takes precedence over the historical RC.6.6 hybrid instructions below.** FFmpeg.wasm is deferred from V5 distribution; no vendor installation, automatic WASM fallback or download. Historical license/provenance FAIL remains recorded. No user installation, no server encoding. Internal isolated QA only: `python setup-native.py --qa-only` produces `framecraft-v5-native-qa-only.zip` (three allowlisted files, no dependencies, distribution_approved=false); default invocation refuses. Never deploy/distribute this or an old QA ZIP. Public release packaging is not approved.
+
+Auto selects a supported native WebCodecs candidate; explicit MP4/WebM must not silently change format. Quick Export (MediaRecorder) requires explicit selection, supported MIME and matching reported container; display browser-reported codec or unknown, never infer from container, and measured realtime timing (not frame-exact). Codec disclosure correction is tracked by Issue #36; do not claim it passed before verification. Native H.264 MP4 and VP8 WebM have scoped CI evidence; VP9 remains untested. Use only authorized isolated QA or approved trusted HTTPS staging; actual hosting certification is pending. Local/offline execution behavior remains unchanged; security policy approval separate.
+
+Video > Uji ekspor perangkat: native WebCodecs MP4/WebM, synthetic 480x854/24fps/1s decode and seek .9s. Save JSON manually; no project data or automatic upload. Explicit Quick Export is tested separately via actual Video export, not this precise diagnostic. Unsupported, cancellation, retry, long/high-resolution, physical devices, real AI, privacy/hosting and creative acceptance require evidence. Keep backup JSON and existing mobile presets/guardrails; no silent downgrade. See DEVICE-CHECKLIST native overlay. All material below is retained historical reference, not current native setup instruction.
+
+---
+
 # Framecraft RC.6.6 — Hybrid Export (experimental)
 
 Paket ini **belum berisi binary FFmpeg.wasm**. Akses npm diblokir di lingkungan build. WebCodecs tetap tersedia pada browser yang mendukung. FFmpeg.wasm membutuhkan pemasangan vendor satu kali oleh administrator, bukan oleh pengguna aplikasi. Tidak ada encoding server maupun API AI.
