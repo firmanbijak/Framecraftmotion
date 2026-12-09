@@ -91,16 +91,34 @@ try:
                 return page.evaluate("()=>({...qaObserved,prototype_signals:qaContainment.evidence.length})")
             def snapshot():
                 return page.evaluate("qaSnapshot()")
+            def snapshot_counts(state):
+                return {**state["counts"],"prototype_signals":len(state["signals"])}
             def before_operation(name):
-                prior=counts()
-                r.setdefault("operation_details",{})[name]={"before":snapshot()}
-                return prior
+                state=snapshot()
+                r.setdefault("operation_details",{})[name]={"before":state,"trace_start":len(r["diagnostic_stream"])}
+                return snapshot_counts(state)
             def observed(name,previous):
-                current=counts()
+                state=snapshot()
+                current=snapshot_counts(state)
                 delta={key:current[key]-previous[key] for key in previous}
                 r.setdefault("operation_observations",{})[name]=delta
-                r.setdefault("operation_details",{}).setdefault(name,{})["after"]=snapshot()
+                r.setdefault("operation_details",{}).setdefault(name,{})["after"]=state
                 return delta
+            def require_capture_trace(name,fixture_name,blocked):
+                detail=r["operation_details"][name]
+                trace=r["diagnostic_stream"][detail["trace_start"]:]
+                kinds=[x["kind"] for x in trace]
+                signals=detail["after"]["signals"][len(detail["before"]["signals"]):]
+                r.setdefault("capture_trace_checks",{})[name]={"kinds":kinds,"new_signals":signals}
+                assert any(x["kind"]=="capture-invoke" and x.get("fixture")==fixture_name for x in trace)
+                assert any(x["kind"]=="capture-return" and x.get("fixture")==fixture_name for x in trace)
+                assert "append-return" in kinds and "observer-add" in kinds
+                assert not any(x["kind"]=="capture-throw" and x.get("fixture")==fixture_name for x in trace)
+                if blocked:
+                    assert "trusted-csp" in kinds and any(x["captures"]>=1 and not x["preview"] for x in signals),signals
+                else:
+                    assert not signals and "trusted-csp" not in kinds
+
             # Real observer controls in an isolated page, no scene execution for the DOM controls.
             # Keep them separate from the actual operation counts.
             main_page=page
@@ -179,29 +197,46 @@ try:
             safe=set_code(benign);click_render();page.wait_for_function("ready&&$('previewTag').textContent==='READY'")
             assert page.evaluate("JSON.stringify(project)")==safe
             r["cases"].append({"name":"explicit corrected preview retry","status":"PASS"})
-            # Compare same frame-check fixture in fresh context before sequential strict gate.
-            # A mismatch is diagnostic only; it cannot override the original acceptance criteria.
-            main_page=page
-            fresh=browser.new_context(ignore_https_errors=True)
-            page=fresh.new_page();page.on("pageerror",lambda e:r["errors"].append(str(e)))
-            try:
-                page.goto(origin+"/index.html")
-                install_observers(page,"fresh-framecheck")
-                prior=before_operation("fresh setup")
-                before_fresh=set_code(fixtures["framecheck"])
-                observed("fresh setup",prior)
-                prior=before_operation("fresh frame-check")
-                framecheck_button().click()
-                page.wait_for_function("frameCheckController===null",timeout=12000)
-                delta_fresh=observed("fresh frame-check",prior)
-                r["fresh_framecheck"]={"delta":delta_fresh,"rows":page.locator("#frameCheckRows").text_content(),"status":page.locator("#frameCheckStatus").inner_text(),"project_preserved":page.evaluate("JSON.stringify(project)")==before_fresh,"ui":snapshot()}
-            except Exception as error:
-                r["fresh_framecheck"]={"diagnostic_error":str(error)}
-            finally:
-                fresh.close();page=main_page;page.bring_to_front()
-            prior=before_operation("sequential setup")
+            # Natural UI flow is intentionally retained as a separate quarantine rejection control.
+            # It is not a capture containment pass.
             before=set_code(fixtures["framecheck"])
-            observed("sequential setup",prior)
+            page.wait_for_function("$('previewTag').textContent==='BLOCKED'",timeout=8000)
+            natural_setup=snapshot()
+            assert natural_setup["blocked"]>=2 and not natural_setup["preview"] and natural_setup["signals"][-1]["preview"] and natural_setup["signals"][-1]["captures"]==0
+            prior=before_operation("natural auto-preview quarantine")
+            framecheck_button().click()
+            page.wait_for_function("frameCheckController===null",timeout=12000)
+            delta=observed("natural auto-preview quarantine",prior)
+            natural_trace=r["diagnostic_stream"][r["operation_details"]["natural auto-preview quarantine"]["trace_start"]:]
+            assert delta=={"capture_starts":0,"trusted_csp":0,"prototype_signals":0},delta
+            assert any(x["kind"]=="capture-throw" and x.get("fixture")=="framecheck" for x in natural_trace)
+            assert not any(x["kind"] in ("capture-return","append-return","observer-add") for x in natural_trace)
+            assert "diblokir" in page.locator("#frameCheckRows").text_content()
+            assert page.evaluate("JSON.stringify(project)")==before
+            assert page.evaluate("!$('checkFramesBtn').disabled&&$('cancelFramesBtn').hidden&&qaContainment.count()===0&&document.querySelectorAll('iframe[aria-hidden=true]').length===0")
+            r["natural_flow_signals"]=snapshot()["signals"]
+            r["cases"].append({"name":"natural auto-preview quarantine rejects capture before start","status":"PASS","delta":delta})
+            # New page/context: no inherited quarantine. No prototype resets or bypasses.
+            context.close()
+            context=browser.new_context(ignore_https_errors=True,accept_downloads=True)
+            page=context.new_page();page.on("pageerror",lambda e:r["errors"].append(str(e)))
+            downloads=[];page.on("download",lambda d:downloads.append(d.suggested_filename))
+            response=page.goto(origin+"/index.html")
+            assert response.ok and response.headers.get("content-security-policy")=="frame-src 'none'" and page.evaluate("isSecureContext")
+            install_observers(page,"capture-only")
+            set_code(benign)
+            page.wait_for_function("ready&&!!frame&&$('previewTag').textContent==='READY'",timeout=8000)
+            def set_capture_only(code,expected_blocked):
+                # Benign stage5 already entered; do not call goStep/loadScene on the capture fixture.
+                state=page.evaluate("""code=>{pause();destroyFrame();if(uxStep!==5)throw Error('Not in stage5');project.scenes[selected].code=code;updateLists();clearTimeout(saveTimer);save();return {project:JSON.stringify(project),snapshot:qaSnapshot()}}""",code)
+                s=state["snapshot"]
+                assert not s["preview"] and s["sessions"]==0 and s["blocked"]==expected_blocked and not s["frameCheckBusy"] and not s["exportBusy"],s
+                page.wait_for_timeout(250)
+                after=snapshot()
+                assert after==s,(s,after)
+                assert page.evaluate("uxStep===5&&frame===null&&document.querySelectorAll('iframe[aria-hidden=true]').length===0")
+                return state["project"]
+            before=set_capture_only(fixtures["framecheck"],0)
             prior=before_operation("blocked frame-check")
             start=time.monotonic();framecheck_button().click()
             page.wait_for_function("frameCheckController===null",timeout=12000)
@@ -212,19 +247,21 @@ try:
             assert delta["capture_starts"]>=1 and delta["trusted_csp"]>=1 and delta["prototype_signals"]>=1,delta
             assert "diblokir" in result["rows"] and result["unlocked"] and result["cancelHidden"] and result["iframes"]==0 and result["sessions"]==0,result
             assert elapsed<8500 and page.evaluate("JSON.stringify(project)")==before
+            require_capture_trace("blocked frame-check","framecheck",True)
             r["cases"].append({"name":"frame-check fail closed","status":"PASS","elapsed_ms":elapsed,"ui":result})
-            safe=set_code(benign);prior=before_operation("corrected frame-check");framecheck_button().click()
+            safe=set_capture_only(benign,1);prior=before_operation("corrected frame-check");framecheck_button().click()
             page.wait_for_function("frameCheckController===null",timeout=12000)
             delta=observed("corrected frame-check",prior)
             assert delta["capture_starts"]>=1 and delta["trusted_csp"]==0 and delta["prototype_signals"]==0,delta
             assert "1/1 lulus" in page.locator("#frameCheckStatus").inner_text()
             assert page.evaluate("JSON.stringify(project)")==safe
+            require_capture_trace("corrected frame-check","benign",False)
             r["cases"].append({"name":"explicit corrected frame-check retry","status":"PASS"})
             for k,v in {"videoScope":"all","videoEngine":"webcodecs","videoFormat":"webm","videoResolution":"854","videoFPS":"24"}.items():
                 page.locator("#"+k).select_option(v)
             cap=page.evaluate("""async()=>{try{return (await VideoEncoder.isConfigSupported({codec:'vp8',width:480,height:854,bitrate:1000000,framerate:24})).supported}catch(e){return false}}""")
             if cap:
-                before=set_code(fixtures["export"]);prior=before_operation("blocked native export")
+                before=set_capture_only(fixtures["export"],1);prior=before_operation("blocked native export")
                 start=time.monotonic();page.locator("#downloadVideoBtn").click()
                 page.wait_for_function("exportController===null",timeout=30000)
                 state=page.evaluate("""()=>({message:$('videoStatus').textContent,unlocked:['videoEngine','videoFormat','videoResolution','videoFPS','videoScope','downloadVideoBtn','checkFramesBtn'].every(id=>!$(id).disabled),cancelHidden:$('cancelVideoBtn').hidden,noPartial:readyVideoURL===null&&$('videoDownloadFallback').hidden,iframes:document.querySelectorAll('iframe[aria-hidden=true]').length,sessions:qaContainment.count()})""")
@@ -233,13 +270,15 @@ try:
                 assert delta["capture_starts"]>=1 and delta["trusted_csp"]>=1 and delta["prototype_signals"]>=1,delta
                 assert "diblokir" in state["message"] and state["unlocked"] and state["cancelHidden"] and state["noPartial"] and state["iframes"]==0 and state["sessions"]==0,state
                 assert not downloads and page.evaluate("JSON.stringify(project)")==before
+                require_capture_trace("blocked native export","export",True)
                 r["cases"].append({"name":"native export blocked/no partial/locks","status":"PASS","elapsed_ms":round((time.monotonic()-start)*1000),"ui":state})
-                safe=set_code(benign);prior=before_operation("corrected native export")
+                safe=set_capture_only(benign,2);prior=before_operation("corrected native export")
                 with page.expect_download(timeout=60000) as dl:page.locator("#downloadVideoBtn").click()
                 file=out/"retry.webm";dl.value.save_as(file)
                 page.wait_for_function("exportController===null",timeout=60000)
                 delta=observed("corrected native export",prior)
                 assert delta["capture_starts"]>=1 and delta["trusted_csp"]==0 and delta["prototype_signals"]==0,delta
+                require_capture_trace("corrected native export","benign",False)
                 probe=json.loads(subprocess.check_output(["ffprobe","-v","error","-select_streams","v:0","-count_frames","-show_streams","-show_format","-of","json",str(file)],text=True))
                 stream=probe["streams"][0]
                 assert stream["codec_name"]=="vp8" and stream["width"]==480 and stream["height"]==854 and int(stream["nb_read_frames"])==72,stream
@@ -252,7 +291,8 @@ try:
             assert r["requests"]==["/qa-canary/host-positive"],r["requests"]
             assert not r["errors"],r["errors"]
             r["signals"]=page.evaluate("qaContainment.evidence")
-            assert len(r["signals"])>=(3 if cap else 2)
+            assert len(r["signals"])>=(2 if cap else 1) and len(r["natural_flow_signals"])>=2
+            assert all(s["captures"]>=1 and not s["preview"] for s in r["signals"])
             assert page.url==origin+"/index.html"
             # Separate disposable context so attribution controls do not contaminate functional retry.
             context.close()
