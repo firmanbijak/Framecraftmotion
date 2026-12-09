@@ -55,15 +55,76 @@ try:
             r["fixture_preflight"]=page.evaluate("""cases=>Object.entries(cases).map(([name,raw])=>{try{return {name,accepted:validateHTML(raw,1)===cleanCode(raw)}}catch(e){return {name,accepted:false,error:String(e.message)}}})""",fixtures)
             assert all(row["accepted"]==(row["name"]!="missing-head") for row in r["fixture_preflight"]),r["fixture_preflight"]
             assert "HTML belum lengkap" in next(row["error"] for row in r["fixture_preflight"] if row["name"]=="missing-head")
-            # Passive host observations: actual capture iframe insertions and trusted frame-src signals.
-            page.evaluate("""()=>{window.qaObserved={capture_starts:0,trusted_csp:0};new MutationObserver(records=>{for(const record of records)for(const node of record.addedNodes)if(node.nodeType===1&&node.matches('iframe[aria-hidden="true"]'))qaObserved.capture_starts++}).observe(document.body,{childList:true,subtree:true});document.addEventListener('securitypolicyviolation',event=>{if(event.isTrusted&&event.effectiveDirective==='frame-src')qaObserved.trusted_csp++},true)}""")
+            # Diagnostic wrappers only in disposable test page; preserve arguments, results and errors.
+            r["diagnostic_stream"]=[]
+            r["fixture_sha256"]={name:hashlib.sha256(code.encode()).hexdigest() for name,code in fixtures.items()}
+            assert len(set(r["fixture_sha256"].values()))==len(fixtures)
+            def install_observers(target,label):
+                def log(msg):
+                    if msg.text.startswith("FC031_TRACE "):
+                        r["diagnostic_stream"].append({"context":label,**json.loads(msg.text[len("FC031_TRACE "):])})
+                target.on("console",log)
+                target.evaluate("""cases=>{
+                    const names=new Map(Object.entries(cases).map(([name,raw])=>[cleanCode(raw),name]));
+                    window.qaObserved={capture_starts:0,trusted_csp:0};
+                    const trace=(kind,extra={})=>console.debug('FC031_TRACE '+JSON.stringify({kind,at:performance.now(),...extra}));
+                    window.qaSnapshot=()=>({scene:names.get(cleanCode(project.scenes[selected]?.code||''))||'other',preview:!!frame,previewFixture:names.get(cleanCode(frameCode||''))||null,blocked:qaContainment.blocked(),sessions:qaContainment.count(),signals:JSON.parse(JSON.stringify(qaContainment.evidence)),counts:{...qaObserved},frameCheckBusy:!!frameCheckController,exportBusy:!!exportController});
+                    const append=Element.prototype.append;
+                    Element.prototype.append=function(...nodes){
+                        const captures=nodes.filter(node=>node instanceof Element&&node.matches('iframe[aria-hidden="true"]'));
+                        const result=Reflect.apply(append,this,nodes);
+                        for(const node of captures)trace('append-return',{parent:this.tagName,connected:node.isConnected,scene:qaSnapshot().scene});
+                        return result;
+                    };
+                    const original=captureSession;
+                    captureSession=function(...args){
+                        const fixture=names.get(cleanCode(args[0]))||'other';
+                        trace('capture-invoke',{fixture,width:args[1],height:args[2],snapshot:qaSnapshot()});
+                        try{const session=Reflect.apply(original,this,args);trace('capture-return',{fixture,snapshot:qaSnapshot()});return session}
+                        catch(error){trace('capture-throw',{fixture,message:String(error.message),snapshot:qaSnapshot()});throw error}
+                    };
+                    new MutationObserver(records=>{for(const record of records)for(const node of record.addedNodes)if(node.nodeType===1&&node.matches('iframe[aria-hidden="true"]')){qaObserved.capture_starts++;trace('observer-add',{connected:node.isConnected,parent:record.target.nodeName,scene:qaSnapshot().scene})}}).observe(document.body,{childList:true,subtree:true});
+                    document.addEventListener('securitypolicyviolation',event=>{if(event.isTrusted&&event.effectiveDirective==='frame-src'){qaObserved.trusted_csp++;trace('trusted-csp',{directive:event.effectiveDirective,blockedURI:event.blockedURI,target:event.target?.nodeName,snapshot:qaSnapshot()})}},true);
+                }""",fixtures)
+            install_observers(page,"sequential")
             def counts():
                 return page.evaluate("()=>({...qaObserved,prototype_signals:qaContainment.evidence.length})")
+            def snapshot():
+                return page.evaluate("qaSnapshot()")
+            def before_operation(name):
+                prior=counts()
+                r.setdefault("operation_details",{})[name]={"before":snapshot()}
+                return prior
             def observed(name,previous):
                 current=counts()
                 delta={key:current[key]-previous[key] for key in previous}
                 r.setdefault("operation_observations",{})[name]=delta
+                r.setdefault("operation_details",{}).setdefault(name,{})["after"]=snapshot()
                 return delta
+            # Real observer controls in an isolated page, no scene execution for the DOM controls.
+            # Keep them separate from the actual operation counts.
+            main_page=page
+            controls=browser.new_context(ignore_https_errors=True)
+            page=controls.new_page();page.on("pageerror",lambda e:r["errors"].append(str(e)))
+            try:
+                page.goto(origin+"/index.html")
+                install_observers(page,"counter-controls")
+                initial=counts()
+                page.evaluate("""()=>{const f=document.createElement('iframe');f.setAttribute('aria-hidden','true');f.srcdoc='<!doctype html><p>QA</p>';document.body.append(f);f.remove()}""")
+                page.wait_for_function("qaObserved.capture_starts===1")
+                one=counts()
+                page.evaluate("""()=>{const f=document.createElement('iframe');f.srcdoc='<!doctype html><p>QA</p>';document.body.append(f);f.remove()}""")
+                page.wait_for_timeout(100)
+                two=counts()
+                r["counter_controls"]={"initial":initial,"marked_append_remove":one,"unmarked_append_remove":two}
+                assert one["capture_starts"]-initial["capture_starts"]==1 and two==one and one["trusted_csp"]==initial["trusted_csp"] and one["prototype_signals"]==initial["prototype_signals"],r["counter_controls"]
+                page.evaluate("""async code=>{const s=captureSession(validateHTML(code,1),64,64);try{const b=await s.capture(0);b.close()}finally{s.close()}}""",benign)
+                page.wait_for_function("qaObserved.capture_starts===2")
+                three=counts();r["counter_controls"]["actual_benign_capture"]=three
+                assert three["capture_starts"]==2 and three["trusted_csp"]==two["trusted_csp"] and three["prototype_signals"]==two["prototype_signals"]
+                assert page.evaluate("qaContainment.count()===0")
+            finally:
+                controls.close();page=main_page;page.bring_to_front()
             def set_code(code):
                 page.evaluate("""code=>{pause();destroyFrame();project.name='FC031 synthetic';project.ratio='9:16';project.scenes=[{...makeScene(1),duration:3,transition:'Hard cut',code}];selected=0;globalTime=0;updateLists();goStep(5);clearTimeout(saveTimer);save();}""",code)
                 return page.evaluate("JSON.stringify(project)")
@@ -95,7 +156,7 @@ try:
             summary.click()
             assert not panel.evaluate("(el)=>el.open")
             # Keep historical malformed fixture as an actual UI negative, not containment evidence.
-            before=set_code(invalid);prior=counts();framecheck_button().click()
+            before=set_code(invalid);prior=before_operation("invalid frame-check");framecheck_button().click()
             page.wait_for_function("frameCheckController===null",timeout=12000)
             delta=observed("invalid frame-check",prior)
             assert "HTML belum lengkap" in page.locator("#frameCheckRows").text_content()
@@ -104,7 +165,7 @@ try:
             assert page.evaluate("JSON.stringify(project)")==before
             assert page.evaluate("!$('checkFramesBtn').disabled&&$('cancelFramesBtn').hidden&&qaContainment.count()===0&&document.querySelectorAll('iframe[aria-hidden=true]').length===0")
             r["cases"].append({"name":"invalid missing-head rejected before capture","status":"PASS","observed":delta})
-            before=set_code(fixtures["preview"]);click_render()
+            prior=before_operation("preview before fixture setup");before=set_code(fixtures["preview"]);observed("preview before fixture setup",prior);prior=before_operation("preview block");click_render()
             page.wait_for_function("$('previewTag').textContent==='BLOCKED'",timeout=8000)
             state=preview_blocked()
             assert state["tag"]=="BLOCKED" and not state["ready"] and state["sceneError"] and not state["playing"] and not state["frame"],state
@@ -113,11 +174,35 @@ try:
             page.wait_for_timeout(500)
             assert page.evaluate("qaContainment.evidence.length")==count and page.evaluate("frame===null")
             click_render();assert page.evaluate("frame===null&&$('previewTag').textContent==='BLOCKED'")
+            observed("preview block",prior)
             r["cases"].append({"name":"preview fail closed; no automatic or same-code rerun","status":"PASS","state":state})
             safe=set_code(benign);click_render();page.wait_for_function("ready&&$('previewTag').textContent==='READY'")
             assert page.evaluate("JSON.stringify(project)")==safe
             r["cases"].append({"name":"explicit corrected preview retry","status":"PASS"})
-            before=set_code(fixtures["framecheck"]);prior=counts()
+            # Compare same frame-check fixture in fresh context before sequential strict gate.
+            # A mismatch is diagnostic only; it cannot override the original acceptance criteria.
+            main_page=page
+            fresh=browser.new_context(ignore_https_errors=True)
+            page=fresh.new_page();page.on("pageerror",lambda e:r["errors"].append(str(e)))
+            try:
+                page.goto(origin+"/index.html")
+                install_observers(page,"fresh-framecheck")
+                prior=before_operation("fresh setup")
+                before_fresh=set_code(fixtures["framecheck"])
+                observed("fresh setup",prior)
+                prior=before_operation("fresh frame-check")
+                framecheck_button().click()
+                page.wait_for_function("frameCheckController===null",timeout=12000)
+                delta_fresh=observed("fresh frame-check",prior)
+                r["fresh_framecheck"]={"delta":delta_fresh,"rows":page.locator("#frameCheckRows").text_content(),"status":page.locator("#frameCheckStatus").inner_text(),"project_preserved":page.evaluate("JSON.stringify(project)")==before_fresh,"ui":snapshot()}
+            except Exception as error:
+                r["fresh_framecheck"]={"diagnostic_error":str(error)}
+            finally:
+                fresh.close();page=main_page;page.bring_to_front()
+            prior=before_operation("sequential setup")
+            before=set_code(fixtures["framecheck"])
+            observed("sequential setup",prior)
+            prior=before_operation("blocked frame-check")
             start=time.monotonic();framecheck_button().click()
             page.wait_for_function("frameCheckController===null",timeout=12000)
             elapsed=round((time.monotonic()-start)*1000)
@@ -128,7 +213,7 @@ try:
             assert "diblokir" in result["rows"] and result["unlocked"] and result["cancelHidden"] and result["iframes"]==0 and result["sessions"]==0,result
             assert elapsed<8500 and page.evaluate("JSON.stringify(project)")==before
             r["cases"].append({"name":"frame-check fail closed","status":"PASS","elapsed_ms":elapsed,"ui":result})
-            safe=set_code(benign);prior=counts();framecheck_button().click()
+            safe=set_code(benign);prior=before_operation("corrected frame-check");framecheck_button().click()
             page.wait_for_function("frameCheckController===null",timeout=12000)
             delta=observed("corrected frame-check",prior)
             assert delta["capture_starts"]>=1 and delta["trusted_csp"]==0 and delta["prototype_signals"]==0,delta
@@ -139,7 +224,7 @@ try:
                 page.locator("#"+k).select_option(v)
             cap=page.evaluate("""async()=>{try{return (await VideoEncoder.isConfigSupported({codec:'vp8',width:480,height:854,bitrate:1000000,framerate:24})).supported}catch(e){return false}}""")
             if cap:
-                before=set_code(fixtures["export"]);prior=counts()
+                before=set_code(fixtures["export"]);prior=before_operation("blocked native export")
                 start=time.monotonic();page.locator("#downloadVideoBtn").click()
                 page.wait_for_function("exportController===null",timeout=30000)
                 state=page.evaluate("""()=>({message:$('videoStatus').textContent,unlocked:['videoEngine','videoFormat','videoResolution','videoFPS','videoScope','downloadVideoBtn','checkFramesBtn'].every(id=>!$(id).disabled),cancelHidden:$('cancelVideoBtn').hidden,noPartial:readyVideoURL===null&&$('videoDownloadFallback').hidden,iframes:document.querySelectorAll('iframe[aria-hidden=true]').length,sessions:qaContainment.count()})""")
@@ -149,7 +234,7 @@ try:
                 assert "diblokir" in state["message"] and state["unlocked"] and state["cancelHidden"] and state["noPartial"] and state["iframes"]==0 and state["sessions"]==0,state
                 assert not downloads and page.evaluate("JSON.stringify(project)")==before
                 r["cases"].append({"name":"native export blocked/no partial/locks","status":"PASS","elapsed_ms":round((time.monotonic()-start)*1000),"ui":state})
-                safe=set_code(benign);prior=counts()
+                safe=set_code(benign);prior=before_operation("corrected native export")
                 with page.expect_download(timeout=60000) as dl:page.locator("#downloadVideoBtn").click()
                 file=out/"retry.webm";dl.value.save_as(file)
                 page.wait_for_function("exportController===null",timeout=60000)
