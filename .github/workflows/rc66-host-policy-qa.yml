@@ -8,7 +8,11 @@ permissions:
 jobs:
   experiment:
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -17,12 +21,12 @@ jobs:
         run: |
           python3 -m venv .qa-venv
           .qa-venv/bin/pip install playwright==1.51.0
-          .qa-venv/bin/playwright install --with-deps chromium
+          .qa-venv/bin/playwright install --with-deps ${{ matrix.browser }}
       - name: Isolated host policy experiment
-        run: .qa-venv/bin/python tests/rc66_host_policy_qa.py
+        run: .qa-venv/bin/python tests/rc66_host_policy_qa.py --browser ${{ matrix.browser }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: rc66-host-policy-experiment
+          name: rc66-host-policy-experiment-${{ matrix.browser }}
           path: evidence/host-policy/result.json
           retention-days: 30
