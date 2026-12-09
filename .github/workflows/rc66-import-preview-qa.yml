@@ -1,0 +1,40 @@
+name: RC66 project import execution regression
+on:
+  pull_request:
+    branches: [develop]
+    paths: ['index.html', 'tests/rc66_import_preview_qa.py', '.github/workflows/rc66-import-preview-qa.yml']
+  push:
+    branches: [develop]
+    paths: ['index.html', 'tests/rc66_import_preview_qa.py', '.github/workflows/rc66-import-preview-qa.yml']
+permissions:
+  contents: read
+jobs:
+  import-preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: a405bf3aba45e15b41433180309246915eda4b68
+          path: baseline
+          persist-credentials: false
+      - name: Install QA browser
+        run: |
+          python3 -m venv .qa-venv
+          .qa-venv/bin/pip install playwright==1.51.0
+          .qa-venv/bin/playwright install --with-deps chromium
+      - name: Reproduce canonical FR-import defect on frozen baseline
+        run: .qa-venv/bin/python tests/rc66_import_preview_qa.py --mode baseline --root baseline --out evidence/baseline
+      - name: Test candidate import and explicit preview
+        if: always()
+        run: .qa-venv/bin/python tests/rc66_import_preview_qa.py --mode candidate --root . --out evidence/candidate
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: rc66-import-preview-qa
+          path: evidence/
+          if-no-files-found: warn
+          retention-days: 30
