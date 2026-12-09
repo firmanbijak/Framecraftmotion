@@ -9,3 +9,7 @@ No production header, renderer replacement, or change to file/offline behavior i
 - Before production: trusted HTTPS/cPanel header verification, effective policy during redirects/error responses/cache, preview pixel and capture controls, actual visual goldens and WebCodecs/FFmpeg outputs, expanded/compact legacy import/roundtrip/reload, other navigation/resource paths, physical/browser coverage, and independent GPT-3 review. Existing green workflows without the experimental header are not evidence of compatibility under that header.
 
 This is a decision proposal, not implementation or certification. Actual encoder cancellation remains separate. FC-025/026 vendor blockers are unaffected.
+
+
+## Native baseline follow-up — Cycle 43 (proposal)
+Historical WASM evidence above is retained; current V5 distribution is native WebCodecs plus explicitly selected Quick Export, no WASM fallback. Prioritize native exact/Quick export compatibility under any future authorized policy. A blocked renderer must visibly fail closed, stop playback/export, retain project bytes, release controls and capture resources, and never silently rerun the scene. Recovery should be explicit user action with a known-safe replacement or corrected scene. The experiment observes post-attempt preview state and bounded capture latency; it does not implement production error handling. Trusted HTTPS/cPanel and offline/local policy decision remain separate. No architecture or product policy change authorized.

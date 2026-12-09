@@ -2,7 +2,7 @@ name: RC66 host policy feasibility experiment
 on:
   pull_request:
     branches: [develop]
-    paths: ['tests/rc66_host_policy_qa.py', '.github/workflows/rc66-host-policy-qa.yml']
+    paths: ['index.html', 'tests/rc66_host_policy_qa.py', '.github/workflows/rc66-host-policy-qa.yml', 'docs/HOST-POLICY-OFFLINE-DECISION.md']
 permissions:
   contents: read
 jobs:
@@ -23,7 +23,9 @@ jobs:
           .qa-venv/bin/pip install playwright==1.51.0
           .qa-venv/bin/playwright install --with-deps ${{ matrix.browser }}
       - name: Isolated host policy experiment
-        run: .qa-venv/bin/python tests/rc66_host_policy_qa.py --browser ${{ matrix.browser }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          .qa-venv/bin/python tests/rc66_host_policy_qa.py --browser ${{ matrix.browser }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

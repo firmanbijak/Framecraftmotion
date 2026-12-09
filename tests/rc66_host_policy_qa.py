@@ -1,5 +1,5 @@
 """FC-031 isolated host-response policy feasibility; no production modifications."""
-import argparse, functools, hashlib, http.server, json, pathlib, ssl, subprocess, threading
+import argparse, functools, hashlib, http.server, json, pathlib, ssl, subprocess, threading, time
 from playwright.sync_api import sync_playwright
 parser=argparse.ArgumentParser()
 parser.add_argument("--browser",choices=["chromium","firefox","webkit"],default="chromium")
@@ -9,6 +9,7 @@ out=root/"evidence"/"host-policy";out.mkdir(parents=True,exist_ok=True)
 r={"tested_sha":subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip(),
    "source_sha256":hashlib.sha256((root/"index.html").read_bytes()).hexdigest(),
    "requests":[],"rows":[],"status":"INCOMPLETE"}
+assert (root/"index.html").read_bytes()==subprocess.check_output(["git","show",r["tested_sha"]+":index.html"])
 class Handler(http.server.SimpleHTTPRequestHandler):
     def end_headers(self):
         if self.path.startswith("/index.html?policy=restrict"):
@@ -65,6 +66,7 @@ try:
                         row["render_positive"]=page.evaluate("""async code=>{window.qaPolicySession=captureSession(code,64,64);window.qaPolicyTarget=Array.from(document.querySelectorAll('iframe')).at(-1).contentWindow;let bitmap=await qaPolicySession.capture(0);let c=document.createElement('canvas');c.width=c.height=64;let g=c.getContext('2d');g.drawImage(bitmap,0,0);let pixel=Array.from(g.getImageData(0,0,1,1).data);let ok=bitmap.width===64&&bitmap.height===64&&JSON.stringify(pixel)==='[52,86,120,255]';bitmap.close();return ok}""",code)
                 except Exception as e:
                     row["render_positive"]=False;row["render_error"]=str(e)
+                project_before=page.evaluate("JSON.stringify(project)")
                 page.wait_for_timeout(1800)
                 row["attempt_markers"]=page.evaluate("qaPolicyMarkers")
                 row["network_request"]=canary in r["requests"]
@@ -73,11 +75,15 @@ try:
                 # A blocked navigation may destroy the child document; measure continuity
                 # independently from a fresh session recovery, never silently retry.
                 row["post_attempt_child_urls"]=[fr.url for fr in page.frames if fr!=page.main_frame]
+                continuity_start=time.monotonic()
                 if mode=="preview":
                     row["continuity"]=page.evaluate("""async()=>{let n=qaPolicyPixels.length;frame?.contentWindow.postMessage({kind:'render',token:frameToken,seconds:0.25},'*');await new Promise(r=>setTimeout(r,500));return qaPolicyPixels.length>n}""")
+                    row["preview_state_after_attempt"]=page.evaluate("()=>({ready,sceneError,playing,tag:$('previewTag').textContent})")
                     page.evaluate("destroyFrame()")
                 else:
                     row["continuity"]=page.evaluate("""async()=>{try{let b=await qaPolicySession.capture(0.25);let ok=b.width===64&&b.height===64;b.close();return ok}catch(e){return false}finally{qaPolicySession?.close()}}""")
+                row["continuity_elapsed_ms"]=round((time.monotonic()-continuity_start)*1000)
+                row["project_preserved_before_explicit_recovery"]=page.evaluate("JSON.stringify(project)")==project_before
                 row["cleanup"]=page.evaluate("document.querySelectorAll('iframe').length===0")
                 recovery_code=code.split("setTimeout(()=>{parent.postMessage({qaPolicyAttempt:true}")[0]+"</script></body></html>"
                 try:
@@ -92,19 +98,21 @@ try:
                     row["recovery"]=False;row["recovery_error"]=str(e)
                 row["recovery_cleanup"]=page.evaluate("document.querySelectorAll('iframe').length===0")
                 row["network_request"]=canary in r["requests"]
+                row["final_host_intact"]=page.url==origin+"/index.html?policy="+policy
+                row["restricted_frame_src_diagnostic"]=any(v.get("directive")=="frame-src" for v in row["csp_violations"])
                 page.close();c.close()
         b.close()
     baseline=[x for x in r["rows"] if x["policy"]=="baseline"]
     candidate=[x for x in r["rows"] if x["policy"]=="restrict"]
     def valid(x):
-        return x["header_valid"] and x["secure_context"] and x["response_ok"] and x["host_positive"] and not x["errors"] and x["attempt_markers"]==1 and x["cleanup"] and x["recovery"] and x["recovery_cleanup"]
+        return x["header_valid"] and x["secure_context"] and x["response_ok"] and x["host_positive"] and not x["errors"] and x["attempt_markers"]==1 and x["cleanup"] and x["recovery"] and x["recovery_cleanup"] and x["final_host_intact"] and x["project_preserved_before_explicit_recovery"] and (x["mode"]!="capture" or x["continuity_elapsed_ms"]<=8500)
     baseline_ok=len(baseline)==2 and all(valid(x) and x["render_positive"] and x["attempt_markers"]>0 and x["network_request"] and x["host_intact"] for x in baseline)
-    candidate_ok=len(candidate)==2 and all(valid(x) and x["render_positive"] and x["attempt_markers"]>0 and not x["network_request"] and x["host_intact"] for x in candidate)
+    candidate_ok=len(candidate)==2 and all(valid(x) and x["render_positive"] and x["attempt_markers"]>0 and not x["network_request"] and x["host_intact"] and x["restricted_frame_src_diagnostic"] for x in candidate)
     r["status"]="SCOPED_FEASIBILITY" if baseline_ok and candidate_ok else "NOT_ESTABLISHED"
     r["baseline_valid"]=baseline_ok
     r["continuity_all_restricted"]=all(x["continuity"] for x in candidate)
     r["availability_certified"]=False
-    r["limitations"]="Single engine per job, self-signed loopback HTTPS with certificate errors ignored for synthetic test only; bounded observation. No production enforcement, full visual/export/legacy or network containment certification."
+    r["limitations"]="Single engine per job, self-signed loopback HTTPS with certificate errors ignored for synthetic test only; bounded observation. Capture elapsed threshold is a QA observation, not an independent watchdog; preview state recorded, not certified. Recovery explicitly replaces synthetic fixture in preview; no user data or production UI recovery certification. No production enforcement, full visual/export/legacy or network containment certification."
 finally:
     (out/"result.json").write_text(json.dumps(r,indent=2));print(json.dumps(r),flush=True)
 if r["status"]!="SCOPED_FEASIBILITY":raise SystemExit(1)

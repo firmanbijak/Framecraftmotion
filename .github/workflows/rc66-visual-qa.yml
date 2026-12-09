@@ -4,9 +4,7 @@ on:
     branches: [develop]
     paths:
       - 'index.html'
-      - 'setup-ffmpeg.py'
-      - 'vendor-release-lock.json'
-      - 'tests/rc66_qa_archive_inventory.py'
+      - 'setup-native.py'
       - 'tests/rc66_visual_qa.py'
       - 'tests/rc66_visual_oracle.js'
       - 'tests/fixtures/**'
@@ -15,9 +13,7 @@ on:
     branches: [develop]
     paths:
       - 'index.html'
-      - 'setup-ffmpeg.py'
-      - 'vendor-release-lock.json'
-      - 'tests/rc66_qa_archive_inventory.py'
+      - 'setup-native.py'
       - 'tests/rc66_visual_qa.py'
       - 'tests/rc66_visual_oracle.js'
       - 'tests/fixtures/**'
@@ -36,7 +32,7 @@ jobs:
           - mode: visual
             format: webm
             browser: chromium
-          - mode: wasm
+          - mode: webcodecs
             format: mp4
             browser: chrome
           - mode: webcodecs
@@ -54,19 +50,18 @@ jobs:
           .qa-venv/bin/pip install playwright==1.51.0 Pillow==12.3.0
           .qa-venv/bin/playwright install --with-deps chromium
           if [ "${{ matrix.browser }}" = chrome ]; then .qa-venv/bin/playwright install chrome; fi
-      - name: Build candidate vendor package
+      - name: Build native-only candidate package
         if: matrix.mode != 'visual'
         run: |
           set -o pipefail
           mkdir -p evidence runtime
-          python3 setup-ffmpeg.py --qa-only 2>&1 | tee evidence/vendor-setup.log
-          python3 tests/rc66_qa_archive_inventory.py
-          unzip -q framecraft-v5-rc.6.6-qa-only.zip -d runtime
+          python3 setup-native.py --qa-only | tee evidence/native-package.json
+          unzip -q framecraft-v5-native-qa-only.zip -d runtime
       - name: Test actual checkout with fixed visual expectations
         run: |
           mkdir -p evidence
           git rev-parse HEAD | tee evidence/checkout-sha.txt
-          sha256sum index.html setup-ffmpeg.py vendor-release-lock.json | tee evidence/source-sha256.txt
+          sha256sum index.html setup-native.py | tee evidence/source-sha256.txt
           if [ "${{ matrix.mode }}" = visual ]; then ROOT=.; else ROOT=runtime; fi
           .qa-venv/bin/python tests/rc66_visual_qa.py --mode ${{ matrix.mode }} --format ${{ matrix.format }} --browser ${{ matrix.browser }} --root "$ROOT" --out evidence
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
