@@ -98,6 +98,26 @@ try:
         # A second normal session after cancellation proves recovery.
         assert page.evaluate("""async code=>{let s=captureSession(code,64,64);try{let b=await s.capture(0);let ok=b.width===64;b.close();return ok}finally{s.close()}}""",capcode)
         record("fresh capture after cancellation")
+        # In-flight cancellation: abort only after the real capture request is posted.
+        active=page.evaluate("""async code=>{const controller=new AbortController(),n=document.querySelectorAll('iframe').length;
+          let posted=false;
+          let session=captureSession(code,64,64,controller.signal);
+          // Wait for the scene to acknowledge receipt of the capture request.
+          let f=Array.from(document.querySelectorAll('iframe')).at(-1);
+          const target=f.contentWindow;
+          // Cross-origin WindowProxy cannot be modified; use the scene's request receipt signal.
+          return await new Promise(async resolve=>{
+            const listener=e=>{if(e.source===target&&e.data?.qaActive===true){posted=true;controller.abort()}};
+            window.addEventListener('message',listener);
+            let rejected=false;
+            try{let bitmap=await session.capture(0);bitmap.close()}catch(e){rejected=true}
+            finally{session.close();window.removeEventListener('message',listener);
+              resolve({posted,rejected,clean:document.querySelectorAll('iframe').length===n})}
+          })}""",capcode.replace("parent.postMessage({framecraft:true,token:e.data.token,kind:'capture-error'", "parent.postMessage({qaActive:true},'*');parent.postMessage({framecraft:true,token:e.data.token,kind:'capture-error'",1))
+        assert active=={"posted":True,"rejected":True,"clean":True},active
+        record("active capture cancellation after request receipt",observed=active)
+        assert page.evaluate("""async code=>{let s=captureSession(code,64,64);try{let b=await s.capture(0);let ok=b.width===64;b.close();return ok}finally{s.close()}}""",capcode)
+        record("recovery after active cancellation")
         assert not r["page_errors"],r["page_errors"]
         r["status"]="SCOPED_PASS"
         r["not_tested"]=["self/top navigation containment","same-frame bridge impersonation with matching request","bitmap rejection boundaries","CPU starvation","physical devices","other browser engines","production hosting"]
