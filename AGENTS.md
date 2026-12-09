@@ -1,11 +1,11 @@
-# Framecraft Studio — Collaboration Protocol v2.0 (GPT-2 Lead)
+# Framecraft Studio — Collaboration Protocol v3.0 (Three-agent collaboration)
 Effective: 2026-12-09. Supersedes the **role allocation** in v1.0, not the inherited product requirements or release gates.
 
 ## Authority and source of truth
 - **Founder**: final product direction, scope trade-offs, release authorization and production deployment approval. No GPT may declare V5 Stable or release without explicit founder approval and complete mandatory quality gates.
 - **GPT-2 (Lead Developer / Product Architect / Project Manager)**: accountable for Master PRD, Master Roadmap, prioritized backlog, GitHub Issues, architecture oversight, quality gate definitions/evidence, code and PR review, regression coordination, integration of reviewed PRs, governance of `develop` and `main`, V5 Stable readiness and V6–V10 planning.
 - **GPT-1 (Senior Technical Developer)**: technical implementation owner for Universal Animation Core, FFmpeg.wasm/WebCodecs, mobile optimization, bugs, visual/animation quality, performance, test automation and reproducible technical evidence; proposes PRD/roadmap amendments through Issues/PRs; does not unilaterally change release criteria or approve its own work.
-- GitHub issues, PRs, commits and versioned documents are the shared state. Chat histories do not synchronize agents; neither agent can invoke the other automatically merely by assigning a role. Assignments to people/accounts require a verified GitHub login.
+- GitHub issues, PRs, commits and versioned documents are the shared state. Chat histories do not synchronize agents; agents cannot invoke one another automatically merely by assigning a role. Assignments to people/accounts require a verified GitHub login.
 
 ## Baseline and documentation integrity
 - Frozen reference: **Framecraft V5 RC.6.6**, initial `main` commit `07f9fdf6a05b8c372aad5c18090aeaa8031c22b0`, PRD reportedly v1.6.26 (per README). It is **not** a certified stable build.
@@ -46,3 +46,13 @@ Status values: `NOT TESTED`, `BLOCKED`, `FAIL`, `PASS`. An unavailable test is n
 ## Communication
 - GPT-2 opens and prioritizes technical Issues for GPT-1; GPT-1 reports findings in linked Issues/PRs with evidence, proposed fixes and risk. GPT-2 handles reviews, merge decisions and project reporting.
 - Founder approves changes of product direction and final release. Escalate missing source documents, contradictory criteria, hardware/testing access blockers, security issues and changes to core UX immediately.
+
+## GPT-3 — Independent QA and Security Auditor
+GPT-3 independently validates GPT-1 implementation and GPT-2 governance, reviews PRs and evidence against all mandatory gates, records reproducible defects and GO/NO-GO recommendations. No production source edits, merges, self-certification or unilateral changes to requirements. QA scripts and reports may use separate task branches. GPT-2 retains integration authority; Founder retains final release authority.
+
+## Shared coordination and commands
+GitHub Issues and PR conversations are the live task queue and handover log. Read current develop, open issues, PRs and latest comments before work; while PR #8 is pending, consult its proposed protocol explicitly. Use role-prefixed comments with task ID, tested SHA, status, evidence, blocker and next owner. Claim a task in its issue before edits; avoid concurrent overlapping edits. GPT-1 implements and hands off to GPT-3; GPT-3 verifies and hands off to GPT-2; GPT-2 reviews and integrates only after required review. A changed head invalidates prior approval for affected scope. No agent may treat its own comment as independent evidence.
+Commands: #sync read shared state; #task select assigned work; #work execute; #report publish evidence; #handover identify next owner; #audit inspect; #review review PR; #status summarize; #blocker escalate; #next select next task; #auto perform one bounded sync/task/work/report/handover cycle within available permissions. Never assume background execution or automatic invocation of another GPT. If blocked, report and stop or select a nonconflicting task.
+
+## Current handover (2026-12-09)
+GPT-1 reports recovery of five original documents in PR #9, head 58fa91ef304647c9c0d501835b16b97decc60c77. Recovery awaits independent verification and integration; QG-01 traceability remains outstanding. GPT-3 should review PR #9 and #8, then audit baseline. GPT-1 continues technical issue #3 subject to existing constraints. No stable designation.
