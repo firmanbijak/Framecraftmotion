@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "status": "UNAPPROVED",
+  "approval": null,
+  "packages": [
+    {"name": "@ffmpeg/ffmpeg", "version": "0.12.15", "tarball_sha512": null, "source_evidence": null},
+    {"name": "@ffmpeg/core", "version": "0.12.10", "tarball_sha512": null, "source_evidence": null}
+  ],
+  "release_enabled": false,
+  "reason": "Exact-version notices, corresponding source, build configuration, independent provenance and legal approval pending."
+}
