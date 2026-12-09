@@ -5,6 +5,8 @@ on:
     paths:
       - 'index.html'
       - 'setup-ffmpeg.py'
+      - 'vendor-release-lock.json'
+      - 'tests/rc66_qa_archive_inventory.py'
       - 'tests/rc66_visual_qa.py'
       - 'tests/rc66_visual_oracle.js'
       - 'tests/fixtures/**'
@@ -14,6 +16,8 @@ on:
     paths:
       - 'index.html'
       - 'setup-ffmpeg.py'
+      - 'vendor-release-lock.json'
+      - 'tests/rc66_qa_archive_inventory.py'
       - 'tests/rc66_visual_qa.py'
       - 'tests/rc66_visual_oracle.js'
       - 'tests/fixtures/**'
@@ -55,13 +59,14 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p evidence runtime
-          python3 setup-ffmpeg.py 2>&1 | tee evidence/vendor-setup.log
-          unzip -q framecraft-v5-rc.6.6-with-vendor.zip -d runtime
+          python3 setup-ffmpeg.py --qa-only 2>&1 | tee evidence/vendor-setup.log
+          python3 tests/rc66_qa_archive_inventory.py
+          unzip -q framecraft-v5-rc.6.6-qa-only.zip -d runtime
       - name: Test actual checkout with fixed visual expectations
         run: |
           mkdir -p evidence
           git rev-parse HEAD | tee evidence/checkout-sha.txt
-          sha256sum index.html setup-ffmpeg.py | tee evidence/source-sha256.txt
+          sha256sum index.html setup-ffmpeg.py vendor-release-lock.json | tee evidence/source-sha256.txt
           if [ "${{ matrix.mode }}" = visual ]; then ROOT=.; else ROOT=runtime; fi
           .qa-venv/bin/python tests/rc66_visual_qa.py --mode ${{ matrix.mode }} --format ${{ matrix.format }} --browser ${{ matrix.browser }} --root "$ROOT" --out evidence
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
