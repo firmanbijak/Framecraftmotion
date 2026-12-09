@@ -97,6 +97,16 @@ try:
               vendorOptionAbsent:!Array.from(field.options).some(o=>o.value==='wasm'),vendorGlobalAbsent:typeof window.FFmpegWASM==='undefined'};
           }finally{field.value=original}
         }""")
+        result["disclosure_controls"]=page.evaluate("""()=>{const cases=[
+          ['specific',{format:'mp4',mime:'video/mp4;codecs=avc1.420034'},'video/mp4;codecs=avc1.420034',true,'avc1.420034'],
+          ['generic',{format:'mp4',mime:'video/mp4'},'video/mp4',true,null],
+          ['generic-reported',{format:'webm',mime:'video/webm'},'video/webm;codecs="vp8"',true,'vp8'],
+          ['specific-unknown',{format:'webm',mime:'video/webm;codecs=vp8'},'video/webm',true,null],
+          ['codec-mismatch',{format:'mp4',mime:'video/mp4;codecs=avc1.420034'},'video/mp4;codecs=av01',false,null],
+          ['container-mismatch',{format:'mp4',mime:'video/mp4'},'video/webm',false,null],
+          ['missing-mime',{format:'mp4',mime:'video/mp4'},'',false,null]];
+          return cases.map(([name,path,mime,allowed,codec])=>{try{let d=fcRecorderDisclosure(path,mime);return {name,pass:allowed&&d.reportedCodec===codec&&d.verifiedCodec===null&&d.reportedMime===mime}}catch(e){return {name,pass:!allowed,error:e.message}}})}""")
+        assert all(x["pass"] for x in result["disclosure_controls"]),result["disclosure_controls"]
         negative=result["negative_runtime"]
         assert all(negative[k] for k in ("loaderAbsent","vendorEncoderAbsent","vendorOptionAbsent","vendorGlobalAbsent")),negative
         assert all(negative["errors"].get(mode) for mode in ("auto","webcodecs","realtime")),negative
@@ -128,7 +138,7 @@ try:
             if(v.videoWidth!==width||v.videoHeight!==height||!Number.isFinite(v.duration)||v.duration<=0||(engine==='webcodecs'&&Math.abs(v.duration-seconds)>.006))throw Error('browser metadata mismatch '+v.duration);
             await new Promise((resolve,reject)=>{const t=setTimeout(()=>reject(Error('seek timeout')),10000);v.onseeked=()=>{clearTimeout(t);resolve()};v.onerror=()=>{clearTimeout(t);reject(Error('seek error'))};v.currentTime=Math.min(seconds,v.duration)*.9;});
             const a=document.createElement('a');a.href=url;a.download='sample.'+format;a.click();
-            return {method:path.method,codec:path.codec||null,bytes:blob.size,duration:v.duration,seek:v.currentTime,elapsed_ms:performance.now()-started,mime:blob.type,recordedMilliseconds:opts.recordedMilliseconds||null};
+            return {method:path.method,codec:path.codec||null,bytes:blob.size,duration:v.duration,seek:v.currentTime,elapsed_ms:performance.now()-started,mime:blob.type,recordedMilliseconds:opts.recordedMilliseconds||null,disclosure:opts.recorderDisclosure||null};
           }finally{v.removeAttribute('src');v.load();setTimeout(()=>URL.revokeObjectURL(url),30000);}
         }"""
         opts={"engine":a.engine,"format":a.format,"width":480,"height":854}
@@ -143,6 +153,13 @@ try:
             info.value.save_as(target)
             assert record["browser"]["mime"]=="video/"+a.format
             record["independent_probe"]=probe(target,480,854,fps,round(fps*seconds))
+            if a.engine=="realtime":
+                d=record["browser"]["disclosure"]
+                assert d["reportedMime"].split(";")[0].strip().lower()=="video/"+a.format and d["verifiedCodec"] is None,d
+                codec=d["reportedCodec"]
+                if codec:
+                    family=codec.lower().split(".")[0]
+                    assert family in ({"h264","avc1","avc3"} if record["independent_probe"]["codec"]=="h264" else {"vp8","vp08"} if record["independent_probe"]["codec"]=="vp8" else {"vp9","vp09"}),d
             record["status"]="PASS";save()
         assert page.evaluate("JSON.stringify(project)")==before,"project changed"
         # Exercise actual Studio buttons and export ownership, not just encoder calls.
@@ -173,6 +190,15 @@ try:
         assert ui["retry"]["mime"]=="video/"+a.format and ui["retry"]["controlsRestored"] and ui["retry"]["cancelHidden"] and ui["retry"]["captureFrames"]==0 and ui["retry"]["fallbackVisible"],ui
         assert len(ui_downloads)==1 and page.evaluate("JSON.stringify(project)")==ui_before,ui
         ui["independent_probe"]=probe(ui_target,480,854,24,216)
+        if a.engine=="realtime":
+            message=ui["retry"]["message"]
+            assert "MIME browser: video/"+a.format in message and "Codec diminta: " in message and "Codec dilaporkan: " in message and "Codec terverifikasi independen: belum tersedia" in message and "Waktu rekam " in message,message
+            reported=message.split("Codec dilaporkan: ",1)[1].split(" · ",1)[0]
+            if reported!="tidak diketahui":
+                family=reported.lower().split(".")[0]
+                actual=ui["independent_probe"]["codec"]
+                assert family in ({"h264","avc1","avc3"} if actual=="h264" else {"vp8","vp08"} if actual=="vp8" else {"vp9","vp09"}),message
+            ui["reported_codec"]=reported
         ui["status"]="PASS";save()
         assert not result["page_errors"],result["page_errors"]
         assert not any("vendor/" in x.lower() or "ffmpeg" in x.lower() for x in result["http_requests"]),result["http_requests"]
