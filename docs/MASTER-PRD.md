@@ -1,3 +1,14 @@
+# Addendum — Founder WebCodecs-first V5 Stable decision (Issue #29)
+
+Authority: Founder direction recorded in Issue #6 comment 7551556103, GPT-2 formal decision 7551757749, assigned Issue #29. This addendum supersedes only V5 export-engine scope in previous requirements; historical requirements and evidence remain intact. No release approval.
+
+- Primary timeline-accurate export: native WebCodecs VideoEncoder and existing internal MP4/WebM muxers, subject to actual supported codec/configuration.
+- Quick Export: explicit MediaRecorder real-time mode, browser-supported MIME, honest output format and timing differences. No silent downgrade or format substitution.
+- FFmpeg.wasm runtime, payload, loader, fallback and automatic downloads excluded from V5 distribution. Optional future scope, not a deleted historical requirement. Preserve controlled historical QA assets and evidence.
+- Preserve client-side architecture, project schema, legacy data and current local/offline behavior; security policy changes require separate approval.
+- Acceptance: exact package inventory and negative runtime checks, actual decodable MP4/WebM media and codec/timing, active cancellation/recovery, unsupported path UI, legacy/visual/mobile/hosting regression, GPT-3 exact-head and post-merge review. FC-025/026 remain historical FAIL until verified exclusion and formal scope disposition; no PASS by deferral.
+- FC-031/020 security containment remains open. Founder final release authority.
+
 # Addendum v1.6.26 — RC.6.6 Cross-Device Quality Audit
 
 Current baseline RC.6.6, audit candidate; V5 Stable remains blocked. Retain previous product requirements, including mobile-first/zero user installation, style/character generators, lifecycle and marketplace.
