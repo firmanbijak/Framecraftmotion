@@ -71,6 +71,59 @@ try:
                 assert page.evaluate("!playing && frame===null")
                 record(kind+" deliberate Play scene renders and Stop works")
             page.evaluate("goStep(0)")
+        if a.mode=="candidate":
+            for kind in ["expanded","compact"]:
+                for action in ["select","seek","render"]:
+                    obj=fixture("Explicit "+action+" "+kind,kind)
+                    st=do_import(obj)
+                    assert not st["mounted"] and not st["markers"],st
+                    if action=="select":
+                        page.locator("#timeline .clip").nth(1).click()
+                        expected_scene=2
+                    elif action=="seek":
+                        # Dispatch the same input event as the native range control.
+                        page.locator("#seek").evaluate("(e)=>{e.value='2.5';e.dispatchEvent(new Event('input',{bubbles:true}))}")
+                        expected_scene=2
+                    else:
+                        # Legacy render button is hidden in this UX; exercise its handler only.
+                        page.evaluate("document.getElementById('renderBtn').click()")
+                        expected_scene=1
+                    page.wait_for_function("n=>window.qaImportMarkers.includes(n)&&ready",arg=expected_scene,timeout=10000)
+                    assert page.evaluate("!playing && frame!==null && !deferImportedPreview")
+                    assert page.evaluate("frameIndex") == expected_scene-1
+                    if action=="seek":assert abs(page.evaluate("globalTime")-2.5)<0.01
+                    record(kind+" explicit "+action+" starts expected scene",interaction="visible timeline click" if action=="select" else "DOM input event" if action=="seek" else "hidden legacy button handler")
+                    page.locator("#stopBtn").click()
+                obj=fixture("Reload "+kind,kind)
+                st=do_import(obj)
+                assert not st["mounted"] and not st["markers"]
+                before=page.evaluate("JSON.stringify(project)")
+                page.reload(wait_until="load")
+                page.wait_for_timeout(350)
+                st=state()
+                assert st["step"]==0 and not st["mounted"] and not st["markers"] and not st["playing"],st
+                assert page.evaluate("JSON.stringify(project)")==before
+                record(kind+" reload starts on Project without automatic execution")
+                # FC-024: restored projects are unreviewed on each new page load.
+                page.evaluate("goStep(5)");page.wait_for_timeout(500)
+                st=state()
+                assert st["step"]==5 and not st["mounted"] and not st["markers"] and not st["playing"],st
+                page.evaluate("goStep(0);goStep(5)");page.wait_for_timeout(500)
+                st=state()
+                assert not st["mounted"] and not st["markers"],st
+                record(kind+" post-reload passive navigation stays inert")
+                page.locator("#scenePlayBtn").click()
+                page.wait_for_function("window.qaImportMarkers.includes(1)&&ready",timeout=10000)
+                assert page.evaluate("playing && frame!==null")
+                page.locator("#stopBtn").click()
+                record(kind+" deliberate Play after reload works")
+                page.reload(wait_until="load");page.wait_for_timeout(350)
+                assert page.evaluate("uxStep===0 && frame===null && deferImportedPreview")
+                page.evaluate("goStep(5)");page.wait_for_timeout(500)
+                st=state()
+                assert not st["mounted"] and not st["markers"],st
+                record(kind+" subsequent reload resets session preview permission")
+                page.evaluate("goStep(0)")
         # Cancel and malformed import must preserve memory and existing localStorage bytes.
         before=page.evaluate("JSON.stringify(project)");stored=page.evaluate("localStorage.getItem(KEY)")
         do_import(fixture("Cancelled"),confirm=False)
