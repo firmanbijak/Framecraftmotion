@@ -37,8 +37,6 @@ jobs:
           python3 setup-ffmpeg.py 2>&1 | tee evidence/vendor-setup.log
           unzip -q framecraft-v5-rc.6.6-with-vendor.zip -d runtime
       - name: Run actual browser runtime and independent FFprobe
-        env:
-          GITHUB_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: .qa-venv/bin/python tests/rc66_encoder_qa.py --engine ${{ matrix.engine }} --format ${{ matrix.format }}
       - uses: actions/upload-artifact@v4
         if: always()

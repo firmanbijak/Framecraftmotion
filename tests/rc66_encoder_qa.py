@@ -12,7 +12,7 @@ a=p.parse_args()
 root=pathlib.Path(a.root).resolve()
 out=pathlib.Path(a.out).resolve()
 out.mkdir(parents=True,exist_ok=True)
-result={"engine":a.engine,"format":a.format,"tested_sha":os.environ.get("GITHUB_SHA"),"source_sha256":None,"cases":[],"http_requests":[],"console":[],"page_errors":[],"status":"NOT TESTED"}
+result={"engine":a.engine,"format":a.format,"tested_sha":subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip(),"source_sha256":None,"cases":[],"http_requests":[],"console":[],"page_errors":[],"status":"NOT TESTED"}
 def sha(p): return hashlib.sha256(p.read_bytes()).hexdigest()
 def save(): (out/"result.json").write_text(json.dumps(result,indent=2,ensure_ascii=False))
 class Handler(http.server.SimpleHTTPRequestHandler):
@@ -60,8 +60,8 @@ try:
         page.goto(f"https://127.0.0.1:{server.server_port}/index.html",wait_until="load")
         result["capabilities"]=page.evaluate("fcAuditCapabilities()")
         assert result["capabilities"]["secureContext"] and result["capabilities"]["protocol"]=="https:"
-        before=page.evaluate("JSON.stringify(project)")
         page.evaluate("goStep(5)")
+        before=page.evaluate("JSON.stringify(project)")
         page.evaluate("(x)=>{document.getElementById('fcAuditEngine').value=x.engine;document.getElementById('fcAuditFormat').value=x.format;document.getElementById('videoEngine').value=x.engine;}",{"engine":a.engine,"format":a.format})
         # Verify explicitly selected encoder. A codec unsupported by Chromium is BLOCKED, not PASS.
         try:
