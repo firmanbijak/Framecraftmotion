@@ -8,6 +8,7 @@ p.add_argument("--engine",choices=["wasm","webcodecs"],required=True)
 p.add_argument("--format",choices=["mp4","webm"],required=True)
 p.add_argument("--root",default="runtime")
 p.add_argument("--out",default="evidence")
+p.add_argument("--browser",choices=["chromium","chrome"],default="chromium")
 a=p.parse_args()
 root=pathlib.Path(a.root).resolve()
 out=pathlib.Path(a.out).resolve()
@@ -40,7 +41,8 @@ def probe(path,w,h,fps,count):
     return {"frames":count,"duration":duration,"fps_metadata":fps_values,"max_pts_error_s":max_error,"codec":s["codec_name"],"sha256":sha(path)}
 try:
     result["source_sha256"]=sha(root/"index.html")
-    assert result["source_sha256"]=="69036a6caf4b9435ddd08cfdde8b27b4209084bc3858e43423930d420fffc9a6","source differs from RC66 baseline"
+    expected=subprocess.check_output(["git","show",result["tested_sha"]+":index.html"])
+    assert result["source_sha256"]==hashlib.sha256(expected).hexdigest(),"source differs from tested checkout"
     vendor=root/"vendor"/"ffmpeg"
     result["vendor_sha256"]={str(f.relative_to(root)):sha(f) for f in sorted(vendor.rglob("*")) if f.is_file()}
     assert (vendor/"ffmpeg-core.wasm").read_bytes()[:4]==b"\0asm","missing/invalid vendor"
@@ -51,7 +53,7 @@ try:
     server.socket=ctx.wrap_socket(server.socket,server_side=True)
     threading.Thread(target=server.serve_forever,daemon=True).start()
     with sync_playwright() as pw:
-        browser=pw.chromium.launch(channel="chromium")
+        browser=pw.chromium.launch(channel=a.browser)
         result["browser"]=browser.version
         # Trust bypass ONLY for self-signed local test certificate; no public deployment.
         page=browser.new_page(ignore_https_errors=True,accept_downloads=True)
@@ -63,18 +65,37 @@ try:
         page.evaluate("goStep(5)")
         before=page.evaluate("JSON.stringify(project)")
         page.evaluate("(x)=>{document.getElementById('fcAuditEngine').value=x.engine;document.getElementById('fcAuditFormat').value=x.format;document.getElementById('videoEngine').value=x.engine;}",{"engine":a.engine,"format":a.format})
-        # Verify explicitly selected encoder. A codec unsupported by Chromium is BLOCKED, not PASS.
-        try:
-            path=page.evaluate("async x=>await chooseVideoPath(x,480,854,24,1000000)",a.format)
-        except Exception as exc:
-            if a.engine=="webcodecs":
-                result["status"]="BLOCKED";result["error"]=str(exc);save();raise SystemExit(2)
-            raise
+        # Explicit API support evidence: unexpected exceptions are failures, not capability blockers.
+        if a.engine=="webcodecs":
+            result["codec_support"]=page.evaluate("""async fmt=>{
+                if(typeof VideoEncoder==='undefined'||typeof VideoFrame==='undefined')return {api:false,configs:[]};
+                const configs=[];
+                for(const c of candidates.filter(c=>c.format===fmt)){
+                    const config={codec:c.codec,width:480,height:854,bitrate:1000000,framerate:24,latencyMode:'realtime',...(fmt==='mp4'?{avc:{format:'avc'}}:{})};
+                    try{configs.push({codec:c.codec,supported:(await VideoEncoder.isConfigSupported(config)).supported});}
+                    catch(e){configs.push({codec:c.codec,error:String(e)});}
+                }
+                return {api:true,configs};
+            }""",a.format)
+            support=result["codec_support"]
+            if not support["api"] or (support["configs"] and all(c.get("supported") is False for c in support["configs"])):
+                result["status"]="BLOCKED";result["error"]="Requested WebCodecs API or codec explicitly unsupported";save();raise SystemExit(2)
+        path=page.evaluate("async x=>await chooseVideoPath(x,480,854,24,1000000)",a.format)
         expected="FFmpeg.wasm" if a.engine=="wasm" else "WebCodecs"
         assert path["method"]==expected and path["format"]==a.format,path
         page.evaluate("fcRunDeviceAudit()")
         result["built_in_audit"]=page.evaluate("fcAuditResult")
         assert result["built_in_audit"]["status"]=="pass",result["built_in_audit"]
+        if a.engine=="wasm":
+            assert result["built_in_audit"]["wasmVerification"]["count"]==24
+            assert result["built_in_audit"]["wasmVerification"]["probeExit"] in (0,-1)
+            # Pure gate regression: positive control and fail-closed cases (no encoder mocking).
+            result["probe_guard"]=page.evaluate("""()=>{
+                const good={streams:[{nb_read_frames:'24',width:480,height:854}],format:{duration:'1.000'}};
+                const tests=[['zero',0,[],good,true],['sentinel',-1,[],good,true],['positive',1,[],good,false],['other-negative',-2,[],good,false],['stderr',-1,['error'],good,false],['empty',-1,[],{},false],['count',-1,[],{...good,streams:[{...good.streams[0],nb_read_frames:'23'}]},false],['dimensions',-1,[],{...good,streams:[{...good.streams[0],width:482}]},false],['duration',-1,[],{...good,format:{duration:'1.020'}},false]];
+                return tests.map(([name,rc,errors,meta,expected])=>{let accepted;try{fcValidateWasmProbe(rc,errors,meta,24,480,854,24);accepted=true;}catch{accepted=false;}return {name,expected,accepted,pass:expected===accepted};});
+            }""")
+            assert all(x["pass"] for x in result["probe_guard"])
         assert page.evaluate("exportController===null")
         # Use actual export functions, actual renderer, actual browser download. No mock/native bridge.
         js=r"""async ({engine,format,fps,seconds,width,height,cancel})=>{
@@ -87,7 +108,7 @@ try:
           const progress=(i,n,m)=>{progressCount++;if(cancel&&i>=1)controller.abort();};
           let blob;
           try{blob=await (engine==='wasm'?encodeWasm:encodeExact)(scenes,opts,path,progress);}
-          catch(e){if(cancel&&signal.aborted)return {cancelled:true,error:String(e),progressCount};throw e;}
+          catch(e){if(cancel&&signal.aborted&&e.name==='AbortError'&&progressCount>=1)return {cancelled:true,error:String(e),name:e.name,progressCount};throw e;}
           if(cancel)throw Error('cancel returned a blob');
           const v=document.createElement('video'),url=URL.createObjectURL(blob);
           v.muted=true;v.preload='auto';
@@ -116,6 +137,7 @@ try:
         if a.engine=="wasm":
             assert any("GET /vendor/ffmpeg/ffmpeg-core.wasm" in s and "200" in s for s in result["http_requests"]),"actual WASM fetch not observed"
         result["status"]="PASS"
+        print(json.dumps(result,ensure_ascii=False,default=str),flush=True)
         browser.close()
 except SystemExit: raise
 except Exception:
@@ -123,3 +145,4 @@ except Exception:
     raise
 finally:
     save()
+    if result["status"]!="PASS": print(json.dumps(result,ensure_ascii=False,default=str),flush=True)

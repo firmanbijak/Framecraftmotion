@@ -5,6 +5,8 @@ on:
     paths:
       - '.github/workflows/rc66-encoder-qa.yml'
       - 'tests/rc66_encoder_qa.py'
+      - 'index.html'
+      - 'setup-ffmpeg.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -17,8 +19,12 @@ jobs:
       matrix:
         engine: [wasm, webcodecs]
         format: [mp4, webm]
+        include:
+          - engine: webcodecs
+            format: mp4
+            browser: chrome
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
@@ -29,16 +35,18 @@ jobs:
           python3 -m venv .qa-venv
           .qa-venv/bin/pip install playwright==1.51.0
           .qa-venv/bin/playwright install --with-deps chromium
+          if [ "${{ matrix.browser }}" = chrome ]; then .qa-venv/bin/playwright install chrome; fi
       - name: Build exact baseline vendor package
         run: |
           mkdir -p evidence runtime
           git rev-parse HEAD > evidence/checked-out-sha.txt
           sha256sum index.html setup-ffmpeg.py > evidence/source-sha256.txt
+          set -o pipefail
           python3 setup-ffmpeg.py 2>&1 | tee evidence/vendor-setup.log
           unzip -q framecraft-v5-rc.6.6-with-vendor.zip -d runtime
       - name: Run actual browser runtime and independent FFprobe
-        run: .qa-venv/bin/python tests/rc66_encoder_qa.py --engine ${{ matrix.engine }} --format ${{ matrix.format }}
-      - uses: actions/upload-artifact@v4
+        run: .qa-venv/bin/python tests/rc66_encoder_qa.py --engine ${{ matrix.engine }} --format ${{ matrix.format }} --browser ${{ matrix.browser || 'chromium' }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: rc66-${{ matrix.engine }}-${{ matrix.format }}
