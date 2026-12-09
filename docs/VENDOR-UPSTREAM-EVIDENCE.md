@@ -14,7 +14,7 @@ Source tag v12.15 resolves to upstream commit 71aa99d37c02a7b4c435275ca9ef50e612
 The tagged Dockerfile names x264 (4-cores), x265 (3.4), libvpx (v1.13.1), LAME (master), Ogg (v1.3.4), Theora (v1.1.1), Opus (v1.3.1), Vorbis (v1.3.3), zlib (v1.2.11), libwebp (v1.3.2), FreeType (VER-2-10-4), FriBidi (v1.0.9), HarfBuzz (5.2.0), libass (0.15.0), zimg (release-3.0.5). This is recipe-level inventory, not actual binary codec enumeration. Branch references including master require exact historical resolution; no independent binary rebuild or matching attestation obtained. Root MIT notice is not the core's complete GPL/dependency notice bundle. FFmpeg legal guidance: https://ffmpeg.org/legal.html.
 
 ## Observed QA inventory
-Raw CI job https://github.com/firmanbijak/Framecraftmotion/actions/runs/48292876137/job/148264630071, tested merge 275cdf254c003d395231038ca67ff556939f0920. Eight vendor entries, no standalone notice. All digests below are OBSERVED, not approved pins.
+Raw CI job https://github.com/firmanbijak/Framecraftmotion/actions/runs/48292876118/job/148264630071, tested merge 275cdf254c003d395231038ca67ff556939f0920. Eight vendor entries, no standalone notice. All digests below are OBSERVED, not approved pins.
 
 | File | Bytes | SHA256 |
 |---|---:|---|
@@ -28,3 +28,7 @@ Raw CI job https://github.com/firmanbijak/Framecraftmotion/actions/runs/48292876
 | ffmpeg.js.map | 22121 | b32ef2b9d2e45050e6d7ae46dc0b8e9f2704b8128def0df280d58200896d0671 |
 
 Next: obtain exact dependency revisions and notices, actual compiled codec inventory, corresponding source delivery and build evidence, independent approved tarball hashes/signatures or attestations, legal review. Whole ZIP byte reproducibility NOT VERIFIED. FC-025/026 FAIL. No distribution or approved lock.
+
+## Final link and signature limitations
+
+[Final linker script](https://github.com/ffmpegwasm/ffmpeg.wasm/blob/71aa99d37c02a7b4c435275ca9ef50e612f6efa1/build/ffmpeg-wasm.sh), Git blob d36b1742995e1cb91771626f451e9db19992f8ff, retrieved at exact commit. It links FFmpeg libraries, SDL2 Emscripten port and workerfs, includes src/bind/ffmpeg/{export.js,export-runtime.js,bind.js} and src/fftools C sources including ffprobe. These source trees, toolchain/port revisions and patches must be included in corresponding-source review. GPT-3 reported upstream commit signature verification false (unsigned); this is not evidence of compromise or an authenticated source-to-binary link. Exact dependency commits and image digests still missing. Registry archive/attestation retrieval remains blocked in GPT-3 environment; no approved hash inferred.
