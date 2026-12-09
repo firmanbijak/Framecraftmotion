@@ -2,24 +2,10 @@ name: RC66 real browser encoder QA
 on:
   pull_request:
     branches: [develop]
-    paths:
-      - '.github/workflows/rc66-encoder-qa.yml'
-      - 'tests/rc66_encoder_qa.py'
-      - 'index.html'
-      - 'setup-ffmpeg.py'
-      - 'vendor-release-lock.json'
-      - 'tests/rc66_qa_archive_inventory.py'
-      - 'tests/rc66_vendor_gate_test.py'
+    paths: ['index.html', 'setup-native.py', 'tests/rc66_native_encoder_qa.py', '.github/workflows/rc66-encoder-qa.yml']
   push:
     branches: [develop]
-    paths:
-      - '.github/workflows/rc66-encoder-qa.yml'
-      - 'tests/rc66_encoder_qa.py'
-      - 'index.html'
-      - 'setup-ffmpeg.py'
-      - 'vendor-release-lock.json'
-      - 'tests/rc66_qa_archive_inventory.py'
-      - 'tests/rc66_vendor_gate_test.py'
+    paths: ['index.html', 'setup-native.py', 'tests/rc66_native_encoder_qa.py', '.github/workflows/rc66-encoder-qa.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -30,22 +16,24 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        engine: [wasm, webcodecs]
-        format: [mp4, webm]
         include:
           - engine: webcodecs
             format: mp4
             browser: chrome
-          - engine: wasm
+          - engine: webcodecs
+            format: webm
+            browser: chromium
+          - engine: realtime
+            format: webm
+            browser: chromium
+          - engine: realtime
             format: mp4
             browser: chrome
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - name: Offline vendor gate regression
-        run: python3 tests/rc66_vendor_gate_test.py
-      - name: Install QA tools
+      - name: Install isolated QA tools
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg openssl
@@ -53,22 +41,20 @@ jobs:
           .qa-venv/bin/pip install playwright==1.51.0
           .qa-venv/bin/playwright install --with-deps chromium
           if [ "${{ matrix.browser }}" = chrome ]; then .qa-venv/bin/playwright install chrome; fi
-      - name: Build exact checked-out candidate vendor package
+      - name: Build and inventory native-only candidate
         run: |
           mkdir -p evidence runtime
           git rev-parse HEAD > evidence/checked-out-sha.txt
           test "$(cat evidence/checked-out-sha.txt)" = "$GITHUB_SHA"
-          sha256sum index.html setup-ffmpeg.py vendor-release-lock.json > evidence/source-sha256.txt
           set -o pipefail
-          python3 setup-ffmpeg.py --qa-only 2>&1 | tee evidence/vendor-setup.log
-          python3 tests/rc66_qa_archive_inventory.py
-          unzip -q framecraft-v5-rc.6.6-qa-only.zip -d runtime
-      - name: Run actual browser runtime and independent FFprobe
-        run: .qa-venv/bin/python tests/rc66_encoder_qa.py --engine ${{ matrix.engine }} --format ${{ matrix.format }} --browser ${{ matrix.browser || 'chromium' }}
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+          python3 setup-native.py --qa-only | tee evidence/native-package.json
+          unzip -q framecraft-v5-native-qa-only.zip -d runtime
+      - name: Actual browser output and independent QA-only decoder
+        run: .qa-venv/bin/python tests/rc66_native_encoder_qa.py --engine ${{ matrix.engine }} --format ${{ matrix.format }} --browser ${{ matrix.browser }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: rc66-${{ matrix.engine }}-${{ matrix.format }}
+          name: rc66-native-${{ matrix.engine }}-${{ matrix.format }}
           path: evidence/
           if-no-files-found: warn
           retention-days: 14

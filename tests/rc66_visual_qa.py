@@ -21,8 +21,21 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def log_message(self,fmt,*args):r["requests"].append(fmt%args);super().log_message(fmt,*args)
 try:
     assert hashlib.sha256(subprocess.check_output(["git","show",r["tested_sha"]+":index.html"])).hexdigest()==r["source_sha256"]
-    if a.mode!="visual":
+    if a.mode=="wasm":
+        # Historical checkout only; retain the original vendor-specific oracle.
         assert (root/"vendor"/"ffmpeg"/"ffmpeg-core.wasm").read_bytes()[:4]==b"\0asm"
+    elif a.mode=="webcodecs":
+        expected={"index.html","QA-ONLY-NOT-FOR-DISTRIBUTION.txt","QA-PACKAGE-MANIFEST.json"}
+        entries={p.relative_to(root).as_posix() for p in root.rglob("*")}
+        assert entries==expected,entries
+        assert all((root/name).is_file() and not (root/name).is_symlink() for name in expected)
+        manifest=json.loads((root/"QA-PACKAGE-MANIFEST.json").read_text())
+        assert manifest["purpose"]=="internal_qa" and manifest["distribution_approved"] is False
+        assert manifest["dependencies"]==[] and set(manifest["files"])==expected and len(manifest["files"])==3
+        assert manifest["index_sha256"]==r["source_sha256"]
+        assert "DO NOT DEPLOY OR DISTRIBUTE" in (root/"QA-ONLY-NOT-FOR-DISTRIBUTION.txt").read_text()
+        assert not any(term in (root/"index.html").read_text().lower() for term in ("ffmpeg","encodewasm","fcwasm","fcsegmentpolicy","wasmverified"))
+        r["native_package"]={"files":sorted(entries),"manifest":manifest,"sha256":{name:sha(root/name) for name in sorted(entries)}}
     cert=out/"cert.pem";key=out/"key.pem"
     subprocess.run(["openssl","req","-x509","-newkey","rsa:2048","-nodes","-days","1","-subj","/CN=localhost","-addext","subjectAltName=DNS:localhost,IP:127.0.0.1","-keyout",str(key),"-out",str(cert)],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     server=http.server.ThreadingHTTPServer(("127.0.0.1",0),functools.partial(Handler,directory=str(root)))
@@ -101,6 +114,10 @@ try:
             r["playback"]=page.evaluate("""async()=>{const v=document.createElement('video');v.muted=true;v.preload='auto';try{await new Promise((res,rej)=>{let t=setTimeout(()=>rej(Error('decode timeout')),20000);v.onloadeddata=()=>{clearTimeout(t);res()};v.onerror=()=>{clearTimeout(t);rej(Error('decode error'))};v.src=document.getElementById('videoDownloadFallback').href;});await new Promise((res,rej)=>{let t=setTimeout(()=>rej(Error('seek timeout')),15000);v.onseeked=()=>{clearTimeout(t);res()};v.onerror=()=>{clearTimeout(t);rej(Error('seek error'))};v.currentTime=8.1;});return {width:v.videoWidth,height:v.videoHeight,duration:v.duration,seek:v.currentTime};}finally{v.removeAttribute('src');v.load()}}""")
             assert (r["playback"]["width"],r["playback"]["height"])==(480,854) and abs(r["playback"]["duration"]-9)<=.006
             if a.mode=="wasm":assert any("GET /vendor/ffmpeg/ffmpeg-core.wasm" in x and "200" in x for x in r["requests"])
+            elif a.mode=="webcodecs":
+                assert not any("ffmpeg" in x.lower() or ".wasm" in x.lower() or "/vendor/" in x.lower() for x in r["requests"]),r["requests"]
+                assert page.evaluate("typeof window.FFmpegWASM===\'undefined\' && typeof encodeWasm===\'undefined\' && typeof fcLoadWrapper===\'undefined\'")
+                r["native_runtime_exclusion"]=True
             r["media"]={"frames":len(pts),"duration":duration,"width":480,"height":854,"codec":s["codec_name"],"max_pts_error":err,"sha256":sha(target)}
         assert not r["page_errors"],r["page_errors"]
         r["status"]="PASS";browser.close()
