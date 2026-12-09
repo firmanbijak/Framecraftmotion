@@ -1,0 +1,49 @@
+name: RC66 real browser encoder QA
+on:
+  pull_request:
+    branches: [develop]
+    paths:
+      - '.github/workflows/rc66-encoder-qa.yml'
+      - 'tests/rc66_encoder_qa.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  encoder:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [wasm, webcodecs]
+        format: [mp4, webm]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Install QA tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg openssl
+          python3 -m venv .qa-venv
+          .qa-venv/bin/pip install playwright==1.51.0
+          .qa-venv/bin/playwright install --with-deps chromium
+      - name: Build exact baseline vendor package
+        run: |
+          mkdir -p evidence runtime
+          git rev-parse HEAD > evidence/checked-out-sha.txt
+          sha256sum index.html setup-ffmpeg.py > evidence/source-sha256.txt
+          python3 setup-ffmpeg.py 2>&1 | tee evidence/vendor-setup.log
+          unzip -q framecraft-v5-rc.6.6-with-vendor.zip -d runtime
+      - name: Run actual browser runtime and independent FFprobe
+        env:
+          GITHUB_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: .qa-venv/bin/python tests/rc66_encoder_qa.py --engine ${{ matrix.engine }} --format ${{ matrix.format }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rc66-${{ matrix.engine }}-${{ matrix.format }}
+          path: evidence/
+          if-no-files-found: warn
+          retention-days: 14
