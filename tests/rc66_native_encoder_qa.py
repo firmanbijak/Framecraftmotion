@@ -84,6 +84,22 @@ try:
             support=result["codec_support"]
             if not support["api"] or (support["configs"] and all(c.get("supported") is False for c in support["configs"])):
                 result["status"]="BLOCKED";result["error"]="Requested WebCodecs API or codec explicitly unsupported";save();raise SystemExit(2)
+        result["negative_runtime"]=page.evaluate("""async()=>{
+          const field=document.getElementById('videoEngine'),original=field.value;
+          const errors={};
+          try{
+            for(const mode of ['auto','webcodecs','realtime']){
+              field.value=mode;
+              try{await chooseVideoPath('unsupported-format',480,854,24,1000000);errors[mode]=null}
+              catch(e){errors[mode]=e.message}
+            }
+            return {errors,loaderAbsent:typeof fcLoadWrapper==='undefined',vendorEncoderAbsent:typeof encodeWasm==='undefined',
+              vendorOptionAbsent:!Array.from(field.options).some(o=>o.value==='wasm'),vendorGlobalAbsent:typeof window.FFmpegWASM==='undefined'};
+          }finally{field.value=original}
+        }""")
+        negative=result["negative_runtime"]
+        assert all(negative[k] for k in ("loaderAbsent","vendorEncoderAbsent","vendorOptionAbsent","vendorGlobalAbsent")),negative
+        assert all(negative["errors"].get(mode) for mode in ("auto","webcodecs","realtime")),negative
         path=page.evaluate("async x=>await chooseVideoPath(x,480,854,24,1000000)",a.format)
         expected="MediaRecorder" if a.engine=="realtime" else "WebCodecs"
         assert path["method"]==expected and path["format"]==a.format,path
