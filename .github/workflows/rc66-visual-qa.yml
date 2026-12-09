@@ -1,0 +1,73 @@
+name: RC66 rolling visual and Cinematic regression
+on:
+  pull_request:
+    branches: [develop]
+    paths:
+      - 'index.html'
+      - 'setup-ffmpeg.py'
+      - 'tests/rc66_visual_qa.py'
+      - 'tests/rc66_visual_oracle.js'
+      - 'tests/fixtures/**'
+      - '.github/workflows/rc66-visual-qa.yml'
+  push:
+    branches: [develop]
+    paths:
+      - 'index.html'
+      - 'setup-ffmpeg.py'
+      - 'tests/rc66_visual_qa.py'
+      - 'tests/rc66_visual_oracle.js'
+      - 'tests/fixtures/**'
+      - '.github/workflows/rc66-visual-qa.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  visual:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - mode: visual
+            format: webm
+            browser: chromium
+          - mode: wasm
+            format: mp4
+            browser: chrome
+          - mode: webcodecs
+            format: webm
+            browser: chromium
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install QA tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg openssl
+          python3 -m venv .qa-venv
+          .qa-venv/bin/pip install playwright==1.51.0
+          .qa-venv/bin/playwright install --with-deps chromium
+          if [ "${{ matrix.browser }}" = chrome ]; then .qa-venv/bin/playwright install chrome; fi
+      - name: Build candidate vendor package
+        if: matrix.mode != 'visual'
+        run: |
+          set -o pipefail
+          mkdir -p evidence runtime
+          python3 setup-ffmpeg.py 2>&1 | tee evidence/vendor-setup.log
+          unzip -q framecraft-v5-rc.6.6-with-vendor.zip -d runtime
+      - name: Test actual checkout with fixed visual expectations
+        run: |
+          mkdir -p evidence
+          git rev-parse HEAD | tee evidence/checkout-sha.txt
+          sha256sum index.html setup-ffmpeg.py | tee evidence/source-sha256.txt
+          if [ "${{ matrix.mode }}" = visual ]; then ROOT=.; else ROOT=runtime; fi
+          .qa-venv/bin/python tests/rc66_visual_qa.py --mode ${{ matrix.mode }} --format ${{ matrix.format }} --browser ${{ matrix.browser }} --root "$ROOT" --out evidence
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: rc66-visual-${{ matrix.mode }}-${{ matrix.format }}
+          path: evidence/
+          if-no-files-found: warn
+          retention-days: 30
