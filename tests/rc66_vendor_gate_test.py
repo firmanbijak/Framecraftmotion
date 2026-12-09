@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 from unittest.mock import patch
 
 ROOT=pathlib.Path(__file__).resolve().parents[1]
@@ -56,6 +57,59 @@ class VendorGate(unittest.TestCase):
         self.assertFalse(self.qa.exists())
         self.assertFalse(self.release.exists())
         self.assertFalse(list(self.root.glob(".qa-package-*")))
+
+    def load_installer(self):
+        spec=importlib.util.spec_from_file_location("vendor_setup",self.root/"setup-ffmpeg.py")
+        module=importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    def test_atomic_publish_success(self):
+        module=self.load_installer()
+        source=self.root/"synthetic.zip"
+        with zipfile.ZipFile(source,"w") as archive:
+            archive.writestr("fixture.txt","synthetic")
+        module.publish_qa_zip(source,self.qa)
+        self.assertEqual(self.qa.read_bytes(),source.read_bytes())
+        self.assertFalse(list(self.root.glob(".qa-package-*")))
+
+    def test_copy_failure_cleanup(self):
+        module=self.load_installer()
+        source=self.root/"synthetic.zip"
+        source.write_bytes(b"synthetic")
+        with patch.object(module.shutil,"copyfileobj",side_effect=OSError("copy failure")):
+            with self.assertRaisesRegex(OSError,"copy failure"):
+                module.publish_qa_zip(source,self.qa)
+        self.assertFalse(self.qa.exists())
+        self.assertFalse(list(self.root.glob(".qa-package-*")))
+
+    def test_replace_failure_cleanup(self):
+        module=self.load_installer()
+        source=self.root/"synthetic.zip"
+        with zipfile.ZipFile(source,"w") as archive:
+            archive.writestr("fixture.txt","synthetic")
+        with patch.object(module.os,"replace",side_effect=OSError("replace failure")):
+            with self.assertRaisesRegex(OSError,"replace failure"):
+                module.publish_qa_zip(source,self.qa)
+        self.assertFalse(self.qa.exists())
+        self.assertFalse(list(self.root.glob(".qa-package-*")))
+
+    def test_corrupt_zip_cleanup(self):
+        module=self.load_installer()
+        source=self.root/"synthetic.zip"
+        source.write_bytes(b"not a zip")
+        with self.assertRaises(zipfile.BadZipFile):
+            module.publish_qa_zip(source,self.qa)
+        self.assertFalse(self.qa.exists())
+        self.assertFalse(list(self.root.glob(".qa-package-*")))
+
+    def test_legacy_release_retained(self):
+        self.release.write_bytes(b"synthetic legacy artifact")
+        self.lock.write_text(json.dumps({"status":"UNAPPROVED"}))
+        result=subprocess.run([sys.executable,str(self.root/"setup-ffmpeg.py")],
+                              capture_output=True,text=True,timeout=5)
+        self.assertNotEqual(result.returncode,0)
+        self.assertEqual(self.release.read_bytes(),b"synthetic legacy artifact")
 
 if __name__=="__main__":
     unittest.main()
