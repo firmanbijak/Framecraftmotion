@@ -7,6 +7,7 @@ on:
       - 'tests/rc66_encoder_qa.py'
       - 'index.html'
       - 'setup-ffmpeg.py'
+      - 'vendor-release-lock.json'
   push:
     branches: [develop]
     paths:
@@ -14,6 +15,7 @@ on:
       - 'tests/rc66_encoder_qa.py'
       - 'index.html'
       - 'setup-ffmpeg.py'
+      - 'vendor-release-lock.json'
   workflow_dispatch:
 permissions:
   contents: read
@@ -52,8 +54,8 @@ jobs:
           test "$(cat evidence/checked-out-sha.txt)" = "$GITHUB_SHA"
           sha256sum index.html setup-ffmpeg.py > evidence/source-sha256.txt
           set -o pipefail
-          python3 setup-ffmpeg.py 2>&1 | tee evidence/vendor-setup.log
-          unzip -q framecraft-v5-rc.6.6-with-vendor.zip -d runtime
+          python3 setup-ffmpeg.py --qa-only 2>&1 | tee evidence/vendor-setup.log
+          unzip -q framecraft-v5-rc.6.6-qa-only.zip -d runtime
       - name: Run actual browser runtime and independent FFprobe
         run: .qa-venv/bin/python tests/rc66_encoder_qa.py --engine ${{ matrix.engine }} --format ${{ matrix.format }} --browser ${{ matrix.browser || 'chromium' }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
