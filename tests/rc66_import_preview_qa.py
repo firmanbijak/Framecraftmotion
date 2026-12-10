@@ -371,7 +371,7 @@ try:
             before=snap()
             q.evaluate("qaGateResolve()")
             q.wait_for_function("preflight===null&&projectIO===0&&!clipApplying",timeout=30000)
-            q.evaluate("captureSession=qaCaptureOriginal")
+            q.evaluate("()=>{captureSession=qaCaptureOriginal;}")
             assert q.evaluate("JSON.stringify([project,localStorage.getItem(KEY),frameToken,uxStep,batchIndex])")==before
             assert q.evaluate("qaWrites===0&&!project.scenes[0].code&&$('batchStatus').textContent.includes('berubah')")
             record("R52-QA03 P3 settings ABA during actual preflight blocks final commit/write")
