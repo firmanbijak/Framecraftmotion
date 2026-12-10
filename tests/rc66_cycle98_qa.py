@@ -306,7 +306,7 @@ def extended_matrix(browser,origin):
                 assert p.locator("#newProjectBtn").evaluate("e=>e.matches(':focus-visible')")
             # Valid current-style fixture (same concrete profile/settings as Wave1 QA).
             # Prevalidate the fixture, then exercise the actual clipboard button separately.
-            p.evaluate("""()=>{goStep(2,false);window.confirm=()=>true;const settings=resolveConcrete({...rawSettings()},'QA');const sb={title:'QA pasted storyboard',creativeSettings:settings,storyBible:Object.fromEntries(Object.keys(bibleKeys).map(k=>[k,'QA guidance'])),attentionPlan:{hook:'Question',openQuestion:'Question',payoff:'Answer',shareReason:'Insight',cta:'',loopIntent:'',verificationNotes:[]},scenes:Array.from({length:5},(_,i)=>({id:i+1,title:'QA scene '+(i+1),duration:12,role:'Beat',narration:'One line',visual:'A visible action',motion:'Movement',camera:'Framing',tempo:'Normal / balanced',transition:'Hard cut',startState:'Start',endState:'End',attentionRole:'Beat',focalPoint:'Subject',beatPurpose:'Progress',screenText:'',visualChange:'Change',openLoop:'',payoffRef:''}))};window.qaPayload=JSON.stringify(sb);readStoryboard(qaPayload);window.qaPasteReads=0;Object.defineProperty(navigator.clipboard,'readText',{configurable:true,value:async()=>{qaPasteReads++;return qaPayload;}});}""")
+            p.evaluate("""()=>{goStep(2,false);window.confirm=()=>true;const settings=resolveConcrete({...rawSettings()},'QA');const sb={title:'QA pasted storyboard',creativeSettings:settings,storyBible:Object.fromEntries(Object.keys(bibleKeys).map(k=>[k,'QA guidance'])),attentionPlan:{hook:'Question',openQuestion:'Question',payoff:'Answer',shareReason:'Insight',cta:'',loopIntent:'',verificationNotes:[]},scenes:Array.from({length:5},(_,i)=>({id:i+1,title:'QA scene '+(i+1),duration:12,role:'Beat',narration:['A','short','factual','story.',''][i],visual:'A visible action',motion:'Movement',camera:'Framing',tempo:'Normal / balanced',transition:'Hard cut',startState:'Start',endState:'End',attentionRole:'Beat',focalPoint:'Subject',beatPurpose:'Progress',screenText:'',visualChange:'Change',openLoop:'',payoffRef:''}))};if(typeof voP2!=='undefined'&&voP2)sb.voRequestId=voP2.id;window.qaPayload=JSON.stringify(sb);readStoryboard(qaPayload);window.qaPasteReads=0;Object.defineProperty(navigator.clipboard,'readText',{configurable:true,value:async()=>{qaPasteReads++;return qaPayload;}});}""")
             old_name=p.evaluate("project.name")
             paste.press("Enter")
             try:p.wait_for_function("project.storyboardImported&&uxStep===3",timeout=10000)
@@ -314,8 +314,13 @@ def extended_matrix(browser,origin):
             # Existing importStoryboardDirect intentionally preserves the current project name.
             assert p.evaluate("project.name")==old_name
             assert p.evaluate("qaPasteReads===1&&project.scenes.length===5&&project.scenes[0].name==='QA scene 1'&&project.scenes[0].description==='A visible action'&&total()===60&&frame===null&&!playing")
+            assert p.evaluate("project.scenes.map(s=>s.narration).join(' ').trim()===project.storyText")
             c.close()
-        assert prompts["before"]==prompts["after"],"storyboard prompt changed"
+        # P0 intentionally adds a transient request ID and canonical-preservation rule.
+        # Require the entire pre-existing prompt body to remain byte-identical.
+        body,sep,binding=prompts["after"].partition("\n\nP2 REQUEST BINDING")
+        assert sep and body==prompts["before"],"existing storyboard prompt body changed"
+        assert re.fullmatch(r' \(return metadata, not scene content\): In the same single JSON object add top-level "voRequestId": "[a-zA-Z0-9-]+". Copy this value exactly; do not reuse IDs from earlier requests. No extra block or prose\. Preserve accepted narration words, numbers, punctuation and order exactly; segmentation/whitespace only\.',binding),binding
         assert metrics["before"]==metrics["after"],"secondary paste button style changed"
         record("C5/polish keyboard focus reduced motion secondary/copy/paste/prompt parity "+str(w),prompt_sha256=hashlib.sha256(prompts["after"].encode()).hexdigest())
 
