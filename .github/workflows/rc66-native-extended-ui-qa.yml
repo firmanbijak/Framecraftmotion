@@ -1,0 +1,51 @@
+name: RC66 native extended UI QA
+on:
+  pull_request:
+    branches: [develop]
+    paths: ['tests/rc66_native_extended_ui_qa.py', '.github/workflows/rc66-native-extended-ui-qa.yml']
+permissions:
+  contents: read
+jobs:
+  extended:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - format: mp4
+            browser: chrome
+          - format: webm
+            browser: chromium
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install isolated QA tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg openssl
+          python3 -m venv .qa-venv
+          .qa-venv/bin/pip install playwright==1.51.0
+          .qa-venv/bin/playwright install --with-deps chromium
+          if [ "${{ matrix.browser }}" = chrome ]; then .qa-venv/bin/playwright install chrome; fi
+      - name: Verify pinned develop source and build native-only QA package
+        run: |
+          set -o pipefail
+          mkdir -p evidence runtime
+          git rev-parse HEAD | tee evidence/checked-out-sha.txt
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git diff --exit-code a4c7cd2cc5490be53a2c1cc8df1039254a9aa037 HEAD -- index.html setup-native.py
+          sha256sum index.html | tee evidence/source-sha256.txt
+          python3 setup-native.py --qa-only | tee evidence/native-package.json
+          unzip -q framecraft-v5-native-qa-only.zip -d runtime
+      - name: Five extended native UI cases
+        run: .qa-venv/bin/python tests/rc66_native_extended_ui_qa.py --format ${{ matrix.format }} --browser ${{ matrix.browser }} --expected-sha "$GITHUB_SHA" --source-sha a4c7cd2cc5490be53a2c1cc8df1039254a9aa037 --out evidence/extended
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: rc66-native-extended-ui-${{ matrix.format }}
+          path: evidence/
+          if-no-files-found: warn
+          retention-days: 14
