@@ -2,6 +2,109 @@
 import argparse, base64, functools, hashlib, http.server, json, math, pathlib, subprocess, tempfile, threading, traceback
 from playwright.sync_api import sync_playwright
 
+# QA-only conservative native-container identity, not a general conformance parser.
+def exact_container(raw, expected, aliases):
+    def require(ok, reason):
+        if not ok:
+            raise ValueError(reason)
+    require(expected in ('mp4', 'webm') and expected in aliases, 'unexpected FFprobe family')
+    if expected == 'mp4':
+        pos=0; kinds=[]; brands=None
+        while pos < len(raw):
+            require(len(raw)-pos >= 8, 'truncated ISO BMFF box')
+            size=int.from_bytes(raw[pos:pos+4], 'big'); kind=raw[pos+4:pos+8]; header=8
+            if size==1:
+                require(len(raw)-pos >= 16, 'truncated extended box')
+                size=int.from_bytes(raw[pos+8:pos+16], 'big'); header=16
+            require(size>=header and size<=len(raw)-pos, 'invalid or open-ended ISO BMFF box')
+            kinds.append(kind)
+            if kind==b'ftyp':
+                require(pos==0 and brands is None, 'missing leading or duplicate ftyp')
+                payload=raw[pos+header:pos+size]
+                require(len(payload)>=12 and (len(payload)-8)%4==0, 'invalid ftyp payload')
+                major=payload[:4]; compat=[payload[i:i+4] for i in range(8,len(payload),4)]
+                allowed={b'isom',b'iso2',b'avc1',b'mp41',b'mp42'}
+                require(major in allowed and all(b in allowed for b in compat), 'ambiguous or non-MP4 brands')
+                require(bool({major,*compat}&{b'mp41',b'mp42'}), 'no explicit MP4 brand')
+                brands={'major_brand':major.decode('ascii'),'compatible_brands':[b.decode('ascii') for b in compat]}
+            pos+=size
+        require(brands is not None and kinds.count(b'moov')==1 and b'mdat' in kinds, 'missing MP4 structure')
+        return {'identity':'mp4','method':'bounded ftyp/box parsing',**brands}
+    # EBML IDs retain their marker; size VINTs remove it. No byte substring scans.
+    def vint(pos, end, is_id=False):
+        require(pos<end and raw[pos]!=0, 'missing/invalid EBML VINT')
+        width=9-raw[pos].bit_length()
+        require(width<=(4 if is_id else 8) and pos+width<=end, 'truncated/oversized EBML VINT')
+        value=int.from_bytes(raw[pos:pos+width],'big')
+        if not is_id:
+            value&=(1<<(7*width))-1
+            require(value!=(1<<(7*width))-1, 'unknown EBML size outside native fixture scope')
+        return value,pos+width
+    def element(pos,end):
+        ident,pos=vint(pos,end,True); size,pos=vint(pos,end)
+        require(size<=end-pos,'truncated EBML element')
+        return ident,pos,pos+size
+    ident,start,end=element(0,len(raw))
+    require(ident==0x1a45dfa3 and end-start<=4096,'missing/oversized EBML header')
+    pos=start; seen=set(); doc=None
+    while pos<end:
+        ident,start,stop=element(pos,end)
+        require(ident in {0x4286,0x42f7,0x42f2,0x42f3,0x4282,0x4287,0x4285},'unknown EBML header field')
+        require(ident not in seen,'duplicate EBML header field'); seen.add(ident)
+        if ident==0x4282:
+            doc=raw[start:stop]
+        pos=stop
+    require(doc==b'webm','missing, ambiguous or non-WebM DocType')
+    ident,start,stop=element(end,len(raw))
+    require(ident==0x18538067 and start<stop==len(raw),'missing or invalid WebM Segment')
+    return {'identity':'webm','method':'bounded EBML header parsing','doc_type':'webm'}
+
+
+def container_controls(out):
+    # Independent real muxers, deliberately identical codec within each family.
+    rows=[]
+    def expect(label, raw, expected, aliases, accept):
+        row={'case':label,'expected_accept':accept,'requested':expected,'family':aliases,'sha256':hashlib.sha256(raw).hexdigest()}
+        rows.append(row)
+        try:
+            row['identity']=exact_container(raw,expected,aliases); actual=True
+        except ValueError as exc:
+            row['reason']=str(exc); actual=False
+        row['actual_accept']=actual; row['status']='PASS' if actual==accept else 'FAIL'
+        if actual!=accept:
+            raise AssertionError(row)
+    try:
+        with tempfile.TemporaryDirectory(prefix='fc-container-controls-') as tmp:
+            files={}
+            for fmt,codec,want,accept in [('mp4','libx264','mp4',True),('mov','libx264','mp4',False),('webm','libvpx','webm',True),('matroska','libvpx','webm',False)]:
+                path=pathlib.Path(tmp)/('fixture-'+fmt)
+                subprocess.run(['ffmpeg','-v','error','-f','lavfi','-i','color=c=black:s=32x32:r=2:d=1','-an','-c:v',codec,'-threads','1','-f',fmt,str(path)],check=True,capture_output=True,timeout=30)
+                probe=subprocess.run(['ffprobe','-v','error','-show_streams','-show_format','-of','json',str(path)],check=True,capture_output=True,text=True,timeout=30)
+                info=json.loads(probe.stdout); aliases=info['format']['format_name'].split(',')
+                assert want in aliases and len(info['streams'])==1 and info['streams'][0]['codec_name']==('h264' if want=='mp4' else 'vp8'),info
+                raw=path.read_bytes(); files[fmt]=(raw,aliases)
+                expect(fmt,raw,want,aliases,accept)
+                rows[-1]['codec']=info['streams'][0]['codec_name']
+            mp,ma=files['mp4']; wm,wa=files['webm']
+            expect('mp4-as-webm',mp,'webm',ma,False)
+            expect('webm-as-mp4',wm,'mp4',wa,False)
+            expect('mp4-truncated',mp[:-1],'mp4',ma,False)
+            expect('webm-truncated',wm[:-1],'webm',wa,False)
+            size=int.from_bytes(mp[:4],'big')
+            expect('mp4-no-ftyp',mp[size:],'mp4',ma,False)
+            expect('mp4-duplicate-ftyp',mp[:size]+mp,'mp4',ma,False)
+            expect('mp4-mixed-quicktime-brand',mp[:size-4]+b'qt  '+mp[size:],'mp4',ma,False)
+            expect('mp4-generic-only',mp[:8]+b'isom'+mp[12:16]+b'isom'*((size-16)//4)+mp[size:],'mp4',ma,False)
+            expect('webm-missing-doctype',wm.replace(b'\x42\x82\x84webm',b'\x42\x83\x84webm',1),'webm',wa,False)
+            # Minimal structural controls: duplicate DocType and unknown header length.
+            expect('webm-duplicate-doctype',b'\x1a\x45\xdf\xa3\x8e'+b'\x42\x82\x84webm'*2+b'\x18\x53\x80\x67\x81\x00','webm',wa,False)
+            expect('webm-unknown-header-size',b'\x1a\x45\xdf\xa3\xff'+wm[5:],'webm',wa,False)
+            expect('empty',b'','mp4',ma,False)
+    finally:
+        (out/'container-controls.json').write_text(json.dumps(rows,indent=2))
+    return rows
+
+
 p=argparse.ArgumentParser()
 p.add_argument("--format",choices=["mp4","webm"],required=True)
 p.add_argument("--browser",choices=["chrome","chromium"],required=True)
@@ -17,6 +120,7 @@ try:
     r["source_sha256"]=hashlib.sha256(source).hexdigest()
     assert source==subprocess.check_output(["git","show",r["tested_sha"]+":index.html"])
     assert sorted(str(f.relative_to(root)) for f in root.rglob("*") if f.is_file())==["QA-ONLY-NOT-FOR-DISTRIBUTION.txt","QA-PACKAGE-MANIFEST.json","index.html"]
+    r['container_controls']=container_controls(out)
     server=http.server.ThreadingHTTPServer(("127.0.0.1",0),functools.partial(Handler,directory=str(root)))
     threading.Thread(target=server.serve_forever,daemon=True).start()
     with sync_playwright() as pw:
@@ -63,7 +167,7 @@ try:
                 stream=result["streams"][0];container=result["format"]["format_name"].split(",")
                 duration=float(result["format"]["duration"])
                 entry["media"]={"container":container,"codec":stream.get("codec_name"),"width":stream.get("width"),"height":stream.get("height"),"frames":stream.get("nb_read_frames"),"duration":duration}
-                assert a.format in container,entry
+                entry['media']['exact_container']=exact_container(raw,a.format,container)
                 assert stream["codec_type"]=="video" and stream["codec_name"]==("h264" if a.format=="mp4" else "vp8"),entry
                 assert (stream["width"],stream["height"])==(480,854) and int(stream["nb_read_frames"])==24,entry
                 # Same short diagnostic duration tolerance as the PRD and browser check.
