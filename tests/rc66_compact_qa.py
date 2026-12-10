@@ -30,7 +30,8 @@ try:
         huge={**fixture,"name":"FC019 over budget","sharedSources":["x"*200000+"</body></html>"],"scenes":[{"sharedCode":{"index":0,"scene":1}} for _ in range(200)]}
         page.evaluate("save()")
         before=page.evaluate("JSON.stringify(project)");stored=page.evaluate("localStorage.getItem(KEY)")
-        for name,obj in [("malformed",malformed),("over budget",huge)]:
+        bad_metadata={**fixture,"creative":{**fixture["creative"],"ideas":[None]}}
+        for name,obj in [("malformed",malformed),("over budget",huge),("malformed idea metadata",bad_metadata)]:
             prior=len(dialogs)
             page.locator("#importFile").set_input_files({"name":"qa.json","mimeType":"application/json","buffer":json.dumps(obj).encode()})
             page.wait_for_function("document.getElementById('toast').textContent.startsWith('Impor gagal:')")
@@ -58,6 +59,14 @@ try:
             assert page.evaluate("JSON.stringify(project)")==before and page.evaluate("localStorage.getItem(KEY)")==stored and not attached
             passed("simulated quota failure rejects import before replacement")
         finally:page.evaluate("Storage.prototype.setItem=qaOriginalSetItem;delete window.qaOriginalSetItem")
+        page.evaluate("()=>{window.qaOriginalReplace=replace;replace=function(p){qaOriginalReplace(p);throw Error('QA replacement failure')}}")
+        page.evaluate("document.getElementById('toast').textContent=''")
+        try:
+            page.locator("#importFile").set_input_files({"name":"qa-rollback.json","mimeType":"application/json","buffer":json.dumps(fixture).encode()})
+            page.wait_for_function("document.getElementById('toast').textContent.startsWith('Impor gagal:')")
+            assert page.evaluate("JSON.stringify(project)")==before and page.evaluate("localStorage.getItem(KEY)")==stored and not attached
+            passed("simulated UI replacement failure rolls back project and stored bytes")
+        finally:page.evaluate("replace=qaOriginalReplace;delete window.qaOriginalReplace")
         page.locator("#importFile").set_input_files({"name":"qa-valid.json","mimeType":"application/json","buffer":json.dumps(fixture).encode()})
         page.wait_for_function("project.name==='FC019 valid' && document.getElementById('toast').textContent==='Proyek berhasil diimpor.'")
         imported=page.evaluate("({frameMounted:frame!==null,playing,compact:JSON.parse(localStorage.getItem(KEY)).sharedStorageVersion===1})")
