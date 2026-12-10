@@ -477,23 +477,82 @@ try:
         r1_check("11-unknown-split",["[literal ","note] Awal ","Lanjut"],tag=(2,"[warmly] Lanjut"),allowed="[literal note] Awal [warmly] Lanjut")
         r1_check("12-newline",["Awal","Lanjut","Akhir"],source="Awal Lanjut Akhir",tag=(1,"[warmly] Lanjut"),allowed="Awal\n[warmly] Lanjut\nAkhir")
         # R1-13 supplement the existing actual stale/reorder/reset regression above.
+        # QA210-E01: independently fixed source oracle per post-transition state;
+        # separate rejected tagged action, clean copy and actual browser TXT evidence.
+        r1_reasons={
+            "stale":"Buat storyboard terbaru dan aktifkan tags emosi terlebih dahulu.",
+            "reorder":"Naskah scene tidak lagi sesuai sumber yang disetujui. Buat storyboard terbaru.",
+            "reset":"Buat storyboard terbaru dan aktifkan tags emosi terlebih dahulu.",
+            "off":"Buat storyboard terbaru dan aktifkan tags emosi terlebih dahulu.",
+            "invalid":"Tag tidak sesuai naskah scene terbaru. Perbaiki atau hapus tag.",
+            "no-derivative":"Belum ada tag emosi yang valid.",
+        }
+        r1_download_events=[]
+        q.on("download",lambda d:r1_download_events.append(d.suggested_filename))
         for scenario in ("stale","reorder","reset","off","invalid","no-derivative"):
             parts=["Awal ","Lanjut"]
-            r1_prepare(parts,tag=None if scenario=="no-derivative" else (1,"[warmly] Lanjut"))
+            source=r1_prepare(parts,tag=None if scenario=="no-derivative" else (1,"[warmly] Lanjut"))
+            assert source=="Awal Lanjut"
             if scenario=="stale":q.locator("#storyText").fill("Awal Lanjut Baru")
             if scenario=="reorder":q.evaluate("project.scenes.reverse()")
             if scenario=="reset":q.evaluate("requestNewProject()")
             if scenario=="off":q.locator("#voEmotionTags").uncheck()
             if scenario=="invalid":q.evaluate("project.scenes[1].narrationTagged='[warmly] unrelated'")
-            r1_reset();before=r1_snapshot()
+            # Verify the intended transition, not an unrelated stale/hidden failure.
+            if scenario=="stale":assert q.evaluate("staleStoryboard()&&project.storyText==='Awal Lanjut Baru'")
+            if scenario=="reorder":assert q.evaluate("!staleStoryboard()&&project.scenes.map(s=>s.narration)")==parts[::-1]
+            if scenario=="reset":assert q.evaluate("!project.storyboardImported&&!project.storyText&&project.scenes.every(s=>!s.narration&&!s.narrationTagged)&&!voTagsEnabled()")
+            if scenario=="off":assert q.evaluate("project.storyboardImported&&!voTagsEnabled()")
+            if scenario=="invalid":assert q.evaluate("!staleStoryboard()&&voTagsEnabled()&&!voTagValid(project.scenes[1].narration,project.scenes[1].narrationTagged)")
+            if scenario=="no-derivative":assert q.evaluate("!staleStoryboard()&&voTagsEnabled()&&project.scenes.every(s=>!s.narrationTagged)")
+            expected_source=None if scenario=="reset" else ("Awal Lanjut Baru" if scenario=="stale" else "Awal Lanjut")
+            if expected_source is not None:assert q.evaluate("voScript()")==expected_source
+            r1_reset();before=r1_snapshot();r1_download_events.clear()
+            q.evaluate("$('toast').textContent=''")
             if scenario in ("reset","off"):
                 assert not q.locator("#voCopyTagged").is_visible()
                 q.evaluate("$('voCopyTagged').click()")
             else:q.locator("#voCopyTagged").click()
             q.wait_for_timeout(100)
+            assert q.locator("#toast").inner_text()==r1_reasons[scenario]
+            assert q.locator("#toast").get_attribute("data-kind")=="error"
             assert q.evaluate("qaR1Calls.length===0&&qaF05Copies.length===0&&qaF05Audit.length===0&&qaR1Storage.length===0&&qaR1Fallback===0&&qaR1Downloads===0")
+            assert q.evaluate("qaF05Writes===0&&projectIO===0")
+            assert not r1_download_events
             assert r1_snapshot()==before
-            record("VO54-F05-R1 13-"+scenario)
+            # Separate action windows: do not reset storage/audit counters or
+            # snapshot after a clean action (which could hide a mutation).
+            q.evaluate("qaR1Calls=[];qaF05Copies=[];$('toast').textContent=''")
+            if scenario=="reset":
+                clean_reason="Isi naskah 1–40.000 karakter."
+                assert q.evaluate("C().mode==='ai'&&!project.storyText&&project.scenes.every(s=>!s.narration)")
+                for control in ("voCopyScript","voDownloadScript"):
+                    q.evaluate("$('toast').textContent=''")
+                    if q.locator("#"+control).is_visible():q.locator("#"+control).click()
+                    else:q.evaluate("id=>$(id).click()",control)
+                    q.wait_for_timeout(100)
+                    assert q.locator("#toast").inner_text()==clean_reason
+                    assert q.locator("#toast").get_attribute("data-kind")=="error"
+                    assert q.evaluate("qaR1Calls.length===0&&qaF05Copies.length===0&&qaR1Fallback===0&&qaR1Downloads===0&&qaR1Storage.length===0&&qaF05Writes===0&&qaF05Audit.length===0&&projectIO===0")
+                    assert not r1_download_events and r1_snapshot()==before
+                record("VO54-F05-R1 13-"+scenario,guard_reason=r1_reasons[scenario],clean_copy="REJECT",clean_txt="REJECT",clean_reason=clean_reason,clipboard_writes=0,download_events=0,storage_writes=0,project_unchanged=True)
+            else:
+                q.locator("#voCopyScript").click()
+                q.wait_for_function("qaF05Copies.length===1&&projectIO===0")
+                q.wait_for_timeout(100)
+                assert q.evaluate("qaR1Calls")==[[expected_source,"Salin naskah"]]
+                assert q.evaluate("qaF05Copies")==[expected_source]
+                assert q.evaluate("qaR1Storage.length===0&&qaF05Writes===0&&qaR1Fallback===0&&qaR1Downloads===0&&qaF05Audit.length===0")
+                assert not r1_download_events and r1_snapshot()==before
+                with q.expect_download() as d:q.locator("#voDownloadScript").click()
+                path=out/("vo-r1-13-"+scenario+".txt");d.value.save_as(path)
+                actual=path.read_bytes();expected=expected_source.encode("utf-8")
+                assert actual==expected
+                q.wait_for_timeout(100)
+                assert q.evaluate("qaR1Calls")==[[expected_source,"Salin naskah"]] and q.evaluate("qaF05Copies")==[expected_source]
+                assert q.evaluate("qaR1Storage.length===0&&qaF05Writes===0&&qaR1Fallback===0&&qaR1Downloads===1&&qaF05Audit.length===0&&projectIO===0")
+                assert len(r1_download_events)==1 and r1_snapshot()==before
+                record("VO54-F05-R1 13-"+scenario,guard_reason=r1_reasons[scenario],clean_copy="PASS",clean_txt="PASS",clean_sha256=hashlib.sha256(actual).hexdigest(),expected_sha256=hashlib.sha256(expected).hexdigest(),clean_bytes=len(actual),clipboard_writes=1,download_events=1,storage_writes=0,project_unchanged=True)
         markers=q.evaluate("Array.from(VO_TAGS)")
         assert markers==["reflective","softly","warmly","firmly","excited","calm","sad","curious","whisper","sigh","laugh","pause","long pause"]
         for marker in markers:
