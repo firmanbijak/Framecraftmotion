@@ -23,6 +23,24 @@ def peak_positions(a,frames):
         if pos is None:raise AssertionError("missing transient "+str(f))
         positions.append(pos)
     return positions
+def calibrate(a,frames):
+    # Estimate true sample displacement using correlation against the exact
+    # synthetic chirp. Coarse-to-fine search independent of container timestamps.
+    ref=[.65*math.sin(2*math.pi*(500*z/48000+25000*(z/48000)**2))*min(1,z/48,(1200-z)/96) for z in range(1200)]
+    energy=sum(x*x for x in ref)
+    offsets=[];scores=[]
+    for f in frames:
+        start=f*2000;limit=min(4096,len(a)-start-1200)
+        assert limit>=0
+        def score(d):
+            win=a[start+d:start+d+1200];den=math.sqrt(energy*sum(x*x for x in win))
+            return sum(x*y for x,y in zip(win,ref))/den if den else 0
+        coarse=max(range(0,limit+1,8),key=score)
+        best=max(range(max(0,coarse-8),min(limit,coarse+8)+1),key=score)
+        offsets.append(best);scores.append(score(best))
+    delay=sorted(offsets)[len(offsets)//2]
+    assert min(scores)>.7 and max(offsets)-min(offsets)<=24,(offsets,scores)
+    return delay,offsets,scores
 def validate(path,sec,enc,mux,play,format):
     p=ffprobe(path);streams=p["streams"];assert len(streams)==2,streams
     v=next(s for s in streams if s["codec_type"]=="video");a=next(s for s in streams if s["codec_type"]=="audio")
@@ -83,17 +101,14 @@ def main():
                     assert cancelled["status"]=="CANCELLED" and cs=={"active":False,"closed":2,"noBlob":True,"noEncode":True},(cancelled,cs)
                     record(case="cancel during encode; both encoders closed; no partial blob",format=fmt,status="PASS",cancelled=cancelled,cleanup=cs)
                     delay=0
-                    if fmt=="mp4":
-                        # Separate calibration: decode untrimmed AAC and measure onset displacement.
-                        enc=page.evaluate("()=>encode('mp4',1,false)");assert enc["status"]=="ENCODED",enc
-                        rawmux=page.evaluate("()=>mux(0,false)")
-                        path=save(page,"aac-calibration-untrimmed.mp4")
-                        aa=decode_audio(path);pos=peak_positions(aa,enc["frames"])
-                        offsets=[x-f*2000 for f,x in zip(enc["frames"],pos)]
-                        delay=round(sorted(offsets)[len(offsets)//2]/24)*24
-                        assert 0<=delay<=4096 and max(offsets)-min(offsets)<=96,(offsets,delay)
-                        record(case="AAC independent untrimmed calibration",format=fmt,status="MEASURED",estimatedPrimingSamples=delay,offsetSamples=offsets,decodedSamples=len(aa),mux=rawmux)
-                        page.evaluate("clear()")
+                    # Independent untrimmed calibration per encoder and runner.
+                    enc=page.evaluate("f=>encode(f,1,false)",fmt);assert enc["status"]=="ENCODED",enc
+                    rawmux=page.evaluate("()=>mux(0,false)")
+                    path=save(page,f"{fmt}-calibration-untrimmed.{fmt}")
+                    aa=decode_audio(path);delay,offsets,scores=calibrate(aa,enc["frames"])
+                    assert 0<=delay< (4096 if fmt=="mp4" else 960),(offsets,delay)
+                    record(case="independent untrimmed calibration",format=fmt,status="MEASURED",estimatedPrimingSamples=delay,offsetSamples=offsets,correlations=scores,decodedSamples=len(aa),mux=rawmux)
+                    page.evaluate("clear()")
                     for sec in (1,9,30,60,90):
                         stop=threading.Event();stats=[rss()];th=threading.Thread(target=monitor,args=(stop,stats),daemon=True);th.start();start=time.monotonic()
                         try:

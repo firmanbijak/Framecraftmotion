@@ -20,12 +20,12 @@ const hex=b=>Array.from(b||[],x=>x.toString(16).padStart(2,'0')).join('');
 const bytes=x=>x?new Uint8Array(x instanceof ArrayBuffer?x:x.buffer,x.byteOffset||0,x.byteLength).slice():null;
 const avcConfig={codec:'avc1.420028',width:W,height:H,bitrate:900000,framerate:FPS,latencyMode:'realtime',avc:{format:'avc'}};
 const vpConfig={codec:'vp8',width:W,height:H,bitrate:900000,framerate:FPS,latencyMode:'realtime'};
-const acfg=f=>({codec:f==='mp4'?'mp4a.40.2':'opus',sampleRate:SR,numberOfChannels:1,bitrate:96000,...(f==='mp4'?{aac:{format:'aac'}}:{opus:{format:'ogg',frameDuration:20000}})});
+const acfg=f=>({codec:f==='mp4'?'mp4a.40.2':'opus',sampleRate:SR,numberOfChannels:1,bitrate:96000,...(f==='mp4'?{aac:{format:'aac'}}:{opus:{format:'opus',frameDuration:20000}})});
 const fmt=f=>f==='mp4'?'video/mp4':'video/webm';
 async function support(ctor,cfg){try{return {supported:(await ctor.isConfigSupported(cfg)).supported,config:cfg}}catch(e){return {supported:false,error:String(e),config:cfg}}}
-async function capabilities(){const r={ua:navigator.userAgent,secure:isSecureContext,quick:{},formats:{}};for(const f of ['mp4','webm']){const vc=f==='mp4'?avcConfig:vpConfig,ac=acfg(f);r.formats[f]={video:await support(VideoEncoder,vc),audio:await support(AudioEncoder,ac),videoDecode:await support(VideoDecoder,{codec:vc.codec,codedWidth:W,codedHeight:H}),audioDecode:await support(AudioDecoder,{codec:ac.codec,sampleRate:SR,numberOfChannels:1})};let m=f==='mp4'?'video/mp4;codecs=avc1.420028,mp4a.40.2':'video/webm;codecs=vp8,opus';r.quick[f]={mime:m,supported:typeof MediaRecorder!=='undefined'&&MediaRecorder.isTypeSupported(m),status:'RESEARCH_ONLY_NO_RECORD'};}return r;}
+async function capabilities(){const r={ua:navigator.userAgent,secure:isSecureContext,quick:{},formats:{}};for(const f of ['mp4','webm']){const vc=f==='mp4'?avcConfig:vpConfig,ac=acfg(f);r.formats[f]={video:await support(VideoEncoder,vc),audio:await support(AudioEncoder,ac),videoDecode:await support(VideoDecoder,{codec:vc.codec,codedWidth:W,codedHeight:H}),audioDecode:await support(AudioDecoder,{codec:ac.codec,sampleRate:SR,numberOfChannels:1})};let m=f==='mp4'?'video/mp4;codecs=avc1.420028,mp4a.40.2':'video/webm;codecs=vp8,opus';if(f==='webm')r.formats[f].oggMetadataProbe=await support(AudioEncoder,{...ac,opus:{format:'ogg',frameDuration:20000}});r.quick[f]={mime:m,supported:typeof MediaRecorder!=='undefined'&&MediaRecorder.isTypeSupported(m),status:'RESEARCH_ONLY_NO_RECORD'};}return r;}
 function events(sec){return [...new Set([3,Math.round(sec*FPS/3),Math.round(sec*FPS/2),Math.round(sec*FPS*2/3),sec*FPS-4])].sort((a,b)=>a-b);}
-function pcm(start,n,sec,mixed,frames){let a=new Float32Array(n);for(let j=0;j<n;j++){let k=start+j;if(k>=sec*SR)continue;let value=mixed?.018*Math.sin(2*Math.PI*180*k/SR):0;for(let frame of frames){let z=k-frame*2000;if(z>=0&&z<1200)value+=.65*Math.sin(2*Math.PI*1000*z/SR)*Math.min(1,z/48,(1200-z)/96);}a[j]=value;}return a;}
+function pcm(start,n,sec,mixed,frames){let a=new Float32Array(n);for(let j=0;j<n;j++){let k=start+j;if(k>=sec*SR)continue;let value=mixed?.018*Math.sin(2*Math.PI*180*k/SR):0;for(let frame of frames){let z=k-frame*2000;if(z>=0&&z<1200)value+=.65*Math.sin(2*Math.PI*(500*z/SR+25000*(z/SR)**2))*Math.min(1,z/48,(1200-z)/96);}a[j]=value;}return a;}
 function visual(ctx,frame,frames){let flash=frames.includes(frame);ctx.fillStyle=flash?'#fff':'#101018';ctx.fillRect(0,0,W,H);if(!flash){ctx.fillStyle='#304060';ctx.fillRect((frame*7)%(W-32),H/2,32,32);}}
 const state={active:false,closed:0,buffer:null,peakOwned:0,progress:0};
 let last=null;
@@ -53,8 +53,7 @@ async function encode(f,sec,mixed=false,cancelAt=-1){
   check(v.length===sec*FPS&&a.length>0,'missing encoded track');
   v.forEach((x,i)=>check(x.timestamp===vtime(i),'video PTS mismatch'));
   a.forEach((x,i)=>{check(Number.isFinite(x.timestamp)&&(!i||x.timestamp>a[i-1].timestamp),'audio PTS nonmonotonic');if(i)check(Math.abs(x.timestamp-a[0].timestamp-us(i*packet))<=2,'audio timestamp cadence');});
-  check(v[0].key,'missing first video keyframe');check(ad?.length,'missing audio decoder configuration');
-  if(f==='mp4')check(vd?.length,'missing avcC');
+  check(v[0].key,'missing first video keyframe');if(f==='mp4'){check(ad?.length,'missing AAC AudioSpecificConfig');check(vd?.length,'missing avcC');}
   last={f,sec,mixed,v,a,vd,ad,frames,packet,submitted:sample,elapsedMs:performance.now()-t0,maxQueue,encodedBytes:owned};
   return {status:'ENCODED',videoFrames:v.length,audioPackets:a.length,audioFirst:a[0].timestamp,audioLast:a.at(-1).timestamp,audioChunkDuration:a[0].duration,videoConfig:hex(vd),audioConfig:hex(ad),frames,submitted:sample,encodedBytes:owned,elapsedMs:last.elapsedMs,maxQueue,ownedEncodedPeak:state.peakOwned,jsHeap:performance.memory?.usedJSHeapSize??null};
  }catch(e){last=null;return {status:e.name==='AbortError'?'CANCELLED':'FAIL',error:String(e),progress:state.progress};}
@@ -89,14 +88,20 @@ function mp4Mux(o,priming,trim){
  const moov=box4('moov',mvhd,track(v,true,ftyp.length+8),track(audio,false,ftyp.length+8+vb));
  return {blob:new Blob([ftyp,U32(vb+ab+8),ascii('mdat'),...v.map(x=>x.data),...audio.map(x=>x.data),moov],{type:'video/mp4'}),primingSamples:priming,paddingSamples:audio.length*1024-priming-sec*SR,audioPackets:audio.length,editList:trim,extraPacketsDropped:a.length-audio.length};
 }
-function webmMux(o){
- const {v,a,ad,sec}=o;check(v.length&&a.length&&ad?.length>=19,'missing OpusHead');check(String.fromCharCode(...ad.slice(0,8))==='OpusHead','invalid OpusHead');
- const skip=ad[10]+256*ad[11];check(skip>0&&skip<960,'unproven pre-skip');
- const packets=a.slice(0,Math.ceil((sec*SR+skip)/960)),padding=packets.length*960-skip-sec*SR;check(padding>=0&&padding<960,'bad padding');
+function webmMux(o,priming,trim){
+ const {v,a,ad,sec}=o;check(v.length&&a.length,'missing Opus track');
+ // Raw Opus packets do not carry pre-skip metadata. For the calibration only,
+ // write a zero-delay header; subsequently use the independently measured offset.
+ const skip=trim?priming:0;check(Number.isInteger(skip)&&skip>=0&&skip<960,'invalid measured pre-skip');
+ const head=new Uint8Array(19);head.set(ascii('OpusHead'));head[8]=1;head[9]=1;
+ const dv=new DataView(head.buffer);dv.setUint16(10,skip,true);dv.setUint32(12,SR,true);
+ const packets=trim?a.slice(0,Math.ceil((sec*SR+skip)/960)):a;
+ const padding=trim?packets.length*960-skip-sec*SR:0;check(padding>=0&&padding<960,'bad padding');
+ const presentationMs=trim?sec*1000:packets.length*20;
  const header=eb('1a45dfa3',ebN('4286',1),ebN('42f7',1),ebN('42f2',4),ebN('42f3',8),ebS('4282','webm'),ebN('4287',4),ebN('4285',2));
- const info=eb('1549a966',ebN('2ad7b1',1000000),eb('4489',f64(sec*1000)),ebS('4d80','Framecraft R0 QA'),ebS('5741','Framecraft R0 QA'));
+ const info=eb('1549a966',ebN('2ad7b1',1000000),eb('4489',f64(presentationMs)),ebS('4d80','Framecraft R0 QA'),ebS('5741','Framecraft R0 QA'));
  const tracks=eb('1654ae6b',eb('ae',ebN('d7',1),ebN('73c5',1),ebN('83',1),ebN('9c',0),ebS('86','V_VP8'),ebN('23e383',Math.round(1e9/FPS)),eb('e0',ebN('b0',W),ebN('ba',H))),
- eb('ae',ebN('d7',2),ebN('73c5',2),ebN('83',2),ebN('9c',0),ebS('86','A_OPUS'),eb('63a2',ad),ebN('56aa',Math.round(skip*1e9/SR)),ebN('56bb',80000000),eb('e1',eb('b5',f64(SR)),ebN('9f',1))));
+ eb('ae',ebN('d7',2),ebN('73c5',2),ebN('83',2),ebN('9c',0),ebS('86','A_OPUS'),eb('63a2',head),ebN('56aa',Math.round(skip*1e9/SR)),ebN('56bb',80000000),eb('e1',eb('b5',f64(SR)),ebN('9f',1))));
  const all=[...v.map((x,i)=>({x,t:Math.round(vtime(i)/1000),track:1})),...packets.map((x,i)=>({x,t:i*20,track:2,last:i===packets.length-1}))].sort((a,b)=>a.t-b.t||a.track-b.track);
  let clusters=[],blocks=[],base=0;
  function finish(){if(blocks.length){clusters.push(eb('1f43b675',ebN('e7',base),...blocks));blocks=[];}}
@@ -104,9 +109,9 @@ function webmMux(o){
   if(track===2&&last&&padding){h[3]=0;let ns=Math.round(padding*1e9/SR);let pad=U32(ns);blocks.push(eb('a0',eb('a1',h,x.data),eb('75a2',pad)));}else blocks.push(eb('a3',h,x.data));
  }finish();
  const size=info.length+tracks.length+clusters.reduce((n,x)=>n+x.length,0);
- return {blob:new Blob([header,ebId('18538067'),ebSize(size),info,tracks,...clusters],{type:'video/webm'}),primingSamples:skip,paddingSamples:padding,audioPackets:packets.length,extraPacketsDropped:a.length-packets.length,codecDelayNs:Math.round(skip*1e9/SR),seekPreRollNs:80000000};
+ return {blob:new Blob([header,ebId('18538067'),ebSize(size),info,tracks,...clusters],{type:'video/webm'}),primingSamples:skip,paddingSamples:padding,audioPackets:packets.length,extraPacketsDropped:a.length-packets.length,codecDelayNs:Math.round(skip*1e9/SR),seekPreRollNs:80000000,calibrated:trim,rawEncoderConfigHex:hex(ad),opusHeadHex:hex(head)};
 }
-async function mux(priming=0,trim=true){check(last,'no complete encode');let r=last.f==='mp4'?mp4Mux(last,priming,trim):webmMux(last);state.buffer=r.blob;let {blob,...meta}=r;return {...meta,bytes:blob.size,mime:blob.type};}
+async function mux(priming=0,trim=true){check(last,'no complete encode');let r=last.f==='mp4'?mp4Mux(last,priming,trim):webmMux(last,priming,trim);state.buffer=r.blob;let {blob,...meta}=r;return {...meta,bytes:blob.size,mime:blob.type};}
 async function saveBlob(){check(state.buffer,'no blob');let a=document.createElement('a'),url=URL.createObjectURL(state.buffer);a.href=url;a.download='r0.'+(state.buffer.type.endsWith('mp4')?'mp4':'webm');document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 async function playback(sec){let v=document.createElement('video'),url=URL.createObjectURL(state.buffer);document.body.append(v);v.muted=true;v.playsInline=true;v.preload='auto';let deadline=(p)=>Promise.race([p,wait(15000).then(()=>{throw Error('media deadline')})]);try{
  let loaded=new Promise((res,rej)=>{v.onloadeddata=res;v.onerror=()=>rej(Error('browser decode error '+v.error?.code));});v.src=url;await deadline(loaded);
