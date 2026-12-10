@@ -23,6 +23,7 @@ jobs:
           python3 -m venv .qa-venv
           .qa-venv/bin/pip install playwright==1.51.0 Pillow==12.3.0
           .qa-venv/bin/playwright install --with-deps chromium
+          .qa-venv/bin/playwright install chrome
       - name: Exact host CSS scope and same-viewport before-after screenshots
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"

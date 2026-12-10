@@ -29,6 +29,74 @@ def contrast(a,b):
     x,y=sorted((lum(a),lum(b)));return (y+.05)/(x+.05)
 def style(loc):
     return loc.evaluate("""e=>{let s=getComputedStyle(e);return {color:s.color,bg:s.backgroundColor,border:s.borderTopColor,shadow:s.boxShadow,transform:s.transform,outline:s.outlineStyle,outlineColor:s.outlineColor,outlineWidth:s.outlineWidth,transition:s.transitionDuration,height:e.getBoundingClientRect().height,focus:e.matches(':focus-visible')}}""")
+
+RATIOS=["16:9","9:16","1:1","4:3","21:9"]
+def shape(loc,pseudo):
+    return loc.evaluate("""(e,p)=>{const s=getComputedStyle(e,p);return {w:parseFloat(s.width),h:parseFloat(s.height),content:s.content,border:s.borderTopStyle,box:s.boxSizing}}""",pseudo)
+def check_shape(x,value):
+    a,b=map(int,value.split(":"))
+    assert x["content"] not in ("none","normal") and x["border"]=="solid" and x["box"]=="border-box",x
+    assert abs(x["w"]/x["h"]-a/b)<0.02,(value,x)
+def ratio_qa(pw,origin):
+    # The pinned Chromium exercises progressive fallback; installed Chrome exercises actual styled picker.
+    for channel in ("chromium","chrome"):
+        browser=pw.chromium.launch(channel=channel)
+        for width,height in [(1440,900),(1280,800),(390,844),(360,800)]:
+            context=browser.new_context(viewport={"width":width,"height":height},device_scale_factor=1,has_touch=width<=390,is_mobile=width<=390)
+            page=context.new_page();page.on("pageerror",lambda e:r["page_errors"].append(str(e)))
+            page.goto(origin+"/after/index.html",wait_until="load")
+            field=page.locator("#ratio");label=page.locator('label[for="ratio"]')
+            assert field.is_visible() and field.is_enabled()
+            assert field.evaluate("e=>[...e.options].map(o=>o.value)")==RATIOS
+            assert field.evaluate("e=>[...e.options].map(o=>o.textContent)")==RATIOS
+            support=page.evaluate("CSS.supports('appearance','base-select') && CSS.supports('selector(::picker(select))')")
+            assert page.evaluate("CSS.supports('selector(.field:has(>#ratio option:checked))')")
+            if channel=="chrome":assert support,"Chrome runner must exercise modern picker"
+            field.scroll_into_view_if_needed()
+            def state(value):
+                assert field.input_value()==value
+                assert page.evaluate("project.ratio")==value
+                assert page.locator("#stage").evaluate("e=>e.style.aspectRatio").replace(" ","")==value.replace(":","/")
+                check_shape(shape(label,"::after"),value)
+                assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
+            for i,value in enumerate(RATIOS):
+                field.select_option(value);state(value)
+                if support:
+                    check_shape(shape(field.locator("option").nth(i),"::before"),value)
+            # Browser-native open popup and real pointer selection for every option.
+            if support:
+                for i,value in enumerate(RATIOS):
+                    field.click()
+                    page.wait_for_function("document.getElementById('ratio').matches(':open')")
+                    options=field.locator("option")
+                    assert options.count()==5
+                    for j,v in enumerate(RATIOS):
+                        check_shape(shape(options.nth(j),"::before"),v)
+                        assert options.nth(j).bounding_box()["height"]>=44
+                    if i==0:page.screenshot(path=str(OUT/f"ratio-{channel}-{width}x{height}-picker.png"),animations="disabled")
+                    options.nth(i).click()
+                    page.wait_for_function("!document.getElementById('ratio').matches(':open')")
+                    state(value)
+            # Existing native keyboard behavior and actual input event propagation.
+            field.select_option("16:9");field.focus()
+            if support:
+                field.press("Space");page.wait_for_function("document.getElementById('ratio').matches(':open')")
+                page.keyboard.press("ArrowDown");page.keyboard.press("Enter")
+                page.wait_for_function("!document.getElementById('ratio').matches(':open')")
+            else:
+                field.press("ArrowDown")
+            state("9:16")
+            assert field.evaluate("e=>e.matches(':focus-visible')"),"keyboard focus absent"
+            page.wait_for_timeout(700)
+            page.reload(wait_until="load");state("9:16")
+            # Project-to-select sync (used by restore/import) must update the shape without JS additions.
+            page.evaluate("project.ratio='4:3';projectFields()");state("4:3")
+            field.scroll_into_view_if_needed()
+            page.screenshot(path=str(OUT/f"ratio-{channel}-{width}x{height}-selected.png"),animations="disabled")
+            record(f"ratio {channel} {width}x{height}: five values, native keyboard, reload, selected shape",browser=browser.version,modern_picker=support,all_five_option_icons=support,ratios=RATIOS)
+            context.close()
+        browser.close()
+
 try:
     assert git("-C",".qa-baseline","rev-parse","HEAD").decode().strip()==BASE
     assert git("show","HEAD:index.html")==new
@@ -114,6 +182,7 @@ try:
                     pair(OUT/f"{w}x{h}-before-{suffix}.png",OUT/f"{w}x{h}-after-{suffix}.png",OUT/f"{w}x{h}-compare-{suffix}.png")
                 record(f"{w}x{h} layout, same controls, preview pixels/geometry, accessible button states",before=a,after=b)
             browser.close()
+            ratio_qa(pw,origin)
         server.shutdown()
     assert not r["page_errors"],r["page_errors"]
     r["status"]="PASS"
