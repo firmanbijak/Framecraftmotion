@@ -62,8 +62,12 @@ try:
             assert page.evaluate("localStorage.getItem(KEY)")==stored
             passed("simulated quota failure opens consented RAM-only, no writes")
         finally:page.evaluate("Storage.prototype.setItem=qaOriginalSetItem;delete window.qaOriginalSetItem")
+        # Reload normalizes the serialized project, not the initial freshProject object.
+        expected_reload=page.evaluate("raw=>JSON.stringify(parseProjectRaw(raw))",stored)
         page.reload()
-        assert page.evaluate("JSON.stringify(project)")==before and page.evaluate("localStorage.getItem(KEY)")==stored
+        assert page.evaluate("localStorage.getItem(KEY)")==stored,"persistent prior bytes changed"
+        assert page.evaluate("JSON.stringify(project)")==expected_reload,"restored project differs from normalized prior backup"
+        before=page.evaluate("JSON.stringify(project)")
         passed("RAM-only quota import reload restores persistent prior project")
         page.evaluate("()=>{window.qaOriginalReplace=replace;replace=function(p){qaOriginalReplace(p);throw Error('QA replacement failure')}}")
         page.evaluate("document.getElementById('toast').textContent=''")
@@ -134,6 +138,7 @@ try:
             if present:p.evaluate("save()")
             else:p.evaluate("localStorage.removeItem(KEY)")
             old_raw=p.evaluate("localStorage.getItem(KEY)");old_active=p.evaluate("JSON.stringify(project)")
+            old_normalized=p.evaluate("raw=>JSON.stringify(parseProjectRaw(raw))",old_raw) if present else None
             assert (old_raw is not None)==present
             p.evaluate("""()=>{window.qaWrites=0;window.qaRemoves=0;const set=Storage.prototype.setItem,remove=Storage.prototype.removeItem,replace0=replace;
                 Storage.prototype.setItem=function(k,v){if(k===KEY&&++qaWrites>1)throw new DOMException('QA rollback denied','QuotaExceededError');return set.call(this,k,v)};
@@ -150,7 +155,7 @@ try:
             passed("dual failure prior KEY "+("present" if present else "absent")+": zero destructive/rollback writes")
             p.reload()
             assert p.evaluate("localStorage.getItem(KEY)")==old_raw
-            if present:assert p.evaluate("JSON.stringify(project)")==old_active
+            if present:assert p.evaluate("JSON.stringify(project)")==old_normalized
             passed("durable reload after dual failure prior KEY "+("present" if present else "absent"))
             c.close()
         c,p=fresh_context()
