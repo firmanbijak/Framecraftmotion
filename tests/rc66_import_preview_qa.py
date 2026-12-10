@@ -198,7 +198,7 @@ try:
         if a.mode=="candidate":
             # Real Chromium media element: both static sources, manual pause, reduced motion and release.
             q=c.new_page();q.on("pageerror",lambda e:r["page_errors"].append(str(e)))
-            q.goto(page.url,wait_until="load")
+            q.goto(page.url,wait_until="load");q.bring_to_front()
             q.evaluate("goStep(0);C().styleProfile='livingtoon-classic@2';renderStyleGallery();showStylePreview('livingtoon-classic@2')")
             q.wait_for_function("stylePreviewVideo.readyState>=2&&!stylePreviewVideo.paused",timeout=15000)
             assert q.evaluate("stylePreviewVideo.muted&&stylePreviewVideo.loop&&stylePreviewVideo.controls&&stylePreviewVideo.playsInline&&stylePreviewVideo.videoWidth>0&&stylePreviewVideo.getAttribute('src')===classicPreviewVideo")
@@ -211,17 +211,21 @@ try:
             q.wait_for_function("stylePreviewVideo.readyState>=1&&stylePreviewVideo.videoWidth>0",timeout=15000)
             assert q.evaluate("stylePreviewVideo.paused&&stylePreviewVideo.getAttribute('src')===cinematicPreviewVideo&&document.querySelectorAll('video').length>=1")
             q.evaluate("stylePreviewVideo.play()");q.wait_for_function("!stylePreviewVideo.paused&&stylePreviewVideo.readyState>=2")
+            # Chromium can retain currentSrc as last selected URL after load() with no source.
+            # Prove the actual resource state is HAVE_NOTHING/NETWORK_EMPTY, not a string heuristic.
+            released="stylePreviewVideo.paused&&!stylePreviewVideo.hasAttribute('src')&&stylePreviewVideo.readyState===HTMLMediaElement.HAVE_NOTHING&&stylePreviewVideo.networkState===HTMLMediaElement.NETWORK_EMPTY&&stylePreviewWrap.hidden"
             q.evaluate("goStep(2,false)")
-            q.wait_for_function("stylePreviewVideo.paused&&!stylePreviewVideo.hasAttribute('src')&&!stylePreviewVideo.currentSrc&&stylePreviewWrap.hidden")
+            q.wait_for_function("uxStep!==0&&("+released+")")
+            record("R3 step leave releases actual media resource",resource=q.evaluate("({ready:stylePreviewVideo.readyState,network:stylePreviewVideo.networkState,hasSource:stylePreviewVideo.hasAttribute('src'),paused:stylePreviewVideo.paused,currentSrcRetained:!!stylePreviewVideo.currentSrc})"))
             q.evaluate("goStep(0,false);showStylePreview('livingtoon-classic@2');stylePreviewVideo.play()")
             q.evaluate("""()=>{Object.defineProperty(document,'hidden',{configurable:true,value:true});document.dispatchEvent(new Event('visibilitychange'));}""")
-            q.wait_for_function("stylePreviewVideo.paused&&!stylePreviewVideo.hasAttribute('src')&&!stylePreviewVideo.currentSrc")
+            q.wait_for_function(released)
             q.evaluate("""()=>{delete document.hidden;document.dispatchEvent(new Event('visibilitychange'));}""")
             assert q.evaluate("stylePreviewVideo.paused")
             q.evaluate("window.dispatchEvent(new PageTransitionEvent('pagehide'));showStylePreview('livingtoon-classic@2')")
-            assert q.evaluate("stylePreviewVideo.paused&&!stylePreviewVideo.hasAttribute('src')")
+            q.wait_for_function(released)
             q.evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow'));showStylePreview('livingtoon-classic@2');setExportBusy(true);showStylePreview('livingtoon-cinematic@2')")
-            assert q.evaluate("stylePreviewVideo.paused&&!stylePreviewVideo.hasAttribute('src')")
+            q.wait_for_function(released)
             q.evaluate("setExportBusy(false)")
             record("R3 reduced motion/manual controls and release on step/hidden/pagehide/export",visibility="injected hidden property/event",pagehide="synthetic event",export="actual busy hook")
             q.close()
@@ -246,6 +250,28 @@ try:
             q.wait_for_function("qaClip.length===2&&!$('clipboardDialog').open")
             assert q.evaluate("qaClip[1]==='QA manual'&&qaReads===0")
             record("R2 hung permission deadline, double action suppressed, late probe inert and manual paste once",transport="injected permission/read; real Chromium event and timer")
+            # Denied permission must bypass read; retry/manual route must remain available.
+            q.evaluate("Object.defineProperty(navigator.permissions,'query',{configurable:true,value:async()=>({state:'denied'})})")
+            q.locator("#qaClipBtn").click();q.wait_for_function("$('clipboardDialog').open&&!clipReading")
+            assert q.evaluate("qaReads===0&&qaClip.length===2&&$('clipStatus').textContent.includes('ditolak')")
+            q.evaluate("""()=>{const d=new DataTransfer();d.setData('text/plain','QA denied manual');$('nativePasteTarget').dispatchEvent(new ClipboardEvent('paste',{clipboardData:d,bubbles:true,cancelable:true}));}""")
+            q.wait_for_function("qaClip.length===3&&!$('clipboardDialog').open")
+            assert q.evaluate("qaClip[2]==='QA denied manual'&&qaReads===0")
+            record("R2 denied permission bypasses read and manual fallback commits once",transport="injected permission; browser paste event")
+            # Delayed read result after closing must not commit or reopen the dialog.
+            q.evaluate("""()=>{Object.defineProperty(navigator.permissions,'query',{configurable:true,value:async()=>({state:'granted'})});Object.defineProperty(navigator.clipboard,'readText',{configurable:true,value:()=>new Promise(r=>window.qaReadResolve=r)});}""")
+            q.locator("#qaClipBtn").click();q.wait_for_function("clipReading&&typeof qaReadResolve==='function'")
+            q.evaluate("closeClip();qaReadResolve('late read')");q.wait_for_timeout(150)
+            assert q.evaluate("qaClip.length===3&&!clipReading&&!$('clipboardDialog').open")
+            record("R2 close invalidates delayed read, no duplicate or reopened dialog",transport="injected read")
+            # Exercise a real production handler and its existing settings signature guard across the new probe.
+            q.evaluate("""()=>{goStep(0,false);C().mode='ai';C().brief='QA original brief';ideaRequest=null;goStep(1,false);Object.defineProperty(navigator.permissions,'query',{configurable:true,value:()=>new Promise(r=>window.qaProbeResolve=r)});Object.defineProperty(navigator.clipboard,'readText',{configurable:true,value:async()=>'{invalid synthetic ideas}'});}""")
+            q.evaluate("$('pasteIdeas').click()");q.wait_for_function("clipReading")
+            q.evaluate("C().brief='QA changed brief';window.qaContextBefore=JSON.stringify(project);qaProbeResolve({state:'granted'})")
+            q.wait_for_function("$('clipboardDialog').open&&!clipReading")
+            assert q.evaluate("JSON.stringify(project)===qaContextBefore&&$('clipStatus').textContent.includes('Pengaturan berubah')")
+            q.evaluate("closeClip()")
+            record("R2 actual ideas handler rejects stale settings after permission probe",transport="injected permission/read; production handler, invalid payload rejected by context guard before parsing")
             q.close()
         # Baseline never downloads; candidate allows exactly the two deliberate manual exports.
         assert len(downloads)==(2 if a.mode=="candidate" else 0) and not r["page_errors"] and not pref_ops,(downloads,r["page_errors"],pref_ops)
