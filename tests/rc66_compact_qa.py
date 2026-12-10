@@ -136,7 +136,7 @@ try:
             old_raw=p.evaluate("localStorage.getItem(KEY)");old_active=p.evaluate("JSON.stringify(project)")
             assert (old_raw is not None)==present
             p.evaluate("""()=>{window.qaWrites=0;window.qaRemoves=0;const set=Storage.prototype.setItem,remove=Storage.prototype.removeItem,replace0=replace;
-                Storage.prototype.setItem=function(k,v){if(k===KEY){qaWrites++;throw new DOMException('QA rollback denied','QuotaExceededError')}return set.call(this,k,v)};
+                Storage.prototype.setItem=function(k,v){if(k===KEY&&++qaWrites>1)throw new DOMException('QA rollback denied','QuotaExceededError');return set.call(this,k,v)};
                 Storage.prototype.removeItem=function(k){if(k===KEY){qaRemoves++;throw new DOMException('QA remove denied','SecurityError')}return remove.call(this,k)};
                 replace=function(v){replace0(v);throw Error('QA UI failure')};
             }""")
