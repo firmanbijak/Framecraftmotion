@@ -1,7 +1,7 @@
 name: RC66 isolated sandbox and bridge QA
 on:
   pull_request:
-    branches: [develop]
+    branches: [develop, fix/6-fc019-patch-a]
     paths: ['index.html', 'tests/rc66_sandbox_qa.py', '.github/workflows/rc66-sandbox-qa.yml']
   push:
     branches: [develop]

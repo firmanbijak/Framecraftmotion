@@ -1,7 +1,7 @@
 name: RC66 project import execution regression
 on:
   pull_request:
-    branches: [develop]
+    branches: [develop, fix/6-fc019-patch-a]
     paths: ['index.html', 'tests/rc66_import_preview_qa.py', '.github/workflows/rc66-import-preview-qa.yml']
   push:
     branches: [develop]
