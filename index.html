@@ -62,16 +62,42 @@ function packLocalProject(p){
   let idx=lookup.get(source);if(idx===undefined){idx=sources.length;sources.push(source);lookup.set(source,idx);}
   return {...s,code:'',sharedCode:{index:idx,scene:n}};
  });
- return sources.length?{...p,scenes,sharedStorageVersion:1,sharedSources:sources}:p;
+ if(!sources.length)return p;
+ const packed={...p,scenes,sharedStorageVersion:1,sharedSources:sources};
+ planCompactProject(packed); // Never save a compact backup that this build cannot reopen.
+ return packed;
+}
+// FC-019: bound compact expansion before constructing any expanded scene source.
+// Budget is UTF-16 code units (not bytes or total browser memory); expanded legacy JSON is unchanged.
+const FC_COMPACT_MAX_CODE_UNITS=32*1024*1024;
+function planCompactProject(p){
+ if(!Array.isArray(p.sharedSources)||!Array.isArray(p.scenes))throw Error('Penyimpanan batch tidak valid.');
+ if(!p.scenes.length||p.scenes.length>200||p.sharedSources.length>200)throw Error('Penyimpanan batch tidak valid: maksimal 200 scene dan sumber.');
+ if(p.sharedSources.some(source=>typeof source!=='string'))throw Error('Referensi kode batch rusak.');
+ const closing=/<\/body\s*>\s*<\/html\s*>$/i,validated=new Set(),plan=[];
+ let units=0;
+ function add(n){units+=n;if(units>FC_COMPACT_MAX_CODE_UNITS){const e=Error('Ekspansi kode backup compact melebihi batas 32 Mi unit UTF-16. Pisahkan proyek atau gunakan backup JSON yang lebih kecil.');e.code='FC_COMPACT_LIMIT';throw e;}}
+ for(const s of p.scenes){
+  if(!s||typeof s!=='object'||Array.isArray(s)||(s.code!==undefined&&typeof s.code!=='string'))throw Error('Struktur scene pada proyek tidak valid.');
+  if(s.sharedCode===undefined||s.sharedCode===null){add((s.code||'').length);plan.push(null);continue;}
+  if(typeof s.sharedCode!=='object'||Array.isArray(s.sharedCode))throw Error('Referensi kode batch rusak.');
+  const {index,scene}=s.sharedCode;
+  if(!Number.isInteger(index)||index<0||index>=p.sharedSources.length||!Number.isInteger(scene)||scene<1||scene>200)throw Error('Referensi kode batch rusak.');
+  const source=p.sharedSources[index],adapter=sharedAdapter(scene);
+  if(typeof source!=='string')throw Error('Referensi kode batch rusak.');
+  add(source.length+adapter.length);
+  if(!validated.has(index)){if(!closing.test(source))throw Error('Referensi kode batch rusak.');validated.add(index);}
+  plan.push({source,adapter});
+ }
+ return plan;
 }
 function unpackLocalProject(p){
  if(p?.sharedStorageVersion!==1)return p;
- if(!Array.isArray(p.sharedSources)||!Array.isArray(p.scenes))throw Error('Penyimpanan batch tidak valid.');
- const scenes=p.scenes.map(s=>{
-  if(!s.sharedCode)return s;
-  const {index,scene}=s.sharedCode,source=p.sharedSources[index];
-  if(!Number.isInteger(index)||!Number.isInteger(scene)||scene<1||scene>200||typeof source!=='string'||!/<\/body\s*>\s*<\/html\s*>$/i.test(source))throw Error('Referensi kode batch rusak.');
-  const {sharedCode,...rest}=s;return {...rest,code:source.replace(/<\/body\s*>\s*<\/html\s*>$/i,m=>sharedAdapter(scene)+m)};
+ const plan=planCompactProject(p);
+ const scenes=p.scenes.map((s,i)=>{
+  if(!plan[i])return s;
+  const {source,adapter}=plan[i],{sharedCode,...rest}=s;
+  return {...rest,code:source.replace(/<\/body\s*>\s*<\/html\s*>$/i,m=>adapter+m)};
  });
  const {sharedSources,sharedStorageVersion,...rest}=p;return {...rest,scenes};
 }
@@ -85,7 +111,7 @@ try{let raw=localStorage.getItem(KEY);if(raw){try{project=normalize(JSON.parse(r
 let selected=0,globalTime=0,playing=false,mode='all',playIndex=0,lastTick=0,raf=0,frame=null,frameIndex=-1,frameCode='',ready=false,frameToken=0,sceneError=false,requestedTime=0,toastTimer,saveTimer,readyTimer;
 const current=()=>project.scenes[selected], total=()=>project.scenes.reduce((a,s)=>a+s.duration,0), offset=i=>project.scenes.slice(0,i).reduce((a,s)=>a+s.duration,0);
 function toast(s,kind='info'){const el=$('toast');el.textContent=s;el.dataset.kind=kind;el.setAttribute('role',kind==='error'?'alert':'status');el.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.hidden=true,kind==='error'?6500:4000);}
-function save(){if(recoveryRaw!==null){$('saveState').textContent='Backup lokal dilindungi — buka menu Proyek';return;}try{localStorage.setItem(KEY,JSON.stringify(packLocalProject(project)));$('saveState').textContent='Tersimpan lokal';storageReadFailed=false;}catch(e){$('saveState').textContent='Tidak tersimpan — simpan JSON';}}
+function save(){if(recoveryRaw!==null){$('saveState').textContent='Backup lokal dilindungi — buka menu Proyek';return;}try{localStorage.setItem(KEY,JSON.stringify(packLocalProject(project)));$('saveState').textContent='Tersimpan lokal';storageReadFailed=false;}catch(e){$('saveState').textContent=e?.code==='FC_COMPACT_LIMIT'?'Tidak tersimpan — batas backup compact terlampaui; simpan JSON dan pisahkan proyek.':'Tidak tersimpan — simpan JSON';}}
 function scheduleSave(){clearTimeout(saveTimer);saveTimer=setTimeout(save,250);$('saveState').textContent='Menyimpan…';}
 window.addEventListener('pagehide',save);
 function status(s,error=false){$('renderStatus').textContent=s;$('renderStatus').classList.toggle('error',error);}
