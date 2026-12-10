@@ -315,14 +315,19 @@ def extended_matrix(browser,origin):
             assert p.evaluate("project.name")==old_name
             assert p.evaluate("qaPasteReads===1&&project.scenes.length===5&&project.scenes[0].name==='QA scene 1'&&project.scenes[0].description==='A visible action'&&total()===60&&frame===null&&!playing")
             c.close()
-        assert prompts["before"]==prompts["after"],"storyboard prompt changed"
+        # PR52 explicitly authorized preservation of conversational voice in P2.
+        # Assert the entire old prompt apart from precisely that sentence.
+        original="Preserve the chosen narrative and language."
+        addition=" Keep its human, conversational voice in every scene narration; do not formalize, flatten, or turn it into bullet points."
+        assert prompts["before"].count(original)==1
+        assert prompts["after"]==prompts["before"].replace(original,original+addition),"unexpected storyboard prompt change"
         assert metrics["before"]==metrics["after"],"secondary paste button style changed"
         record("C5/polish keyboard focus reduced motion secondary/copy/paste/prompt parity "+str(w),prompt_sha256=hashlib.sha256(prompts["after"].encode()).hexdigest())
 
 try:
     with tempfile.TemporaryDirectory() as td:
         root=pathlib.Path(td)
-        for tag,content in [("before",git("show",BASE+":index.html")),("after",pathlib.Path("index.html").read_bytes())]:
+        for tag,content in [("before",git("show",BASE+":index.html")),("integrated-base",git("show","8b7698939a22baa91d246e64029bfce2c1f07931:index.html")),("after",pathlib.Path("index.html").read_bytes())]:
             (root/tag).mkdir();(root/tag/"index.html").write_bytes(content)
         server=http.server.ThreadingHTTPServer(("127.0.0.1",0),functools.partial(http.server.SimpleHTTPRequestHandler,directory=td))
         threading.Thread(target=server.serve_forever,daemon=True).start()
@@ -402,6 +407,26 @@ try:
             assert "Proyek sebelumnya dibuka otomatis" not in p.locator("#toast").inner_text()
             p.evaluate("requestNewProject()");assert p.evaluate("localStorage.getItem(KEY)==='{corrupt'")
             record("corrupt restore protects bytes and suppresses success toast");c.close()
+            # R52-QA04 actual browser A/B/C: old baseline, accepted #98 base, candidate.
+            # Reproduce a controlled queued timer overwriting raw only on old baseline.
+            # Report synthetic hashes/operand equality, never raw contents.
+            for tag in ("before","integrated-base","after"):
+                c,p=open_page(browser,origin,tag)
+                p.evaluate("""()=>{project.name='QA previous writer';save();window.qaWrites=0;const native=Storage.prototype.setItem;
+                  Storage.prototype.setItem=function(k,v){if(k===KEY)qaWrites++;return native.call(this,k,v)};
+                  addEventListener('storage',e=>e.stopImmediatePropagation(),true);
+                  const real=setTimeout;window.qaQueued=null;window.setTimeout=function(fn,ms,...a){if(fn===save&&ms===250){qaQueued=fn;return real(()=>{},60000);}return real(fn,ms,...a)};
+                  project.name='QA stale timer';scheduleSave();window.setTimeout=real;if(!qaQueued)throw Error('No scheduled save captured');}""")
+                q=c.new_page();q.on("pageerror",lambda e:r["page_errors"].append(str(e)));q.goto(origin+"/"+tag+"/index.html")
+                raw='{"synthetic-broken":'
+                q.evaluate("raw=>localStorage.setItem(KEY,raw)",raw)
+                p.evaluate("qaQueued();save();window.dispatchEvent(new PageTransitionEvent('pagehide'))")
+                actual=q.evaluate("localStorage.getItem(KEY)");writes=p.evaluate("qaWrites")
+                same=actual==raw
+                assert same==(tag!="before") and (writes==0)==(tag!="before"),(tag,same,writes)
+                if tag!="before":assert p.evaluate("storageConflict&&storageLocked()")
+                record("R52-QA04 controlled queued autosave differential "+tag,expected_sha256=hashlib.sha256(raw.encode()).hexdigest(),actual_sha256=hashlib.sha256(actual.encode()).hexdigest(),rawEqual=same,oldWriterWrites=writes,expected_old_exposure=tag=="before")
+                c.close()
             extended_matrix(browser,origin)
             browser.close()
         server.shutdown()

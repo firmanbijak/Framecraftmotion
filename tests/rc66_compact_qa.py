@@ -101,26 +101,77 @@ try:
         res=page.evaluate("""()=>{const old=project;try{const src='<!doctype html><html><head><meta name="framecraft-batch" content="1"></head><body>'+('x'.repeat(200000))+'</body></html>';project={...freshProject(),scenes:Array.from({length:200},(_,i)=>({...makeScene(i+1),code:src.replace('</body>',sharedAdapter(i+1)+'</body>')}))};save();return document.getElementById('saveState').textContent;}finally{project=old;}}""")
         assert "batas backup compact" in res and page.evaluate("localStorage.getItem(KEY)")==good
         passed("oversized autosave preserves prior stored bytes")
+        # R52-QA04: no old writer in startup recovery fixtures. Keep both original
+        # operands, raw download and failed-reset assertions; record hashes only.
+        origin=page.url
+        def digest(v):
+            return None if v is None else hashlib.sha256(v.encode("utf-8")).hexdigest()
+        def trace_tab(p,tab,seed=None):
+            p.add_init_script("""(() => {if(window!==window.top)return;
+              const key='framecraft-v45-creative',set=Storage.prototype.setItem,get=Storage.prototype.getItem;
+              window.qaRecoveryTrace=[];window.qaRecoveryReason='startup';
+              const fp=v=>{if(v===null)return null;let h=2166136261;for(let i=0;i<v.length;i++)h=Math.imul(h^v.charCodeAt(i),16777619);return {length:v.length,fnv32:(h>>>0).toString(16)};};
+              const log=(event,v)=>qaRecoveryTrace.push({tab:TAB,event,reason:qaRecoveryReason,seq:qaRecoveryTrace.length,t:performance.now(),value:fp(v)});
+              window.qaRecoveryLog=log;
+              if(SEED!==null){qaRecoveryReason='fixture-seed';set.call(localStorage,key,SEED);log('seed',SEED);qaRecoveryReason='startup';}
+              Storage.prototype.setItem=function(k,v){if(k===key)log('setItem',String(v));return set.call(this,k,v);};
+              addEventListener('storage',e=>{if(e.key===key||e.key===null)log('storage',e.newValue);},true);
+              addEventListener('pagehide',()=>{qaRecoveryReason='pagehide';log('pagehide',get.call(localStorage,key));},true);
+            })()""".replace("TAB",json.dumps(tab)).replace("SEED",json.dumps(seed)))
+        def recovery_check(p,raw,fixture_name,stage):
+            operands=p.evaluate("""raw=>({memoryEqual:recoveryRaw===raw,storedEqual:localStorage.getItem(KEY)===raw,memory:recoveryRaw,stored:localStorage.getItem(KEY),trace:qaRecoveryTrace,locked:storageLocked()})""",raw)
+            diag={"fixture":fixture_name,"stage":stage,"expected_sha256":digest(raw),"expected_length":len(raw),"memoryEqual":operands["memoryEqual"],"storedEqual":operands["storedEqual"],"memory_sha256":digest(operands["memory"]),"stored_sha256":digest(operands["stored"]),"locked":operands["locked"],"trace":operands["trace"]}
+            r.setdefault("recovery_diagnostics",[]).append(diag);save();print(json.dumps({"recovery_diagnostic":diag}),flush=True)
+            assert operands["memoryEqual"],"recoveryRaw operand failed: "+json.dumps(diag)
+            assert operands["storedEqual"],"localStorage operand failed: "+json.dumps(diag)
         for name,obj in [("malformed",malformed),("over budget",huge)]:
             raw=json.dumps(obj,ensure_ascii=False,indent=1)
-            page.evaluate("raw=>localStorage.setItem(KEY,raw)",raw)
-            # Use a new tab in the same context: avoid pagehide autosave overwriting the seeded fixture.
-            next_page=page.context.new_page();next_page.on("pageerror",lambda e:r["page_errors"].append(str(e)))
-            next_page.goto(page.url)
-            assert next_page.evaluate("raw=>recoveryRaw===raw && localStorage.getItem(KEY)===raw",raw)
-            next_page.evaluate("save()")
+            isolated=b.new_context(ignore_https_errors=True,accept_downloads=True)
+            next_page=isolated.new_page();next_page.on("pageerror",lambda e:r["page_errors"].append(str(e)))
+            trace_tab(next_page,"isolated-"+name,raw)
+            next_page.goto(origin)
+            recovery_check(next_page,raw,name,"startup")
+            next_page.evaluate("qaRecoveryReason='explicit save';save()")
             assert next_page.evaluate("raw=>localStorage.getItem(KEY)===raw",raw)
             with next_page.expect_download() as info:next_page.evaluate("recoverBtn.click()")
             path=out/("recovered-"+name.replace(" ","-")+".json");info.value.save_as(path)
             assert path.read_bytes()==raw.encode("utf-8")
             next_page.evaluate("()=>{window.qaOriginalSetItem=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k===KEY)throw new DOMException('QA quota','QuotaExceededError');return qaOriginalSetItem.call(this,k,v)}}")
             next_page.on("dialog",lambda d:d.accept())
-            next_page.evaluate("resetStorageBtn.click()")
-            assert next_page.evaluate("raw=>recoveryRaw===raw && localStorage.getItem(KEY)===raw && !recoverBtn.hidden",raw)
+            next_page.evaluate("qaRecoveryReason='failed reset';resetStorageBtn.click()")
+            recovery_check(next_page,raw,name,"failed-reset")
+            assert next_page.evaluate("!recoverBtn.hidden")
             next_page.evaluate("Storage.prototype.setItem=qaOriginalSetItem;delete window.qaOriginalSetItem")
             passed("failed recovery reset preserves original "+name+" backup")
-            next_page.close()
+            isolated.close()
             passed("startup rejects "+name+", raw recovery download byte-identical")
+        # Separate real two-tab test: old writer timer queued, new tab seeds malformed
+        # raw, suppress delivery of storage event to writer to exercise pre-write guard.
+        # #98 must protect raw even before event delivery, not merely harness isolation.
+        for name,obj in [("malformed",malformed),("over budget",huge)]:
+            raw=json.dumps(obj,ensure_ascii=False,indent=1)
+            pair=b.new_context(ignore_https_errors=True,accept_downloads=True)
+            writer=pair.new_page();writer.on("pageerror",lambda e:r["page_errors"].append(str(e)))
+            trace_tab(writer,"writer-"+name);writer.goto(origin)
+            writer.evaluate("""()=>{qaRecoveryReason='prior valid save';project.name='QA prior writer';save();
+              addEventListener('storage',e=>e.stopImmediatePropagation(),true);
+              window.qaDelayedSave=null;const real=setTimeout;
+              window.setTimeout=function(fn,ms,...args){if(fn===save&&ms===250){qaDelayedSave=fn;return real(()=>{},60000);}return real(fn,ms,...args);};
+              project.name='QA stale pending';qaRecoveryReason='queue autosave';scheduleSave();window.setTimeout=real;
+              if(!qaDelayedSave)throw Error('Expected actual scheduleSave callback');}""")
+            reader=pair.new_page();reader.on("pageerror",lambda e:r["page_errors"].append(str(e)))
+            trace_tab(reader,"reader-"+name,raw);reader.goto(origin)
+            recovery_check(reader,raw,name,"two-tab-startup")
+            writer.evaluate("""()=>{qaRecoveryReason='fire queued timer';qaRecoveryLog('timer-before',localStorage.getItem(KEY));qaDelayedSave();qaRecoveryReason='explicit save';save();window.dispatchEvent(new PageTransitionEvent('pagehide'));}""")
+            recovery_check(reader,raw,name,"after stale timer/save/pagehide")
+            diag=writer.evaluate("""()=>({trace:qaRecoveryTrace,conflict:storageConflict,locked:storageLocked(),oldWrites:qaRecoveryTrace.filter(x=>x.event==='setItem'&&x.reason!=='prior valid save').length})""")
+            r["recovery_diagnostics"].append({"fixture":name,"stage":"stale-writer","writer":diag});save();print(json.dumps({"stale_writer":diag}),flush=True)
+            assert diag["conflict"] and diag["locked"] and diag["oldWrites"]==0,diag
+            with reader.expect_download() as info:reader.evaluate("recoverBtn.click()")
+            path=out/("two-tab-"+name.replace(" ","-")+".json");info.value.save_as(path)
+            assert path.read_bytes()==raw.encode("utf-8")
+            pair.close()
+            passed("R52-QA04 two-tab "+name+" queued stale timer/save/pagehide blocked, exact recovery")
         # Isolated browser contexts: fault injection on actual Storage methods.
         # No network policy changes. Prior raw bytes are real localStorage values.
         origin=page.url
@@ -159,25 +210,26 @@ try:
             passed("durable reload after dual failure prior KEY "+("present" if present else "absent"))
             c.close()
         c,p=fresh_context()
-        p.evaluate("project.name='QA persistent prior';save()")
+        p.evaluate("project.name='QA persistent prior';save();localStorage.setItem('framecraft-auto-batch-download','true')")
         old_raw=p.evaluate("localStorage.getItem(KEY)")
         # A new document sees a startup read failure, even though a prior value exists.
         locked=c.new_page();locked.on("pageerror",lambda e:r["page_errors"].append(str(e)));locked.on("dialog",lambda d:d.accept())
         locked.add_init_script("""(()=>{const get=Storage.prototype.getItem,set=Storage.prototype.setItem,remove=Storage.prototype.removeItem;
-          window.qaStorage={get,set,remove,writes:0,removes:0,denyRead:true};
-          Storage.prototype.getItem=function(k){if(k==='framecraft-v45-creative'&&qaStorage.denyRead)throw new DOMException('QA read denied','SecurityError');return get.call(this,k)};
-          Storage.prototype.setItem=function(k,v){qaStorage.writes++;return set.call(this,k,v)};
-          Storage.prototype.removeItem=function(k){qaStorage.removes++;return remove.call(this,k)};
+          window.qaStorage={get,set,remove,writes:0,removes:0,denyRead:true,prefOps:[]};
+          const pref='framecraft-auto-batch-download';
+          Storage.prototype.getItem=function(k){if(k===pref)qaStorage.prefOps.push('get');if(k==='framecraft-v45-creative'&&qaStorage.denyRead)throw new DOMException('QA read denied','SecurityError');return get.call(this,k)};
+          Storage.prototype.setItem=function(k,v){if(k===pref)qaStorage.prefOps.push('set');qaStorage.writes++;return set.call(this,k,v)};
+          Storage.prototype.removeItem=function(k){if(k===pref)qaStorage.prefOps.push('remove');qaStorage.removes++;return remove.call(this,k)};
         })()""")
         locked.goto(origin)
         assert locked.evaluate("storageReadFailed&&ramOnly&&qaStorage.writes===0")
         # A transient read recovery must not silently reopen the write gate.
-        locked.evaluate("qaStorage.denyRead=false;project.name='QA temporary edit';save();scheduleSave();window.dispatchEvent(new Event('pagehide'));document.getElementById('autoBatchDownload').dispatchEvent(new Event('change'))")
+        locked.evaluate("qaStorage.denyRead=false;project.name='QA temporary edit';save();scheduleSave();window.dispatchEvent(new Event('pagehide'));if(document.getElementById('autoBatchDownload'))throw Error('Removed auto-export control returned')")
         locked.wait_for_timeout(350)
         with locked.expect_download() as info:locked.evaluate("document.getElementById('exportBtn').click()")
         path=out/"startup-ram-export.json";info.value.save_as(path)
         assert json.loads(path.read_text())["name"]=="QA temporary edit"
-        assert locked.evaluate("qaStorage.writes===0&&qaStorage.removes===0&&storageReadFailed")
+        assert locked.evaluate("qaStorage.writes===0&&qaStorage.removes===0&&storageReadFailed&&qaStorage.prefOps.length===0&&qaStorage.get.call(localStorage,'framecraft-auto-batch-download')==='true'")
         assert p.evaluate("localStorage.getItem(KEY)")==old_raw
         passed("startup read failure blocks direct delayed pagehide export and preference writes, RAM export works")
         import_valid(locked)
@@ -193,7 +245,8 @@ try:
         locked.evaluate("resetStorageBtn.click()")
         assert locked.evaluate("!storageLocked()&&qaStorage.writes===1&&document.getElementById('saveState').textContent==='Tersimpan lokal'")
         assert json.loads(p.evaluate("localStorage.getItem(KEY)"))["name"]=="FC019 valid"
-        passed("explicit verified reset re-enables persistent save")
+        assert locked.evaluate("qaStorage.prefOps.length===0&&qaStorage.get.call(localStorage,'framecraft-auto-batch-download')==='true'&&!document.getElementById('autoBatchDownload')")
+        passed("explicit verified reset re-enables persistent save; obsolete preference never read/written/removed")
         c.close()
         c,p=fresh_context()
         # Corrupt-but-persistent prior bytes must remain untouched when a valid
