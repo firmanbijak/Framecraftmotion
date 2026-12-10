@@ -31,7 +31,7 @@ jobs:
         run: |
           git rev-parse HEAD
           git rev-parse HEAD:index.html
-          python -m pip install playwright==1.51.1 psutil==6.1.1
+          python -m pip install playwright==1.51.0 psutil==6.1.1
           if [ "$RUNNER_OS" = Linux ]; then
             python -m playwright install --with-deps ${{ matrix.browser }}
             if ! command -v ffmpeg; then sudo apt-get update && sudo apt-get install -y ffmpeg; fi
