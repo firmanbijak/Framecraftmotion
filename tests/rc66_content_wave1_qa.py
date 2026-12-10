@@ -133,6 +133,172 @@ try:
             page.locator("#voCopyScript").focus()
             assert page.locator("#voCopyScript").evaluate("e=>e===document.activeElement")
             record("VO P0 compact keyboard/mobile viewport "+str(width))
+        # VO54-F01/F02: real host paste/commit handlers, synthetic valid response;
+        # clipboard transport is controlled, no external provider or OS clipboard claim.
+        page.evaluate(setup,{"type":"Motivasi","t":60,"mode":"manual","auto":False})
+        source="Raka tidak mundur. 42 langkah. Nama Raka tetap Raka. Selesai."
+        page.locator("#storyText").fill(source)
+        page.evaluate("""()=>{window.qaVOWrites=0;const original=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k===KEY)qaVOWrites++;return original.call(this,k,v)};Object.defineProperty(navigator.clipboard,'writeText',{configurable:true,value:async t=>{window.qaVOPrompt=t;}});}""")
+        def p2copy():
+            page.evaluate("goStep(0,false)")
+            page.locator("#voExternalStoryboard").click()
+            page.wait_for_function("voP2!==null && uxStep===2")
+            return page.evaluate("JSON.stringify({...voLocalStoryboard(),voRequestId:voP2.id})")
+        def p2snap():
+            page.evaluate("save();clearTimeout(saveTimer);saveTimer=null;qaVOWrites=0")
+            return page.evaluate("JSON.stringify([project,localStorage.getItem(KEY),frameToken,uxStep])")
+        def reject(raw,expected):
+            before=p2snap()
+            page.evaluate("""raw=>{Object.defineProperty(navigator.clipboard,'readText',{configurable:true,value:async()=>raw});$('pasteStoryboard').click();}""",raw)
+            page.wait_for_function("$('clipboardDialog').open")
+            assert expected in page.locator("#clipStatus").inner_text()
+            page.locator("#clipClose").click()
+            assert page.evaluate("JSON.stringify([project,localStorage.getItem(KEY),frameToken,uxStep])")==before
+            assert page.evaluate("qaVOWrites===0")
+        for mode in ("exact","polish"):
+            page.evaluate("goStep(0,false)")
+            page.locator("#voMode").select_option(mode)
+            if mode=="polish":
+                page.locator("#voPolishDraft").fill(source)
+                page.locator("#voAccept").click()
+            raw=p2copy()
+            for before,after in [("42","99"),("Raka","Budi"),("tidak ",""),("Raka tidak","tidak Raka")]:
+                data=json.loads(raw)
+                for scene in data["scenes"]:
+                    if before in scene["narration"]:
+                        scene["narration"]=scene["narration"].replace(before,after,1);break
+                else:
+                    # Negation/reorder may straddle a boundary: use a guaranteed mutation.
+                    data["scenes"][0]["narration"]="Diubah "+data["scenes"][0]["narration"]
+                reject(json.dumps(data),"naskah berbeda")
+            # Exact accepted words with only segmentation whitespace changes.
+            data=json.loads(raw)
+            for scene in data["scenes"]:scene["narration"]=" "+scene["narration"].strip()+" "
+            page.evaluate("""raw=>{Object.defineProperty(navigator.clipboard,'readText',{configurable:true,value:async()=>raw});$('pasteStoryboard').click();}""",json.dumps(data))
+            page.wait_for_function("uxStep===3&&voP2===null")
+            assert page.evaluate("voComparable(project.scenes.map(s=>s.narration).join(' '))===voComparable(voScript())")
+            record("VO54-F01 actual P2 "+mode+" rejection without writes/scene mutation; valid segmentation accepted")
+        page.evaluate("goStep(0,false)")
+        page.locator("#voMode").select_option("exact")
+        old=p2copy()
+        page.evaluate("goStep(0,false)")
+        page.locator("#voEmotionTags").check();page.locator("#voEmotionTags").uncheck()
+        page.evaluate("goStep(2,false)")
+        reject(old,"request P2 sudah tidak berlaku")
+        new=p2copy()
+        reject(old,"ID request P2 tidak cocok")
+        assert json.loads(new)["voRequestId"]!=json.loads(old)["voRequestId"]
+        page.evaluate("goStep(0,false)")
+        page.locator("#storyText").fill(source+" sementara")
+        page.locator("#storyText").fill(source)
+        page.evaluate("goStep(2,false)")
+        reject(new,"request P2 sudah tidak berlaku")
+        # Delayed read retains the request captured at click; a newer copied prompt cannot rebind it.
+        raw=p2copy()
+        page.evaluate("""()=>{Object.defineProperty(navigator.clipboard,'readText',{configurable:true,value:()=>new Promise(resolve=>window.qaVOResolve=resolve)});$('pasteStoryboard').click();}""")
+        page.wait_for_function("clipReading&&typeof qaVOResolve==='function'")
+        page.evaluate("goStep(0,false)");page.locator("#voEmotionTags").check()
+        page.evaluate("goStep(2,false)")
+        before=p2snap()
+        page.evaluate("raw=>qaVOResolve(raw)",raw)
+        page.wait_for_function("$('clipboardDialog').open")
+        assert "request P2 sudah tidak berlaku" in page.locator("#clipStatus").inner_text()
+        page.locator("#clipClose").click()
+        assert page.evaluate("JSON.stringify([project,localStorage.getItem(KEY),frameToken,uxStep])")==before
+        assert page.evaluate("qaVOWrites===0")
+        record("VO54-F02 actual delayed P2 paste, toggle ABA/source ABA and mismatched echoed ID rejected")
+        # A replacement/reset invalidates the old request even with identical source/settings.
+        raw=p2copy()
+        page.evaluate("replace(normalize(JSON.parse(JSON.stringify(project))));goStep(2,false)")
+        reject(raw,"request P2 sudah tidak berlaku")
+        raw=p2copy()
+        page.evaluate("requestNewProject();goStep(2,false)")
+        reject(raw,"request P2 sudah tidak berlaku")
+        record("VO54-F02 same-value replacement and committed Project Baru invalidate request")
+        # F03 expanded and compact real project backup file roundtrip, source preserved.
+        page.evaluate(setup,{"type":"Motivasi","t":60,"mode":"manual","auto":False})
+        page.locator("#storyText").fill(source)
+        page.locator("#voMode").select_option("polish")
+        polished="Raka tidak mundur. 42 langkah. Nama Raka tetap Raka. Akhir."
+        page.locator("#voPolishDraft").fill(polished);page.locator("#voAccept").click()
+        page.locator("#voEmotionTags").check();page.locator("#creativeStart").click()
+        page.wait_for_function("uxStep===3&&project.storyboardImported")
+        page.evaluate("""()=>{const n=project.scenes[0].narration;project.scenes[0].narrationTagged='[softly] '+n;save();}""")
+        for kind in ("expanded","compact"):
+            if kind=="compact":
+                page.evaluate("""()=>{const html='<!doctype html><html><head><meta name="framecraft-batch" content="1"></head><body></body></html>';project.scenes[0].code=html.replace('</body>',sharedAdapter(1)+'</body>');save();}""")
+                assert page.evaluate("JSON.parse(localStorage.getItem(KEY)).sharedStorageVersion===1")
+            expected=page.evaluate("JSON.stringify([project.storyText,voAccepted(),project.scenes[0].narrationTagged])")
+            # Existing actual backup download is expanded; compact variant also exercises
+            # actual file input with the exact durable compact bytes.
+            with page.expect_download() as d:page.evaluate("$('exportBtn').click()")
+            path=out/("vo-project-"+kind+".json");d.value.save_as(path)
+            assert json.loads(path.read_text())["creative"]["custom"]["voPolished"]==polished
+            if kind=="compact":
+                path=out/"vo-project-compact-raw.json";path.write_text(page.evaluate("localStorage.getItem(KEY)"),encoding="utf-8")
+            page.locator("#importFile").set_input_files(str(path))
+            page.wait_for_function("projectIO===0 && $('importFile').value===''")
+            assert page.evaluate("!storageLocked()&&frame===null&&!playing")
+            assert page.evaluate("JSON.stringify([project.storyText,voAccepted(),project.scenes[0].narrationTagged])")==expected
+            page.reload()
+            assert page.evaluate("!storageLocked()&&frame===null&&!playing")
+            assert page.evaluate("JSON.stringify([project.storyText,voAccepted(),project.scenes[0].narrationTagged])")==expected
+            record("VO54-F03 actual "+kind+" backup file roundtrip and reload")
+        # Quota failure: accepted revision stays in RAM; old raw untouched, status honest,
+        # actual expanded backup recovers the unsaved revision on a fresh browser context.
+        page.evaluate("goStep(0,false)")
+        durable=page.evaluate("localStorage.getItem(KEY)")
+        page.evaluate("""()=>{const orig=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k===KEY)throw new DOMException('QA quota','QuotaExceededError');return orig.call(this,k,v)};}""")
+        changed=polished+" Baru."
+        page.locator("#voPolishDraft").fill(changed);page.locator("#voAccept").click()
+        page.wait_for_function("storageLocked()")
+        assert page.evaluate("voAccepted()")==changed and page.evaluate("localStorage.getItem(KEY)")==durable
+        assert "Tersimpan lokal" not in page.locator("#saveState").inner_text()
+        with page.expect_download() as d:page.evaluate("$('exportBtn').click()")
+        path=out/"vo-quota-recovery.json";d.value.save_as(path)
+        fresh=browser.new_context(accept_downloads=True);q=fresh.new_page()
+        q.on("pageerror",lambda e:r["page_errors"].append(str(e)))
+        q.goto(f"http://127.0.0.1:{server.server_port}/index.html");q.on("dialog",lambda d:d.accept())
+        q.locator("#importFile").set_input_files(str(path))
+        q.wait_for_function("projectIO===0 && $('importFile').value===''")
+        assert q.evaluate("voAccepted()")==changed and q.evaluate("!storageLocked()")
+        q.reload();assert q.evaluate("voAccepted()")==changed
+        fresh.close()
+        record("VO54-F03 quota failure keeps prior raw; RAM revision recovered through actual backup/reimport")
+        # Incompatible imported metadata never gets normalized destructively; recover
+        # byte-exact startup raw through the integrated Cycle98 recovery UI.
+        for kind in ("array","mode","tags","pair","oversize","tag-type","tag-size"):
+            ctx=browser.new_context(accept_downloads=True);q=ctx.new_page()
+            q.on("pageerror",lambda e:r["page_errors"].append(str(e)))
+            url=f"http://127.0.0.1:{server.server_port}/index.html";q.goto(url)
+            bad=q.evaluate("""kind=>{const p=normalize(freshProject());p.name='Protected VO raw';const c=p.creative.custom;
+              if(kind==='array')p.creative.custom=[];
+              if(kind==='mode')c.voNarrationMode='bad';
+              if(kind==='tags')c.voEmotionTags='true';
+              if(kind==='pair')c.voPolished='missing source';
+              if(kind==='oversize'){c.voPolished='x'.repeat(40001);c.voPolishSource='source';}
+              if(kind==='tag-type')p.scenes[0].narrationTagged={bad:true};
+              if(kind==='tag-size')p.scenes[0].narrationTagged='x'.repeat(41025);
+              return JSON.stringify(p);}""",kind)
+            path=out/("vo-malformed-"+kind+".json");path.write_text(bad,encoding="utf-8")
+            before=q.evaluate("JSON.stringify([project,localStorage.getItem(KEY)])")
+            q.locator("#importFile").set_input_files(str(path))
+            q.wait_for_function("projectIO===0 && $('importFile').value===''")
+            assert q.evaluate("JSON.stringify([project,localStorage.getItem(KEY)])")==before
+            assert "Impor gagal" in q.locator("#toast").inner_text()
+            # Seed separate tab to prevent pagehide from replacing test bytes.
+            q.evaluate("raw=>localStorage.setItem(KEY,raw)",bad)
+            next_page=ctx.new_page();next_page.on("pageerror",lambda e:r["page_errors"].append(str(e)));next_page.goto(url)
+            assert next_page.evaluate("raw=>recoveryRaw===raw&&storageLocked()&&localStorage.getItem(KEY)===raw",bad)
+            next_page.evaluate("save();scheduleSave();requestNewProject();window.dispatchEvent(new Event('pagehide'))")
+            assert next_page.evaluate("localStorage.getItem(KEY)")==bad
+            with next_page.expect_download() as d:next_page.evaluate("recoverBtn.click()")
+            recovered=out/("vo-recovered-"+kind+".json");d.value.save_as(recovered)
+            assert recovered.read_bytes()==bad.encode("utf-8")
+            ctx.close()
+            record("VO54-F03 incompatible "+kind+" import rejected and exact raw recovery")
+        assert page.evaluate("""()=>!voTagValid('[softly] kata','[softly] [softly] kata')&&!voTagValid('[softly] kata','[warmly] [softly] kata')&&voTagValid('[literal] kata','[softly] [literal] kata')&&voTagValid('  日本語  kata','  [softly] 日本語  kata')&&voTagValid('kata','[softly] [warmly] [pause] kata')&&!voTagValid('kata','[softly] [warmly] [pause] [firmly] kata')""")
+        record("VO54-F04 conservative unambiguous grammar, literal marker fail-closed")
         assert not r["page_errors"],r["page_errors"]
         browser.close()
     server.shutdown()
