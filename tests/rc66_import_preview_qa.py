@@ -228,6 +228,33 @@ try:
             q.wait_for_function(released)
             q.evaluate("setExportBusy(false)")
             record("R3 reduced motion/manual controls and release on step/hidden/pagehide/export",visibility="injected hidden property/event",pagehide="synthetic event",export="actual busy hook")
+            # Additional R3: rapid source switches, actual decoded track metadata,
+            # responsive keyboard focus, real navigation/history restoration.
+            seen_requests=[];q.on("request",lambda req:seen_requests.append(req.url))
+            q.emulate_media(reduced_motion="reduce")
+            for width in (360,390):
+                q.set_viewport_size({"width":width,"height":800})
+                q.evaluate("goStep(0,false);C().styleProfile='livingtoon-classic@2';renderStyleGallery()")
+                q.locator("#sfCards button").filter(has_text="LivingToon Classic").first.focus()
+                assert q.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
+                q.evaluate("""()=>{for(let i=0;i<12;i++)showStylePreview(i%2?'livingtoon-classic@2':'livingtoon-cinematic@2');showStylePreview('livingtoon-cinematic@2');}""")
+                q.wait_for_function("stylePreviewVideo.readyState>=1&&stylePreviewVideo.videoWidth>0")
+                assert q.evaluate("stylePreviewVideo.paused&&stylePreviewVideo.muted&&stylePreviewVideo.getAttribute('src')===cinematicPreviewVideo&&stylePreviewWrap.querySelectorAll('video').length===1")
+                record("R3 rapid source switching and mobile keyboard focus",viewport=width)
+            for style_id in ("livingtoon-classic@2","livingtoon-cinematic@2"):
+                q.evaluate("id=>showStylePreview(id)",style_id)
+                q.wait_for_function("stylePreviewVideo.readyState>=2")
+                tracks=q.evaluate("""()=>{const s=stylePreviewVideo.captureStream();const result={audio:s.getAudioTracks().length,video:s.getVideoTracks().length,muted:stylePreviewVideo.muted};s.getTracks().forEach(t=>t.stop());return result;}""")
+                assert tracks["video"]==1 and tracks["muted"],tracks
+                record("R3 actual preview media track inspection",style=style_id,tracks=tracks)
+            q.evaluate("window.qaHistoryPersisted=null;addEventListener('pageshow',e=>qaHistoryPersisted=e.persisted);stylePreviewVideo.play()")
+            q.wait_for_function("!stylePreviewVideo.paused")
+            q.goto("about:blank")
+            q.go_back(wait_until="load")
+            q.wait_for_function("typeof stylePreviewVideo!=='undefined'&&stylePreviewVideo.paused")
+            assert q.evaluate("stylePreviewVideo.muted")
+            assert all(url.startswith(("https://127.0.0.1:","data:","blob:","about:")) for url in seen_requests)
+            record("R3 real navigation/history return remains paused; no external preview request",bfcache=q.evaluate("window.qaHistoryPersisted===true"),requests=len(seen_requests))
             q.close()
             # Real secure Chromium clipboard with granted permission and an actual click.
             q=c.new_page();q.on("pageerror",lambda e:r["page_errors"].append(str(e)))

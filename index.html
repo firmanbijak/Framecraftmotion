@@ -482,6 +482,8 @@ for(const id of ['projectName','storyMode','storyText','batchSize','code'])$(id)
 // Storyboard prompt regenerates at copy time to prevent stale project details.
 $('copyStoryboard').onclick=async()=>{$('storyboardOutput').value='';$('makeStoryboard').click();let t=$('storyboardOutput').value;if(!t)return;if(await copyText(t))sbStatus('Prompt terbaru disalin. Buka AI pilihanmu dan tempel prompt.');else{$('storyboardOutput').focus();$('storyboardOutput').select();sbStatus('Tekan Ctrl+C untuk menyalin prompt terbaru.');}};
 // Show the first step on opening so a new user sees the whole workflow.
+let clipReading=false,clipEpoch=0,clipApplying=false,clipPending=null,clipFallbackContext=null,clipCommitGuard=null,clipPromptEpoch=0,clipP2Issued=null;
+const clipInvalid=new WeakSet();
 goStep(0,false);
 // V4.2: clipboard-first batch workflow.
 let batchIndex=0, clipHandler=null, clipMode='paste', copiedTarget=null;
@@ -507,8 +509,6 @@ Use exactly these absolute scene numbers in the scenes array, in order, with one
 
 // Clipboard-first: direct read on user gesture. No asynchronous permission precheck.
 // The same immutable context follows automatic read, native fallback and retry.
-let clipReading=false,clipEpoch=0,clipApplying=false,clipPending=null,clipFallbackContext=null,clipCommitGuard=null,clipPromptEpoch=0,clipP2Issued=null;
-const clipInvalid=new WeakSet();
 function clipState(){
  return JSON.stringify([projectEpoch,uxStep,selected,batchIndex,ideaRequest,storyRequest,copiedTarget,clipPromptEpoch,project]);
 }
