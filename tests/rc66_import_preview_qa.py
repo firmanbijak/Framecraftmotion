@@ -237,42 +237,89 @@ try:
             q.locator("#qaClipBtn").click();q.wait_for_function("qaClip.length===1")
             assert q.evaluate("qaClip[0]==='QA granted'&&!clipReading")
             record("R2 secure Chromium real granted clipboard, actual click, single handler")
-            # Inject only permission transport latency; keep actual browser DOM, fallback and epoch.
-            q.evaluate("""()=>{window.qaReads=0;Object.defineProperty(navigator.permissions,'query',{configurable:true,value:()=>new Promise(r=>window.qaProbeResolve=r)});Object.defineProperty(navigator.clipboard,'readText',{configurable:true,value:async()=>{qaReads++;return 'late QA';}});}""")
-            q.locator("#qaClipBtn").click()
-            q.wait_for_function("clipReading&&typeof qaProbeResolve==='function'")
+            # A hung permission API cannot delay the read: it must never be called.
+            q.evaluate("""()=>{window.qaReads=0;window.qaQueries=0;Object.defineProperty(navigator.permissions,'query',{configurable:true,value:()=>{qaQueries++;return new Promise(()=>{})}});Object.defineProperty(navigator.clipboard,'readText',{configurable:true,value:async()=>{qaReads++;return 'direct QA';}});}""")
+            q.locator("#qaClipBtn").click();q.wait_for_function("qaClip.length===2")
+            assert q.evaluate("qaQueries===0&&qaReads===1&&qaClip[1]==='direct QA'")
+            record("R52-QA03 immediate read despite hung permission API; zero permission queries")
+            q.evaluate("""()=>{Object.defineProperty(navigator.clipboard,'readText',{configurable:true,value:()=>{qaReads++;return new Promise(r=>window.qaReadResolve=r)}});}""")
+            q.locator("#qaClipBtn").click();q.wait_for_function("clipReading&&typeof qaReadResolve==='function'")
             q.evaluate("pasteAction('QA duplicate',raw=>qaClip.push(raw))")
             q.wait_for_function("!clipReading&&$('clipboardDialog').open",timeout=6000)
-            assert q.evaluate("qaReads===0&&qaClip.length===1")
-            q.evaluate("qaProbeResolve({state:'granted'})");q.wait_for_timeout(150)
-            assert q.evaluate("qaReads===0&&qaClip.length===1")
-            q.evaluate("""()=>{const data=new DataTransfer();data.setData('text/plain','QA manual');$('nativePasteTarget').dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}));}""")
-            q.wait_for_function("qaClip.length===2&&!$('clipboardDialog').open")
-            assert q.evaluate("qaClip[1]==='QA manual'&&qaReads===0")
-            record("R2 hung permission deadline, double action suppressed, late probe inert and manual paste once",transport="injected permission/read; real Chromium event and timer")
-            # Denied permission must bypass read; retry/manual route must remain available.
-            q.evaluate("Object.defineProperty(navigator.permissions,'query',{configurable:true,value:async()=>({state:'denied'})})")
-            q.locator("#qaClipBtn").click();q.wait_for_function("$('clipboardDialog').open&&!clipReading")
-            assert q.evaluate("qaReads===0&&qaClip.length===2&&$('clipStatus').textContent.includes('ditolak')")
-            q.evaluate("""()=>{const d=new DataTransfer();d.setData('text/plain','QA denied manual');$('nativePasteTarget').dispatchEvent(new ClipboardEvent('paste',{clipboardData:d,bubbles:true,cancelable:true}));}""")
+            assert q.evaluate("qaReads===2&&qaQueries===0&&qaClip.length===2")
+            q.evaluate("qaReadResolve('late QA')");q.wait_for_timeout(150)
+            assert q.evaluate("qaClip.length===2")
+            q.evaluate("""()=>{const d=new DataTransfer();d.setData('text/plain','QA manual');for(let i=0;i<2;i++)$('nativePasteTarget').dispatchEvent(new ClipboardEvent('paste',{clipboardData:d,bubbles:true,cancelable:true}));}""")
             q.wait_for_function("qaClip.length===3&&!$('clipboardDialog').open")
-            assert q.evaluate("qaClip[2]==='QA denied manual'&&qaReads===0")
-            record("R2 denied permission bypasses read and manual fallback commits once",transport="injected permission; browser paste event")
-            # Delayed read result after closing must not commit or reopen the dialog.
-            q.evaluate("""()=>{Object.defineProperty(navigator.permissions,'query',{configurable:true,value:async()=>({state:'granted'})});Object.defineProperty(navigator.clipboard,'readText',{configurable:true,value:()=>new Promise(r=>window.qaReadResolve=r)});}""")
-            q.locator("#qaClipBtn").click();q.wait_for_function("clipReading&&typeof qaReadResolve==='function'")
+            assert q.evaluate("qaClip[2]==='QA manual'&&qaReads===2")
+            record("R2 hung direct read deadline/double click/late result/manual single commit",transport="injected read, real Chromium timer and paste events")
+            q.evaluate("""()=>{Object.defineProperty(navigator.clipboard,'readText',{configurable:true,value:()=>{qaReads++;return Promise.reject(new DOMException('QA denied','NotAllowedError'))}});}""")
+            q.locator("#qaClipBtn").click();q.wait_for_function("$('clipboardDialog').open&&!clipReading")
+            assert q.evaluate("qaReads===3&&qaClip.length===3&&$('clipStatus').textContent.includes('ditolak')")
+            q.evaluate("""()=>{const d=new DataTransfer();d.setData('text/plain','QA denied manual');$('nativePasteTarget').dispatchEvent(new ClipboardEvent('paste',{clipboardData:d,bubbles:true,cancelable:true}));}""")
+            q.wait_for_function("qaClip.length===4&&!$('clipboardDialog').open")
+            assert q.evaluate("qaClip[3]==='QA denied manual'&&qaQueries===0")
+            record("R2 actual read denial fallback/manual single commit",transport="injected NotAllowedError")
+            q.evaluate("""()=>{Object.defineProperty(navigator.clipboard,'readText',{configurable:true,value:()=>new Promise(r=>window.qaReadResolve=r)});}""")
+            q.locator("#qaClipBtn").click();q.wait_for_function("clipReading")
             q.evaluate("closeClip();qaReadResolve('late read')");q.wait_for_timeout(150)
-            assert q.evaluate("qaClip.length===3&&!clipReading&&!$('clipboardDialog').open")
-            record("R2 close invalidates delayed read, no duplicate or reopened dialog",transport="injected read")
-            # Exercise a real production handler and its existing settings signature guard across the new probe.
-            q.evaluate("""()=>{goStep(0,false);C().mode='ai';C().brief='QA original brief';ideaRequest=null;goStep(1,false);Object.defineProperty(navigator.permissions,'query',{configurable:true,value:()=>new Promise(r=>window.qaProbeResolve=r)});Object.defineProperty(navigator.clipboard,'readText',{configurable:true,value:async()=>'{invalid synthetic ideas}'});}""")
-            q.evaluate("$('pasteIdeas').click()");q.wait_for_function("clipReading")
-            q.evaluate("C().brief='QA changed brief';window.qaContextBefore=JSON.stringify(project);qaProbeResolve({state:'granted'})")
-            q.wait_for_function("$('clipboardDialog').open&&!clipReading")
-            assert q.evaluate("JSON.stringify(project)===qaContextBefore&&$('clipStatus').textContent.includes('Pengaturan berubah')")
-            q.evaluate("closeClip()")
-            record("R2 actual ideas handler rejects stale settings after permission probe",transport="injected permission/read; production handler, invalid payload rejected by context guard before parsing")
+            assert q.evaluate("qaClip.length===4&&!clipReading&&!$('clipboardDialog').open")
+            record("R2 close invalidates delayed read, no duplicate or reopened dialog")
             q.close()
+            # Isolated real browser context for valid P1/P2/P3 fixtures and exact
+            # before/after mutation/write checks; no external AI or payload logging.
+            cc=b.new_context(ignore_https_errors=True,accept_downloads=True)
+            q=cc.new_page();q.on("pageerror",lambda e:r["page_errors"].append(str(e)));q.on("dialog",lambda d:d.accept())
+            q.goto(page.url);q.bring_to_front()
+            q.evaluate("""()=>{window.confirm=()=>true;window.qaWrites=0;const native=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k===KEY)qaWrites++;return native.call(this,k,v)};
+              Object.defineProperty(navigator.clipboard,'writeText',{configurable:true,value:async()=>{}});
+              window.qaSetup=mode=>{const p=freshProject();p.name='QA bound';p.ratio='9:16';p.contentType='Motivasi';p.palette='Pastel soft';p.creative={...p.creative,brief:'Synthetic narrative',mode,language:'Indonesia',targetDuration:'60',sceneMode:'Manual',fixedCount:5,template:'Storytelling',character:'Tanpa karakter',creativeTempo:'Normal / balanced',creativeTransition:'Hard cut',cta:'Tanpa CTA',visualQuality:'Simple & Clean',animationEnergy:'Balanced',styleProfile:'motion-graphics@1'};p.storyMode='story';p.storyText='Synthetic narration';replace(normalize(p));goStep(0,false);};
+              window.qaIdeas=()=>{const settings=resolveConcrete(rawSettings(),'QA');return JSON.stringify({schemaVersion:'ideas-1.0',ideas:Array.from({length:Number(C().ideaCount)},(_,i)=>({id:'i'+i,title:'Idea '+i,hook:'Question',synopsis:'Synopsis',narrative:'Narrative',visualDirection:'Visual',ending:'End',cta:'',creativeSettings:settings,attention:{hookType:'question',curiosity:'question',payoff:'answer',shareReason:'insight'},verificationNotes:[]}))});};
+              window.qaStoryboard=()=>JSON.stringify({title:project.name,creativeSettings:resolveConcrete(rawSettings(),'QA'),storyBible:Object.fromEntries(Object.keys(bibleKeys).map(k=>[k,'QA'])),attentionPlan:{hook:'Question',payoff:'Answer',shareReason:'Insight',cta:''},scenes:Array.from({length:5},(_,i)=>({id:i+1,title:'QA '+i,duration:12,role:'Beat',narration:'Narrative',visual:'Visual',motion:'Motion',camera:'Frame',tempo:'Normal / balanced',transition:'Hard cut',startState:'Start',endState:'End',attentionRole:'Beat',focalPoint:'Focus',beatPurpose:'Beat',visualChange:'Change'}))});
+              window.qaBatch=()=>{const [a,z]=bounds();return '<!doctype html><html><head><meta name="framecraft-batch" content="'+Array.from({length:z-a},(_,i)=>a+i+1).join(',')+'"></head><body><canvas></canvas><scr'+'ipt>window.renderScene=(n,t,size)=>{const c=document.querySelector("canvas");c.width=size?.width||100;c.height=size?.height||100;c.getContext("2d").fillRect(0,0,c.width,c.height)};</scr'+'ipt></body></html>';};
+            }""")
+            def prepare(kind):
+                if kind=="P1":
+                    q.evaluate("qaSetup('ai');copyIdeas()");q.wait_for_function("uxStep===1&&projectIO===0")
+                    return q.evaluate("qaIdeas()"),"pasteIdeas"
+                q.evaluate("qaSetup('manual');copyStory()");q.wait_for_function("uxStep===2&&projectIO===0")
+                if kind=="P2":return q.evaluate("qaStoryboard()"),"pasteStoryboard"
+                q.evaluate("importStoryboardDirect(qaStoryboard());goStep(4,false);$('copyBatch').click()")
+                q.wait_for_function("projectIO===0")
+                return q.evaluate("qaBatch()"),"pasteBatch"
+            def start_read(btn):
+                q.evaluate("""btn=>{window.qaReadResolve=null;Object.defineProperty(navigator.clipboard,'readText',{configurable:true,value:()=>new Promise(r=>window.qaReadResolve=r)});$(btn).click();}""",btn)
+                q.wait_for_function("clipReading&&typeof qaReadResolve==='function'")
+            def snap():
+                q.evaluate("save();clearTimeout(saveTimer);saveTimer=null;qaWrites=0")
+                return q.evaluate("JSON.stringify([project,localStorage.getItem(KEY),frameToken,uxStep,batchIndex])")
+            for kind,change in [("P1","C().brief='changed';creativeChanged();C().brief='Synthetic narrative';creativeChanged()"),("P2","replace(normalize(JSON.parse(JSON.stringify(project))));goStep(2,false)"),("P2","goStep(0,false);goStep(2,false)"),("P3","setBatch(1);setBatch(0)")]:
+                raw,btn=prepare(kind);start_read(btn);q.evaluate(change)
+                before=snap();q.evaluate("raw=>qaReadResolve(raw)",raw)
+                q.wait_for_function("!clipReading&&projectIO===0")
+                assert q.evaluate("JSON.stringify([project,localStorage.getItem(KEY),frameToken,uxStep,batchIndex])")==before
+                assert q.evaluate("qaWrites===0&&!$('clipboardDialog').open&&$('toast').textContent.includes('Tempel ditolak')")
+                record("R52-QA03 valid "+kind+" stale context rejects without mutation/write",change=change.split(";")[0])
+            raw,btn=prepare("P2")
+            # Stale fallback cannot be rebound by retry or native paste.
+            q.evaluate("""()=>{Object.defineProperty(navigator.clipboard,'readText',{configurable:true,value:async()=>''});$('pasteStoryboard').click();}""")
+            q.wait_for_function("$('clipboardDialog').open")
+            q.evaluate("C().brief='changed fallback';creativeChanged()")
+            before=snap()
+            q.evaluate("""()=>{const d=new DataTransfer();d.setData('text/plain','ignored');$('nativePasteTarget').dispatchEvent(new ClipboardEvent('paste',{clipboardData:d,bubbles:true,cancelable:true}));}""")
+            assert q.evaluate("JSON.stringify([project,localStorage.getItem(KEY),frameToken,uxStep,batchIndex])")==before
+            assert q.evaluate("qaWrites===0&&!$('clipboardDialog').open")
+            record("R52-QA03 stale native fallback rejects without mutation or rebind")
+            # Positive real production handlers, with actual parser and commit.
+            for kind in ("P1","P2","P3"):
+                raw,btn=prepare(kind)
+                q.evaluate("""([raw,btn])=>{Object.defineProperty(navigator.clipboard,'readText',{configurable:true,value:async()=>raw});$(btn).click();}""",[raw,btn])
+                if kind=="P1":q.wait_for_function("C().ideas.length===Number(C().ideaCount)&&projectIO===0")
+                elif kind=="P2":q.wait_for_function("project.storyboardImported&&uxStep===3&&projectIO===0")
+                else:q.wait_for_function("project.scenes[0].code.includes('renderScene')&&uxStep===5&&projectIO===0",timeout=15000)
+                q.evaluate("pause();destroyFrame()")
+                record("R52-QA03 valid current "+kind+" actual parser/commit succeeds")
+            cc.close()
         # Baseline never downloads; candidate allows exactly the two deliberate manual exports.
         assert len(downloads)==(2 if a.mode=="candidate" else 0) and not r["page_errors"] and not pref_ops,(downloads,r["page_errors"],pref_ops)
         r["status"]="PASS" if a.mode=="candidate" else "BASELINE_DEFECT_REPRODUCED"
