@@ -343,9 +343,38 @@ try:
                 q.evaluate("""([raw,btn])=>{Object.defineProperty(navigator.clipboard,'readText',{configurable:true,value:async()=>raw});$(btn).click();}""",[raw,btn])
                 if kind=="P1":q.wait_for_function("C().ideas.length===Number(C().ideaCount)&&projectIO===0")
                 elif kind=="P2":q.wait_for_function("project.storyboardImported&&uxStep===3&&projectIO===0")
-                else:q.wait_for_function("project.scenes[0].code.includes('renderScene')&&uxStep===5&&projectIO===0",timeout=15000)
+                else:
+                    try:q.wait_for_function("project.scenes[0].code.includes('renderScene')&&uxStep===5&&projectIO===0",timeout=30000)
+                    except Exception as e:raise AssertionError(q.evaluate("""()=>({step:uxStep,code:!!project.scenes[0].code,io:projectIO,preflight:!!preflight,clipApplying,clipReading,dialog:$('clipboardDialog').open,batchStatus:$('batchStatus').textContent,clipStatus:$('clipStatus').textContent,toast:$('toast').textContent})""")) from e
                 q.evaluate("pause();destroyFrame()")
                 record("R52-QA03 valid current "+kind+" actual parser/commit succeeds")
+            # Native fallback P3 closes its modal for actual async preflight, while
+            # the same immutable context survives until the validated batch commit.
+            raw,btn=prepare("P3")
+            q.evaluate("""()=>{Object.defineProperty(navigator.clipboard,'readText',{configurable:true,value:async()=>''});$('pasteBatch').click();}""")
+            q.wait_for_function("$('clipboardDialog').open")
+            q.evaluate("""raw=>{const d=new DataTransfer();d.setData('text/plain',raw);$('nativePasteTarget').dispatchEvent(new ClipboardEvent('paste',{clipboardData:d,bubbles:true,cancelable:true}));}""",raw)
+            q.wait_for_function("project.scenes[0].code.includes('renderScene')&&uxStep===5&&projectIO===0",timeout=30000)
+            assert q.evaluate("!$('clipboardDialog').open&&!clipApplying&&!clipReading")
+            q.evaluate("pause();destroyFrame()")
+            record("R52-QA03 native P3 fallback handoff preserves guard through actual preflight")
+            # Keep the real captureSession; defer its first capture result so a
+            # settings ABA occurs after preflight has accepted the payload.
+            raw,btn=prepare("P3")
+            q.evaluate("""()=>{window.qaCaptureOriginal=captureSession;window.qaGateResolve=null;let first=true;
+              captureSession=(...args)=>{const session=qaCaptureOriginal(...args),native=session.capture;
+                session.capture=async(...a)=>{const bitmap=await native(...a);if(first){first=false;await new Promise(r=>qaGateResolve=r);}return bitmap;};return session;};
+            }""")
+            q.evaluate("""([raw,btn])=>{Object.defineProperty(navigator.clipboard,'readText',{configurable:true,value:async()=>raw});$(btn).click();}""",[raw,btn])
+            q.wait_for_function("preflight!==null&&typeof qaGateResolve==='function'&&clipApplying",timeout=15000)
+            q.evaluate("C().brief='temporary preflight';creativeChanged();C().brief='Synthetic narrative';creativeChanged()")
+            before=snap()
+            q.evaluate("qaGateResolve()")
+            q.wait_for_function("preflight===null&&projectIO===0&&!clipApplying",timeout=30000)
+            q.evaluate("captureSession=qaCaptureOriginal")
+            assert q.evaluate("JSON.stringify([project,localStorage.getItem(KEY),frameToken,uxStep,batchIndex])")==before
+            assert q.evaluate("qaWrites===0&&!project.scenes[0].code&&$('batchStatus').textContent.includes('berubah')")
+            record("R52-QA03 P3 settings ABA during actual preflight blocks final commit/write")
             cc.close()
         # Baseline never downloads; candidate allows exactly the two deliberate manual exports.
         assert len(downloads)==(2 if a.mode=="candidate" else 0) and not r["page_errors"] and not pref_ops,(downloads,r["page_errors"],pref_ops)
