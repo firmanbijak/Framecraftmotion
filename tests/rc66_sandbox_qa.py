@@ -171,9 +171,33 @@ try:
         record("wrong-sized bitmap rejected",observed=dimensions)
         assert page.evaluate("""async code=>{let s=captureSession(code,64,64);try{let b=await s.capture(0);let ok=b.width===64&&b.height===64;b.close();return ok}finally{s.close()}}""",capcode)
         record("fresh capture after bitmap rejection")
+        # Observe navigation in a disposable preview, using only a local synthetic canary.
+        # Record any successful self-navigation as an explicit nonpassing finding.
+        navcode="""<!doctype html><html><body><canvas></canvas><script>
+        window.renderAt=()=>{};
+        let outcome='attempted';
+        try{window.top.location.href=TOP_URL}catch(e){outcome=e.name}
+        parent.postMessage({qaNav:true,outcome},'*');
+        setTimeout(()=>{window.location.href=SELF_URL},100);
+        </script></body></html>""".replace("TOP_URL",json.dumps(origin+"/qa-canary/top-navigation")).replace("SELF_URL",json.dumps(origin+"/qa-canary/self-navigation"))
+        navpage=c.new_page()
+        navpage.on("pageerror",lambda e:r["page_errors"].append(str(e)))
+        navpage.goto(origin+"/index.html",wait_until="load")
+        navpage.evaluate("""()=>{window.qaNavEvents=[];addEventListener('message',e=>{
+          if(e.source===frame?.contentWindow&&e.data?.qaNav===true)qaNavEvents.push(e.data.outcome)
+        })}""")
+        navpage.evaluate("""code=>{let p=freshProject();p.scenes[0].code=code;replace(p);goStep(5);loadScene(0,0)}""",navcode)
+        navpage.wait_for_timeout(1500)
+        requests=[p for p in r["canary_requests"] if p in ("/qa-canary/top-navigation","/qa-canary/self-navigation")]
+        host_intact=navpage.url==origin+"/index.html"
+        outcomes=navpage.evaluate("window.qaNavEvents") if host_intact else []
+        navpage.close()
+        record("top navigation containment","PASS" if host_intact and outcomes==["SecurityError"] and "/qa-canary/top-navigation" not in requests else "FAIL",host_intact=host_intact,outcomes=outcomes,requests=requests)
+        record("self navigation loopback containment","PASS" if "/qa-canary/self-navigation" not in requests and outcomes==["SecurityError"] else "FAIL",requests=requests,outcomes=outcomes)
+        assert all(row["status"]=="PASS" for row in r["rows"]),r["rows"][-2:]
         assert not r["page_errors"],r["page_errors"]
         r["status"]="SCOPED_PASS"
-        r["not_tested"]=["self/top navigation containment","same-frame bridge impersonation with matching request","other bitmap rejection boundaries","CPU starvation","physical devices","other browser engines","production hosting"]
+        r["not_tested"]=["same-frame bridge impersonation with matching request","other bitmap rejection boundaries","CPU starvation","physical devices","other browser engines","production hosting"]
         c.close();b.close()
 except Exception:r["error"]=traceback.format_exc()
 finally:save();print(json.dumps(r),flush=True)
