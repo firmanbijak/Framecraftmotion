@@ -4,7 +4,7 @@ from fractions import Fraction
 from PIL import Image
 from playwright.sync_api import sync_playwright
 p=argparse.ArgumentParser()
-p.add_argument("--mode",choices=["visual","wasm","webcodecs"],required=True)
+p.add_argument("--mode",choices=["visual","webcodecs"],required=True)
 p.add_argument("--format",choices=["mp4","webm"],default="webm")
 p.add_argument("--browser",choices=["chromium","chrome"],default="chromium")
 p.add_argument("--root",default=".")
@@ -17,14 +17,11 @@ r={"tested_sha":subprocess.check_output(["git","rev-parse","HEAD"],text=True).st
 def save():(out/"result.json").write_text(json.dumps(r,indent=2,ensure_ascii=False))
 def write_png(path,data):path.write_bytes(base64.b64decode(data.split(",",1)[1]))
 class Handler(http.server.SimpleHTTPRequestHandler):
-    extensions_map={**http.server.SimpleHTTPRequestHandler.extensions_map,".wasm":"application/wasm",".js":"text/javascript"}
+    extensions_map={**http.server.SimpleHTTPRequestHandler.extensions_map,".js":"text/javascript"}
     def log_message(self,fmt,*args):r["requests"].append(fmt%args);super().log_message(fmt,*args)
 try:
     assert hashlib.sha256(subprocess.check_output(["git","show",r["tested_sha"]+":index.html"])).hexdigest()==r["source_sha256"]
-    if a.mode=="wasm":
-        # Historical checkout only; retain the original vendor-specific oracle.
-        assert (root/"vendor"/"ffmpeg"/"ffmpeg-core.wasm").read_bytes()[:4]==b"\0asm"
-    elif a.mode=="webcodecs":
+    if a.mode=="webcodecs":
         expected={"index.html","QA-ONLY-NOT-FOR-DISTRIBUTION.txt","QA-PACKAGE-MANIFEST.json"}
         entries={p.relative_to(root).as_posix() for p in root.rglob("*")}
         assert entries==expected,entries
@@ -90,7 +87,7 @@ try:
                 page.wait_for_function("exportController===null",timeout=600000)
             target=out/("cinematic-9s."+a.format);dl.value.save_as(target)
             r["ui_status"]=page.locator("#videoStatus").inner_text()
-            assert "selesai" in r["ui_status"] and ("FFmpeg.wasm" if a.mode=="wasm" else "WebCodecs") in r["ui_status"] and "MediaRecorder" not in r["ui_status"]
+            assert "selesai" in r["ui_status"] and "WebCodecs" in r["ui_status"] and "MediaRecorder" not in r["ui_status"]
             assert page.evaluate("JSON.stringify(project)")==before
             assert page.locator("#videoDownloadFallback").is_visible()
             rawprobe=subprocess.check_output(["ffprobe","-v","error","-select_streams","v:0","-show_streams","-show_frames","-show_format","-of","json",str(target)],text=True)
@@ -113,8 +110,7 @@ try:
             assert all(x["status"]=="PASS" for x in r["cases"]),r["cases"]
             r["playback"]=page.evaluate("""async()=>{const v=document.createElement('video');v.muted=true;v.preload='auto';try{await new Promise((res,rej)=>{let t=setTimeout(()=>rej(Error('decode timeout')),20000);v.onloadeddata=()=>{clearTimeout(t);res()};v.onerror=()=>{clearTimeout(t);rej(Error('decode error'))};v.src=document.getElementById('videoDownloadFallback').href;});await new Promise((res,rej)=>{let t=setTimeout(()=>rej(Error('seek timeout')),15000);v.onseeked=()=>{clearTimeout(t);res()};v.onerror=()=>{clearTimeout(t);rej(Error('seek error'))};v.currentTime=8.1;});return {width:v.videoWidth,height:v.videoHeight,duration:v.duration,seek:v.currentTime};}finally{v.removeAttribute('src');v.load()}}""")
             assert (r["playback"]["width"],r["playback"]["height"])==(480,854) and abs(r["playback"]["duration"]-9)<=.006
-            if a.mode=="wasm":assert any("GET /vendor/ffmpeg/ffmpeg-core.wasm" in x and "200" in x for x in r["requests"])
-            elif a.mode=="webcodecs":
+            if a.mode=="webcodecs":
                 assert not any("ffmpeg" in x.lower() or ".wasm" in x.lower() or "/vendor/" in x.lower() for x in r["requests"]),r["requests"]
                 assert page.evaluate("typeof window.FFmpegWASM===\'undefined\' && typeof encodeWasm===\'undefined\' && typeof fcLoadWrapper===\'undefined\'")
                 r["native_runtime_exclusion"]=True

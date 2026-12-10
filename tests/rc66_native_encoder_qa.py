@@ -17,7 +17,7 @@ result={"engine":a.engine,"format":a.format,"tested_sha":subprocess.check_output
 def sha(p): return hashlib.sha256(p.read_bytes()).hexdigest()
 def save(): (out/"result.json").write_text(json.dumps(result,indent=2,ensure_ascii=False))
 class Handler(http.server.SimpleHTTPRequestHandler):
-    extensions_map={**http.server.SimpleHTTPRequestHandler.extensions_map,".wasm":"application/wasm",".js":"text/javascript"}
+    extensions_map={**http.server.SimpleHTTPRequestHandler.extensions_map,".js":"text/javascript"}
     def log_message(self,fmt,*args):
         result["http_requests"].append(fmt%args)
         super().log_message(fmt,*args)

@@ -27,6 +27,19 @@ class NativePackaging(unittest.TestCase):
     def run_cli(self,*args):
         return subprocess.run([sys.executable,str(self.script),*args],capture_output=True,text=True)
     def stale(self): self.output.write_bytes(b"stale sentinel")
+    def test_retired_browser_encoder_not_tracked(self):
+        repo=SOURCE.parent
+        tracked=subprocess.check_output(["git","ls-files","-z"],cwd=repo).decode("utf-8").split("\0")
+        retired=["setup-ffmpeg.py","vendor-release-lock.json",".github/workflows/rc66-integration-qa.yml",".github/workflows/rc66-vendor-gate-qa.yml","tests/rc66_encoder_qa.py","tests/rc66_integration_ui_qa.py","tests/rc66_vendor_gate_test.py","tests/rc66_qa_archive_inventory.py"]
+        self.assertFalse(set(retired).intersection(tracked))
+        self.assertFalse(any(x.lower().startswith("vendor/") or x.lower().endswith(".wasm") for x in tracked))
+        # Preserve the existing runtime exclusion oracle, not a runnable dependency.
+        import re
+        source=(repo/"index.html").read_bytes()
+        self.assertIsNone(re.search(rb"ffmpeg|encodeWasm|fcWasm|fcSegmentPolicy|wasmVerified",source,re.I))
+        visual=(repo/"tests/rc66_visual_qa.py").read_text()
+        self.assertIn('choices=["visual","webcodecs"]',visual)
+        self.assertNotIn('a.mode=="wasm"',visual)
     def test_default_refuses(self):
         self.assertNotEqual(self.run_cli().returncode,0)
         self.assertFalse(self.output.exists())
