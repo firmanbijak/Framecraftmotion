@@ -94,7 +94,7 @@ try:
             p.evaluate("project.name='Unsaved stale';scheduleSave();save();window.dispatchEvent(new PageTransitionEvent('pagehide'));requestNewProject()")
             assert p.evaluate("localStorage.getItem(KEY)")==remote and p.evaluate("qaWrites.length===0 && storageLocked()")
             assert "Konflik" in p.locator("#saveState").inner_text()
-            p.evaluate("document.getElementById('resetStorageBtn').click()")
+            p.evaluate("resetStorageBtn.click()")
             assert p.evaluate("!storageLocked() && qaWrites.length===1 && JSON.parse(localStorage.getItem(KEY)).name==='Unsaved stale'")
             record("real same-origin two-tab conflict blocks autosave/pagehide/reset; explicit resolution");c.close()
             c,p=open_page(browser,origin);init(p)
