@@ -295,9 +295,12 @@ def extended_matrix(browser,origin):
                 assert p.locator("#newProjectBtn").evaluate("e=>e.matches(':focus-visible')")
             # Actual paste button handler with a known valid legacy storyboard; mocked clipboard transport.
             p.evaluate("""()=>{project.creative.targetDuration='Bebas (legacy)';storyRequest=null;goStep(2,false);window.confirm=()=>true;const sb={title:'QA pasted storyboard',storyBible:{},scenes:[{id:1,title:'QA scene',duration:4,visual:'A visible action',startState:'Start',endState:'End',narration:'One line',tempo:'Normal / balanced',transition:'Hard cut'}]};Object.defineProperty(navigator.clipboard,'readText',{configurable:true,value:async()=>JSON.stringify(sb)});}""")
+            old_name=p.evaluate("project.name")
             paste.press("Enter")
-            p.wait_for_function("project.storyboardImported&&project.name==='QA pasted storyboard'&&uxStep===3")
-            assert p.evaluate("project.scenes.length===1&&project.scenes[0].description==='A visible action'&&frame===null&&!playing")
+            p.wait_for_function("project.storyboardImported&&uxStep===3",timeout=10000)
+            # Existing importStoryboardDirect intentionally preserves the current project name.
+            assert p.evaluate("project.name")==old_name
+            assert p.evaluate("project.scenes.length===1&&project.scenes[0].name==='QA scene'&&project.scenes[0].description==='A visible action'&&frame===null&&!playing")
             c.close()
         assert prompts["before"]==prompts["after"],"storyboard prompt changed"
         assert metrics["before"]==metrics["after"],"secondary paste button style changed"
