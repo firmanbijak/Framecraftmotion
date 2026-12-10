@@ -55,10 +55,16 @@ try:
         page.evaluate("document.getElementById('toast').textContent=''")
         try:
             page.locator("#importFile").set_input_files({"name":"qa-quota.json","mimeType":"application/json","buffer":json.dumps(fixture).encode()})
-            page.wait_for_function("document.getElementById('toast').textContent.startsWith('Impor gagal:')")
-            assert page.evaluate("JSON.stringify(project)")==before and page.evaluate("localStorage.getItem(KEY)")==stored and not attached
-            passed("simulated quota failure rejects import before replacement")
+            page.wait_for_function("project.name==='FC019 valid' && ramOnly")
+            assert page.evaluate("localStorage.getItem(KEY)")==stored and not attached
+            assert page.evaluate("document.getElementById('saveState').textContent.includes(RAM_NOTICE)")
+            page.evaluate("save();scheduleSave();window.dispatchEvent(new Event('pagehide'))")
+            assert page.evaluate("localStorage.getItem(KEY)")==stored
+            passed("simulated quota failure opens consented RAM-only, no writes")
         finally:page.evaluate("Storage.prototype.setItem=qaOriginalSetItem;delete window.qaOriginalSetItem")
+        page.reload()
+        assert page.evaluate("JSON.stringify(project)")==before and page.evaluate("localStorage.getItem(KEY)")==stored
+        passed("RAM-only quota import reload restores persistent prior project")
         page.evaluate("()=>{window.qaOriginalReplace=replace;replace=function(p){qaOriginalReplace(p);throw Error('QA replacement failure')}}")
         page.evaluate("document.getElementById('toast').textContent=''")
         try:
@@ -67,6 +73,8 @@ try:
             assert page.evaluate("JSON.stringify(project)")==before and page.evaluate("localStorage.getItem(KEY)")==stored and not attached
             passed("simulated UI replacement failure rolls back project and stored bytes")
         finally:page.evaluate("replace=qaOriginalReplace;delete window.qaOriginalReplace")
+        page.reload()
+        assert page.evaluate("JSON.stringify(project)")==before and page.evaluate("localStorage.getItem(KEY)")==stored
         page.locator("#importFile").set_input_files({"name":"qa-valid.json","mimeType":"application/json","buffer":json.dumps(fixture).encode()})
         page.wait_for_function("project.name==='FC019 valid' && document.getElementById('toast').textContent==='Proyek berhasil diimpor.'")
         imported=page.evaluate("({frameMounted:frame!==null,playing,compact:JSON.parse(localStorage.getItem(KEY)).sharedStorageVersion===1})")
@@ -109,6 +117,103 @@ try:
             passed("failed recovery reset preserves original "+name+" backup")
             next_page.close()
             passed("startup rejects "+name+", raw recovery download byte-identical")
+        # Isolated browser contexts: fault injection on actual Storage methods.
+        # No network policy changes. Prior raw bytes are real localStorage values.
+        origin=page.url
+        def fresh_context():
+            c=b.new_context(ignore_https_errors=True,accept_downloads=True)
+            p=c.new_page();p.on("pageerror",lambda e:r["page_errors"].append(str(e)))
+            p.on("dialog",lambda d:d.accept())
+            p.goto(origin)
+            return c,p
+        def import_valid(p):
+            p.locator("#importFile").set_input_files({"name":"qa-a1.json","mimeType":"application/json","buffer":json.dumps(fixture).encode()})
+            p.wait_for_function("document.getElementById('importFile').value===''",timeout=15000)
+        for present in [True,False]:
+            c,p=fresh_context()
+            if present:p.evaluate("save()")
+            else:p.evaluate("localStorage.removeItem(KEY)")
+            old_raw=p.evaluate("localStorage.getItem(KEY)");old_active=p.evaluate("JSON.stringify(project)")
+            assert (old_raw is not None)==present
+            p.evaluate("""()=>{window.qaWrites=0;window.qaRemoves=0;const set=Storage.prototype.setItem,remove=Storage.prototype.removeItem,replace0=replace;
+                Storage.prototype.setItem=function(k,v){if(k===KEY){qaWrites++;throw new DOMException('QA rollback denied','QuotaExceededError')}return set.call(this,k,v)};
+                Storage.prototype.removeItem=function(k){if(k===KEY){qaRemoves++;throw new DOMException('QA remove denied','SecurityError')}return remove.call(this,k)};
+                replace=function(v){replace0(v);throw Error('QA UI failure')};
+            }""")
+            import_valid(p)
+            assert p.evaluate("JSON.stringify(project)")==old_active
+            assert p.evaluate("localStorage.getItem(KEY)")==old_raw
+            assert p.evaluate("ramOnly && qaWrites===0 && qaRemoves===0 && document.getElementById('saveState').textContent.includes(RAM_NOTICE)")
+            p.evaluate("save();scheduleSave();window.dispatchEvent(new Event('pagehide'))")
+            p.wait_for_timeout(350)
+            assert p.evaluate("qaWrites===0&&qaRemoves===0")
+            passed("dual failure prior KEY "+("present" if present else "absent")+": zero destructive/rollback writes")
+            p.reload()
+            assert p.evaluate("localStorage.getItem(KEY)")==old_raw
+            if present:assert p.evaluate("JSON.stringify(project)")==old_active
+            passed("durable reload after dual failure prior KEY "+("present" if present else "absent"))
+            c.close()
+        c,p=fresh_context()
+        p.evaluate("project.name='QA persistent prior';save()")
+        old_raw=p.evaluate("localStorage.getItem(KEY)")
+        # A new document sees a startup read failure, even though a prior value exists.
+        locked=c.new_page();locked.on("pageerror",lambda e:r["page_errors"].append(str(e)));locked.on("dialog",lambda d:d.accept())
+        locked.add_init_script("""(()=>{const get=Storage.prototype.getItem,set=Storage.prototype.setItem,remove=Storage.prototype.removeItem;
+          window.qaStorage={get,set,remove,writes:0,removes:0,denyRead:true};
+          Storage.prototype.getItem=function(k){if(k==='framecraft-v45-creative'&&qaStorage.denyRead)throw new DOMException('QA read denied','SecurityError');return get.call(this,k)};
+          Storage.prototype.setItem=function(k,v){qaStorage.writes++;return set.call(this,k,v)};
+          Storage.prototype.removeItem=function(k){qaStorage.removes++;return remove.call(this,k)};
+        })()""")
+        locked.goto(origin)
+        assert locked.evaluate("storageReadFailed&&ramOnly&&qaStorage.writes===0")
+        # A transient read recovery must not silently reopen the write gate.
+        locked.evaluate("qaStorage.denyRead=false;project.name='QA temporary edit';save();scheduleSave();window.dispatchEvent(new Event('pagehide'));document.getElementById('autoBatchDownload').dispatchEvent(new Event('change'))")
+        locked.wait_for_timeout(350)
+        with locked.expect_download() as info:locked.evaluate("document.getElementById('exportBtn').click()")
+        path=out/"startup-ram-export.json";info.value.save_as(path)
+        assert json.loads(path.read_text())["name"]=="QA temporary edit"
+        assert locked.evaluate("qaStorage.writes===0&&qaStorage.removes===0&&storageReadFailed")
+        assert p.evaluate("localStorage.getItem(KEY)")==old_raw
+        passed("startup read failure blocks direct delayed pagehide export and preference writes, RAM export works")
+        import_valid(locked)
+        assert locked.evaluate("project.name==='FC019 valid'&&ramOnly&&storageReadFailed&&frame===null&&!playing&&qaStorage.writes===0")
+        assert p.evaluate("localStorage.getItem(KEY)")==old_raw
+        passed("startup read failure consented valid import stays RAM-only and inert")
+        locked.evaluate("qaStorage.denyRead=true;resetStorageBtn.click()")
+        assert locked.evaluate("storageReadFailed&&ramOnly&&qaStorage.writes===0")
+        assert p.evaluate("localStorage.getItem(KEY)")==old_raw
+        passed("explicit reset with read still unavailable does not write")
+        locked.evaluate("qaStorage.denyRead=false")
+        # use actual existing reset confirmation, accepted by page dialog handler
+        locked.evaluate("resetStorageBtn.click()")
+        assert locked.evaluate("!storageLocked()&&qaStorage.writes===1&&document.getElementById('saveState').textContent==='Tersimpan lokal'")
+        assert json.loads(p.evaluate("localStorage.getItem(KEY)"))["name"]=="FC019 valid"
+        passed("explicit verified reset re-enables persistent save")
+        c.close()
+        c,p=fresh_context()
+        # Corrupt-but-persistent prior bytes must remain untouched when a valid
+        # project is opened for temporary review under the recovery lock.
+        raw=json.dumps(malformed,ensure_ascii=False,indent=1)
+        p.evaluate("raw=>localStorage.setItem(KEY,raw)",raw)
+        lock=c.new_page();lock.on("pageerror",lambda e:r["page_errors"].append(str(e)));lock.on("dialog",lambda d:d.accept())
+        lock.goto(origin)
+        import_valid(lock)
+        assert lock.evaluate("raw=>recoveryRaw===raw&&ramOnly&&project.name==='FC019 valid'&&frame===null&&document.getElementById('saveState').textContent.includes(RAM_NOTICE)",raw)
+        lock.evaluate("save();scheduleSave();window.dispatchEvent(new Event('pagehide'))")
+        assert p.evaluate("localStorage.getItem(KEY)")==raw
+        passed("recovery lock valid import is explicitly unsaved, prior persistent bytes untouched")
+        lock.reload()
+        assert lock.evaluate("raw=>recoveryRaw===raw&&localStorage.getItem(KEY)===raw",raw)
+        passed("recovery lock survives actual reload byte-identically")
+        # Successful reset is explicit; cancelled reset keeps protected data.
+        lock.evaluate("()=>{const c=window.confirm;window.confirm=()=>false;try{resetStorageBtn.click()}finally{window.confirm=c}}")
+        assert lock.evaluate("raw=>recoveryRaw===raw&&localStorage.getItem(KEY)===raw",raw)
+        passed("cancelled existing recovery reset preserves persistent bytes")
+        import_valid(lock)
+        lock.evaluate("resetStorageBtn.click()")
+        assert lock.evaluate("!storageLocked()&&JSON.parse(localStorage.getItem(KEY)).name==='FC019 valid'")
+        passed("accepted recovery reset stores active project and releases lock")
+        c.close()
         assert not r["page_errors"],r["page_errors"]
         r["status"]="PASS";b.close()
 except Exception:r["error"]=traceback.format_exc()
