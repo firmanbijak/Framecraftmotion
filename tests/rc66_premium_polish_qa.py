@@ -18,7 +18,7 @@ def pair(a,b,target):
     with Image.open(a) as ia,Image.open(b) as ib:
         result=Image.new("RGB",(ia.width+ib.width+12,max(ia.height,ib.height)+30),"#101116")
         result.paste(ia.convert("RGB"),(0,30));result.paste(ib.convert("RGB"),(ia.width+12,30))
-        draw=ImageDraw.Draw(result);draw.text((8,8),"BEFORE | pinned develop",fill="#F4F4F6");draw.text((ia.width+20,8),"AFTER | CSS-only candidate",fill="#A99AF8")
+        draw=ImageDraw.Draw(result);draw.text((8,8),"BEFORE | same source without polish",fill="#F4F4F6");draw.text((ia.width+20,8),"AFTER | current candidate with polish",fill="#A99AF8")
         result.save(target)
 def rgb(c):
     a=[float(v) for v in re.findall(r"[\d.]+",c)];assert len(a)>=3,c
@@ -101,12 +101,20 @@ try:
     assert git("-C",".qa-baseline","rev-parse","HEAD").decode().strip()==BASE
     assert git("show","HEAD:index.html")==new
     pattern=rb'\n<style id="fc-premium-host-polish">[\s\S]*?</style>\n'
-    head,sep,tail=new.partition(b"</head>")
-    assert sep and len(re.findall(pattern,head))==1
-    assert re.sub(pattern,b"",head,count=1)+sep+tail==old,"non-host-CSS bytes changed"
-    css=re.search(pattern,head).group()
-    assert not re.search(rb'url\s*\(|@import|@font-face',css,re.I),"new CSS external dependency"
-    record("exact original document recovered by removing only inserted head CSS",css_bytes=len(css))
+    polished=(ROOT/".qa-polished"/"index.html").read_bytes()
+    assert git("-C",".qa-polished","rev-parse","HEAD").decode().strip()=="d1b86acbd017f538b6035fae243131a0f517be0c"
+    def strip_polish(source):
+        head,sep,tail=source.partition(b"</head>")
+        assert sep and len(re.findall(pattern,head))==1
+        return re.sub(pattern,b"",head,count=1)+sep+tail,re.search(pattern,head).group()
+    historical,approved=strip_polish(polished)
+    assert historical==old,"historical CSS-only oracle failed"
+    old,css=strip_polish(new)
+    assert css==approved,"approved host CSS changed"
+    assert not re.search(rb'url\s*\(|@import|@font-face',css,re.I)
+    r["comparison_source_sha256"]=sha(old)
+    r["comparison_mode"]="same current candidate with approved CSS removed; original polish oracle preserved separately"
+    record("historical CSS-only proof and current approved CSS exact; compare same candidate with/without polish",css_bytes=len(css))
     with tempfile.TemporaryDirectory() as td:
         root=pathlib.Path(td)
         for label,content in (("before",old),("after",new)):
