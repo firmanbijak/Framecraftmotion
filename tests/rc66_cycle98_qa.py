@@ -278,7 +278,7 @@ def extended_matrix(browser,origin):
         metrics={};prompts={}
         for tag in ("before","after"):
             c,p=open_page(browser,origin,tag,(w,h))
-            p.evaluate("""()=>{project=normalize(freshProject());project.scenes[0].id='stable';project.creative.mode='manual';project.storyMode='story';project.storyText='A short factual story.';syncCreative();refresh();goStep(2,false);window.qaCopied='';Object.defineProperty(navigator.clipboard,'writeText',{configurable:true,value:async t=>{window.qaCopied=t;}});}""")
+            p.evaluate("""()=>{const p=freshProject();p.name='Storyboard QA';p.scenes[0].id='stable';p.ratio='9:16';p.contentType='Motivasi';p.palette='Pastel soft';p.creative={...p.creative,brief:'Synthetic factual storyboard',mode:'manual',language:'Indonesia',targetDuration:'60',sceneMode:'Manual',fixedCount:5,template:'Storytelling',character:'Tanpa karakter',creativeTempo:'Normal / balanced',creativeTransition:'Hard cut',cta:'Tanpa CTA',visualQuality:'Simple & Clean',animationEnergy:'Balanced',styleProfile:'motion-graphics@1'};p.storyMode='story';p.storyText='A short factual story.';project=normalize(p);syncCreative();refresh();goStep(2,false);window.qaCopied='';Object.defineProperty(navigator.clipboard,'writeText',{configurable:true,value:async t=>{window.qaCopied=t;}});}""")
             copy=p.locator("#copyStoryboard");paste=p.locator("#pasteStoryboard")
             metrics[tag]=style(p,"#pasteStoryboard")
             copy.focus();copy.press("Enter");p.wait_for_function("window.qaCopied.length>0")
@@ -293,14 +293,16 @@ def extended_matrix(browser,origin):
                 assert style(p,"#copyStoryboard")["transform"]=="none"
                 p.evaluate("goStep(0,false)");p.locator("#newProjectBtn").focus();p.keyboard.press("Tab");p.keyboard.press("Shift+Tab")
                 assert p.locator("#newProjectBtn").evaluate("e=>e.matches(':focus-visible')")
-            # Actual paste button handler with a known valid legacy storyboard; mocked clipboard transport.
-            p.evaluate("""()=>{project.creative.targetDuration='Bebas (legacy)';storyRequest=null;goStep(2,false);window.confirm=()=>true;const sb={title:'QA pasted storyboard',storyBible:{},scenes:[{id:1,title:'QA scene',duration:4,visual:'A visible action',startState:'Start',endState:'End',narration:'One line',tempo:'Normal / balanced',transition:'Hard cut'}]};Object.defineProperty(navigator.clipboard,'readText',{configurable:true,value:async()=>JSON.stringify(sb)});}""")
+            # Valid current-style fixture (same concrete profile/settings as Wave1 QA).
+            # Prevalidate the fixture, then exercise the actual clipboard button separately.
+            p.evaluate("""()=>{goStep(2,false);window.confirm=()=>true;const settings=resolveConcrete({...rawSettings()},'QA');const sb={title:'QA pasted storyboard',creativeSettings:settings,storyBible:Object.fromEntries(Object.keys(bibleKeys).map(k=>[k,'QA guidance'])),attentionPlan:{hook:'Question',openQuestion:'Question',payoff:'Answer',shareReason:'Insight',cta:'',loopIntent:'',verificationNotes:[]},scenes:Array.from({length:5},(_,i)=>({id:i+1,title:'QA scene '+(i+1),duration:12,role:'Beat',narration:'One line',visual:'A visible action',motion:'Movement',camera:'Framing',tempo:'Normal / balanced',transition:'Hard cut',startState:'Start',endState:'End',attentionRole:'Beat',focalPoint:'Subject',beatPurpose:'Progress',screenText:'',visualChange:'Change',openLoop:'',payoffRef:''}))};window.qaPayload=JSON.stringify(sb);readStoryboard(qaPayload);window.qaPasteReads=0;Object.defineProperty(navigator.clipboard,'readText',{configurable:true,value:async()=>{qaPasteReads++;return qaPayload;}});}""")
             old_name=p.evaluate("project.name")
             paste.press("Enter")
-            p.wait_for_function("project.storyboardImported&&uxStep===3",timeout=10000)
+            try:p.wait_for_function("project.storyboardImported&&uxStep===3",timeout=10000)
+            except Exception as e:raise AssertionError(p.evaluate("""()=>({step:uxStep,name:project.name,imported:project.storyboardImported,reads:qaPasteReads,clipStatus:$('clipStatus').textContent,storyboardStatus:$('storyboardStatus').textContent,dialog:$('clipboardDialog').open})""")) from e
             # Existing importStoryboardDirect intentionally preserves the current project name.
             assert p.evaluate("project.name")==old_name
-            assert p.evaluate("project.scenes.length===1&&project.scenes[0].name==='QA scene'&&project.scenes[0].description==='A visible action'&&frame===null&&!playing")
+            assert p.evaluate("qaPasteReads===1&&project.scenes.length===5&&project.scenes[0].name==='QA scene 1'&&project.scenes[0].description==='A visible action'&&total()===60&&frame===null&&!playing")
             c.close()
         assert prompts["before"]==prompts["after"],"storyboard prompt changed"
         assert metrics["before"]==metrics["after"],"secondary paste button style changed"
