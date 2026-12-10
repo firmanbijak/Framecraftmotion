@@ -1,0 +1,52 @@
+name: SFX R0 native audio-video mux feasibility (QA only)
+on:
+  pull_request:
+    branches: [develop]
+    paths: ['tests/sfx_r0/**', '.github/workflows/sfx-r0-mux-spike.yml']
+permissions:
+  contents: read
+jobs:
+  mux-spike:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            browser: chrome
+          - os: ubuntu-24.04
+            browser: chromium
+          - os: windows-latest
+            browser: chrome
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env:
+      R0_BROWSER: ${{ matrix.browser }}
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+      - name: Verify scope and install QA tools
+        shell: bash
+        run: |
+          git rev-parse HEAD
+          git rev-parse HEAD:index.html
+          python -m pip install playwright==1.51.1 psutil==6.1.1
+          if [ "$RUNNER_OS" = Linux ]; then
+            python -m playwright install --with-deps ${{ matrix.browser }}
+            if ! command -v ffmpeg; then sudo apt-get update && sudo apt-get install -y ffmpeg; fi
+          else
+            python -m playwright install ${{ matrix.browser }}
+            if ! command -v ffmpeg; then choco install ffmpeg -y --no-progress; export PATH="$PATH:/c/ProgramData/chocolatey/bin"; fi
+          fi
+          ffmpeg -version
+          ffprobe -version
+      - name: Native encode, QA-only native mux, independent decode
+        shell: bash
+        run: python tests/sfx_r0/run.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: r0-mux-${{ matrix.os }}-${{ matrix.browser }}
+          path: evidence/sfx-r0/
+          retention-days: 14
