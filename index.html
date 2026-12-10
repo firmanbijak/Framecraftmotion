@@ -1083,16 +1083,30 @@ const newProjectHead=document.createElement('div');newProjectHead.className='fc-
 const newProjectCss=document.createElement('style');newProjectCss.textContent='.fc-new-project-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}.fc-new-project-head h1{min-width:0;overflow-wrap:anywhere}#newProjectBtn{min-height:44px;flex-shrink:0}#newProjectBtn[hidden]{display:none!important}';document.head.append(newProjectCss);
 const resetStep=goStep;goStep=function(n,focus=true){const result=resetStep(n,focus);newProjectBtn.hidden=uxStep!==0;return result;};
 function resetBusy(){return importApplying||projectIO>0||clipReading||$('clipboardDialog').open||exportController||frameCheckController||preflight||$('probeDeviceBtn').disabled||playing;}
+// Rollback is a view restoration, not navigation. Re-entering goStep can apply
+// routing guards or start a renderer, even though the old view was already active.
+function captureResetView(){
+ return {pages:[...document.querySelectorAll('[data-page]')].map(el=>({el,hidden:el.hidden})),
+  nav:[...nav.children].map(el=>({el,hidden:el.hidden,active:el.classList.contains('active'),aria:el.getAttribute('aria-current'),index:el.querySelector('.step-index').textContent})),
+  labels:['stepKicker','stepTitle','stepDesc','uxNext'].map(id=>({id,text:$(id).textContent})),
+  nextHidden:$('uxNext').hidden,backDisabled:$('uxBack').disabled,newHidden:newProjectBtn.hidden,navScroll:nav.scrollLeft};
+}
+function restoreResetView(view){
+ for(const x of view.pages)x.el.hidden=x.hidden;
+ for(const x of view.nav){x.el.hidden=x.hidden;x.el.classList.toggle('active',x.active);if(x.aria===null)x.el.removeAttribute('aria-current');else x.el.setAttribute('aria-current',x.aria);x.el.querySelector('.step-index').textContent=x.index;}
+ for(const x of view.labels)$(x.id).textContent=x.text;
+ $('uxNext').hidden=view.nextHidden;$('uxBack').disabled=view.backDisabled;newProjectBtn.hidden=view.newHidden;nav.scrollLeft=view.navScroll;
+}
 function requestNewProject(){
  if(resetInProgress)return;
  if(resetBusy()){toast('Selesaikan atau batalkan proses aktif terlebih dahulu. Proyek tidak diubah.','error');return;}
  if(!checkStorageRaw()){showStorageState();toast(storageStatus(),'error');return;}
  resetInProgress=true;
  const old=project,priorRaw=lastPersistedRaw,priorStep=uxStep,priorSelected=selected,priorTime=globalTime,priorBatch=batchIndex,priorMenu=document.querySelector('.project-menu').open;
- const priorFocus=document.activeElement,priorScroll=window.scrollY;
+ const priorFocus=document.activeElement,priorScroll=window.scrollY,priorView=captureResetView();
  const uiIds=['storyboardInput','storyboardOutput','storyboardStatus','ideasStatus','batchStatus','continuityStatus','renderStatus','videoStatus','deviceProbeResult','fcAuditStatus'];
  const ui=uiIds.map(id=>{const el=$(id);return el?{id,value:'value' in el?el.value:null,text:'value' in el?null:el.textContent,error:el.dataset.error}:null;}).filter(Boolean);
- let exact='',prepared=false,committed=false,writeAttempt=false;
+ let exact='',prepared=false,committed=false,writeAttempt=false,viewRecoveryFailed=false;
  try{
   exact=JSON.stringify(old);
   const persisted=priorRaw===null?null:parseProjectRaw(priorRaw);
@@ -1123,10 +1137,11 @@ function requestNewProject(){
  }catch(e){
   if(prepared&&!committed){
    project=old;selected=priorSelected;globalTime=priorTime;batchIndex=priorBatch;uxStep=priorStep;
-   try{refresh();syncCreative();goStep(priorStep,false);refreshBatchUI();updateVideoSummary();for(const x of ui){const el=$(x.id);if(x.value!==null)el.value=x.value;else el.textContent=x.text;if(x.error===undefined)delete el.dataset.error;else el.dataset.error=x.error;}document.querySelector('.project-menu').open=priorMenu;priorFocus?.focus({preventScroll:true});window.scrollTo(0,priorScroll);}catch(restoreError){/* old active project remains exportable; never execute scene to recover UI */}
+   try{refresh();syncCreative();refreshBatchUI();updateVideoSummary();}catch(restoreError){viewRecoveryFailed=true;}
+   try{restoreResetView(priorView);for(const x of ui){const el=$(x.id);if(x.value!==null)el.value=x.value;else el.textContent=x.text;if(x.error===undefined)delete el.dataset.error;else el.dataset.error=x.error;}document.querySelector('.project-menu').open=priorMenu;(priorFocus?.isConnected?priorFocus:priorFocus?.id?$(priorFocus.id):$('stepTitle'))?.focus({preventScroll:true});window.scrollTo(0,priorScroll);}catch(restoreError){viewRecoveryFailed=true;}
    if(writeAttempt&&!storageConflict)lockRam();
   }
-  toast('Project Baru gagal. Proyek lama tetap aktif; penyimpanan tidak ditimpa oleh reset ini. '+(storageConflict?CONFLICT_NOTICE:String(e.message||e)),'error');
+  toast('Project Baru gagal. Proyek lama tetap aktif; penyimpanan tidak ditimpa oleh reset ini. '+(storageConflict?CONFLICT_NOTICE:String(e.message||e))+(viewRecoveryFailed?' Tampilan belum sepenuhnya pulih. Ekspor backup proyek aktif sebelum memuat ulang.':''),'error');
  }finally{
   importApplying=false;resetInProgress=false;
  }

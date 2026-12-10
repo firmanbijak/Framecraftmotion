@@ -148,10 +148,20 @@ def extended_matrix(browser,origin):
     c,p=open_page(browser,origin);init(p)
     p.evaluate("""()=>{goStep(3,false);$('storyboardInput').value='QA pending input';$('storyboardStatus').textContent='QA pending status';ideaRequest='idea-qa';storyRequest='story-qa';copiedTarget={batch:batchIndex,signature:targetSignature(...bounds())};}""")
     before=snap(p);request=p.evaluate("JSON.stringify([ideaRequest,storyRequest,copiedTarget,$('storyboardInput').value,$('storyboardStatus').textContent])")
+    view_expr="""()=>JSON.stringify({pages:[...document.querySelectorAll('[data-page]')].map(e=>e.hidden),nav:[...document.getElementById('stepNav').children].map(e=>[e.hidden,e.classList.contains('active'),e.getAttribute('aria-current'),e.querySelector('.step-index').textContent]),labels:['stepKicker','stepTitle','stepDesc','uxNext'].map(id=>document.getElementById(id).textContent),newHidden:document.getElementById('newProjectBtn').hidden})"""
+    view=p.evaluate(view_expr)
     p.evaluate("""()=>{const old=refresh;let first=true;refresh=()=>{if(first){first=false;throw Error('QA UI failure with request context')}return old()};requestNewProject()}""")
     unchanged(p,before)
     assert p.evaluate("JSON.stringify([ideaRequest,storyRequest,copiedTarget,$('storyboardInput').value,$('storyboardStatus').textContent])")==request
+    assert p.evaluate(view_expr)==view
     record("C4 failed preparation preserves review page and request context");c.close()
+    c,p=open_page(browser,origin);init(p)
+    p.evaluate("""()=>{project.scenes[0].code=demoCode(1);project.scenes[0].codeStamp='';refresh();save();deferImportedPreview=true;goStep(5,false);deferImportedPreview=false;qaWrites.length=0;window.qaLoads=0;const load=loadScene;loadScene=(...args)=>{qaLoads++;return load(...args);};Storage.prototype.setItem=function(k,v){if(k===KEY){qaWrites.push(v);throw new DOMException('QA quota','QuotaExceededError')}return qaNativeSet.call(this,k,v)};}""")
+    before=snap(p);view=p.evaluate(view_expr)
+    p.evaluate("requestNewProject()")
+    assert snap(p)==before and p.evaluate(view_expr)==view
+    assert p.evaluate("qaWrites.length===1&&qaLoads===0&&frame===null&&!playing&&storageLocked()")
+    record("C4 failed commit restores video view without passive scene execution");c.close()
     # U02: immutable null baseline as well as present raw.
     for present,hit in ((p,h) for p in (True,False) for h in (0,1,2,3)):
         c,p=open_page(browser,origin);init(p,present);before=snap(p)
