@@ -159,25 +159,26 @@ try:
             passed("durable reload after dual failure prior KEY "+("present" if present else "absent"))
             c.close()
         c,p=fresh_context()
-        p.evaluate("project.name='QA persistent prior';save()")
+        p.evaluate("project.name='QA persistent prior';save();localStorage.setItem('framecraft-auto-batch-download','true')")
         old_raw=p.evaluate("localStorage.getItem(KEY)")
         # A new document sees a startup read failure, even though a prior value exists.
         locked=c.new_page();locked.on("pageerror",lambda e:r["page_errors"].append(str(e)));locked.on("dialog",lambda d:d.accept())
         locked.add_init_script("""(()=>{const get=Storage.prototype.getItem,set=Storage.prototype.setItem,remove=Storage.prototype.removeItem;
-          window.qaStorage={get,set,remove,writes:0,removes:0,denyRead:true};
-          Storage.prototype.getItem=function(k){if(k==='framecraft-v45-creative'&&qaStorage.denyRead)throw new DOMException('QA read denied','SecurityError');return get.call(this,k)};
-          Storage.prototype.setItem=function(k,v){qaStorage.writes++;return set.call(this,k,v)};
-          Storage.prototype.removeItem=function(k){qaStorage.removes++;return remove.call(this,k)};
+          window.qaStorage={get,set,remove,writes:0,removes:0,denyRead:true,prefOps:[]};
+          const pref='framecraft-auto-batch-download';
+          Storage.prototype.getItem=function(k){if(k===pref)qaStorage.prefOps.push('get');if(k==='framecraft-v45-creative'&&qaStorage.denyRead)throw new DOMException('QA read denied','SecurityError');return get.call(this,k)};
+          Storage.prototype.setItem=function(k,v){if(k===pref)qaStorage.prefOps.push('set');qaStorage.writes++;return set.call(this,k,v)};
+          Storage.prototype.removeItem=function(k){if(k===pref)qaStorage.prefOps.push('remove');qaStorage.removes++;return remove.call(this,k)};
         })()""")
         locked.goto(origin)
         assert locked.evaluate("storageReadFailed&&ramOnly&&qaStorage.writes===0")
         # A transient read recovery must not silently reopen the write gate.
-        locked.evaluate("qaStorage.denyRead=false;project.name='QA temporary edit';save();scheduleSave();window.dispatchEvent(new Event('pagehide'));document.getElementById('autoBatchDownload').dispatchEvent(new Event('change'))")
+        locked.evaluate("qaStorage.denyRead=false;project.name='QA temporary edit';save();scheduleSave();window.dispatchEvent(new Event('pagehide'));if(document.getElementById('autoBatchDownload'))throw Error('Removed auto-export control returned')")
         locked.wait_for_timeout(350)
         with locked.expect_download() as info:locked.evaluate("document.getElementById('exportBtn').click()")
         path=out/"startup-ram-export.json";info.value.save_as(path)
         assert json.loads(path.read_text())["name"]=="QA temporary edit"
-        assert locked.evaluate("qaStorage.writes===0&&qaStorage.removes===0&&storageReadFailed")
+        assert locked.evaluate("qaStorage.writes===0&&qaStorage.removes===0&&storageReadFailed&&qaStorage.prefOps.length===0&&qaStorage.get.call(localStorage,'framecraft-auto-batch-download')==='true'")
         assert p.evaluate("localStorage.getItem(KEY)")==old_raw
         passed("startup read failure blocks direct delayed pagehide export and preference writes, RAM export works")
         import_valid(locked)
@@ -193,7 +194,8 @@ try:
         locked.evaluate("resetStorageBtn.click()")
         assert locked.evaluate("!storageLocked()&&qaStorage.writes===1&&document.getElementById('saveState').textContent==='Tersimpan lokal'")
         assert json.loads(p.evaluate("localStorage.getItem(KEY)"))["name"]=="FC019 valid"
-        passed("explicit verified reset re-enables persistent save")
+        assert locked.evaluate("qaStorage.prefOps.length===0&&qaStorage.get.call(localStorage,'framecraft-auto-batch-download')==='true'&&!document.getElementById('autoBatchDownload')")
+        passed("explicit verified reset re-enables persistent save; obsolete preference never read/written/removed")
         c.close()
         c,p=fresh_context()
         # Corrupt-but-persistent prior bytes must remain untouched when a valid

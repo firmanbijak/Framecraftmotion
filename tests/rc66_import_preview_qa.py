@@ -20,14 +20,28 @@ try:
         b=pw.chromium.launch(channel="chromium");r["browser"]=b.version
         c=b.new_context(ignore_https_errors=True,accept_downloads=True)
         page=c.new_page();page.on("pageerror",lambda e:r["page_errors"].append(str(e)))
-        dialogs=[];accept=[True];downloads=[]
+        dialogs=[];accept=[True];downloads=[];pref_ops=[]
         def on_dialog(d):
             dialogs.append(d.message)
             if accept[0]:d.accept()
             else:d.dismiss()
         page.on("dialog",on_dialog);page.on("download",lambda d:downloads.append(d.suggested_filename))
         page.add_init_script("""window.qaImportMarkers=[];addEventListener('message',e=>{if(e.data?.fcImportQA==='executed'&&typeof e.data.scene==='number')window.qaImportMarkers.push(e.data.scene)})""")
+        if a.mode=="candidate":
+            # Seed the legacy value using the native methods before the host script runs.
+            # Keep a per-document spy through startup, imports, saves and reloads.
+            page.on("console",lambda msg:pref_ops.append(msg.text) if msg.text.startswith("QA legacy preference access:") else None)
+            page.add_init_script("""(()=>{if(window!==window.top)return;const k='framecraft-auto-batch-download',g=Storage.prototype.getItem,s=Storage.prototype.setItem,d=Storage.prototype.removeItem;
+              if(g.call(localStorage,k)===null)s.call(localStorage,k,'true');
+              window.qaPref={ops:[],get:()=>g.call(localStorage,k),seed:v=>s.call(localStorage,k,v)};
+              const track=op=>{qaPref.ops.push(op);console.warn('QA legacy preference access:'+op);};
+              Storage.prototype.getItem=function(key){if(key===k)track('get');return g.call(this,key)};
+              Storage.prototype.setItem=function(key,v){if(key===k)track('set');return s.call(this,key,v)};
+              Storage.prototype.removeItem=function(key){if(key===k)track('remove');return d.call(this,key)};
+            })()""")
         page.goto(f"https://127.0.0.1:{server.server_port}/index.html",wait_until="load");assert page.evaluate("isSecureContext")
+        if a.mode=="candidate":
+            assert page.evaluate("qaPref.ops.length===0&&qaPref.get()==='true'&&!document.getElementById('autoBatchDownload')")
         def fixture(name,kind="expanded"):
             obj=page.evaluate("""({name,kind})=>{const p=freshProject();p.name=name;p.creative.mode='off';p.storyMode='off';p.storyboardImported=kind==='storyboard';p.ratio='9:16';
                 const raw=n=>'<!doctype html><html><head></head><body><canvas></canvas><scr'+'ipt>parent.postMessage({fcImportQA:"executed",scene:'+n+'},"*");window.renderAt=(t,size)=>{const c=document.querySelector("canvas");c.width=size?.width||100;c.height=size?.height||100;const g=c.getContext("2d");g.fillStyle="#456789";g.fillRect(0,0,c.width,c.height)};window.renderAt(0);</scr'+'ipt></body></html>';
@@ -143,19 +157,98 @@ try:
         assert st["step"]==0 and not st["mounted"] and not st["markers"]
         record("empty project routes to Project")
         if a.mode=="candidate":
-            # An explicit batch import retains the existing preview-first contract.
-            obj=fixture("Explicit batch","empty");obj["scenes"]=obj["scenes"][:1];obj["scenes"][0]["duration"]=3
-            do_import(obj)
-            # Seed a synthetic, valid locked storyboard (not a real external AI response).
-            # Keep requireStyleReady enabled; the original fixture had not established this prerequisite.
-            page.evaluate("""()=>{project.storyboardImported=true;C().styleProfile='livingtoon-classic@2';C().styleNeedsStoryboard=false;lockAuto({...rawSettings(),styleProfile:'livingtoon-classic@2'});C().storyboardSignature=storyboardSnapshot();requireStyleReady();goStep(4);document.getElementById('autoBatchDownload').checked=false;document.getElementById('videoResolution').value='854';}""")
-            batch='<!doctype html><html><head><meta name="framecraft-batch" content="1"></head><body><canvas></canvas><script>window.renderScene=(n,t,size)=>{const c=document.querySelector("canvas");c.width=size?.width||100;c.height=size?.height||100;const g=c.getContext("2d");g.fillStyle="#456789";g.fillRect(0,0,c.width,c.height)};</script></body></html>'
-            page.evaluate("raw=>importBatch(raw,batchIndex,targetSignature(...bounds()))",batch)
-            page.wait_for_function("uxStep===5&&frame!==null&&ready&&playing",timeout=15000)
-            assert page.evaluate("project.scenes[0].code.includes('renderScene')&&mode==='batch'&&exportController===null")
-            page.locator("#stopBtn").click()
-            record("explicit batch import preflight and preview-first autoplay preserved")
-        assert not downloads and not r["page_errors"],(downloads,r["page_errors"])
+            # Both legacy values must be inert at startup, batch completion and manual export.
+            for legacy in ("true","false"):
+                assert page.evaluate("qaPref.ops.length===0")
+                page.evaluate("v=>qaPref.seed(v)",legacy);page.reload(wait_until="load")
+                assert page.evaluate("v=>qaPref.get()===v&&qaPref.ops.length===0&&!document.getElementById('autoBatchDownload')",legacy)
+                obj=fixture("Explicit batch","empty");obj["scenes"]=obj["scenes"][:1];obj["scenes"][0]["duration"]=3
+                do_import(obj)
+                # Seed a synthetic, valid locked storyboard (not a real external AI response).
+                # Keep requireStyleReady enabled; the original fixture had not established this prerequisite.
+                page.evaluate("""()=>{project.storyboardImported=true;C().styleProfile='livingtoon-classic@2';C().styleNeedsStoryboard=false;lockAuto({...rawSettings(),styleProfile:'livingtoon-classic@2'});C().storyboardSignature=storyboardSnapshot();requireStyleReady();goStep(4);if(document.getElementById('autoBatchDownload'))throw Error('Removed auto-export control returned');document.getElementById('videoResolution').value='854';}""")
+                batch='<!doctype html><html><head><meta name="framecraft-batch" content="1"></head><body><canvas></canvas><script>window.renderScene=(n,t,size)=>{const c=document.querySelector("canvas");c.width=size?.width||100;c.height=size?.height||100;const g=c.getContext("2d");g.fillStyle="#456789";g.fillRect(0,0,c.width,c.height)};</script></body></html>'
+                before_downloads=len(downloads)
+                page.evaluate("""()=>{window.qaAutomaticCalls=0;const original=runVideoExport;runVideoExport=(...args)=>{qaAutomaticCalls++;return original(...args);};}""")
+                page.evaluate("raw=>importBatch(raw,batchIndex,targetSignature(...bounds()))",batch)
+                page.wait_for_function("uxStep===5&&frame!==null&&ready&&playing",timeout=15000)
+                assert page.evaluate("project.scenes[0].code.includes('renderScene')&&mode==='batch'&&exportController===null")
+                record("explicit batch import preflight and preview-first autoplay preserved",legacy=legacy)
+                # Observe the original imported batch naturally complete before Stop can clear any queue.
+                page.wait_for_function("!playing&&globalTime>=total()-0.01",timeout=15000)
+                page.wait_for_timeout(500)
+                assert len(downloads)==before_downloads and page.evaluate("qaAutomaticCalls===0&&exportController===null&&readyVideoURL===null")
+                page.locator("#stopBtn").click()
+                assert page.evaluate("!playing&&frame===null")
+                assert page.evaluate("v=>qaPref.ops.length===0&&qaPref.get()===v",legacy)
+                record("R1 completed batch no automatic export or obsolete preference access",legacy=legacy)
+                # Actual manual UI export, not a stubbed encoder. Inspect the browser-decoded output.
+                page.evaluate("$('videoFormat').value='webm';$('videoEngine').value='webcodecs';$('videoFPS').value='24';updateVideoSummary()")
+                with page.expect_download(timeout=120000) as info:page.locator("#downloadVideoBtn").click()
+                d=info.value;path=out/("manual-"+legacy+".webm");d.save_as(path)
+                assert path.stat().st_size>0 and path.read_bytes()[:4]==bytes.fromhex("1a45dfa3")
+                page.wait_for_function("exportController===null&&readyVideoURL!==null",timeout=15000)
+                meta=page.evaluate("""async()=>{const v=document.createElement('video');v.muted=true;v.preload='auto';try{const loaded=new Promise((ok,no)=>{v.onloadeddata=ok;v.onerror=()=>no(Error('manual decode failed'));});v.src=readyVideoURL;await boundedExport(loaded,null,15000,'manual decode timeout');const info={width:v.videoWidth,height:v.videoHeight,duration:v.duration};const seek=new Promise((ok,no)=>{v.onseeked=ok;v.onerror=()=>no(Error('manual seek failed'));});v.currentTime=2.5;await boundedExport(seek,null,10000,'manual seek timeout');return {...info,seek:v.currentTime};}finally{v.removeAttribute('src');v.load();}}""")
+                assert meta["width"]==480 and meta["height"]==854 and abs(meta["duration"]-3)<=.05 and abs(meta["seek"]-2.5)<.05,meta
+                assert len(downloads)==before_downloads+1 and page.evaluate("v=>qaPref.ops.length===0&&qaPref.get()===v",legacy)
+                record("R1 actual manual WebM download and decode/seek",legacy=legacy,bytes=path.stat().st_size,metadata=meta)
+                page.reload(wait_until="load")
+                assert page.evaluate("v=>qaPref.ops.length===0&&qaPref.get()===v&&!document.getElementById('autoBatchDownload')",legacy)
+                record("R1 legacy preference byte-identical after reload",legacy=legacy)
+        if a.mode=="candidate":
+            # Real Chromium media element: both static sources, manual pause, reduced motion and release.
+            q=c.new_page();q.on("pageerror",lambda e:r["page_errors"].append(str(e)))
+            q.goto(page.url,wait_until="load")
+            q.evaluate("goStep(0);C().styleProfile='livingtoon-classic@2';renderStyleGallery();showStylePreview('livingtoon-classic@2')")
+            q.wait_for_function("stylePreviewVideo.readyState>=2&&!stylePreviewVideo.paused",timeout=15000)
+            assert q.evaluate("stylePreviewVideo.muted&&stylePreviewVideo.loop&&stylePreviewVideo.controls&&stylePreviewVideo.playsInline&&stylePreviewVideo.videoWidth>0&&stylePreviewVideo.getAttribute('src')===classicPreviewVideo")
+            q.evaluate("stylePreviewVideo.pause()");q.wait_for_function("stylePreviewManualPause")
+            q.evaluate("renderStyleGallery()");q.wait_for_timeout(250)
+            assert q.evaluate("stylePreviewVideo.paused&&stylePreviewVideo.getAttribute('src')===classicPreviewVideo")
+            record("R3 real classic media decode and manual pause survives gallery refresh")
+            q.emulate_media(reduced_motion="reduce")
+            q.evaluate("showStylePreview('livingtoon-cinematic@2')")
+            q.wait_for_function("stylePreviewVideo.readyState>=1&&stylePreviewVideo.videoWidth>0",timeout=15000)
+            assert q.evaluate("stylePreviewVideo.paused&&stylePreviewVideo.getAttribute('src')===cinematicPreviewVideo&&document.querySelectorAll('video').length>=1")
+            q.evaluate("stylePreviewVideo.play()");q.wait_for_function("!stylePreviewVideo.paused&&stylePreviewVideo.readyState>=2")
+            q.evaluate("goStep(2,false)")
+            q.wait_for_function("stylePreviewVideo.paused&&!stylePreviewVideo.hasAttribute('src')&&!stylePreviewVideo.currentSrc&&stylePreviewWrap.hidden")
+            q.evaluate("goStep(0,false);showStylePreview('livingtoon-classic@2');stylePreviewVideo.play()")
+            q.evaluate("""()=>{Object.defineProperty(document,'hidden',{configurable:true,value:true});document.dispatchEvent(new Event('visibilitychange'));}""")
+            q.wait_for_function("stylePreviewVideo.paused&&!stylePreviewVideo.hasAttribute('src')&&!stylePreviewVideo.currentSrc")
+            q.evaluate("""()=>{delete document.hidden;document.dispatchEvent(new Event('visibilitychange'));}""")
+            assert q.evaluate("stylePreviewVideo.paused")
+            q.evaluate("window.dispatchEvent(new PageTransitionEvent('pagehide'));showStylePreview('livingtoon-classic@2')")
+            assert q.evaluate("stylePreviewVideo.paused&&!stylePreviewVideo.hasAttribute('src')")
+            q.evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow'));showStylePreview('livingtoon-classic@2');setExportBusy(true);showStylePreview('livingtoon-cinematic@2')")
+            assert q.evaluate("stylePreviewVideo.paused&&!stylePreviewVideo.hasAttribute('src')")
+            q.evaluate("setExportBusy(false)")
+            record("R3 reduced motion/manual controls and release on step/hidden/pagehide/export",visibility="injected hidden property/event",pagehide="synthetic event",export="actual busy hook")
+            q.close()
+            # Real secure Chromium clipboard with granted permission and an actual click.
+            q=c.new_page();q.on("pageerror",lambda e:r["page_errors"].append(str(e)))
+            q.goto(page.url,wait_until="load");q.bring_to_front()
+            c.grant_permissions(["clipboard-read","clipboard-write"],origin=f"https://127.0.0.1:{server.server_port}")
+            q.evaluate("""async()=>{window.qaClip=[];await navigator.clipboard.writeText('QA granted');const b=document.createElement('button');b.id='qaClipBtn';b.textContent='QA clipboard';b.onclick=()=>pasteAction('QA',raw=>qaClip.push(raw));document.body.prepend(b);}""")
+            q.locator("#qaClipBtn").click();q.wait_for_function("qaClip.length===1")
+            assert q.evaluate("qaClip[0]==='QA granted'&&!clipReading")
+            record("R2 secure Chromium real granted clipboard, actual click, single handler")
+            # Inject only permission transport latency; keep actual browser DOM, fallback and epoch.
+            q.evaluate("""()=>{window.qaReads=0;Object.defineProperty(navigator.permissions,'query',{configurable:true,value:()=>new Promise(r=>window.qaProbeResolve=r)});Object.defineProperty(navigator.clipboard,'readText',{configurable:true,value:async()=>{qaReads++;return 'late QA';}});}""")
+            q.locator("#qaClipBtn").click()
+            q.wait_for_function("clipReading&&typeof qaProbeResolve==='function'")
+            q.evaluate("pasteAction('QA duplicate',raw=>qaClip.push(raw))")
+            q.wait_for_function("!clipReading&&$('clipboardDialog').open",timeout=6000)
+            assert q.evaluate("qaReads===0&&qaClip.length===1")
+            q.evaluate("qaProbeResolve({state:'granted'})");q.wait_for_timeout(150)
+            assert q.evaluate("qaReads===0&&qaClip.length===1")
+            q.evaluate("""()=>{const data=new DataTransfer();data.setData('text/plain','QA manual');$('nativePasteTarget').dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}));}""")
+            q.wait_for_function("qaClip.length===2&&!$('clipboardDialog').open")
+            assert q.evaluate("qaClip[1]==='QA manual'&&qaReads===0")
+            record("R2 hung permission deadline, double action suppressed, late probe inert and manual paste once",transport="injected permission/read; real Chromium event and timer")
+            q.close()
+        # Baseline never downloads; candidate allows exactly the two deliberate manual exports.
+        assert len(downloads)==(2 if a.mode=="candidate" else 0) and not r["page_errors"] and not pref_ops,(downloads,r["page_errors"],pref_ops)
         r["status"]="PASS" if a.mode=="candidate" else "BASELINE_DEFECT_REPRODUCED"
         c.close();b.close()
 except Exception:r["error"]=traceback.format_exc()
