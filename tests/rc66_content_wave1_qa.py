@@ -59,6 +59,80 @@ try:
             page.locator("#contentType").scroll_into_view_if_needed()
             page.screenshot(path=str(out/f"options-{width}.png"))
             record(f"{width}x{height} four selectable types, no document overflow")
+        # VO P0: actual host in Chromium, synthetic text only; paid path must remain inert.
+        page.set_viewport_size({"width":1280,"height":800})
+        page.evaluate(setup,{"type":"Motivasi","t":60,"mode":"manual","auto":False})
+        original="  Aku mulai.  Tidak ada klaim baru!\nNama Raka tetap Raka. [literal]  42 langkah. Selesai.  "
+        page.locator("#storyText").fill(original)
+        assert page.evaluate("voMode()==='exact'&&!voTagsEnabled()")
+        assert page.evaluate("voScript()")==original
+        assert page.evaluate("!promptStoryboard().includes('narrationTagged')")
+        page.locator("#creativeStart").click()
+        page.wait_for_function("uxStep===3&&project.storyboardImported")
+        assert page.evaluate("project.scenes.map(s=>s.narration).join('')")==original
+        assert page.evaluate("total()===60&&project.scenes.length===5&&currentAutoLock()&&frame===null&&!playing")
+        assert page.evaluate("project.scenes.every(s=>!('narrationTagged' in s)&&!s.code)")
+        record("VO P0 direct exact storyboard no JSON paste, exact source and timing")
+        page.evaluate("goStep(0,false)")
+        page.locator("#voMode").select_option("polish")
+        draft="Aku mulai dengan tenang. Tidak ada klaim baru. Raka tetap Raka; 42 langkah. Selesai."
+        page.locator("#voPolishDraft").fill(draft)
+        page.locator("#voCancel").click()
+        assert page.evaluate("voMode()==='exact'&&voAccepted()===null&&voScript()")==original
+        page.locator("#voMode").select_option("polish")
+        page.locator("#voPolishDraft").fill(draft)
+        page.locator("#voAccept").click()
+        assert page.evaluate("project.storyText")==original and page.evaluate("voScript()")==draft
+        assert page.evaluate("staleStoryboard()")
+        page.locator("#creativeStart").click()
+        page.wait_for_function("uxStep===3&&project.storyboardImported&&!staleStoryboard()")
+        assert page.evaluate("project.scenes.map(s=>s.narration).join('')")==draft
+        page.evaluate("save()")
+        page.reload()
+        assert page.evaluate("project.storyText")==original and page.evaluate("voAccepted()")==draft and page.evaluate("voScript()")==draft
+        record("VO P0 explicit polish accept/cancel, original preserved, durable roundtrip")
+        page.locator("#storyText").fill(original+" Baru.")
+        assert page.evaluate("voAccepted()===null&&staleStoryboard()")
+        assert page.evaluate("(()=>{try{voScript();return false}catch(e){return true}})()")
+        page.locator("#voMode").select_option("exact")
+        assert page.evaluate("voScript()")==original+" Baru."
+        record("VO P0 stale polish unavailable after source edit")
+        page.locator("#storyText").fill(original)
+        page.locator("#voEmotionTags").check()
+        assert page.evaluate("promptStoryboard().includes('narrationTagged')")
+        assert page.evaluate("""()=>{let s='[literal] Raka tidak berubah.';return voTagValid(s,'[softly] '+s)&&!voTagValid(s,'[softly] [warmly] [pause] [firmly] '+s)&&!voTagValid(s,'[unknown] '+s)&&!voTagValid(s,'[softly] Raka berubah.')&&!voTagValid(s,s)}""")
+        page.evaluate("""()=>{let d=voLocalStoryboard(),n=d.scenes[0].narration;d.scenes[0].narrationTagged=n.replace(/\\S/,m=>'[softly] '+m);d.scenes[1].narrationTagged='[softly] altered';let p=readStoryboard(JSON.stringify(d));if(!p.scenes[0].narrationTagged||p.scenes[1].narrationTagged||p.voInvalidTags!==1)throw Error('P2 tag validation');}""")
+        page.locator("#creativeStart").click()
+        page.wait_for_function("uxStep===3&&!staleStoryboard()")
+        tag=page.evaluate("(()=>{let s=project.scenes[0].narration;return s.replace(/\\S/,m=>'[softly] '+m)})()")
+        page.evaluate("v=>{$('voSceneTagText').value=v;$('voSaveSceneTag').click()}",tag)
+        assert page.evaluate("project.scenes[0].narrationTagged")==tag
+        assert page.evaluate("voTaggedScript().includes('[softly]')&& !batchPrompt().includes('[softly]')")
+        page.evaluate("save()");page.reload()
+        assert page.evaluate("project.scenes[0].narrationTagged")==tag and page.evaluate("voTaggedScript().includes('[softly]')")
+        page.evaluate("project.scenes[0].narration+=' changed';")
+        assert page.evaluate("(()=>{try{voTaggedScript();return false}catch(e){return true}})()")
+        page.locator("#voEmotionTags").uncheck()
+        assert page.evaluate("!voTagsEnabled()&&!promptStoryboard().includes('narrationTagged')")
+        record("VO P0 #99 default OFF, validated tags, max3, literal brackets, roundtrip, stale and P3 exclusion")
+        # Actual UI clean copy and TXT download use accepted script, not derivative.
+        page.locator("#storyText").fill(original)
+        page.evaluate("""()=>{window.qaVOCopy='';Object.defineProperty(navigator.clipboard,'writeText',{configurable:true,value:async t=>{qaVOCopy=t;}});}""")
+        page.locator("#voCopyScript").click();page.wait_for_function("qaVOCopy.length>0")
+        assert page.evaluate("qaVOCopy")==original
+        with page.expect_download() as d:page.locator("#voDownloadScript").click()
+        file=out/"vo-clean.txt";d.value.save_as(file);assert file.read_bytes()==original.encode("utf-8")
+        page.locator("#voPaid summary").click()
+        for sel in ("#voApi","#voModel","#voQuote","#voConsent","#voGenerate"):assert page.locator(sel).is_disabled()
+        assert page.evaluate("$('voApi').value===''&&$('voModel').options.length===1")
+        assert page.evaluate("Object.keys(localStorage).every(k=>!/^vo/i.test(k))")
+        record("VO P0 vendor-neutral clean copy/TXT and fail-closed paid controls")
+        for width,height in [(360,800),(390,844)]:
+            page.set_viewport_size({"width":width,"height":height})
+            assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
+            page.locator("#voCopyScript").focus()
+            assert page.locator("#voCopyScript").evaluate("e=>e===document.activeElement")
+            record("VO P0 compact keyboard/mobile viewport "+str(width))
         assert not r["page_errors"],r["page_errors"]
         browser.close()
     server.shutdown()
