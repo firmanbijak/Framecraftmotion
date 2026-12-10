@@ -112,6 +112,12 @@ def extended_matrix(browser,origin):
         assert result["accepted"]==(delta<=0),result
         if delta<=0:assert result["size"]==result["target"],result
         record("U01 validated semantic backup UTF8 "+str(delta),**result)
+    for delta in (-1,0,1):
+        result=p.evaluate("""delta=>{const q=normalize(freshProject());q.global='';const base=JSON.stringify(q,null,2).length,n=FC_PROJECT_RAW_MAX+delta-base;q.global='x'.repeat(n);const candidate=JSON.stringify(q,null,2),bytes=new Blob([candidate]).size;
+          let accepted=true;try{const raw=validatedResetBackup(q);accepted=parseProjectRaw(raw).global===q.global;}catch(e){accepted=false}
+          return {accepted,units:candidate.length,bytes,target:FC_PROJECT_RAW_MAX+delta,limit:FC_PROJECT_RAW_MAX};}""",delta)
+        assert result["units"]==result["target"] and result["accepted"]==(result["units"]<=result["limit"] and result["bytes"]<=result["limit"]),result
+        record("U01 validated semantic backup UTF16 "+str(delta),**result)
     c.close()
     # Both backup initiation paths, snapshot/raw change and pending save on cancellation.
     for kind in ("second-download","first-cancel-pending","second-cancel-pending","snapshot-change","raw-change","serialize","read-denied","invalid-write","security-write"):
@@ -138,15 +144,24 @@ def extended_matrix(browser,origin):
             assert p.evaluate("qaWrites.length===1 && JSON.parse(localStorage.getItem(KEY)).name==='Unsaved active'")
         record("U01/C2/C4 fault "+kind,transport="injected fault")
         c.close()
-    # U02: simulate external storage mutation on each specific read, plus no-change.
-    for hit in (0,1,2,3):
-        c,p=open_page(browser,origin);init(p);before=snap(p)
+    # Failed preparation restores the actual review page and request context.
+    c,p=open_page(browser,origin);init(p)
+    p.evaluate("""()=>{goStep(3,false);$('storyboardInput').value='QA pending input';$('storyboardStatus').textContent='QA pending status';ideaRequest='idea-qa';storyRequest='story-qa';copiedTarget={batch:batchIndex,signature:targetSignature(...bounds())};}""")
+    before=snap(p);request=p.evaluate("JSON.stringify([ideaRequest,storyRequest,copiedTarget,$('storyboardInput').value,$('storyboardStatus').textContent])")
+    p.evaluate("""()=>{const old=refresh;let first=true;refresh=()=>{if(first){first=false;throw Error('QA UI failure with request context')}return old()};requestNewProject()}""")
+    unchanged(p,before)
+    assert p.evaluate("JSON.stringify([ideaRequest,storyRequest,copiedTarget,$('storyboardInput').value,$('storyboardStatus').textContent])")==request
+    record("C4 failed preparation preserves review page and request context");c.close()
+    # U02: immutable null baseline as well as present raw.
+    for present,hit in ((p,h) for p in (True,False) for h in (0,1,2,3)):
+        c,p=open_page(browser,origin);init(p,present);before=snap(p)
+        assert (before["raw"] is not None)==present
         result=p.evaluate("""hit=>{const get=Storage.prototype.getItem,remote=JSON.stringify({...project,name:'Remote B'}),candidate=normalize({...freshProject(),name:'Imported C'});let reads=0,saved=null,error=null;Storage.prototype.getItem=function(k){if(k===KEY&&++reads===hit)qaNativeSet.call(this,k,remote);return get.call(this,k);};try{saved=commitImportedProject(candidate)}catch(e){error=String(e.message||e)}finally{Storage.prototype.getItem=get;}return {reads,saved,error,raw:localStorage.getItem(KEY),remote,writes:qaWrites.length,conflict:storageConflict,name:project.name,locked:storageLocked()};}""",hit)
         if hit:
             assert result["writes"]==0 and result["raw"]==result["remote"] and result["conflict"] and result["locked"] and result["saved"] is not True,result
-            assert result["name"]==("Imported C" if hit==3 else "QA active"),result
+            assert result["name"]==("Imported C" if hit==3 else ("QA active" if present else "Proyek baru")),result
         else:assert result["saved"] is True and result["writes"]==1 and result["name"]=="Imported C" and not result["conflict"],result
-        record("U02 import expectedRaw read "+str(hit),reads=result["reads"],writes=result["writes"],saved=result["saved"],conflict=result["conflict"],active=result["name"])
+        record("U02 import expectedRaw "+("present" if present else "null")+" read "+str(hit),reads=result["reads"],writes=result["writes"],saved=result["saved"],conflict=result["conflict"],active=result["name"])
         c.close()
     # Actual file-picker handler with delayed file read; real two-tab change with delayed event delivery.
     for race in (False,True):
@@ -203,9 +218,9 @@ def extended_matrix(browser,origin):
             p.evaluate("""()=>{Object.defineProperty(navigator.clipboard,'writeText',{configurable:true,value:()=>new Promise(r=>window.qaRelease=r)});window.qaPending=copyAction('QA delayed','QA');}""")
             p.wait_for_function("projectIO>0&&typeof qaRelease==='function'")
         elif kind=="env-decode":
-            p.evaluate("""()=>{const orig=createImageBitmap;window.createImageBitmap=async f=>{const bm=await orig(f);await new Promise(r=>window.qaRelease=r);return bm;};}""")
-            # A valid 1x1 PNG; actual image decode plus a gated settlement.
-            png=base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l1sAAAAASUVORK5CYII=")
+            p.evaluate("""()=>{const orig=createImageBitmap;window.createImageBitmap=async f=>{await new Promise(r=>window.qaRelease=r);return orig(f);};}""")
+            # Generate the fixture through the same browser's real PNG encoder.
+            png=base64.b64decode(p.evaluate("""()=>{const c=document.createElement('canvas');c.width=c.height=4;const g=c.getContext('2d');g.fillStyle='#203040';g.fillRect(0,0,4,4);return c.toDataURL('image/png').split(',')[1];}"""))
             p.locator("#envFile").set_input_files({"name":"qa.png","mimeType":"image/png","buffer":png})
             p.wait_for_function("projectIO>0&&typeof qaRelease==='function'",timeout=10000)
         else:
@@ -220,7 +235,7 @@ def extended_matrix(browser,origin):
             p.evaluate("qaRelease('QA payload')");p.wait_for_function("projectIO===0 && window.qaReceived==='QA payload'")
         else:
             p.evaluate("qaRelease()");p.wait_for_function("projectIO===0")
-            if kind=="env-decode":assert p.evaluate("!!envDraft")
+            if kind=="env-decode":assert p.evaluate("!!envDraft"),p.locator("#toast").inner_text()
         p.evaluate("requestNewProject()")
         assert p.evaluate("project.name==='Proyek baru' && !playing")
         assert p.evaluate("qaWrites.length")==writes+1
@@ -268,10 +283,15 @@ def extended_matrix(browser,origin):
                 assert style(p,"#copyStoryboard")["transform"]=="none"
                 p.evaluate("goStep(0,false)");p.locator("#newProjectBtn").focus();p.keyboard.press("Tab");p.keyboard.press("Shift+Tab")
                 assert p.locator("#newProjectBtn").evaluate("e=>e.matches(':focus-visible')")
+            # Actual paste button handler with a known valid legacy storyboard; mocked clipboard transport.
+            p.evaluate("""()=>{project.creative.targetDuration='Bebas (legacy)';storyRequest=null;goStep(2,false);window.confirm=()=>true;const sb={title:'QA pasted storyboard',storyBible:{},scenes:[{id:1,title:'QA scene',duration:4,visual:'A visible action',startState:'Start',endState:'End',narration:'One line',tempo:'Normal / balanced',transition:'Hard cut'}]};Object.defineProperty(navigator.clipboard,'readText',{configurable:true,value:async()=>JSON.stringify(sb)});}""")
+            paste.press("Enter")
+            p.wait_for_function("project.storyboardImported&&project.name==='QA pasted storyboard'&&uxStep===3")
+            assert p.evaluate("project.scenes.length===1&&project.scenes[0].description==='A visible action'&&frame===null&&!playing")
             c.close()
         assert prompts["before"]==prompts["after"],"storyboard prompt changed"
         assert metrics["before"]==metrics["after"],"secondary paste button style changed"
-        record("C5/polish keyboard focus reduced motion secondary/prompt parity "+str(w),prompt_sha256=hashlib.sha256(prompts["after"].encode()).hexdigest())
+        record("C5/polish keyboard focus reduced motion secondary/copy/paste/prompt parity "+str(w),prompt_sha256=hashlib.sha256(prompts["after"].encode()).hexdigest())
 
 try:
     with tempfile.TemporaryDirectory() as td:
