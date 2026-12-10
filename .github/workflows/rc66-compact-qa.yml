@@ -1,7 +1,7 @@
 name: RC66 compact backup regression
 on:
   pull_request:
-    branches: [develop]
+    branches: [develop, fix/6-fc019-patch-a]
     paths: ['index.html', 'tests/rc66_compact_guard.js', 'tests/rc66_compact_qa.py', '.github/workflows/rc66-compact-qa.yml']
   push:
     branches: [develop]
