@@ -1292,7 +1292,19 @@ function voApplyExternal(req,raw){
 
 function voTaggedScript(){
  if(!voTagsEnabled()||!project.storyboardImported||staleStoryboard())throw Error('Buat storyboard terbaru dan aktifkan tags emosi terlebih dahulu.');
- let found=false;const scenes=project.scenes,parts=scenes.map(s=>{
+ const scenes=project.scenes,literalScenes=[];
+ // VO54-F05: even an untagged canonical scene can make the full plain-text
+ // derivative ambiguous. Audit only ordinal + exact allowlisted marker, never narration.
+ scenes.forEach((scene,i)=>{
+  const markers=Array.from(VO_TAGS,k=>'['+k+']').filter(marker=>scene.narration.includes(marker));
+  if(markers.length)literalScenes.push({scene:i+1,markers});
+ });
+ if(literalScenes.length){
+  console.warn('VO54-F05 full tagged-script copy rejected',literalScenes);
+  const reasons=literalScenes.map(({scene,markers})=>'Scene '+scene+': '+markers.join(', ')).join('; ');
+  throw Error('Salin narasi bertag ditolak: marker literal dalam narasi asli ('+reasons+'). Tag sisipan tidak dapat dibedakan. Gunakan Salin naskah atau Unduh TXT. Narasi asli tetap utuh.');
+ }
+ let found=false;const parts=scenes.map(s=>{
   if(s.narrationTagged===undefined||s.narrationTagged==='')return s.narration;
   if(!voTagValid(s.narration,s.narrationTagged))throw Error('Tag tidak sesuai naskah scene terbaru. Perbaiki atau hapus tag.');
   found=true;return s.narrationTagged;

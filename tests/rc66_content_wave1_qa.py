@@ -299,6 +299,101 @@ try:
             record("VO54-F03 incompatible "+kind+" import rejected and exact raw recovery")
         assert page.evaluate("""()=>!voTagValid('[softly] kata','[softly] [softly] kata')&&!voTagValid('[softly] kata','[warmly] [softly] kata')&&voTagValid('[literal] kata','[softly] [literal] kata')&&voTagValid('  日本語  kata','  [softly] 日本語  kata')&&voTagValid('kata','[softly] [warmly] [pause] kata')&&!voTagValid('kata','[softly] [warmly] [pause] [firmly] kata')""")
         record("VO54-F04 conservative unambiguous grammar, literal marker fail-closed")
+        # F05: actual full-copy UI handler; isolated context, synthetic scenes only.
+        # Clipboard transport is mocked; TXT is an actual browser download.
+        ctx=browser.new_context(accept_downloads=True,viewport={"width":1280,"height":800});q=ctx.new_page()
+        q.on("pageerror",lambda e:r["page_errors"].append(str(e)));q.on("dialog",lambda d:d.accept())
+        q.goto(f"http://127.0.0.1:{server.server_port}/index.html")
+        q.evaluate("""()=>{window.qaF05Copies=[];window.qaF05Audit=[];window.qaF05Writes=0;
+          Object.defineProperty(navigator.clipboard,'writeText',{configurable:true,value:async text=>qaF05Copies.push(text)});
+          const warn=console.warn.bind(console),write=Storage.prototype.setItem;
+          console.warn=(...args)=>{if(args[0]==='VO54-F05 full tagged-script copy rejected')qaF05Audit.push(structuredClone(args));warn(...args)};
+          Storage.prototype.setItem=function(k,v){if(k===KEY)qaF05Writes++;return write.call(this,k,v);};
+        }""")
+        def f05_prepare(parts,tagged_index=1):
+            q.evaluate(setup,{"type":"Motivasi","t":60,"mode":"manual","auto":False})
+            source="".join(parts)
+            q.locator("#storyText").fill(source);q.locator("#voEmotionTags").check()
+            # Explicit valid segmentation, through the existing production parser/commit.
+            q.evaluate("""parts=>{const d=voLocalStoryboard();d.scenes.forEach((s,i)=>s.narration=parts[i]);importStoryboardDirect(JSON.stringify(d));}""",parts)
+            assert q.evaluate("project.storyboardImported&&!staleStoryboard()&&voTagsEnabled()")
+            assert q.evaluate("project.scenes.map(s=>s.narration)")==parts
+            if tagged_index is not None:
+                q.evaluate("""i=>{selected=i;sceneFields();const s=current();$('voSceneTagText').value=s.narration.replace(/\\S/,m=>'[warmly] '+m);$('voSaveSceneTag').click();}""",tagged_index)
+                assert q.evaluate("i=>voTagValid(project.scenes[i].narration,project.scenes[i].narrationTagged)",tagged_index)
+            q.evaluate("goStep(0,false);save();clearTimeout(saveTimer);saveTimer=null;qaF05Writes=0;qaF05Copies=[];qaF05Audit=[]")
+            return source
+        def f05_snapshot():
+            return q.evaluate("JSON.stringify([project,localStorage.getItem(KEY),frameToken,uxStep,selected])")
+        def f05_reject(expected):
+            before=f05_snapshot()
+            q.locator("#voCopyTagged").click()
+            q.wait_for_function("$('toast').textContent.includes('Salin narasi bertag ditolak')")
+            msg=q.locator("#toast").inner_text()
+            for item in expected:
+                assert "Scene "+str(item["scene"])+": "+", ".join(item["markers"]) in msg,msg
+            assert "Salin naskah" in msg and "Unduh TXT" in msg
+            assert q.evaluate("qaF05Copies")==[]
+            audit=q.evaluate("qaF05Audit")
+            assert audit==[["VO54-F05 full tagged-script copy rejected",expected]],audit
+            assert f05_snapshot()==before and q.evaluate("qaF05Writes===0")
+            return audit[0][1]
+        for index in (0,2,4):
+            parts=["Awal naskah. ","Lanjut dengan tenang. ","Bagian tengah. ","Bagian berikut. ","Akhir naskah."]
+            parts[index]="[softly] "+parts[index]
+            source=f05_prepare(parts)
+            audit=f05_reject([{"scene":index+1,"markers":["[softly]"]}])
+            # Clean copy must preserve the original literal, not strip/interpret it.
+            q.locator("#voCopyScript").click();q.wait_for_function("qaF05Copies.length===1")
+            assert q.evaluate("qaF05Copies[0]")==source
+            assert q.evaluate("project.scenes.map(s=>s.narration).join('')")==source
+            assert q.evaluate("voTagValid(project.scenes[1].narration,project.scenes[1].narrationTagged)")
+            record("VO54-F05 canonical literal in "+("first" if index==0 else "middle" if index==2 else "last")+" untagged scene blocks full copy",audit=audit)
+        parts=["[softly] [warmly] Awal. ","Lanjut tenang. ","[long pause] Tengah. ","Bagian keempat. ","[softly] [softly] Akhir."]
+        source=f05_prepare(parts)
+        audit=f05_reject([{"scene":1,"markers":["[softly]","[warmly]"]},{"scene":3,"markers":["[long pause]"]},{"scene":5,"markers":["[softly]"]}])
+        # Only scene ordinal and allowlist labels are exposed; no scene title or script.
+        assert all(set(item)=={"scene","markers"} for item in audit)
+        with q.expect_download() as d:q.locator("#voDownloadScript").click()
+        path=out/"vo-f05-clean.txt";d.value.save_as(path)
+        assert path.read_bytes()==source.encode("utf-8")
+        assert q.evaluate("qaF05Writes===0")
+        record("VO54-F05 all offending scenes audited with deduplicated allowlist only; clean TXT byte exact",audit=audit)
+        # Supported literal without any derivative also receives the explicit reason.
+        source=f05_prepare(parts,None)
+        f05_reject([{"scene":1,"markers":["[softly]","[warmly]"]},{"scene":3,"markers":["[long pause]"]},{"scene":5,"markers":["[softly]"]}])
+        record("VO54-F05 supported canonical literal rejected even with no derivative")
+        # Normal mixed scene output remains byte-identical; unknown brackets are not
+        # allowlisted markers and retain the old behavior.
+        parts=["[literal] Awal naskah. ","Lanjut dengan tenang. ","Bagian tengah. ","Bagian berikut. ","Akhir naskah."]
+        source=f05_prepare(parts)
+        before=f05_snapshot()
+        q.locator("#voCopyTagged").click();q.wait_for_function("qaF05Copies.length===1")
+        assert q.evaluate("qaF05Copies[0]")==parts[0]+"[warmly] "+parts[1]+"".join(parts[2:])
+        assert q.evaluate("qaF05Audit.length===0&&qaF05Writes===0") and f05_snapshot()==before
+        # Existing scene review-copy button still delegates to clean script.
+        q.evaluate("goStep(3,false);$('voReviewCopy').click()");q.wait_for_function("qaF05Copies.length===2")
+        assert q.evaluate("qaF05Copies[1]")==source
+        record("VO54-F05 valid mixed tagged/untagged with unknown literal and unchanged scene review copy")
+        # Stale source, reordered canonical scenes and reset retain the earlier guards.
+        q.evaluate("goStep(0,false)")
+        q.locator("#storyText").fill(source+" Baru.")
+        q.evaluate("qaF05Copies=[];qaF05Audit=[]")
+        q.locator("#voCopyTagged").click()
+        assert "storyboard terbaru" in q.locator("#toast").inner_text()
+        assert q.evaluate("qaF05Copies.length===0&&qaF05Audit.length===0")
+        source=f05_prepare(parts)
+        q.evaluate("project.scenes.reverse();save();clearTimeout(saveTimer);saveTimer=null;qaF05Writes=0")
+        before=f05_snapshot()
+        q.locator("#voCopyTagged").click()
+        assert "Naskah scene tidak lagi sesuai" in q.locator("#toast").inner_text()
+        assert q.evaluate("qaF05Copies.length===0&&qaF05Audit.length===0&&qaF05Writes===0") and f05_snapshot()==before
+        q.evaluate("requestNewProject()")
+        assert q.evaluate("!project.storyboardImported&&!voTagsEnabled()&&project.scenes.every(s=>!s.narrationTagged)")
+        assert q.evaluate("(()=>{try{voTaggedScript();return false}catch(e){return true}})()")
+        assert q.evaluate("qaF05Copies.length===0&&qaF05Audit.length===0")
+        record("VO54-F05 stale source/reorder/reset guards remain fail-closed")
+        ctx.close()
         assert not r["page_errors"],r["page_errors"]
         browser.close()
     server.shutdown()
