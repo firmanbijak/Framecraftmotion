@@ -129,6 +129,43 @@ input:focus,textarea:focus,select:focus{outline:2px solid var(--focus);outline-o
   button,.project-menu summary,#videoDownloadFallback{transition:none!important}
   button:not(:disabled):hover,button:not(:disabled):active,.project-menu summary:hover,.project-menu summary:active,#videoDownloadFallback:hover,#videoDownloadFallback:active{transform:none!important}
 }
+
+/* Aspect ratio: preserve the native select and its five existing text values.
+   Older pickers retain native text options; the field label shows the selected shape. */
+#ratio option:nth-child(1),.field:has(>#ratio option:nth-child(1):checked){--ratio-icon-w:28px;--ratio-icon-h:15.75px}
+#ratio option:nth-child(2),.field:has(>#ratio option:nth-child(2):checked){--ratio-icon-w:15.75px;--ratio-icon-h:28px}
+#ratio option:nth-child(3),.field:has(>#ratio option:nth-child(3):checked){--ratio-icon-w:24px;--ratio-icon-h:24px}
+#ratio option:nth-child(4),.field:has(>#ratio option:nth-child(4):checked){--ratio-icon-w:28px;--ratio-icon-h:21px}
+#ratio option:nth-child(5),.field:has(>#ratio option:nth-child(5):checked){--ratio-icon-w:28px;--ratio-icon-h:12px}
+@supports selector(.field:has(>#ratio option:checked)){
+  .field:has(>#ratio)>label[for="ratio"]{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:28px}
+  .field:has(>#ratio)>label[for="ratio"]::after{
+    content:"";box-sizing:border-box;display:block;flex:none;
+    width:var(--ratio-icon-w,28px);height:var(--ratio-icon-h,15.75px);
+    border:2px solid var(--accent);border-radius:3px;
+  }
+}
+@supports (appearance:base-select) and selector(::picker(select)){
+  #ratio,#ratio::picker(select){appearance:base-select}
+  #ratio{align-items:center;gap:8px;min-height:44px}
+  #ratio::picker(select){
+    background:var(--panel);color:var(--text);border:1px solid var(--control-line);
+    border-radius:10px;padding:4px;box-shadow:var(--shadow-high);
+    max-height:min(300px,60vh);overflow:auto;
+  }
+  #ratio option{
+    display:flex;align-items:center;gap:8px;min-height:44px;padding:8px;
+    border:1px solid transparent;border-radius:6px;color:var(--text);font-variant-numeric:tabular-nums;
+  }
+  #ratio option::before{
+    content:"";display:block;flex:none;box-sizing:border-box;
+    width:var(--ratio-icon-w);height:var(--ratio-icon-h);
+    border:2px solid var(--muted);border-radius:3px;
+  }
+  #ratio option:checked{background:var(--selected);border-color:var(--accent)}
+  #ratio option:checked::before{border-color:var(--accent)}
+  #ratio option:hover,#ratio option:focus-visible{background:var(--control-hover);outline:2px solid var(--focus);outline-offset:-2px}
+}
 </style>
 </head>
 <body>
