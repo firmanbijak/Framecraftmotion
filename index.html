@@ -223,7 +223,7 @@ function validateExpandedProject(p){
 }
 function parseProjectRaw(raw){if(typeof raw!=='string'||raw.length>FC_PROJECT_RAW_MAX)throw Error('Backup proyek terlalu besar (maks. 20 Mi unit UTF-16).');return normalize(JSON.parse(raw));}
 function serializeProject(p){const raw=JSON.stringify(packLocalProject(p));if(raw.length>FC_PROJECT_RAW_MAX)throw Error('Backup proyek terlalu besar (maks. 20 Mi unit UTF-16).');return raw;}
-function persistProject(p){localStorage.setItem(KEY,serializeProject(p));}
+
 
 function planCompactProject(p){
  if(!Array.isArray(p.sharedSources)||!Array.isArray(p.scenes))throw Error('Penyimpanan batch tidak valid.');
@@ -265,21 +265,40 @@ const CONFLICT_NOTICE='Konflik penyimpanan: proyek lokal berubah di tab lain. Au
 const RAM_NOTICE='Proyek belum tersimpan permanen. Penyimpanan lokal tidak tersedia. Proyek dibuka sementara. Ekspor backup sebelum menutup atau memuat ulang halaman.';
 function storageLocked(){return storageReadFailed||ramOnly||recoveryRaw!==null||storageConflict;}
 function markStorageConflict(){storageConflict=true;clearTimeout(saveTimer);saveTimer=null;showStorageState();}
-function checkStorageRaw(){if(storageLocked())return false;try{if(localStorage.getItem(KEY)!==lastPersistedRaw){markStorageConflict();return false;}return true;}catch(e){storageReadFailed=true;lockRam();return false;}}
+function checkStorageRaw(expectedRaw=lastPersistedRaw){if(storageLocked())return false;try{if(lastPersistedRaw!==expectedRaw||localStorage.getItem(KEY)!==expectedRaw){markStorageConflict();return false;}return true;}catch(e){storageReadFailed=true;lockRam();return false;}}
 function observeStorageWrite(raw){lastPersistedRaw=raw;}
 function sameProjectValue(a,b){if(a===b)return true;if(!a||!b||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b))return false;const ka=Object.keys(a),kb=Object.keys(b);return ka.length===kb.length&&ka.every(k=>Object.hasOwn(b,k)&&sameProjectValue(a[k],b[k]));}
 function projectValuePreserved(a,b){if(a===b)return true;if(!a||!b||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b))return false;if(Array.isArray(a)&&a.length!==b.length)return false;return Object.keys(a).every(k=>Object.hasOwn(b,k)&&projectValuePreserved(a[k],b[k]));}
+// Conservative proof for persisted source, not just equality after a lossy normalization.
+// Unknown fields, unused compact sources, duplicate keys or unrecognized JSON spelling are
+// protected rather than silently normalized away. Canonical compact packing is unchanged.
+function rawProjectPreserved(raw,normalized){
+ try{
+  const original=JSON.parse(raw);
+  if(raw!==JSON.stringify(original)&&raw!==JSON.stringify(original,null,2))return false;
+  const represented=original.sharedStorageVersion===1?packLocalProject(normalized):normalized;
+  return projectValuePreserved(original,represented);
+ }catch(e){return false;}
+}
+function exactRawBackup(raw){
+ if(typeof raw!=='string')throw Error('Backup lokal tidak tersedia.');
+ // Blob converts unpaired UTF-16 surrogates to replacement characters: refuse lossy export.
+ if(typeof raw.isWellFormed==='function'?!raw.isWellFormed():/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(raw))throw Error('Backup raw tidak dapat disalin byte-identik sebagai UTF-8. Jangan ganti penyimpanan.');
+ return raw;
+}
+function protectRaw(raw){if(recoveryRaw===null)recoveryRaw=raw;lockRam();}
 function meaningfulProject(p){try{const a=parseProjectRaw(JSON.stringify(p)),b=parseProjectRaw(JSON.stringify(freshProject()));if(!projectValuePreserved(p,a))return true;if(a.scenes.length!==b.scenes.length)return true;a.scenes.forEach((x,i)=>x.id=b.scenes[i].id);return !sameProjectValue(a,b);}catch(e){return true;}}
-function validatedResetBackup(p){const raw=JSON.stringify(p,null,2);if(raw.length>FC_PROJECT_RAW_MAX||new Blob([raw],{type:'application/json'}).size>FC_PROJECT_RAW_MAX)throw Error('Backup JSON melebihi batas 20 MiB / 20 Mi unit UTF-16. Proyek lama dipertahankan.');const restored=parseProjectRaw(raw);if(!projectValuePreserved(p,restored)||!sameProjectValue(restored,normalize(JSON.parse(JSON.stringify(p)))))throw Error('Backup tidak dapat dipulihkan tanpa perubahan data. Proyek lama dipertahankan.');return raw;}
+function validateResetBackupSize(raw){if(raw.length>FC_PROJECT_RAW_MAX||new Blob([raw],{type:'application/json'}).size>FC_PROJECT_RAW_MAX)throw Error('Backup JSON melebihi batas 20 MiB / 20 Mi unit UTF-16. Proyek lama dipertahankan.');}
+function validatedResetBackup(p){const raw=JSON.stringify(p,null,2);validateResetBackupSize(raw);const restored=parseProjectRaw(raw);if(!projectValuePreserved(p,restored)||!sameProjectValue(restored,normalize(JSON.parse(JSON.stringify(p)))))throw Error('Backup tidak dapat dipulihkan tanpa perubahan data. Proyek lama dipertahankan.');return raw;}
 function storageFailure(e){return e?.name==='QuotaExceededError'||e?.name==='SecurityError'||e?.name==='InvalidStateError';}
-function storageStatus(){if(storageConflict)return CONFLICT_NOTICE;if(storageReadFailed)return RAM_NOTICE+' Status backup lokal belum diketahui; autosave diblokir.';if(recoveryRaw!==null)return 'Backup lokal lama dilindungi. '+RAM_NOTICE;if(ramOnly)return RAM_NOTICE;return 'Tersimpan lokal';}
-function showStorageState(){ $('saveState').textContent=storageStatus();if(storageControlsReady){recoverBtn.hidden=recoveryRaw===null&&!storageConflict;recoverBtn.textContent=storageConflict?'Unduh backup lokal terbaru':'Unduh backup lokal bermasalah';resetStorageBtn.hidden=!storageLocked();}}
+function storageStatus(){if(storageConflict)return CONFLICT_NOTICE+(recoveryRaw!==null?' Backup raw awal juga dilindungi dalam tab ini. Jangan tutup atau muat ulang sebelum mengunduh kedua versi.':'');if(storageReadFailed)return RAM_NOTICE+' Status backup lokal belum diketahui; autosave diblokir.';if(recoveryRaw!==null)return 'Backup raw lokal dilindungi (mungkin mengandung data yang tidak dapat dipulihkan oleh parser ini). '+RAM_NOTICE;if(ramOnly)return RAM_NOTICE;return 'Tersimpan lokal';}
+function showStorageState(){ $('saveState').textContent=storageStatus();if(storageControlsReady){recoverBtn.hidden=recoveryRaw===null&&!storageConflict;recoverBtn.textContent=storageConflict&&recoveryRaw!==null?'Unduh backup raw awal dan lokal terbaru':storageConflict?'Unduh backup lokal terbaru':'Unduh backup lokal bermasalah';resetStorageBtn.hidden=!storageLocked();}}
 function lockRam(){ramOnly=true;clearTimeout(saveTimer);saveTimer=null;showStorageState();}
 function confirmProjectImport(){return confirm('Ganti proyek saat ini dengan proyek impor? Ekspor backup proyek aktif terlebih dahulu bila diperlukan. Kode impor tidak akan langsung dijalankan. Jika penyimpanan lokal tidak tersedia, proyek dibuka sementara tanpa menimpa backup lama. '+RAM_NOTICE);}
 // File import and restored projects defer passive preview until deliberate preview.
 // Safe default on every reload: no persisted trust flag or project schema change.
 let deferImportedPreview=false;
-try{let raw=localStorage.getItem(KEY);lastPersistedRaw=raw;if(raw!==null){try{project=parseProjectRaw(raw);restoredAtStartup=true;deferImportedPreview=project.scenes.some(s=>s.code.trim());}catch(e){recoveryRaw=raw;$('saveState').textContent='Backup lokal perlu dipulihkan';}}}catch(e){storageReadFailed=true;ramOnly=true;$('saveState').textContent=storageStatus();}
+try{let raw=localStorage.getItem(KEY);lastPersistedRaw=raw;if(raw!==null){try{project=parseProjectRaw(raw);restoredAtStartup=true;deferImportedPreview=project.scenes.some(s=>s.code.trim());if(!rawProjectPreserved(raw,project)){recoveryRaw=raw;ramOnly=true;}}catch(e){recoveryRaw=raw;$('saveState').textContent='Backup lokal perlu dipulihkan';}}}catch(e){storageReadFailed=true;ramOnly=true;$('saveState').textContent=storageStatus();}
 let selected=0,globalTime=0,playing=false,mode='all',playIndex=0,lastTick=0,raf=0,frame=null,frameIndex=-1,frameCode='',ready=false,frameToken=0,sceneError=false,requestedTime=0,toastTimer,saveTimer,readyTimer;
 const current=()=>project.scenes[selected], total=()=>project.scenes.reduce((a,s)=>a+s.duration,0), offset=i=>project.scenes.slice(0,i).reduce((a,s)=>a+s.duration,0);
 function toast(s,kind='info'){const el=$('toast');el.textContent=s;el.dataset.kind=kind;el.setAttribute('role',kind==='error'?'alert':'status');el.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.hidden=true,kind==='error'?6500:4000);}
@@ -287,7 +306,7 @@ function save(){if(importApplying||resetInProgress)return;if(!checkStorageRaw())
 function scheduleSave(){if(importApplying||resetInProgress)return;clearTimeout(saveTimer);saveTimer=null;if(!checkStorageRaw()){showStorageState();return;}saveTimer=setTimeout(save,250);$('saveState').textContent='Menyimpan…';}
 window.addEventListener('pagehide',save);
 window.addEventListener('storage',e=>{if(e.storageArea!==localStorage||(e.key!==KEY&&e.key!==null))return;if(e.key===null||e.newValue!==lastPersistedRaw)markStorageConflict();});
-window.addEventListener('focus',()=>{if(!storageLocked())checkStorageRaw();});
+window.addEventListener('focus',()=>{if(!storageLocked())checkStorageRaw();else if(!storageReadFailed){try{if(localStorage.getItem(KEY)!==lastPersistedRaw)markStorageConflict();}catch(e){storageReadFailed=true;lockRam();}}});
 function status(s,error=false){$('renderStatus').textContent=s;$('renderStatus').classList.toggle('error',error);}
 // Split by nearby sentence boundaries, falling back to word boundaries for long sentences.
 // Every non-whitespace word is retained in order; no external model is called.
@@ -361,15 +380,17 @@ $('exportBtn').onclick=()=>{save();download(slug(project.name)+'.json',JSON.stri
 
 // The existing overwrite confirmation precedes this transaction. A quota failure
 // must not replace the in-memory project. Recovery bytes remain protected.
-function commitImportedProject(p){
- if(storageConflict||(!storageLocked()&&!checkStorageRaw()))throw Error(storageStatus());
+function commitImportedProject(p,expectedRaw=lastPersistedRaw){
+ // One immutable baseline, including null. Never adopt an unobserved newer raw value.
+ if(expectedRaw!==lastPersistedRaw)throw Error('Proyek lokal berubah sejak impor dimulai. Ulangi impor.');
+ if(storageConflict||(!storageLocked()&&!checkStorageRaw(expectedRaw)))throw Error(storageStatus());
  // The original KEY is the durable backup until the single final atomic setItem.
  // Never write a candidate before all fallible UI preparation has succeeded.
  // No rollback setItem/removeItem, no extra key or format change.
  serializeProject(p);
  const previous=project, priorSelected=selected, priorTime=globalTime, priorStep=uxStep;
- let priorRaw=null, canPersist=!storageLocked();
- if(canPersist){try{priorRaw=localStorage.getItem(KEY);}catch(e){storageReadFailed=true;ramOnly=true;canPersist=false;}}
+ let canPersist=!storageLocked();
+ if(canPersist&&!checkStorageRaw(expectedRaw))throw Error(storageStatus());
  clearTimeout(saveTimer);saveTimer=null;importApplying=true;
  try{
   replace(p);
@@ -381,8 +402,7 @@ function commitImportedProject(p){
   if(canPersist){
    // Recheck the original bytes immediately before commit. If another tab changed
    // them, do not overwrite; the existing consent covers temporary RAM-only open.
-   try{if(localStorage.getItem(KEY)!==priorRaw){markStorageConflict();ramOnly=true;canPersist=false;}}
-   catch(e){storageReadFailed=true;ramOnly=true;canPersist=false;}
+   if(!checkStorageRaw(expectedRaw)){ramOnly=true;canPersist=false;}
   }
   if(canPersist){
    try{localStorage.setItem(KEY,raw);observeStorageWrite(raw);}catch(e){if(!storageFailure(e))throw e;ramOnly=true;canPersist=false;}
@@ -401,7 +421,7 @@ function commitImportedProject(p){
 }
 function replace(p){$('storyboardOutput').value='';$('storyboardInput').value='';$('storyboardStatus').textContent='Proyek dimuat.';pause();destroyFrame();deferImportedPreview=p.scenes.some(s=>s.code.trim());project=p;selected=0;globalTime=0;refresh();save();}
 $('newBtn').onclick=()=>{if(confirm('Buat proyek baru? Simpan JSON dahulu jika ingin menyimpan proyek saat ini.'))replace(freshProject());};
-$('importBtn').onclick=()=>$('importFile').click();$('importFile').onchange=async()=>{let f=$('importFile').files[0];if(!f)return;try{if(f.size>FC_PROJECT_RAW_MAX)throw Error('File terlalu besar (maks. 20 MB).');let p=parseProjectRaw(await f.text());if(confirmProjectImport()){const saved=commitImportedProject(p);toast(saved?'Proyek berhasil diimpor.':RAM_NOTICE);}}catch(e){toast('Impor gagal: '+e.message);}finally{$('importFile').value='';}};
+$('importBtn').onclick=()=>$('importFile').click();
 function demoCode(kind){return `<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#081020}canvas{display:block;width:100%;height:100%}
 .toast[data-kind="success"]{background:#d8f8b9;color:#15230b;border:1px solid #a6d77c;font-weight:650}.toast[data-kind="error"]{background:#48262b;color:#ffd5d9;border:1px solid #9e555f}
 </style></head><body><canvas id="scene"></canvas><script>
@@ -936,15 +956,47 @@ const rcSave=save;save=function(){if(importApplying||resetInProgress)return;let 
 const rcSchedule=scheduleSave;scheduleSave=function(){if(importApplying||resetInProgress)return;clearReadyVideo();rcSchedule();updateVideoSummary();refreshBatchUI();};
 // If a corrupted stored project was loaded, preserve the original bytes until explicit reset/replacement.
 const recoverBtn=document.createElement('button');recoverBtn.textContent='Unduh backup lokal bermasalah';recoverBtn.hidden=recoveryRaw===null;$('exportBtn').after(recoverBtn);
-recoverBtn.onclick=()=>{try{const raw=storageConflict?localStorage.getItem(KEY):recoveryRaw;if(raw!==null)download('framecraft-recovery.json',raw,'application/json');else toast('Tidak ada backup lokal untuk diunduh.');}catch(e){toast('Backup lokal tidak dapat dibaca.','error');}};
+function requestRawBackups(original,latest){
+ const raws=[];if(original!==null)raws.push({name:'framecraft-recovery-awal.json',raw:exactRawBackup(original)});
+ if(latest!==null&&latest!==original)raws.push({name:'framecraft-recovery-lokal.json',raw:exactRawBackup(latest)});
+ // Validate both before initiating either; failure never authorizes replacement.
+ for(const x of raws)download(x.name,x.raw,'application/json');
+ return raws.length;
+}
+recoverBtn.onclick=()=>{
+ let latest;
+ try{latest=localStorage.getItem(KEY);}catch(e){
+  try{if(recoveryRaw!==null)requestRawBackups(recoveryRaw,null);}catch(backupError){toast('Backup raw awal gagal. Jangan tutup proyek. '+String(backupError.message||backupError),'error');return;}
+  toast('Backup lokal terbaru tidak dapat dibaca. '+(recoveryRaw!==null?'Unduhan raw awal diminta. ':'')+'Resolusi tetap diblokir. Jangan tutup proyek.','error');return;
+ }
+ try{if(!requestRawBackups(recoveryRaw,latest))toast('Tidak ada backup lokal untuk diunduh.');}catch(e){toast('Backup lokal belum lengkap. Jangan ganti atau tutup proyek. '+String(e.message||e),'error');}
+};
 const resetStorageBtn=document.createElement('button');resetStorageBtn.textContent='Gunakan proyek aktif untuk autosave';resetStorageBtn.hidden=!storageLocked();recoverBtn.after(resetStorageBtn);storageControlsReady=true;
 function unlockRecovery(){recoveryRaw=null;storageReadFailed=false;ramOnly=false;storageConflict=false;showStorageState();}
-resetStorageBtn.onclick=()=>{if(resetInProgress||importApplying)return;try{const prior=localStorage.getItem(KEY),raw=serializeProject(project);if(!confirm('Ganti backup lokal dengan proyek aktif dan aktifkan kembali autosave? Pastikan backup lokal lama sudah diunduh jika diperlukan.'))return;if(localStorage.getItem(KEY)!==prior){markStorageConflict();throw Error(CONFLICT_NOTICE);}if(serializeProject(project)!==raw)throw Error('Proyek aktif berubah. Ulangi resolusi.');localStorage.setItem(KEY,raw);observeStorageWrite(raw);}catch(e){lockRam();toast('Penyimpanan gagal. Backup lama tidak ditimpa oleh operasi ini. '+storageStatus(),'error');return;}unlockRecovery();toast('Autosave diaktifkan kembali.','success');};
+resetStorageBtn.onclick=()=>{
+ if(!storageLocked()||resetInProgress||resetBusy())return;
+ resetInProgress=true;let committed=false;
+ try{
+  const prior=localStorage.getItem(KEY),original=recoveryRaw,active=project,exact=JSON.stringify(active),raw=serializeProject(active);
+  if(!confirm('Ganti backup lokal dengan proyek aktif dan aktifkan kembali autosave? Backup raw lama akan diminta. Data yang tidak dikenali parser mungkin tidak dapat diimpor kembali.'))return;
+  const stillCurrent=()=>project===active&&JSON.stringify(active)===exact&&recoveryRaw===original&&serializeProject(active)===raw;
+  if(localStorage.getItem(KEY)!==prior){markStorageConflict();throw Error(CONFLICT_NOTICE);}
+  if(!stillCurrent())throw Error('Proyek aktif berubah. Ulangi resolusi.');
+  const count=requestRawBackups(original,prior);
+  if(count&&!confirm(count===2?'Pastikan KEDUA file backup raw awal dan lokal terbaru sudah tersimpan utuh. Raw mungkin tidak dapat diimpor kembali. Lanjut mengganti penyimpanan?':'Pastikan file backup raw sudah tersimpan utuh. Raw mungkin tidak dapat diimpor kembali. Lanjut mengganti penyimpanan?'))return;
+  if(!stillCurrent())throw Error('Proyek aktif berubah. Ulangi resolusi.');
+  if(localStorage.getItem(KEY)!==prior){markStorageConflict();throw Error(CONFLICT_NOTICE);}
+  localStorage.setItem(KEY,raw);observeStorageWrite(raw);committed=true;
+ }catch(e){lockRam();toast('Penyimpanan gagal. Backup lama tidak ditimpa oleh operasi ini. '+storageStatus()+' '+String(e.message||e),'error');}
+ finally{resetInProgress=false;}
+ if(!committed)return;
+ clearTimeout(saveTimer);saveTimer=null;unlockRecovery();toast('Autosave diaktifkan kembali.','success');
+};
 const rcReplace=replace;replace=function(p){exportController?.abort();frameCheckController?.abort();clearReadyVideo();return rcReplace(p);};
 // Explicit project import resumes at useful review page; it never starts AI code automatically.
-$('importFile').onchange=async()=>{let f=$('importFile').files[0];if(!f)return;const epoch=projectEpoch;projectIO++;try{if(f.size>FC_PROJECT_RAW_MAX)throw Error('File terlalu besar (maks. 20 MB).');let p=parseProjectRaw(await f.text());if(epoch!==projectEpoch||!confirmProjectImport()||epoch!==projectEpoch)return;const saved=commitImportedProject(p);toast(saved?'Proyek berhasil diimpor.':RAM_NOTICE,saved?'success':'info');}catch(e){toast('Impor gagal: '+e.message,'error');}finally{projectIO--;$('importFile').value='';}};
+$('importFile').onchange=async()=>{let f=$('importFile').files[0];if(!f)return;const epoch=projectEpoch,expectedRaw=lastPersistedRaw;projectIO++;try{if(f.size>FC_PROJECT_RAW_MAX)throw Error('File terlalu besar (maks. 20 MB).');let p=parseProjectRaw(await f.text());if(epoch!==projectEpoch||!confirmProjectImport()||epoch!==projectEpoch)return;const saved=commitImportedProject(p,expectedRaw);toast(saved?'Proyek berhasil diimpor.':storageStatus(),saved?'success':'info');}catch(e){toast('Impor gagal: '+e.message,'error');}finally{projectIO--;$('importFile').value='';}};
 // Keep stale status current immediately after edits and restore.
-refreshBatchUI();updateVideoSummary();if(storageLocked()){showStorageState();if(recoveryRaw!==null)toast('Backup lokal tidak bisa dibaca. Unduh backup dari menu Proyek sebelum mengganti data. '+RAM_NOTICE,'error');else toast(RAM_NOTICE,'error');}
+refreshBatchUI();updateVideoSummary();if(storageLocked()){showStorageState();if(recoveryRaw!==null)toast('Backup raw lokal dilindungi. Unduh backup dari menu Proyek sebelum mengganti data; sebagian data mungkin tidak dapat diimpor oleh versi ini. '+RAM_NOTICE,'error');else toast(RAM_NOTICE,'error');}
 
 // RC.5 local optional environment draft. Committed backgrounds are embedded in shared HTML and portable JSON.
 var envDraft;
@@ -1044,25 +1096,27 @@ function requestNewProject(){
  try{
   exact=JSON.stringify(old);
   const persisted=priorRaw===null?null:parseProjectRaw(priorRaw);
+  if(persisted!==null&&!rawProjectPreserved(priorRaw,persisted)){protectRaw(priorRaw);throw Error('Backup raw tidak terbukti utuh setelah normalisasi. Unduh raw melalui menu Proyek sebelum resolusi.');}
   const activeMeaningful=meaningfulProject(old),storedMeaningful=persisted!==null&&meaningfulProject(persisted);
   const distinct=storedMeaningful&&!sameProjectValue(parseProjectRaw(exact),persisted);
   if(activeMeaningful||storedMeaningful){
    if(!confirm('Project Baru akan mengganti proyek aktif lokal. Backup JSON proyek aktif akan diminta terlebih dahulu. Lanjut?'))return;
    const backup=validatedResetBackup(old);
-   const storedBackup=distinct?validatedResetBackup(persisted):null;
-   if(!checkStorageRaw()||project!==old||JSON.stringify(old)!==exact||resetBusy())throw Error('Proyek atau penyimpanan berubah. Ulangi dari backup terbaru.');
+   const storedBackup=distinct?exactRawBackup(priorRaw):null;
+   if(storedBackup!==null){validateResetBackupSize(storedBackup);parseProjectRaw(storedBackup);}
+   if(!checkStorageRaw(priorRaw)||project!==old||JSON.stringify(old)!==exact||resetBusy())throw Error('Proyek atau penyimpanan berubah. Ulangi dari backup terbaru.');
    download(slug(old.name)+'-backup.json',backup,'application/json');
    if(storedBackup!==null)download(slug(persisted.name)+'-backup-lokal.json',storedBackup,'application/json');
    if(!confirm(storedBackup!==null?'Pastikan KEDUA file backup JSON (aktif dan lokal) sudah tersimpan dan bisa dibuka. Lanjut mengganti proyek lama?':'Pastikan file backup JSON sudah tersimpan dan bisa dibuka. Lanjut mengganti proyek lama?'))return;
   }
-  if(!checkStorageRaw()||project!==old||JSON.stringify(old)!==exact||resetBusy())throw Error('Proyek atau penyimpanan berubah. Ulangi dari backup terbaru.');
+  if(!checkStorageRaw(priorRaw)||project!==old||JSON.stringify(old)!==exact||resetBusy())throw Error('Proyek atau penyimpanan berubah. Ulangi dari backup terbaru.');
   const candidate=freshProject();const raw=serializeProject(candidate);
   // Suppress all save paths during fallible preparation. Do not destroy old preview or ready download yet.
   importApplying=true;prepared=true;project=candidate;selected=0;globalTime=0;batchIndex=0;uxStep=0;
   refresh();syncCreative();goStep(0,false);refreshBatchUI();updateVideoSummary();
   $('storyboardInput').value='';$('storyboardOutput').value='';$('storyboardStatus').textContent='Proyek dimuat.';
   $('ideasStatus').textContent='';$('continuityStatus').textContent='';document.querySelector('.project-menu').open=false;
-  if(project!==candidate||JSON.stringify(old)!==exact||serializeProject(candidate)!==raw||!checkStorageRaw())throw Error('Proyek atau penyimpanan berubah sebelum commit.');
+  if(project!==candidate||JSON.stringify(old)!==exact||serializeProject(candidate)!==raw||!checkStorageRaw(priorRaw))throw Error('Proyek atau penyimpanan berubah sebelum commit.');
   writeAttempt=true;
   localStorage.setItem(KEY,raw); // the only durable reset write; never rollback by writing
   observeStorageWrite(raw);committed=true;
