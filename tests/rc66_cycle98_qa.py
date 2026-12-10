@@ -144,6 +144,17 @@ def extended_matrix(browser,origin):
             assert p.evaluate("qaWrites.length===1 && JSON.parse(localStorage.getItem(KEY)).name==='Unsaved active'")
         record("U01/C2/C4 fault "+kind,transport="injected fault")
         c.close()
+    # F04: failure during UI snapshot must release the reset guard before any mutation.
+    c,p=open_page(browser,origin);init(p)
+    before=snap(p)
+    p.evaluate("""()=>{const capture=captureResetView;try{captureResetView=()=>{throw Error('QA F04 snapshot failure')};requestNewProject();}finally{captureResetView=capture;}}""")
+    unchanged(p,before)
+    assert p.evaluate("!resetInProgress && !importApplying && qaConfirms.length===0 && qaDownloads.length===0")
+    assert "QA F04 snapshot failure" in p.locator("#toast").inner_text()
+    p.evaluate("requestNewProject()")
+    assert p.evaluate("!resetInProgress && !importApplying && qaWrites.length===1 && qaConfirms.length===2 && qaDownloads.length===1 && project.name==='Proyek baru' && localStorage.getItem(KEY)===qaWrites[0]")
+    assert p.evaluate("parseProjectRaw(qaDownloads[0].c).name")=="QA active"
+    record("F04 snapshot exception preserves active/raw, zero durable writes, guard released and retry commits once");c.close()
     # Failed preparation restores the actual review page and request context.
     c,p=open_page(browser,origin);init(p)
     p.evaluate("""()=>{goStep(3,false);$('storyboardInput').value='QA pending input';$('storyboardStatus').textContent='QA pending status';ideaRequest='idea-qa';storyRequest='story-qa';copiedTarget={batch:batchIndex,signature:targetSignature(...bounds())};}""")

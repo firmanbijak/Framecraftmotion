@@ -1101,13 +1101,15 @@ function requestNewProject(){
  if(resetInProgress)return;
  if(resetBusy()){toast('Selesaikan atau batalkan proses aktif terlebih dahulu. Proyek tidak diubah.','error');return;}
  if(!checkStorageRaw()){showStorageState();toast(storageStatus(),'error');return;}
- resetInProgress=true;
- const old=project,priorRaw=lastPersistedRaw,priorStep=uxStep,priorSelected=selected,priorTime=globalTime,priorBatch=batchIndex,priorMenu=document.querySelector('.project-menu').open;
- const priorFocus=document.activeElement,priorScroll=window.scrollY,priorView=captureResetView();
- const uiIds=['storyboardInput','storyboardOutput','storyboardStatus','ideasStatus','batchStatus','continuityStatus','renderStatus','videoStatus','deviceProbeResult','fcAuditStatus'];
- const ui=uiIds.map(id=>{const el=$(id);return el?{id,value:'value' in el?el.value:null,text:'value' in el?null:el.textContent,error:el.dataset.error}:null;}).filter(Boolean);
+ let old,priorRaw,priorStep,priorSelected,priorTime,priorBatch,priorMenu,priorFocus,priorScroll,priorView,ui;
  let exact='',prepared=false,committed=false,writeAttempt=false,viewRecoveryFailed=false;
  try{
+  resetInProgress=true;
+  old=project;priorRaw=lastPersistedRaw;priorStep=uxStep;priorSelected=selected;priorTime=globalTime;priorBatch=batchIndex;
+  priorMenu=document.querySelector('.project-menu').open;
+  priorFocus=document.activeElement;priorScroll=window.scrollY;priorView=captureResetView();
+  const uiIds=['storyboardInput','storyboardOutput','storyboardStatus','ideasStatus','batchStatus','continuityStatus','renderStatus','videoStatus','deviceProbeResult','fcAuditStatus'];
+  ui=uiIds.map(id=>{const el=$(id);return el?{id,value:'value' in el?el.value:null,text:'value' in el?null:el.textContent,error:el.dataset.error}:null;}).filter(Boolean);
   exact=JSON.stringify(old);
   const persisted=priorRaw===null?null:parseProjectRaw(priorRaw);
   if(persisted!==null&&!rawProjectPreserved(priorRaw,persisted)){protectRaw(priorRaw);throw Error('Backup raw tidak terbukti utuh setelah normalisasi. Unduh raw melalui menu Proyek sebelum resolusi.');}
