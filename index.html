@@ -51,6 +51,7 @@ function legacyCreative(p){return {...creativeDefaults(),qualityEnabled:false,mo
 // RC.1: compact local storage only. Expanded JSON exports remain compatible with older versions.
 function sharedAdapter(n){return '<scr'+'ipt>(function(){let last=0;window.renderAt = function(seconds,size){last=seconds;return window.renderScene('+n+',seconds,size);};window.renderAt(0);window.addEventListener("resize",function(){window.renderAt(last);});})();</scr'+'ipt>';}
 function packLocalProject(p){
+ validateExpandedProject(p);
  const sources=[],lookup=new Map();
  const scenes=p.scenes.map(s=>{
   if(!s.code||!/<meta\b[^>]*name\s*=\s*["']framecraft-batch["']/i.test(s.code))return s;
@@ -62,30 +63,66 @@ function packLocalProject(p){
   let idx=lookup.get(source);if(idx===undefined){idx=sources.length;sources.push(source);lookup.set(source,idx);}
   return {...s,code:'',sharedCode:{index:idx,scene:n}};
  });
- return sources.length?{...p,scenes,sharedStorageVersion:1,sharedSources:sources}:p;
+ if(!sources.length)return p;
+ const packed={...p,scenes,sharedStorageVersion:1,sharedSources:sources};
+ planCompactProject(packed); // Never save a compact backup that this build cannot reopen.
+ return packed;
+}
+// FC-019: bound compact expansion before constructing any expanded scene source.
+// Budget is UTF-16 code units (not bytes or total browser memory); expanded legacy JSON is unchanged.
+const FC_COMPACT_MAX_CODE_UNITS=32*1024*1024;
+const FC_PROJECT_RAW_MAX=20*1024*1024;
+function projectCodeLimit(){const e=Error('Ekspansi kode melebihi batas 32 Mi unit UTF-16. Gunakan proyek yang lebih kecil.');e.code='FC_COMPACT_LIMIT';throw e;}
+function validateExpandedProject(p){
+ if(!p||!Array.isArray(p.scenes)||!p.scenes.length||p.scenes.length>200)throw Error('Struktur proyek tidak valid: maksimal 200 scene.');
+ let units=0;
+ for(const s of p.scenes){if(!s||typeof s!=='object'||Array.isArray(s)||(s.code!==undefined&&typeof s.code!=='string'))throw Error('Struktur scene pada proyek tidak valid.');const n=(s.code||'').length;if(n>FC_COMPACT_MAX_CODE_UNITS-units)projectCodeLimit();units+=n;}
+}
+function parseProjectRaw(raw){if(typeof raw!=='string'||raw.length>FC_PROJECT_RAW_MAX)throw Error('Backup proyek terlalu besar (maks. 20 Mi unit UTF-16).');return normalize(JSON.parse(raw));}
+function persistProject(p){const raw=JSON.stringify(packLocalProject(p));if(raw.length>FC_PROJECT_RAW_MAX)throw Error('Backup proyek terlalu besar (maks. 20 Mi unit UTF-16).');localStorage.setItem(KEY,raw);}
+
+function planCompactProject(p){
+ if(!Array.isArray(p.sharedSources)||!Array.isArray(p.scenes))throw Error('Penyimpanan batch tidak valid.');
+ if(!p.scenes.length||p.scenes.length>200||p.sharedSources.length>200)throw Error('Penyimpanan batch tidak valid: maksimal 200 scene dan sumber.');
+ if(p.sharedSources.some(source=>typeof source!=='string'))throw Error('Referensi kode batch rusak.');
+ const closing=/<\/body\s*>\s*<\/html\s*>$/i,validated=new Set(),plan=[];
+ let units=0;
+ function add(n){if(n>FC_COMPACT_MAX_CODE_UNITS-units){const e=Error('Ekspansi kode backup compact melebihi batas 32 Mi unit UTF-16. Pisahkan proyek atau gunakan backup JSON yang lebih kecil.');e.code='FC_COMPACT_LIMIT';throw e;}units+=n;}
+ for(const s of p.scenes){
+  if(!s||typeof s!=='object'||Array.isArray(s)||(s.code!==undefined&&typeof s.code!=='string'))throw Error('Struktur scene pada proyek tidak valid.');
+  if(s.sharedCode===undefined||s.sharedCode===null){add((s.code||'').length);plan.push(null);continue;}
+  if(typeof s.sharedCode!=='object'||Array.isArray(s.sharedCode))throw Error('Referensi kode batch rusak.');
+  const {index,scene}=s.sharedCode;
+  if(!Number.isInteger(index)||index<0||index>=p.sharedSources.length||!Number.isInteger(scene)||scene<1||scene>200)throw Error('Referensi kode batch rusak.');
+  const source=p.sharedSources[index],adapter=sharedAdapter(scene);
+  if(typeof source!=='string')throw Error('Referensi kode batch rusak.');
+  add(source.length+adapter.length);
+  if(!validated.has(index)){if(!closing.test(source))throw Error('Referensi kode batch rusak.');validated.add(index);}
+  plan.push({source,adapter});
+ }
+ return plan;
 }
 function unpackLocalProject(p){
  if(p?.sharedStorageVersion!==1)return p;
- if(!Array.isArray(p.sharedSources)||!Array.isArray(p.scenes))throw Error('Penyimpanan batch tidak valid.');
- const scenes=p.scenes.map(s=>{
-  if(!s.sharedCode)return s;
-  const {index,scene}=s.sharedCode,source=p.sharedSources[index];
-  if(!Number.isInteger(index)||!Number.isInteger(scene)||scene<1||scene>200||typeof source!=='string'||!/<\/body\s*>\s*<\/html\s*>$/i.test(source))throw Error('Referensi kode batch rusak.');
-  const {sharedCode,...rest}=s;return {...rest,code:source.replace(/<\/body\s*>\s*<\/html\s*>$/i,m=>sharedAdapter(scene)+m)};
+ const plan=planCompactProject(p);
+ const scenes=p.scenes.map((s,i)=>{
+  if(!plan[i])return s;
+  const {source,adapter}=plan[i],{sharedCode,...rest}=s;
+  return {...rest,code:source.replace(/<\/body\s*>\s*<\/html\s*>$/i,m=>adapter+m)};
  });
  const {sharedSources,sharedStorageVersion,...rest}=p;return {...rest,scenes};
 }
-function normalize(p){if(p?.sharedStorageVersion!==undefined&&p.sharedStorageVersion!==1)throw Error('Versi penyimpanan proyek belum didukung.');p=unpackLocalProject(p);if(!p||!Array.isArray(p.scenes)||p.scenes.some(s=>!s||typeof s!=='object'||Array.isArray(s)||(s.code!==undefined&&typeof s.code!=='string')))throw Error('Struktur scene pada proyek tidak valid.');let q=normalizeLegacy(p);let c=p.creative;if(c&&typeof c==='object'&&!Array.isArray(c)){q.creative={...creativeDefaults(),...c,qualityEnabled:c.qualityEnabled===true,visualQuality:pick('visualQuality',c.visualQuality),animationEnergy:pick('animationEnergy',c.animationEnergy),custom:c.custom&&typeof c.custom==='object'?c.custom:{},ideas:Array.isArray(c.ideas)?c.ideas.slice(0,10):[],effective:c.effective&&typeof c.effective==='object'?c.effective:{}};}else q.creative=legacyCreative(q);if(q.creative.styleProfile!==undefined&&!validStyleProfile(q.creative.styleProfile))throw Error("Versi template gaya tidak tersedia. Gunakan versi aplikasi yang kompatibel.");q.scenes.forEach((s,i)=>{for(let k of ['attentionRole','focalPoint','beatPurpose','screenText','visualChange','openLoop','payoffRef'])s[k]=str(p.scenes[i]?.[k]);if(typeof p.scenes[i]?.codeStamp==='string')s.codeStamp=p.scenes[i].codeStamp;});return q;}
+function normalize(p){if(p?.sharedStorageVersion!==undefined&&p.sharedStorageVersion!==1)throw Error('Versi penyimpanan proyek belum didukung.');if(p?.sharedStorageVersion!==1)validateExpandedProject(p);p=unpackLocalProject(p);let q=normalizeLegacy(p);let c=p.creative;if(c&&typeof c==='object'&&!Array.isArray(c)){q.creative={...creativeDefaults(),...c,qualityEnabled:c.qualityEnabled===true,visualQuality:pick('visualQuality',c.visualQuality),animationEnergy:pick('animationEnergy',c.animationEnergy),custom:c.custom&&typeof c.custom==='object'?c.custom:{},ideas:Array.isArray(c.ideas)?c.ideas.slice(0,10):[],effective:c.effective&&typeof c.effective==='object'?c.effective:{}};}else q.creative=legacyCreative(q);if(q.creative.styleProfile!==undefined&&!validStyleProfile(q.creative.styleProfile))throw Error("Versi template gaya tidak tersedia. Gunakan versi aplikasi yang kompatibel.");q.scenes.forEach((s,i)=>{for(let k of ['attentionRole','focalPoint','beatPurpose','screenText','visualChange','openLoop','payoffRef'])s[k]=str(p.scenes[i]?.[k]);if(typeof p.scenes[i]?.codeStamp==='string')s.codeStamp=p.scenes[i].codeStamp;});return q;}
 
 let project=freshProject(), recoveryRaw=null, storageReadFailed=false;
 // File import and restored projects defer passive preview until deliberate preview.
 // Safe default on every reload: no persisted trust flag or project schema change.
 let deferImportedPreview=false;
-try{let raw=localStorage.getItem(KEY);if(raw){try{project=normalize(JSON.parse(raw));deferImportedPreview=project.scenes.some(s=>s.code.trim());}catch(e){recoveryRaw=raw;$('saveState').textContent='Backup lokal perlu dipulihkan';}}}catch(e){storageReadFailed=true;$('saveState').textContent='Penyimpanan lokal tidak tersedia';}
+try{let raw=localStorage.getItem(KEY);if(raw){try{project=parseProjectRaw(raw);deferImportedPreview=project.scenes.some(s=>s.code.trim());}catch(e){recoveryRaw=raw;$('saveState').textContent='Backup lokal perlu dipulihkan';}}}catch(e){storageReadFailed=true;$('saveState').textContent='Penyimpanan lokal tidak tersedia';}
 let selected=0,globalTime=0,playing=false,mode='all',playIndex=0,lastTick=0,raf=0,frame=null,frameIndex=-1,frameCode='',ready=false,frameToken=0,sceneError=false,requestedTime=0,toastTimer,saveTimer,readyTimer;
 const current=()=>project.scenes[selected], total=()=>project.scenes.reduce((a,s)=>a+s.duration,0), offset=i=>project.scenes.slice(0,i).reduce((a,s)=>a+s.duration,0);
 function toast(s,kind='info'){const el=$('toast');el.textContent=s;el.dataset.kind=kind;el.setAttribute('role',kind==='error'?'alert':'status');el.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.hidden=true,kind==='error'?6500:4000);}
-function save(){if(recoveryRaw!==null){$('saveState').textContent='Backup lokal dilindungi — buka menu Proyek';return;}try{localStorage.setItem(KEY,JSON.stringify(packLocalProject(project)));$('saveState').textContent='Tersimpan lokal';storageReadFailed=false;}catch(e){$('saveState').textContent='Tidak tersimpan — simpan JSON';}}
+function save(){if(recoveryRaw!==null){$('saveState').textContent='Backup lokal dilindungi — buka menu Proyek';return;}try{persistProject(project);$('saveState').textContent='Tersimpan lokal';storageReadFailed=false;}catch(e){$('saveState').textContent=e.code==='FC_COMPACT_LIMIT'?'Tidak tersimpan — batas backup compact; simpan JSON':'Tidak tersimpan — simpan JSON';}}
 function scheduleSave(){clearTimeout(saveTimer);saveTimer=setTimeout(save,250);$('saveState').textContent='Menyimpan…';}
 window.addEventListener('pagehide',save);
 function status(s,error=false){$('renderStatus').textContent=s;$('renderStatus').classList.toggle('error',error);}
@@ -158,9 +195,9 @@ function download(name,content,type){let url=URL.createObjectURL(new Blob([conte
 function slug(s){return s.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'animation';}
 $('codeDownload').onclick=()=>{if(!current().code.trim())return toast('Belum ada kode untuk diunduh.');download(slug(current().name)+'.html',cleanCode(current().code),'text/html');};
 $('exportBtn').onclick=()=>{save();download(slug(project.name)+'.json',JSON.stringify(project,null,2),'application/json');toast('Backup proyek dibuat.');};
-function replace(p){$('storyboardOutput').value='';$('storyboardInput').value='';$('storyboardStatus').textContent='Proyek dimuat.';pause();destroyFrame();deferImportedPreview=false;project=p;selected=0;globalTime=0;refresh();save();}
+function replace(p){$('storyboardOutput').value='';$('storyboardInput').value='';$('storyboardStatus').textContent='Proyek dimuat.';pause();destroyFrame();deferImportedPreview=p.scenes.some(s=>s.code.trim());project=p;selected=0;globalTime=0;refresh();save();}
 $('newBtn').onclick=()=>{if(confirm('Buat proyek baru? Simpan JSON dahulu jika ingin menyimpan proyek saat ini.'))replace(freshProject());};
-$('importBtn').onclick=()=>$('importFile').click();$('importFile').onchange=async()=>{let f=$('importFile').files[0];if(!f)return;try{if(f.size>20*1024*1024)throw Error('File terlalu besar (maks. 20 MB).');let p=normalize(JSON.parse(await f.text()));if(confirm('Ganti proyek saat ini dengan proyek impor? Kode impor tidak akan langsung dijalankan.')){replace(p);toast('Proyek berhasil diimpor.');}}catch(e){toast('Impor gagal: '+e.message);}finally{$('importFile').value='';}};
+$('importBtn').onclick=()=>$('importFile').click();$('importFile').onchange=async()=>{let f=$('importFile').files[0];if(!f)return;try{if(f.size>FC_PROJECT_RAW_MAX)throw Error('File terlalu besar (maks. 20 MB).');let p=parseProjectRaw(await f.text());if(confirm('Ganti proyek saat ini dengan proyek impor? Kode impor tidak akan langsung dijalankan.')){if(recoveryRaw===null)persistProject(p);replace(p);toast('Proyek berhasil diimpor.');}}catch(e){toast('Impor gagal: '+e.message);}finally{$('importFile').value='';}};
 function demoCode(kind){return `<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#081020}canvas{display:block;width:100%;height:100%}
 .toast[data-kind="success"]{background:#d8f8b9;color:#15230b;border:1px solid #a6d77c;font-weight:650}.toast[data-kind="error"]{background:#48262b;color:#ffd5d9;border:1px solid #9e555f}
 </style></head><body><canvas id="scene"></canvas><script>
@@ -683,10 +720,10 @@ const recoverBtn=document.createElement('button');recoverBtn.textContent='Unduh 
 recoverBtn.onclick=()=>{if(recoveryRaw!==null)download('framecraft-recovery.json',recoveryRaw,'application/json');};
 const resetStorageBtn=document.createElement('button');resetStorageBtn.textContent='Gunakan proyek aktif untuk autosave';resetStorageBtn.hidden=recoveryRaw===null;recoverBtn.after(resetStorageBtn);
 function unlockRecovery(){recoveryRaw=null;recoverBtn.hidden=true;resetStorageBtn.hidden=true;}
-resetStorageBtn.onclick=()=>{if(confirm('Ganti backup lokal yang bermasalah dengan proyek aktif? Unduh backup lokal dahulu jika diperlukan.')){unlockRecovery();save();toast('Autosave diaktifkan kembali.','success');}};
+resetStorageBtn.onclick=()=>{if(confirm('Ganti backup lokal yang bermasalah dengan proyek aktif? Unduh backup lokal dahulu jika diperlukan.')){try{persistProject(project);unlockRecovery();$('saveState').textContent='Tersimpan lokal';storageReadFailed=false;toast('Autosave diaktifkan kembali.','success');}catch(e){toast('Backup lokal tetap dilindungi — penyimpanan gagal.','error');}}};
 const rcReplace=replace;replace=function(p){exportController?.abort();frameCheckController?.abort();clearReadyVideo();return rcReplace(p);};
 // Explicit project import resumes at useful review page; it never starts AI code automatically.
-$('importFile').onchange=async()=>{let f=$('importFile').files[0];if(!f)return;try{if(f.size>20*1024*1024)throw Error('File terlalu besar (maks. 20 MB).');let p=normalize(JSON.parse(await f.text()));if(!confirm('Ganti proyek saat ini dengan proyek impor? Kode impor tidak akan langsung dijalankan.'))return;replace(p);if(project!==p)return;document.querySelector('.project-menu').open=false;if(p.scenes.some(s=>s.code.trim())){deferImportedPreview=true;goStep(5);}else if(p.storyboardImported)goStep(3);else goStep(0);toast('Proyek berhasil diimpor.','success');}catch(e){toast('Impor gagal: '+e.message,'error');}finally{$('importFile').value='';}};
+$('importFile').onchange=async()=>{let f=$('importFile').files[0];if(!f)return;try{if(f.size>FC_PROJECT_RAW_MAX)throw Error('File terlalu besar (maks. 20 MB).');let p=parseProjectRaw(await f.text());if(!confirm('Ganti proyek saat ini dengan proyek impor? Kode impor tidak akan langsung dijalankan.'))return;if(recoveryRaw===null)persistProject(p);replace(p);if(project!==p)return;document.querySelector('.project-menu').open=false;if(p.scenes.some(s=>s.code.trim())){deferImportedPreview=true;goStep(5);}else if(p.storyboardImported)goStep(3);else goStep(0);toast('Proyek berhasil diimpor.','success');}catch(e){toast('Impor gagal: '+e.message,'error');}finally{$('importFile').value='';}};
 // Keep stale status current immediately after edits and restore.
 refreshBatchUI();updateVideoSummary();if(recoveryRaw!==null){$('saveState').textContent='Backup lokal dilindungi — buka menu Proyek';toast('Backup lokal tidak bisa dibaca. Unduh backup dari menu Proyek sebelum mengganti data.','error');}
 
