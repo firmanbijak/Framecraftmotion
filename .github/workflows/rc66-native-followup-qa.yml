@@ -1,7 +1,7 @@
 name: RC66 native diagnostic and packaging QA
 on:
   pull_request:
-    branches: [develop, fix/29-webcodecs-first]
+    branches: [develop, fix/29-webcodecs-first, fix/6-fc019-patch-a]
     paths: ['index.html', 'setup-native.py', 'tests/rc66_native_package_qa.py', 'tests/rc66_native_diagnostic_qa.py', '.github/workflows/rc66-native-followup-qa.yml']
   push:
     branches: [develop]
