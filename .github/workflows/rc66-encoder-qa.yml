@@ -1,7 +1,7 @@
 name: RC66 real browser encoder QA
 on:
   pull_request:
-    branches: [develop]
+    branches: [develop, fix/6-fc019-patch-a]
     paths: ['index.html', 'setup-native.py', 'tests/rc66_native_encoder_qa.py', '.github/workflows/rc66-encoder-qa.yml']
   push:
     branches: [develop]

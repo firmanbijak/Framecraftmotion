@@ -1,0 +1,32 @@
+name: RC66 compact backup regression
+on:
+  pull_request:
+    branches: [develop, fix/6-fc019-patch-a]
+    paths: ['index.html', 'tests/rc66_compact_guard.js', 'tests/rc66_compact_qa.py', '.github/workflows/rc66-compact-qa.yml']
+  push:
+    branches: [develop]
+    paths: ['index.html', 'tests/rc66_compact_guard.js', 'tests/rc66_compact_qa.py', '.github/workflows/rc66-compact-qa.yml']
+permissions:
+  contents: read
+jobs:
+  compact:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install QA browser
+        run: |
+          python3 -m venv .qa-venv
+          .qa-venv/bin/pip install playwright==1.51.0
+          .qa-venv/bin/playwright install --with-deps chromium
+      - name: Test compact validation and actual storage recovery
+        run: .qa-venv/bin/python tests/rc66_compact_qa.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: rc66-compact-qa
+          path: evidence/
+          if-no-files-found: warn
+          retention-days: 30
