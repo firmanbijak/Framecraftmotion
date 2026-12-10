@@ -393,6 +393,112 @@ try:
         assert q.evaluate("(()=>{try{voTaggedScript();return false}catch(e){return true}})()")
         assert q.evaluate("qaF05Copies.length===0&&qaF05Audit.length===0")
         record("VO54-F05 stale source/reorder/reset guards remain fail-closed")
+        # F05-R1 protocol #204: exercise the actual local build and real bound
+        # external P2 paste; do not inject committed scene narration.
+        q.evaluate("""()=>{window.qaR1Calls=[];window.qaR1Storage=[];window.qaR1Fallback=0;window.qaR1Downloads=0;
+          const copy=copyAction,dl=download,exec=document.execCommand;
+          copyAction=function(...args){qaR1Calls.push(args);return copy.apply(this,args)};
+          download=function(...args){qaR1Downloads++;return dl.apply(this,args)};
+          document.execCommand=function(...args){if(args[0]==='copy')qaR1Fallback++;return exec.apply(this,args)};
+          for(const k of ['setItem','removeItem','clear']){const fn=Storage.prototype[k];Storage.prototype[k]=function(...args){qaR1Storage.push(k);return fn.apply(this,args)}}
+        }""")
+        def r1_reset():
+            q.evaluate("save();clearTimeout(saveTimer);saveTimer=null;qaF05Writes=0;qaF05Copies=[];qaF05Audit=[];qaR1Calls=[];qaR1Storage=[];qaR1Fallback=0;qaR1Downloads=0")
+        def r1_snapshot():
+            return q.evaluate("""JSON.stringify([project,projectEpoch,voContextEpoch,frameToken,uxStep,selected,...[localStorage,sessionStorage].map(s=>Object.keys(s).sort().map(k=>[k,s.getItem(k)]))])""")
+        def r1_prepare(parts,source=None,tag=None,local=False):
+            source="".join(parts) if source is None else source
+            q.evaluate(setup.replace("fixedCount:5","fixedCount:"+str(len(parts))),{"type":"Motivasi","t":8,"mode":"manual","auto":False})
+            q.locator("#storyText").fill(source);q.locator("#voEmotionTags").check()
+            assert q.evaluate("voScript()")==source
+            if local:
+                assert q.evaluate("voLocalStoryboard().scenes.map(s=>s.narration)")==parts
+                q.locator("#creativeStart").click()
+            else:
+                q.locator("#voExternalStoryboard").click()
+                q.wait_for_function("voP2!==null&&uxStep===2&&projectIO===0")
+                raw=q.evaluate("""parts=>{const d=voLocalStoryboard();d.voRequestId=voP2.id;d.scenes.forEach((s,i)=>s.narration=parts[i]);const raw=JSON.stringify(d);readStoryboard(raw);return raw;}""",parts)
+                q.evaluate("""raw=>{Object.defineProperty(navigator.clipboard,'readText',{configurable:true,value:async()=>raw});$('pasteStoryboard').click()}""",raw)
+            q.wait_for_function("project.storyboardImported&&uxStep===3&&projectIO===0")
+            assert q.evaluate("project.scenes.map(s=>s.narration)")==parts
+            assert q.evaluate("!staleStoryboard()&&voTagsEnabled()&&voScript()") == source
+            if tag is not None:
+                i,derivative=tag
+                q.evaluate("""([i,t])=>{selected=i;sceneFields();$('voSceneTagText').value=t;$('voSaveSceneTag').click()}""",[i,derivative])
+                assert q.evaluate("i=>voTagValid(project.scenes[i].narration,project.scenes[i].narrationTagged)",i)
+                assert q.evaluate("i=>project.scenes[i].narrationTagged",i)==derivative
+            q.evaluate("goStep(0,false)")
+            r1_reset()
+            return source
+        def r1_check(name,parts,source=None,tag=None,expected=None,allowed=None,local=False):
+            source=r1_prepare(parts,source,tag,local)
+            before=r1_snapshot()
+            q.locator("#voCopyTagged").click()
+            if expected is not None:
+                q.wait_for_function("$('toast').textContent.includes('Salin narasi bertag ditolak')")
+                assert q.evaluate("qaF05Audit")==[["VO54-F05 full tagged-script copy rejected",expected]]
+                msg=q.locator("#toast").inner_text()
+                assert "Salin naskah" in msg and "Unduh TXT" in msg
+                for item in expected:assert "Scene "+str(item["scene"])+": "+", ".join(item["markers"]) in msg
+                assert q.evaluate("qaR1Calls.length===0&&qaF05Copies.length===0")
+            else:
+                q.wait_for_function("qaF05Copies.length===1&&projectIO===0")
+                assert q.evaluate("qaR1Calls.map(x=>x[0])")==[allowed]
+                assert q.evaluate("qaF05Copies")==[allowed] and q.evaluate("qaF05Audit")==[]
+            q.wait_for_timeout(100)
+            assert q.evaluate("qaR1Storage.length===0&&qaR1Fallback===0&&qaR1Downloads===0&&qaF05Writes===0")
+            assert r1_snapshot()==before
+            assert "QA_PRIVATE_SENTINEL" not in json.dumps(q.evaluate("qaF05Audit"))
+            # Separate clean transport and actual downloaded bytes, not rejection counts.
+            q.evaluate("qaR1Calls=[];qaF05Copies=[]")
+            q.locator("#voCopyScript").click();q.wait_for_function("qaF05Copies.length===1&&projectIO===0")
+            assert q.evaluate("qaF05Copies")==[source] and q.evaluate("qaR1Calls.map(x=>x[0])")==[source]
+            with q.expect_download() as d:q.locator("#voDownloadScript").click()
+            path=out/("vo-r1-"+name+".txt");d.value.save_as(path)
+            assert path.read_bytes()==source.encode("utf-8")
+            assert q.evaluate("qaR1Storage.length===0&&qaR1Fallback===0&&qaR1Downloads===1&&qaF05Writes===0")
+            assert r1_snapshot()==before
+            record("VO54-F05-R1 "+name,audit=expected or [],clean_sha256=hashlib.sha256(path.read_bytes()).hexdigest())
+        def hit(scene,*markers):return {"scene":scene,"markers":list(markers)}
+        r1_check("01-first",["[softly] kata ","Lanjut"],tag=(1,"[warmly] Lanjut"),expected=[hit(1,"[softly]")])
+        r1_check("02-middle",["Awal ","[softly] Tengah ","Akhir"],tag=(2,"[warmly] Akhir"),expected=[hit(2,"[softly]")])
+        r1_check("03-last",["Awal ","Lanjut ","[softly] Akhir"],tag=(1,"[warmly] Lanjut "),expected=[hit(3,"[softly]")])
+        split=["Awal [long ","pause] lanjut"]
+        split_tag=(1,"pause] [warmly] lanjut")
+        r1_check("04-local-split",split,tag=split_tag,expected=[hit("1–2","[long pause]")],local=True)
+        r1_check("05-external-split",split,tag=split_tag,expected=[hit("1–2","[long pause]")])
+        r1_check("06-three-scenes",["[long ","pause] ","Lanjut"],tag=(2,"[warmly] Lanjut"),expected=[hit("1–2","[long pause]")])
+        r1_check("07-source-only",["Awal [long","pause] lanjut"],source="Awal [long pause] lanjut",tag=split_tag,expected=[hit("1–2","[long pause]")])
+        r1_check("08-multi",["[softly] [warmly] Awal ","Lanjut ","[long ","pause] [softly] Akhir QA_PRIVATE_SENTINEL"],tag=(1,"[firmly] Lanjut "),expected=[hit(1,"[softly]","[warmly]"),hit("3–4","[long pause]"),hit(4,"[softly]")])
+        r1_check("09-no-tag-first",["[softly] kata ","Lanjut"],expected=[hit(1,"[softly]")])
+        r1_check("09-no-tag-split",split,expected=[hit("1–2","[long pause]")])
+        r1_check("10-valid-mixed",["Awal ","Lanjut ","Akhir"],tag=(1,"[warmly] Lanjut "),allowed="Awal [warmly] Lanjut Akhir")
+        r1_check("11-unknown",["[literal] Awal ","Lanjut"],tag=(1,"[warmly] Lanjut"),allowed="[literal] Awal [warmly] Lanjut")
+        r1_check("11-unknown-split",["[literal ","note] Awal ","Lanjut"],tag=(2,"[warmly] Lanjut"),allowed="[literal note] Awal [warmly] Lanjut")
+        r1_check("12-newline",["Awal","Lanjut","Akhir"],source="Awal Lanjut Akhir",tag=(1,"[warmly] Lanjut"),allowed="Awal\n[warmly] Lanjut\nAkhir")
+        # R1-13 supplement the existing actual stale/reorder/reset regression above.
+        for scenario in ("stale","reorder","reset","off","invalid","no-derivative"):
+            parts=["Awal ","Lanjut"]
+            r1_prepare(parts,tag=None if scenario=="no-derivative" else (1,"[warmly] Lanjut"))
+            if scenario=="stale":q.locator("#storyText").fill("Awal Lanjut Baru")
+            if scenario=="reorder":q.evaluate("project.scenes.reverse()")
+            if scenario=="reset":q.evaluate("requestNewProject()")
+            if scenario=="off":q.locator("#voEmotionTags").uncheck()
+            if scenario=="invalid":q.evaluate("project.scenes[1].narrationTagged='[warmly] unrelated'")
+            r1_reset();before=r1_snapshot()
+            if scenario in ("reset","off"):
+                assert not q.locator("#voCopyTagged").is_visible()
+                q.evaluate("$('voCopyTagged').click()")
+            else:q.locator("#voCopyTagged").click()
+            q.wait_for_timeout(100)
+            assert q.evaluate("qaR1Calls.length===0&&qaF05Copies.length===0&&qaF05Audit.length===0&&qaR1Storage.length===0&&qaR1Fallback===0&&qaR1Downloads===0")
+            assert r1_snapshot()==before
+            record("VO54-F05-R1 13-"+scenario)
+        markers=q.evaluate("Array.from(VO_TAGS)")
+        assert markers==["reflective","softly","warmly","firmly","excited","calm","sad","curious","whisper","sigh","laugh","pause","long pause"]
+        for marker in markers:
+            label="["+marker+"]"
+            r1_check("14-"+marker.replace(" ","-"),["  日本語 "+label+" "+label+" ","Lanjut  "],tag=(1,"[warmly] Lanjut  "),expected=[hit(1,label)])
         ctx.close()
         assert not r["page_errors"],r["page_errors"]
         browser.close()

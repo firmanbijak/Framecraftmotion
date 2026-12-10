@@ -1292,13 +1292,38 @@ function voApplyExternal(req,raw){
 
 function voTaggedScript(){
  if(!voTagsEnabled()||!project.storyboardImported||staleStoryboard())throw Error('Buat storyboard terbaru dan aktifkan tags emosi terlebih dahulu.');
- const scenes=project.scenes,literalScenes=[];
- // VO54-F05: even an untagged canonical scene can make the full plain-text
- // derivative ambiguous. Audit only ordinal + exact allowlisted marker, never narration.
- scenes.forEach((scene,i)=>{
-  const markers=Array.from(VO_TAGS,k=>'['+k+']').filter(marker=>scene.narration.includes(marker));
-  if(markers.length)literalScenes.push({scene:i+1,markers});
- });
+ const scenes=project.scenes,canonical=scenes.map(s=>s.narration),original=voScript(),joined=canonical.join(''),separator=joined===original?'':'\n',assembled=canonical.join(separator);
+ // VO54-F05-R1: scan the exact output assembly AND accepted clean source.
+ // Source-only matches in whitespace-different segmentation map by non-space
+ // code-unit order, never by rewriting the source or the emitted derivative.
+ const spans=[];let offset=0;
+ canonical.forEach((part,i)=>{spans.push({start:offset,end:offset+part.length,scene:i+1});offset+=part.length+separator.length;});
+ const literalRanges=new Map();
+ const add=(first,last,marker)=>{
+  const scene=first===last?first:first+'–'+last,key=first+':'+last;
+  if(!literalRanges.has(key))literalRanges.set(key,{first,last,scene,markers:new Set()});
+  literalRanges.get(key).markers.add(marker);
+ };
+ const range=(start,end)=>{const hits=spans.filter(s=>s.start<end&&s.end>start&&s.end>s.start);return hits.length?[hits[0].scene,hits[hits.length-1].scene]:null;};
+ const markers=Array.from(VO_TAGS,k=>'['+k+']');
+ const scan=(text,visit)=>{for(const marker of markers)for(let i=text.indexOf(marker);i!==-1;i=text.indexOf(marker,i+marker.length))visit(i,i+marker.length,marker);};
+ scan(assembled,(start,end,marker)=>{const r=range(start,end);if(r)add(...r,marker);});
+ if(original!==assembled){
+  // Equivalent external segmentation differs only by whitespace. Match source
+  // offsets to assembled offsets via the unchanged non-whitespace sequence.
+  const same=voComparable(original)===voComparable(assembled),positions=[];
+  if(same)for(let i=0;i<assembled.length;i++)if(!/\s/u.test(assembled[i]))positions.push(i);
+  scan(original,(start,end,marker)=>{
+   if(same){
+    const from=original.slice(0,start).replace(/\s/gu,'').length,to=from+marker.replace(/\s/gu,'').length-1;
+    const r=range(positions[from],positions[to]+1);if(r){add(...r,marker);return;}
+   }
+   // Non-equivalent source cannot be attributed precisely. Fail closed with
+   // the whole scene scope, not narration or an invented precise location.
+   add(1,Math.max(1,scenes.length),marker);
+  });
+ }
+ const literalScenes=Array.from(literalRanges.values()).sort((a,b)=>a.first-b.first||a.last-b.last).map(({scene,markers:found})=>({scene,markers:markers.filter(marker=>found.has(marker))}));
  if(literalScenes.length){
   console.warn('VO54-F05 full tagged-script copy rejected',literalScenes);
   const reasons=literalScenes.map(({scene,markers})=>'Scene '+scene+': '+markers.join(', ')).join('; ');
@@ -1310,9 +1335,8 @@ function voTaggedScript(){
   found=true;return s.narrationTagged;
  });
  if(!found)throw Error('Belum ada tag emosi yang valid.');
- const original=voScript(),joined=scenes.map(s=>s.narration).join('');
- if(C().mode==='manual'&&project.storyText.trim()&&joined!==original&&voComparable(scenes.map(s=>s.narration).join(' '))!==voComparable(original))throw Error('Naskah scene tidak lagi sesuai sumber yang disetujui. Buat storyboard terbaru.');
- return parts.join(joined===original?'':'\n');
+ if(C().mode==='manual'&&project.storyText.trim()&&joined!==original&&voComparable(canonical.join(' '))!==voComparable(original))throw Error('Naskah scene tidak lagi sesuai sumber yang disetujui. Buat storyboard terbaru.');
+ return parts.join(separator);
 }
 function voLocalSettings(){
  if(currentAutoLock())return resolveConcrete(C().effective,'Storyboard lokal');
