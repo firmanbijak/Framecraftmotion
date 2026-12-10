@@ -115,7 +115,7 @@ try:
     assert hashlib.sha256(expected).hexdigest()==r["source_sha256"]
     source=subprocess.check_output(["git","show",a.source_sha+":index.html"])
     assert hashlib.sha256(source).hexdigest()==r["source_sha256"],"pinned develop source mismatch"
-    assert subprocess.check_output(["git","rev-parse",a.source_sha+":index.html"],text=True).strip()=="5a365adecbf74ad47011aa4c37bd1c433c5d2884","pinned develop blob mismatch"
+    assert subprocess.check_output(["git","rev-parse",a.source_sha+":index.html"],text=True).strip()=="54c4a52b8c3c92f5b1b0d19ec8d3cff526a9aebe","pinned develop blob mismatch"
     assert {f.relative_to(root).as_posix() for f in root.rglob("*")}=={"index.html","QA-ONLY-NOT-FOR-DISTRIBUTION.txt","QA-PACKAGE-MANIFEST.json"}
     assert json.loads((root/"QA-PACKAGE-MANIFEST.json").read_text())["distribution_approved"] is False
     key=out/"local-key.pem";cert=out/"local-cert.pem"

@@ -36,13 +36,13 @@ jobs:
           mkdir -p evidence runtime
           git rev-parse HEAD | tee evidence/checked-out-sha.txt
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          git diff --exit-code d1b86acbd017f538b6035fae243131a0f517be0c HEAD -- index.html setup-native.py
-          test "$(git rev-parse HEAD:index.html)" = "5a365adecbf74ad47011aa4c37bd1c433c5d2884"
+          git diff --exit-code a9c657aba664b54aaf653a730e7cbaf7349351ab HEAD -- index.html setup-native.py
+          test "$(git rev-parse HEAD:index.html)" = "54c4a52b8c3c92f5b1b0d19ec8d3cff526a9aebe"
           sha256sum index.html | tee evidence/source-sha256.txt
           python3 setup-native.py --qa-only | tee evidence/native-package.json
           unzip -q framecraft-v5-native-qa-only.zip -d runtime
       - name: Five extended native UI cases
-        run: .qa-venv/bin/python tests/rc66_native_extended_ui_qa.py --format ${{ matrix.format }} --browser ${{ matrix.browser }} --expected-sha "$GITHUB_SHA" --source-sha d1b86acbd017f538b6035fae243131a0f517be0c --out evidence/extended
+        run: .qa-venv/bin/python tests/rc66_native_extended_ui_qa.py --format ${{ matrix.format }} --browser ${{ matrix.browser }} --expected-sha "$GITHUB_SHA" --source-sha a9c657aba664b54aaf653a730e7cbaf7349351ab --out evidence/extended
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

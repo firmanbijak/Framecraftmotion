@@ -18,6 +18,11 @@ jobs:
           ref: a4c7cd2cc5490be53a2c1cc8df1039254a9aa037
           path: .qa-baseline
           persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: d1b86acbd017f538b6035fae243131a0f517be0c
+          path: .qa-polished
+          persist-credentials: false
       - name: Install existing QA browser and image tooling
         run: |
           python3 -m venv .qa-venv
