@@ -1,0 +1,90 @@
+{
+  "runId": "V6-M6-QA-50c04a42555f",
+  "scope": "Robert local mechanical preflight only; no Jessica freeze or independent acceptance; not activatable",
+  "baseline": {
+    "commit": "bcd9bdf822019a699fba08d4c00bdee3c114e50f",
+    "path": "index.html",
+    "byteLength": 555755,
+    "sha256": "ffccabb53dc4d4c01b7eeeebc8c944f3342bccde512fe025a3d96bfc8dfa5d77"
+  },
+  "gitTree": "78f37eb2ba0facd45fe10167302ed6d5757ed748",
+  "gitBlob": "7901158eef88d8ecd2daeb08fb4d19c57e63fc66",
+  "gitBlobLocal": "7901158eef88d8ecd2daeb08fb4d19c57e63fc66",
+  "environment": {
+    "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+    "python": "3.13.5 (main, Jul 15 2026, 20:25:40) [GCC 14.2.0]",
+    "freezeId": null
+  },
+  "method": "raw bytes; M1 inclusive line ranges with original terminators; v1.1 CSS half-open spans; HTML complement; write QA packs; reread and pin all; reconstruct in source order from verified buffers; compare raw output; cmp and sha256sum separate CLI checks",
+  "results": [
+    {
+      "runId": "V6-M6-QA-50c04a42555f-A",
+      "byteLength": 555755,
+      "sha256": "ffccabb53dc4d4c01b7eeeebc8c944f3342bccde512fe025a3d96bfc8dfa5d77",
+      "differingBytes": 0,
+      "pinsMatched": 21,
+      "fragments": 95,
+      "sourceCoverageBytes": 555755,
+      "sourceGapBytes": 0,
+      "sourceOverlapBytes": 0,
+      "packGapBytes": 0,
+      "packOverlapBytes": 0,
+      "fragmentSliceMatches": 95
+    },
+    {
+      "runId": "V6-M6-QA-50c04a42555f-B",
+      "byteLength": 555755,
+      "sha256": "ffccabb53dc4d4c01b7eeeebc8c944f3342bccde512fe025a3d96bfc8dfa5d77",
+      "differingBytes": 0,
+      "pinsMatched": 21,
+      "fragments": 95,
+      "sourceCoverageBytes": 555755,
+      "sourceGapBytes": 0,
+      "sourceOverlapBytes": 0,
+      "packGapBytes": 0,
+      "packOverlapBytes": 0,
+      "fragmentSliceMatches": 95
+    }
+  ],
+  "cliChecks": [
+    {
+      "run": "A",
+      "cmpExit": 0,
+      "sha256sumExit": 0,
+      "sha256sumStdout": "ffccabb53dc4d4c01b7eeeebc8c944f3342bccde512fe025a3d96bfc8dfa5d77  /mnt/data/V6-M6-QA-50c04a42555f/A/reassembled.qa.bin",
+      "sha256sumStderr": ""
+    },
+    {
+      "run": "B",
+      "cmpExit": 0,
+      "sha256sumExit": 0,
+      "sha256sumStdout": "ffccabb53dc4d4c01b7eeeebc8c944f3342bccde512fe025a3d96bfc8dfa5d77  /mnt/data/V6-M6-QA-50c04a42555f/B/reassembled.qa.bin",
+      "sha256sumStderr": ""
+    }
+  ],
+  "allowedDAGCheck": "acyclic, not actual legacy graph",
+  "originalUnchanged": true,
+  "artifacts": {
+    "module-manifest.json": {
+      "bytes": 23669,
+      "sha256": "eb55fe0308be619be7d928505465b32c001548241a8e0699512ef02893dfef3f"
+    },
+    "module-order.json": {
+      "bytes": 21798,
+      "sha256": "916241d62c913e1cc805d11e79e5c6e572f4a2ca6053875f271336716bca7d22"
+    },
+    "g1b-pins-pending.json": {
+      "bytes": 3221,
+      "sha256": "8254fca7e5d898cbc55b6c572d70ea66e250e185f03c3454b1972a8bcbcbcc14"
+    }
+  },
+  "limitations": [
+    "no approved environment freeze ID",
+    "no production assembler/verifier pins",
+    "no detached signature",
+    "no independent reviewer",
+    "no G1-B or runtime tests",
+    "ports/seams inventory not incorporated",
+    "no remote raw byte download; Git blob ID and size match"
+  ]
+}
