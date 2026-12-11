@@ -31,7 +31,7 @@ const gallery=document.createElement('section');
 gallery.className='section panel sf-gallery';
 gallery.setAttribute('aria-label','Galeri gaya Framecraft');
 gallery.innerHTML=[
- '<div class="sf-head"><div><div class="micro">FRAMECRAFT STYLE STUDIO</div><h2>Pilih gaya</h2><p class="note">Jelajahi template bawaan dan pilih identitas visual untuk proyek ini.</p></div><button id="sfClose" class="sf-close" type="button" aria-label="Tutup galeri gaya">×</button></div>',
+ '<div class="sf-head"><div><div class="micro">FRAMECRAFT STYLE STUDIO</div><h2>Pilih gaya</h2><p class="note">Jelajahi template Founder bawaan dan pilih identitas visual untuk proyek ini.</p></div><button id="sfClose" class="sf-close" type="button" aria-label="Tutup galeri gaya">×</button></div>',
  '<div id="sfLegacyNotice" class="sf-legacy" hidden>Proyek lama ini belum memakai katalog gaya. Aktifkan katalog untuk memilih template bawaan.</div>',
  '<div id="sfPickerContent">',
   '<div class="sf-top">',
@@ -118,6 +118,7 @@ stylePreviewVideo.muted=true;
 stylePreviewVideo.loop=true;
 stylePreviewVideo.playsInline=true;
 stylePreviewVideo.controls=true;
+stylePreviewVideo.setAttribute('aria-label','Video preview gaya Framecraft');
 stylePreviewVideo.preload='metadata';
 stylePreviewWrap.append(stylePreviewVideo);
 $('sfPreviewStage').append(stylePreviewWrap);
@@ -251,7 +252,7 @@ function renderStyleGallery(){
  $('sfAudioStatus').textContent='INCOMPLETE / WARNING — belum ada SFX terverifikasi.';
  $('sfPickHint').textContent='Pilihan sementara: '+info.name+'. Gaya proyek saat ini: '+styleInfo(committed||STYLE_AUTO).name+'.';
  $('sfApply').disabled=pendingStyleId===committed||!styleCompatible(pendingStyleId);
- $('sfStatus').textContent='Template bawaan Framecraft bersifat baca/pakai saja. Pemilihan belum mengubah proyek sampai tombol “Pakai gaya ini” ditekan.';
+ $('sfStatus').textContent='Template Founder bawaan Framecraft bersifat baca/pakai saja. Pemilihan belum mengubah proyek sampai tombol “Pakai gaya ini” ditekan.';
  renderStyleTabs(ids);renderStyleCards(ids);
  if(!gallery.hidden)renderStylePreview(pendingStyleId,true);
 }
