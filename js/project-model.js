@@ -158,7 +158,12 @@ function createStyleStudioModel(registry) {
     if(!personalId(x.id))fail("reserved/invalid personal ID");
     str(x.name,120);if(words(x.name)>3)fail("name length");
     one(x.sourceMode,["manual","photo","video"]);
-    str(x.prompt,16384);one(x.look,["2d","3d"]);one(x.finish,["scribble","clean","glossy","glow"]);
+    str(x.prompt,16384);
+    // SS1-MOD-01: count linguistic sentence segments, not periods in decimals.
+    if(typeof Intl==="undefined"||typeof Intl.Segmenter!=="function")fail("sentence validation unavailable");
+    const sentences=[...new Intl.Segmenter("id",{granularity:"sentence"}).segment(x.prompt.trim())];
+    if(sentences.length<4||sentences.length>7||sentences.some(s=>!/\p{L}/u.test(s.segment)))fail("prompt must contain 4–7 sentences");
+    one(x.look,["2d","3d"]);one(x.finish,["scribble","clean","glossy","glow"]);
     if(!Array.isArray(x.colors)||x.colors.length!==3)fail("three colors required");x.colors.forEach(color);
     one(x.pace,["energik","santai"]);str(x.mascot,4096,0);
     shape(x.background,["paper","dusk","night"]);

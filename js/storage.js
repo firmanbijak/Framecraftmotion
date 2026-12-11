@@ -96,8 +96,16 @@ function planStyleStudioSave(model,state,raw,review){
   }
   const exists=ids.has(candidate.id);
   if(!exists&&ids.size>=quota)throw Error("Style Studio: quota reached");
+  // SS1-SEC-01: review exactly the immutable canonical commit candidate.
+  function freezeTree(value){
+    if(value!==null&&typeof value==="object"){
+      for(const child of Object.values(value))freezeTree(child);
+      Object.freeze(value);
+    }
+    return value;
+  }
+  freezeTree(candidate);
+  const commitRaw=JSON.stringify(candidate),owner=state.owner,id=candidate.id;
   if(typeof review!=="function"||review(candidate)!==true)throw Error("Style Studio: runtime and NO NOSE review required");
-  // Re-parse canonical original rather than trusting mutation by a review callback.
-  const clean=model.parse(raw);
-  return Object.freeze({operation:exists?"replace":"insert",owner:state.owner,id:clean.id,raw:JSON.stringify(clean),slotsAfter:ids.size+(exists?0:1)});
+  return Object.freeze({operation:exists?"replace":"insert",owner,id,raw:commitRaw,slotsAfter:ids.size+(exists?0:1)});
 }
