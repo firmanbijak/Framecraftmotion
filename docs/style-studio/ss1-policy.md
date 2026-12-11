@@ -1,4 +1,4 @@
-# Style Studio SS1 — policy and persistence contract v2
+# Style Studio SS1 — policy and persistence contract v3
 
 Scope M02 project-model.js and M03 storage.js; no gallery, UI, AI, clipboard, renderer, media, import/export UI, lifecycle integration or deployment. Source packs retain original bytes as prefixes. The new functions are not connected to the legacy UI.
 
