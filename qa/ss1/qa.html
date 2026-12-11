@@ -10,7 +10,7 @@
 "use strict";
 const run=new URLSearchParams(location.search).get("run");
 const status=document.getElementById("status");
-if(location.protocol!=="https:"||!Object.freeze(["https://framecraft-ss1-staging.invalid"]).includes(location.origin)){
+if(location.protocol!=="https:"||!Object.freeze(["https://firmanbijak.github.io"]).includes(location.origin)){
   status.textContent="BLOCKED: dedicated allowlisted HTTPS staging origin required.";document.querySelector("button").disabled=true;
 }else if(run!==null){
   if(!/^[a-z0-9_-]{1,48}$/.test(run)){

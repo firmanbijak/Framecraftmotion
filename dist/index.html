@@ -1431,10 +1431,10 @@ function planStyleStudioSave(model,state,raw,review){
 }
 
 // SS1 Finding 3: explicit QA/dev harness only. Never a production service fallback.
-// SEC-02: exact HTTPS origin allowlist; .invalid is a fail-closed placeholder.
-// Replace only with a coordinator-confirmed dedicated staging origin (also in qa.html).
+// SEC-02: exact HTTPS staging origin confirmed by Firman (also in qa.html).
+// No other origin is allowlisted.
 function requireStyleStudioQAOrigin() {
-  const allowed=Object.freeze(["https://framecraft-ss1-staging.invalid"]);
+  const allowed=Object.freeze(["https://firmanbijak.github.io"]);
   if(location.protocol!=="https:"||!allowed.includes(location.origin)||window.parent===window||
      window.parent.location.origin!==location.origin||
      !/\/qa\.html$/.test(window.parent.location.pathname))
