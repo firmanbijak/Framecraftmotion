@@ -20,7 +20,7 @@ js/preview.js — v1
 js/frame-capture.js — v1
 js/video-export.js — v1
 js/device-audit.js — v1
-js/style-gallery.js — v1
+js/style-gallery.js — v2
 js/storage.js — v7
 js/narration.js — v1
 js/demos.js — v1
