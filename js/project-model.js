@@ -94,3 +94,122 @@ function validateResetBackupSize(raw){if(raw.length>FC_PROJECT_RAW_MAX||new Blob
 function validatedResetBackup(p){const raw=JSON.stringify(p,null,2);validateResetBackupSize(raw);const restored=parseProjectRaw(raw);if(!projectValuePreserved(p,restored)||!sameProjectValue(restored,normalize(JSON.parse(JSON.stringify(p)))))throw Error('Backup tidak dapat dipulihkan tanpa perubahan data. Proyek lama dipertahankan.');return raw;}
 const bibleKeys={style:'Visual style',characters:'Character bible',environments:'Environment bible',palette:'Color bible',lighting:'Lighting',camera:'Camera language',motion:'Motion style',continuity:'Continuity rules'};
 function normalizeBible(x){return Object.fromEntries(['style','characters','environments','palette','lighting','camera','motion','continuity'].map(k=>[k,typeof x?.[k]==='string'?x[k]:x?.[k]!=null?JSON.stringify(x[k]):'']));}
+
+// Style Studio SS1 — canonical style contract v1 (not activated by legacy UI).
+function createStyleStudioModel(registry, testOnlySfxLookup) {
+  // SS1: structural validation only; no renderer or code execution.
+  const format="framecraft.style", schemaVersion=1, marker="=== AKHIR PERINTAH ===";
+  const limits=Object.freeze({rawBytes:327680,depth:8,nodes:2048,codeBytes:65536,totalCodeBytes:262144,scenes:4});
+  const quotas=Object.freeze({Reguler:5,Creator:15,Pro:30});
+  const defaultId="livingtoon-classic@2";
+  const builtIns=Object.freeze(["livingtoon-classic@1","livingtoon-classic@2","livingtoon-cinematic@1","livingtoon-cinematic@2","motion-graphics@1","Otomatis"]);
+  const patterns=Array.isArray(registry?.patterns)?new Set(registry.patterns.filter(x=>typeof x==="string"&&x.length>0&&x.length<=64)):new Set();
+  const badKeys=new Set(["__proto__","prototype","constructor"]);
+  function fail(message){throw Error("Style Studio: "+message);}
+  function bytes(s){
+    if(typeof s!=="string")fail("expected string");
+    let n=0;
+    for(const ch of s){const p=ch.codePointAt(0);if(p>=0xd800&&p<=0xdfff)fail("invalid Unicode");n+=p<=0x7f?1:p<=0x7ff?2:p<=0xffff?3:4;}
+    return n;
+  }
+  function strictJSON(raw){
+    if(typeof raw!=="string"||raw.length>limits.rawBytes||bytes(raw)>limits.rawBytes)fail("raw byte limit");
+    let source=raw.trim();
+    if(source.startsWith("```")){
+      const m=/^```json[ \t]*\r?\n([\s\S]*?)\r?\n```$/.exec(source);
+      if(!m)fail("one JSON fence required");source=m[1];
+    }
+    let i=0,nodes=0;
+    function ws(){while(i<source.length&&/[ \r\n\t]/.test(source[i]))i++;}
+    const stringToken=/"(?:[^"\\\u0000-\u001f]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*"/y;
+    const numberToken=/-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/y;
+    function string(){
+      stringToken.lastIndex=i;const m=stringToken.exec(source);if(!m)fail("invalid string");
+      i=stringToken.lastIndex;const s=JSON.parse(m[0]);bytes(s);return s;
+    }
+    function value(depth){
+      if(depth>limits.depth||++nodes>limits.nodes)fail("JSON complexity limit");
+      ws();const ch=source[i];
+      if(ch==="{"){
+        i++;ws();const obj=Object.create(null),seen=new Set();if(source[i]==="}"){i++;return obj;}
+        for(;;){ws();const k=string();if(badKeys.has(k)||seen.has(k))fail("forbidden or duplicate key");seen.add(k);ws();if(source[i++]!==":")fail("expected colon");obj[k]=value(depth+1);ws();const end=source[i++];if(end==="}")return obj;if(end!==",")fail("expected comma");}
+      }
+      if(ch==="["){
+        i++;ws();const arr=[];if(source[i]==="]"){i++;return arr;}
+        for(;;){if(arr.length>=128)fail("array limit");arr.push(value(depth+1));ws();const end=source[i++];if(end==="]")return arr;if(end!==",")fail("expected comma");}
+      }
+      if(ch==='"')return string();
+      for(const [token,result] of [["true",true],["false",false],["null",null]])if(source.startsWith(token,i)){i+=token.length;return result;}
+      numberToken.lastIndex=i;const m=numberToken.exec(source);if(!m)fail("invalid JSON value");i=numberToken.lastIndex;const v=Number(m[0]);if(!Number.isFinite(v))fail("nonfinite number");return v;
+    }
+    const result=value(1);ws();if(i!==source.length)fail("trailing JSON content");return result;
+  }
+  function shape(o,keys){if(!o||typeof o!=="object"||Array.isArray(o)||Object.keys(o).length!==keys.length||keys.some(k=>!Object.hasOwn(o,k)))fail("unexpected/missing fields: "+keys.join(", "));}
+  function str(s,max,min=1){if(typeof s!=="string"||bytes(s)>max||s.trim().length<min)fail("invalid string field");return s;}
+  function one(v,list){if(!list.includes(v))fail("invalid enum");}
+  function words(s){return s.trim().split(/\s+/u).length;}
+  function color(s){if(typeof s!=="string"||!/^#[0-9a-fA-F]{6}$/.test(s))fail("invalid HEX color");}
+  function date(s){str(s,32);if(!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(s)||!Number.isFinite(Date.parse(s))||new Date(s).toISOString()!==s)fail("invalid UTC timestamp");}
+  function personalId(id){return typeof id==="string"&&/^[a-z0-9][a-z0-9_-]{0,63}$/.test(id)&&!builtIns.includes(id)&&!badKeys.has(id)&&! /^(?:firman|builtin|founder|livingtoon|motion-graphics)(?:[-_]|$)/i.test(id);}
+  // M11 owns the SFX registry. Its ratified initial allowlist is empty and
+  // no executable lookup exists yet. The second argument is trusted unit-test
+  // dependency injection only, never style input or a production registry.
+  function validateDemoSfx(scene){
+    if(!Object.hasOwn(scene,"sfx"))return;
+    const cues=scene.sfx;
+    if(!Array.isArray(cues)||cues.length>8)fail("SFX: expected array of at most 8 cues");
+    let previous=-1;const seen=new Map();
+    for(const cue of cues){
+      shape(cue,["id","at","gain"]);
+      if(typeof cue.id!=="string"||!cue.id.trim())fail("SFX: invalid id");
+      if(typeof cue.at!=="number"||!Number.isFinite(cue.at)||cue.at<0||cue.at>scene.duration)fail("SFX: invalid at");
+      if(typeof cue.gain!=="number"||!Number.isFinite(cue.gain)||cue.gain<0||cue.gain>1)fail("SFX: invalid gain");
+      if(cue.at<previous)fail("SFX: cues must be ordered by at");
+      previous=cue.at;
+      if(!seen.has(cue.id))seen.set(cue.id,new Set());
+      if(seen.get(cue.id).has(cue.at))fail("SFX: duplicate cue");
+      seen.get(cue.id).add(cue.at);
+      if(typeof testOnlySfxLookup!=="function"||testOnlySfxLookup(cue.id)!==true)fail("SFX: unknown/unregistered SFX id");
+    }
+  }
+  function demoSfxStatus(raw){
+    const x=parse(raw);
+    const scenes=x.demo.map((s,index)=>({index,status:s.sfx?.length?"COMPLETE":"INCOMPLETE",warning:s.sfx?.length?null:"SFX belum tersedia"}));
+    const incomplete=scenes.some(s=>s.status==="INCOMPLETE");
+    return {status:incomplete?"INCOMPLETE":"COMPLETE",severity:incomplete?"WARNING":null,warning:incomplete?"SFX belum tersedia":null,scenes};
+  }
+  function parse(raw){
+    const x=strictJSON(raw);
+    shape(x,["format","schemaVersion","id","name","sourceMode","prompt","look","finish","colors","pace","mascot","background","tags","demo","metadata","completionMarker"]);
+    if(x.format!==format||x.schemaVersion!==schemaVersion||x.completionMarker!==marker)fail("unsupported envelope");
+    if(!personalId(x.id))fail("reserved/invalid personal ID");
+    str(x.name,120);if(words(x.name)>3)fail("name length");
+    one(x.sourceMode,["manual","photo","video"]);
+    str(x.prompt,16384);
+    // SS1-MOD-01: count linguistic sentence segments, not periods in decimals.
+    if(typeof Intl==="undefined"||typeof Intl.Segmenter!=="function")fail("sentence validation unavailable");
+    const sentences=[...new Intl.Segmenter("id",{granularity:"sentence"}).segment(x.prompt.trim())];
+    if(sentences.length<4||sentences.length>7||sentences.some(s=>!/\p{L}/u.test(s.segment)))fail("prompt must contain 4–7 sentences");
+    one(x.look,["2d","3d"]);one(x.finish,["scribble","clean","glossy","glow"]);
+    if(!Array.isArray(x.colors)||x.colors.length!==3)fail("three colors required");x.colors.forEach(color);
+    one(x.pace,["energik","santai"]);str(x.mascot,4096,0);
+    shape(x.background,["paper","dusk","night"]);
+    for(const theme of ["paper","dusk","night"]){const b=x.background[theme];shape(b,["top","bottom","pattern"]);color(b.top);color(b.bottom);str(b.pattern,64);if(!patterns.has(b.pattern))fail("unsupported background pattern");}
+    if(!Array.isArray(x.tags)||x.tags.length>20)fail("tag limit");x.tags.forEach(t=>str(t,80));if(new Set(x.tags).size!==x.tags.length)fail("duplicate tags");
+    if(!Array.isArray(x.demo)||x.demo.length!==limits.scenes)fail("four demo scenes required");
+    let total=0;const themes=new Set();
+    for(const s of x.demo){shape(s,Object.hasOwn(s??{},"sfx")?["text","emphasis","theme","visual","duration","code","sfx"]:["text","emphasis","theme","visual","duration","code"]);str(s.text,240);if(words(s.text)<3||words(s.text)>9)fail("demo text word count");str(s.emphasis,80);if(words(s.emphasis)!==1)fail("one emphasis word");one(s.theme,["paper","dusk","night"]);themes.add(s.theme);str(s.visual,4096);if(s.duration!==3)fail("demo duration must be 3 seconds");str(s.code,limits.codeBytes);validateDemoSfx(s);total+=bytes(s.code);}
+    if(themes.size<2||total>limits.totalCodeBytes)fail("demo diversity/code limit");
+    shape(x.metadata,["createdAt","updatedAt"]);date(x.metadata.createdAt);date(x.metadata.updatedAt);if(x.metadata.updatedAt<x.metadata.createdAt)fail("timestamp order");
+    // Do not infer visual safety from keywords. Renderer/API review and NO NOSE
+    // visual review remain mandatory on the authoritative save boundary.
+    return x;
+  }
+  function quota(plan){return typeof plan==="string"&&Object.hasOwn(quotas,plan)?quotas[plan]:0;}
+  function reference(id,ownedIds){
+    if(builtIns.includes(id)&&id!=="Otomatis")return id;
+    if(personalId(id)&&Array.isArray(ownedIds)&&ownedIds.includes(id))return id;
+    return defaultId;
+  }
+  return Object.freeze({format,schemaVersion,marker,limits,quotas,defaultId,builtIns,personalId,parse,demoSfxStatus,quota,reference,noNose:"NO NOSE: expressive eyes, eyebrows and mouth permitted; no nose, nostrils, dots, lines, protrusions or nose-forming shading. Structural validation is not visual approval."});
+}
