@@ -102,8 +102,8 @@ ORDER = (
     ("js/device-audit.js", 6796),
     ("js/project-flow.js", 8625),
     # SS1 foundation: append declarations in dependency order before closing script.
-    ("js/project-model.js", 7442),
-    ("js/storage.js", 3248),
+    ("js/project-model.js", 9209),
+    ("js/storage.js", 3781),
     ("src/index.html", 24),
 )
 

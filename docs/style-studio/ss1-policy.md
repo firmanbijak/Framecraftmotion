@@ -1,9 +1,12 @@
-# Style Studio SS1 — policy and persistence contract v1
+# Style Studio SS1 — policy and persistence contract v2
 
 Scope M02 project-model.js and M03 storage.js; no gallery, UI, AI, clipboard, renderer, media, import/export UI, lifecycle integration or deployment. Source packs retain original bytes as prefixes. The new functions are not connected to the legacy UI.
 
 ## Canonical format
 framecraft.style / schemaVersion 1. Raw JSON or exactly one json fence. Exactly the fields in Jarit 7615103731, strict nested shape. Four 3-second scenes, at least two themes; look 2d/3d; finish scribble/clean/glossy/glow; pace energik/santai; sourceMode manual/photo/video; three six-digit HEX colors. Background paper/dusk/night, each top/bottom/pattern; pattern allowlist supplied by approved runtime registry. No registry available means validation rejects, not accepts arbitrary names. ISO UTC metadata timestamps. Proposed numerical bounds: 320 KiB UTF-8 envelope, depth 8, 2048 values, 128 items per array, 64 KiB per scene code, 256 KiB aggregate code. Unknown, duplicate (including escaped duplicates), prototype-pollution fields and malformed JSON rejected. Code remains inert text. SS1-MOD-01: prompt must contain 4–7 linguistic sentence segments, counted using Intl.Segmenter (id, sentence); non-letter-only segments and unavailable segmentation fail closed. This is structural, not semantic validation.
+
+## Demo SFX — ratification 7617920606
+Each demo scene may omit sfx or contain an array of at most 8 cues, each exactly id, at, gain. ID is non-empty and case-sensitive, registered/enabled in M11 only; at is finite seconds in [0, scene duration], gain finite in [0,1]. Nondecreasing at and no duplicate id/at. No URL, path, callback, playback property, or coercion. Missing/empty is valid, retained as supplied, and model.demoSfxStatus(raw) reports scene and aggregate INCOMPLETE/WARNING (SFX belum tersedia), not a save blocker. Non-empty unknown IDs reject. Production M11 allowlist is empty and no executable lookup is present yet; default rejects all non-empty cues. The optional second model argument is trusted test-only lookup injection; never use user input or a production fixture. No M11 modification, asset or registry added. Future production lookup integration belongs to M11/SS5 and needs verified assets. Storage validates canonical outgoing raw and raw records returned by listOwned (array of records with raw string); never rewrites cues; corrupt/unknown read rejects. Authoritative service retains independent validation before commit; no application wiring or staging here. Positive production cue NOT RUN.
 
 ## Identity and default
 Personal IDs stable lowercase ASCII, 1–64 chars; reserved built-in IDs and founder/Firman namespaces cannot be written via personal save. Current catalog references are read-only. Default livingtoon-classic@2 is the existing official profile confirmed by Jarit 7615441895. Founder templates are read/use-only and consume no personal slots. Missing personal reference resolves to default in the pure resolver; no project/scene/artifact or in-flight job is mutated. Existing legacy project profile behavior unchanged.
@@ -72,3 +75,6 @@ Extract the two SS1 declaration suffixes from M02/M03 (after the original 11879/
   return checks;
 })()
 ```
+
+## Temuan 5 targeted retest (v2)
+Ratified SFX contract implemented in M02/M03 only; R01–R16 16/16 PASS on source and distribution (99 variants each), 30 SFX groups each PASS including synthetic lookup only, missing/empty warning, bounds/order/duplicate/unknown reject, save/read preservation and SFX review mutation. No real service or browser tested. Assembler v12: 97 fragments, 95 unchanged; SS1 M02 9209 bytes, M03 3781 bytes; distribution 568745 bytes. Actual previous distribution deinterleaved by old ORDER, M02/M03/M11 source packs matched directly, updated ORDER reassembled in V8, full host script syntax PASS. Not independent fresh 21-pack retrieval or Python CLI. Earlier v10 evidence above is historical. Draft; Jessica full retest pending, Temuan 3 separate.

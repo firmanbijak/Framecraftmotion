@@ -74,12 +74,25 @@ function createStyleStudioStorage(model,authoritativeService=null){
   // A single transaction validates/reviews candidate, checks ownership and quota,
   // writes atomically, and returns the committed result. Client never selects owner/plan.
   function requireService(){if(!authoritativeService||typeof authoritativeService.listOwned!=="function"||typeof authoritativeService.transactStyle!=="function")throw Error("Style Studio: authoritative account storage unavailable");}
-  async function list(){requireService();return authoritativeService.listOwned();}
+  async function list(){
+    requireService();
+    const records=await authoritativeService.listOwned();
+    // SS1 read boundary: validate raw canonical records without rewriting cues.
+    if(!Array.isArray(records))throw Error("Style Studio: invalid owned records");
+    for(const record of records){
+      if(!record||typeof record.raw!=="string")throw Error("Style Studio: invalid stored raw");
+      model.parse(record.raw);
+    }
+    return records;
+  }
   async function save(raw){
     requireService();const candidate=model.parse(raw);
     // No execution or approval inferred from a parse. Service must independently
     // parse the canonical raw JSON, enforce quota/ownership and trusted NO NOSE review.
-    return authoritativeService.transactStyle({operation:"save",raw:JSON.stringify(candidate)});
+    const canonicalRaw=JSON.stringify(candidate);
+    // Validate the actual serialized payload before sending it to the commit boundary.
+    model.parse(canonicalRaw);
+    return authoritativeService.transactStyle({operation:"save",raw:canonicalRaw});
   }
   return Object.freeze({list,save});
 }
