@@ -6,8 +6,11 @@ src/index.html — v1
 css/host.css — v1
 js/runtime-sources.js — v1
 js/style-media.js — v1
-src/legacy.js — v3
-tools/assemble-v6-s1.py — v3
+src/legacy.js — v4
+tools/assemble-v6-s1.py — v4
 js/core.js — v1
 js/muxer.js — v1
 js/project-model.js — v1
+js/project-flow.js — v1
+js/scenes.js — v1
+js/wizard.js — v1
