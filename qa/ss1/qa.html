@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SS1 Finding 3 QA — isolated staging only</title>
+<style>body{font:16px system-ui;margin:16px}iframe{width:100%;height:85vh;border:1px solid #999}</style>
+<h1>SS1 persistence QA — NOT production</h1>
+<p>Upload this folder to a dedicated staging HTTPS origin. This harness uses native same-origin localStorage. Use a fresh run ID; no account, entitlement, visual review or server authority is verified. Do not use production data.</p>
+<form method="get"><label>Run ID <input name="run" required pattern="[a-z0-9_\-]{1,48}" maxlength="48"></label> <button>Open QA candidate</button></form>
+<p id="status" role="status"></p><div id="host"></div>
+<script>
+"use strict";
+const run=new URLSearchParams(location.search).get("run");
+const status=document.getElementById("status");
+if(run!==null){
+  if(!/^https?:$/.test(location.protocol)||!/^[a-z0-9_-]{1,48}$/.test(run)){
+    status.textContent="Rejected: HTTP(S) and valid run ID required.";
+  }else{
+    document.querySelector("input").value=run;
+    const frame=document.createElement("iframe");frame.title="SS1 candidate application";
+    frame.addEventListener("load",()=>{
+      try{frame.contentWindow.mountStyleStudioPersistenceQA(run);status.textContent="Candidate QA wiring mounted: "+location.origin;}
+      catch(e){status.textContent="BLOCKED / ERROR: "+String(e.message||e);}
+    });
+    frame.src="./candidate.html";document.getElementById("host").append(frame);
+  }
+}
+</script></html>
