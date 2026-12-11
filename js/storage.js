@@ -132,8 +132,40 @@ function planStyleStudioSave(model,state,raw,review){
 }
 
 // SS1 Finding 3: explicit QA/dev harness only. Never a production service fallback.
-function createStyleStudioQAPersistence(model, store, run) {
-  if (!/^[a-z0-9_-]{1,48}$/.test(run)) throw Error("QA: invalid run ID");
+// SEC-02: exact HTTPS origin allowlist; .invalid is a fail-closed placeholder.
+// Replace only with a coordinator-confirmed dedicated staging origin (also in qa.html).
+function requireStyleStudioQAOrigin() {
+  const allowed=Object.freeze(["https://framecraft-ss1-staging.invalid"]);
+  if(location.protocol!=="https:"||!allowed.includes(location.origin)||window.parent===window||
+     window.parent.location.origin!==location.origin||
+     !/\/qa\.html$/.test(window.parent.location.pathname))
+    throw Error("QA: dedicated allowlisted HTTPS staging harness required");
+}
+function createStyleStudioQAPersistence(model, store, run, panel) {
+  requireStyleStudioQAOrigin();
+  if (typeof run!=="string"||!/^[a-z0-9_-]{1,48}$/.test(run)) throw Error("QA: invalid run ID");
+  if(!panel||panel!==document.getElementById("ss1QaPanel")||!panel.isConnected)
+    throw Error("QA: mounted review panel required");
+  const rawInput=panel.querySelector("[data-raw]"), approval=panel.querySelector("[data-confirm]");
+  if(!rawInput||!approval||approval.type!=="checkbox")throw Error("QA: review controls required");
+  // SEC-03: one-use approval of the exact canonical snapshot by a real operator.
+  // Never accept a caller-supplied callback, flag, or synthetic checkbox event.
+  let approvedRaw=null;
+  function clearApproval(){approvedRaw=null;approval.checked=false;}
+  rawInput.addEventListener("input",clearApproval);
+  approval.addEventListener("change",event=>{
+    approvedRaw=null;
+    if(!event.isTrusted||!approval.checked){clearApproval();return;}
+    try{approvedRaw=JSON.stringify(model.parse(rawInput.value));}
+    catch(e){clearApproval();}
+  });
+  clearApproval();
+  function requirePanel(){
+    requireStyleStudioQAOrigin();
+    if(panel!==document.getElementById("ss1QaPanel")||!panel.isConnected||
+       rawInput!==panel.querySelector("[data-raw]")||approval!==panel.querySelector("[data-confirm]"))
+      throw Error("QA: mounted review panel required");
+  }
   const key="framecraft.ss1.qa.v1:"+run, owner="qa-fixture:"+run, plan="Reguler";
   function read() {
     const raw=store.getItem(key);
@@ -151,14 +183,20 @@ function createStyleStudioQAPersistence(model, store, run) {
     return state;
   }
   return Object.freeze({
-    async listOwned(){return read().records;},
+    async listOwned(){requirePanel();return read().records;},
     async transactStyle(request){
+      requirePanel();
+      const consent=approval.checked?approvedRaw:null;
+      clearApproval(); // consume before validation, quota checks, or any write
       if(!request||request.operation!=="save"||typeof request.raw!=="string")
         throw Error("QA: invalid operation");
+      if(consent===null||JSON.stringify(model.parse(rawInput.value))!==consent)
+        throw Error("QA: explicit fixture review required");
       const state=read();
-      // QA ONLY: explicit operator confirmation is supplied by the UI. This
-      // stub is NOT visual/runtime approval, entitlement, or server authority.
-      const decision=planStyleStudioSave(model,state,request.raw,()=>true);
+      // Compare the immutable planner snapshot to the operator-reviewed bytes.
+      // Fixture consent is NOT visual/runtime approval or server authority.
+      const decision=planStyleStudioSave(model,state,request.raw,
+        snapshot=>JSON.stringify(snapshot)===consent);
       const record={owner,id:decision.id,raw:decision.raw};
       const records=state.records.slice(), index=records.findIndex(x=>x.id===record.id);
       if(index===-1)records.push(record);else records[index]=record;
@@ -169,14 +207,9 @@ function createStyleStudioQAPersistence(model, store, run) {
 }
 function mountStyleStudioPersistenceQA(run) {
   // Called explicitly by the same-origin QA entry point, never on normal boot.
-  if(!/^https?:$/.test(location.protocol)||window.parent===window||
-     window.parent.location.origin!==location.origin||
-     !/\/qa\.html$/.test(window.parent.location.pathname))
-    throw Error("QA: use the dedicated HTTP(S) harness");
+  requireStyleStudioQAOrigin();
   if(document.getElementById("ss1QaPanel"))throw Error("QA: already mounted");
   const model=createStyleStudioModel({patterns:["none"]}); // synthetic QA pattern only
-  const persistence=createStyleStudioQAPersistence(model,window.localStorage,run);
-  const storage=createStyleStudioStorage(model,persistence);
   const panel=document.createElement("section");
   panel.id="ss1QaPanel";
   panel.style.cssText="position:relative;padding:16px;background:#181b23;color:#fff;border:3px solid #e5a84b;max-width:100%;";
@@ -185,7 +218,9 @@ function mountStyleStudioPersistenceQA(run) {
   const q=s=>panel.querySelector(s), status=q("[data-status]");
   q("[data-run]").textContent=run;
   const raw=q("[data-raw]"), snapshot=q("[data-snapshot]");
-  const saveBtn=q("[data-save]"), loadBtn=q("[data-load]"), confirmBox=q("[data-confirm]");
+  const saveBtn=q("[data-save]"), loadBtn=q("[data-load]");
+  const persistence=createStyleStudioQAPersistence(model,window.localStorage,run,panel);
+  const storage=createStyleStudioStorage(model,persistence);
   let busy=false;
   function fixture(){
     const stamp="2026-12-11T00:00:00.000Z";
@@ -210,10 +245,8 @@ function mountStyleStudioPersistenceQA(run) {
     try{await fn();}catch(e){status.textContent="REJECT / ERROR: "+String(e.message||e);}
     finally{busy=false;saveBtn.disabled=loadBtn.disabled=false;}
   }
-  q("[data-fixture]").onclick=()=>{raw.value=JSON.stringify(fixture(),null,2);confirmBox.checked=false;};
+  q("[data-fixture]").onclick=()=>{raw.value=JSON.stringify(fixture(),null,2);raw.dispatchEvent(new Event("input"));};
   saveBtn.onclick=()=>action(async()=>{
-    if(!confirmBox.checked)throw Error("QA: explicit fixture approval required");
-    confirmBox.checked=false;
     try{
       const result=await storage.save(raw.value);
       await load();status.textContent="SAVE "+result.operation+" — "+result.slotsAfter+"/5";

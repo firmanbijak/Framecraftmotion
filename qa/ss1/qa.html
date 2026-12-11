@@ -10,9 +10,11 @@
 "use strict";
 const run=new URLSearchParams(location.search).get("run");
 const status=document.getElementById("status");
-if(run!==null){
-  if(!/^https?:$/.test(location.protocol)||!/^[a-z0-9_-]{1,48}$/.test(run)){
-    status.textContent="Rejected: HTTP(S) and valid run ID required.";
+if(location.protocol!=="https:"||!Object.freeze(["https://framecraft-ss1-staging.invalid"]).includes(location.origin)){
+  status.textContent="BLOCKED: dedicated allowlisted HTTPS staging origin required.";document.querySelector("button").disabled=true;
+}else if(run!==null){
+  if(!/^[a-z0-9_-]{1,48}$/.test(run)){
+    status.textContent="Rejected: valid run ID required.";
   }else{
     document.querySelector("input").value=run;
     const frame=document.createElement("iframe");frame.title="SS1 candidate application";
