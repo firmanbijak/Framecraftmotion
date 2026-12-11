@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S5 source fragments in their original byte order."""
+"""Assemble V6 S1–S6 source fragments in their original byte order."""
 import argparse
 from pathlib import Path
 
@@ -29,7 +29,8 @@ ORDER = (
     ("js/project-model.js", 1669),
     ("src/legacy.js", 75),
     ("js/project-model.js", 904),
-    ("src/legacy.js", 2233),
+    ("src/legacy.js", 2022),
+    ("js/preview.js", 211),
     ("js/scenes.js", 167),
     ("js/core.js", 254),
     ("src/legacy.js", 1120),
@@ -38,7 +39,8 @@ ORDER = (
     ("js/scenes.js", 7992),
     ("src/legacy.js", 5700),
     ("js/core.js", 308),
-    ("src/legacy.js", 10525),
+    ("src/legacy.js", 473),
+    ("js/preview.js", 10052),
     ("js/core.js", 346),
     ("js/scenes.js", 183),
     ("src/legacy.js", 157),
@@ -63,14 +65,15 @@ ORDER = (
     ("js/batch.js", 3030),
     ("js/runtime-sources.js", 17094),
     ("js/batch.js", 5983),
-    ("src/legacy.js", 515),
+    ("js/preview.js", 515),
     ("js/batch.js", 1314),
     ("js/project-flow.js", 114),
     ("js/batch.js", 61),
     ("js/wizard.js", 35),
-    ("src/legacy.js", 526),
+    ("js/frame-capture.js", 526),
     ("js/core.js", 75),
-    ("src/legacy.js", 8225),
+    ("js/frame-capture.js", 8094),
+    ("src/legacy.js", 131),
     ("js/muxer.js", 4108),
     ("js/core.js", 755),
     ("src/legacy.js", 49930),
