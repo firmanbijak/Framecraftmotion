@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S2 source fragments in their original byte order."""
+"""Assemble V6 S1–S3 source fragments in their original byte order."""
 import argparse
 from pathlib import Path
 
@@ -19,7 +19,16 @@ ORDER = (
     ("css/host.css", 156),
     ("src/index.html", 3315),
     ("js/core.js", 537),
-    ("src/legacy.js", 27089),
+    ("js/project-model.js", 1767),
+    ("src/legacy.js", 4085),
+    ("js/project-model.js", 555),
+    ("src/legacy.js", 7821),
+    ("js/project-model.js", 6538),
+    ("src/legacy.js", 1275),
+    ("js/project-model.js", 1669),
+    ("src/legacy.js", 75),
+    ("js/project-model.js", 904),
+    ("src/legacy.js", 2400),
     ("js/core.js", 254),
     ("src/legacy.js", 1120),
     ("js/core.js", 115),
@@ -27,7 +36,9 @@ ORDER = (
     ("js/core.js", 308),
     ("src/legacy.js", 10525),
     ("js/core.js", 346),
-    ("src/legacy.js", 44011),
+    ("src/legacy.js", 6478),
+    ("js/project-model.js", 446),
+    ("src/legacy.js", 37087),
     ("js/runtime-sources.js", 17094),
     ("src/legacy.js", 8548),
     ("js/core.js", 75),
