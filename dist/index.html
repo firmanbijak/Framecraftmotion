@@ -1368,17 +1368,25 @@ function planStyleStudioSave(model,state,raw,review){
   }
   const exists=ids.has(candidate.id);
   if(!exists&&ids.size>=quota)throw Error("Style Studio: quota reached");
-  // SS1-SEC-01: review exactly the immutable canonical commit candidate.
-  function freezeTree(value){
-    if(value!==null&&typeof value==="object"){
-      for(const child of Object.values(value))freezeTree(child);
-      Object.freeze(value);
-    }
-    return value;
-  }
-  freezeTree(candidate);
+  // SS1-SEC-01: bind commit to canonical bytes and detect attempted
+  // writes to the review tree, even in sloppy mode or if review catches errors.
   const commitRaw=JSON.stringify(candidate),owner=state.owner,id=candidate.id;
-  if(typeof review!=="function"||review(candidate)!==true)throw Error("Style Studio: runtime and NO NOSE review required");
+  let mutationAttempted=false;
+  function denyMutation(){mutationAttempted=true;return false;}
+  const readOnly={
+    set:denyMutation,deleteProperty:denyMutation,defineProperty:denyMutation,
+    setPrototypeOf:denyMutation,preventExtensions:denyMutation
+  };
+  function protectTree(value){
+    if(value===null||typeof value!=="object")return value;
+    // Wrap children BEFORE freezing the target so descriptor reads cannot
+    // reveal an unguarded child, and Proxy invariants remain satisfied.
+    for(const key of Object.keys(value))value[key]=protectTree(value[key]);
+    return new Proxy(Object.freeze(value),readOnly);
+  }
+  const snapshot=protectTree(candidate);
+  if(typeof review!=="function"||review(snapshot)!==true||mutationAttempted)
+    throw Error("Style Studio: runtime and NO NOSE review required");
   return Object.freeze({operation:exists?"replace":"insert",owner,id,raw:commitRaw,slotsAfter:ids.size+(exists?0:1)});
 }
 
