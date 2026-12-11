@@ -66,3 +66,38 @@ resetStorageBtn.onclick=()=>{
  if(!committed)return;
  clearTimeout(saveTimer);saveTimer=null;unlockRecovery();toast('Autosave diaktifkan kembali.','success');
 };
+
+// Style Studio SS1 — authoritative persistence contract v1.
+function createStyleStudioStorage(model,authoritativeService=null){
+  // SS1 contract only. No localStorage fallback and no account/plan claims from caller.
+  // Service authenticates the session and derives owner, plan and namespace server-side.
+  // A single transaction validates/reviews candidate, checks ownership and quota,
+  // writes atomically, and returns the committed result. Client never selects owner/plan.
+  function requireService(){if(!authoritativeService||typeof authoritativeService.listOwned!=="function"||typeof authoritativeService.transactStyle!=="function")throw Error("Style Studio: authoritative account storage unavailable");}
+  async function list(){requireService();return authoritativeService.listOwned();}
+  async function save(raw){
+    requireService();const candidate=model.parse(raw);
+    // No execution or approval inferred from a parse. Service must independently
+    // parse the canonical raw JSON, enforce quota/ownership and trusted NO NOSE review.
+    return authoritativeService.transactStyle({operation:"save",raw:JSON.stringify(candidate)});
+  }
+  return Object.freeze({list,save});
+}
+function planStyleStudioSave(model,state,raw,review){
+  // Pure reference policy for use INSIDE a serialized server transaction.
+  // state and review must originate from authenticated, trusted server code.
+  // Never expose this planner directly as an endpoint or accept state/review from clients.
+  if(!state||typeof state.owner!=="string"||!state.owner||!Array.isArray(state.records))throw Error("Style Studio: invalid authoritative state");
+  const quota=model.quota(state.plan);if(!quota)throw Error("Style Studio: membership required");
+  const candidate=model.parse(raw),ids=new Set();
+  for(const r of state.records){
+    if(!r||r.owner!==state.owner||!model.personalId(r.id)||ids.has(r.id))throw Error("Style Studio: namespace conflict");
+    ids.add(r.id);
+  }
+  const exists=ids.has(candidate.id);
+  if(!exists&&ids.size>=quota)throw Error("Style Studio: quota reached");
+  if(typeof review!=="function"||review(candidate)!==true)throw Error("Style Studio: runtime and NO NOSE review required");
+  // Re-parse canonical original rather than trusting mutation by a review callback.
+  const clean=model.parse(raw);
+  return Object.freeze({operation:exists?"replace":"insert",owner:state.owner,id:clean.id,raw:JSON.stringify(clean),slotsAfter:ids.size+(exists?0:1)});
+}
