@@ -25,3 +25,4 @@ js/storage.js — v1
 js/narration.js — v1
 js/demos.js — v1
 js/environment.js — v1
+dist/index.html — v1
