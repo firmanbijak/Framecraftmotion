@@ -26,57 +26,249 @@ const sfCopyBatch=$('copyBatch').onclick;$('copyBatch').onclick=function(){try{r
 const sfPasteBatch=$('pasteBatch').onclick;$('pasteBatch').onclick=function(){try{requireStyleReady();return sfPasteBatch();}catch(e){batchStatus(e.message,true);toast(e.message,'error');}};
 const sfImportBatch=importBatch;importBatch=function(...args){requireStyleReady();return sfImportBatch(...args);};
 const sfEnv=$('envCopy').onclick;$('envCopy').onclick=function(){if(!styleActive())return sfEnv();try{let st=resolvedSettings(),[a,z]=bounds();copyAction('Create ONE background image only, no characters/text/watermark, aspect ratio '+project.ratio+'. Match the locked profile, camera and environmental lighting. '+dnaText(st)+' Scene context: '+JSON.stringify(project.scenes.slice(a,z).map(s=>s.description)),'Salin prompt background');}catch(e){toast(e.message,'error');}};
-const gallery=document.createElement('section');gallery.className='section panel sf-gallery';gallery.setAttribute('aria-label','Template gaya animasi');gallery.innerHTML='<div class="sf-head"><div><strong>01 / Template gaya</strong><p class="note">Pilih identitas visual sebelum membuat ide. Template video tetap mengatur struktur cerita.</p></div></div><div id="sfCards" class="sf-cards" role="group" aria-label="Pilih template gaya"></div><p id="sfStatus" class="note" aria-live="polite"></p><button id="sfEnable" type="button" hidden>Aktifkan Style-First (perlu storyboard baru)</button>';
+
+const gallery=document.createElement('section');
+gallery.className='section panel sf-gallery';
+gallery.setAttribute('aria-label','Galeri gaya Framecraft');
+gallery.innerHTML=[
+ '<div class="sf-head"><div><div class="micro">FRAMECRAFT STYLE STUDIO</div><h2>Pilih gaya</h2><p class="note">Jelajahi template bawaan dan pilih identitas visual untuk proyek ini.</p></div><button id="sfClose" class="sf-close" type="button" aria-label="Tutup galeri gaya">×</button></div>',
+ '<div id="sfLegacyNotice" class="sf-legacy" hidden>Proyek lama ini belum memakai katalog gaya. Aktifkan katalog untuk memilih template bawaan.</div>',
+ '<div id="sfPickerContent">',
+  '<div class="sf-top">',
+   '<div class="sf-preview-column"><div class="sf-preview-label"><span>PREVIEW 9:16</span><span id="sfPreviewMode">VISUAL STATIS</span></div><div id="sfPreviewStage" class="sf-preview-stage"><div id="sfStaticPreview" class="sf-static-preview"></div></div><p id="sfPreviewNote" class="note sf-preview-note" aria-live="polite"></p></div>',
+   '<aside class="sf-detail" aria-live="polite"><span id="sfCategory" class="sf-category"></span><h3 id="sfName"></h3><p id="sfDesc" class="sf-desc"></p><div class="sf-meta"><span>Jenis visual</span><strong id="sfVisualType"></strong></div><div class="sf-meta"><span>Saran model</span><strong id="sfModels"></strong></div><div class="sf-meta"><span>Arah palet</span><strong id="sfPalette"></strong></div><div class="sf-meta"><span>Status preview</span><strong id="sfRenderStatus"></strong></div><div class="sf-meta"><span>Audio gaya</span><strong id="sfAudioStatus"></strong></div></aside>',
+  '</div>',
+  '<div class="sf-tools"><label class="sf-search"><span class="sf-sr-only">Cari gaya</span><input id="sfSearch" type="search" placeholder="Cari nama, kategori, atau model…" autocomplete="off"></label><div id="sfTabs" class="sf-tabs" role="group" aria-label="Kategori gaya"></div></div>',
+  '<div id="sfCards" class="sf-cards" role="list" aria-label="Template gaya"></div><p id="sfEmpty" class="note sf-empty" hidden>Tidak ada gaya yang cocok. Ubah kata pencarian atau kategori.</p>',
+ '</div>',
+ '<div id="sfSticky" class="sf-sticky"><span id="sfPickHint" class="note"></span><button id="sfApply" class="primary" type="button">Pakai gaya ini</button></div>',
+ '<p id="sfStatus" class="note sf-status" aria-live="polite"></p><button id="sfEnable" class="primary" type="button" hidden>Aktifkan katalog gaya</button>'
+].join('');
 $('creativeBrief').closest('section').before(gallery);
-const sfCss=document.createElement('style');sfCss.textContent='.sf-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:12px}.sf-card{display:flex;flex-direction:column;text-align:left;gap:6px;padding:7px!important;min-width:0;white-space:normal;border:1px solid var(--line,#363c44);border-radius:12px;background:#20242b;color:inherit;cursor:pointer}.sf-card[aria-pressed="true"]{outline:2px solid #c3f47a;outline-offset:-2px}.sf-card svg{display:block;width:100%;height:auto;border-radius:7px}.sf-card strong{font-size:13px;line-height:1.3}.sf-card small{font-size:11px;color:#aab3be;line-height:1.35}.sf-card:disabled{opacity:.46;cursor:not-allowed}.sf-gallery .note{margin:8px 0 0}.sf-head strong{font-size:15px}@media(max-width:650px){.sf-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}';document.head.append(sfCss);
+const styleGalleryOpen=document.createElement('button');
+styleGalleryOpen.type='button';
+styleGalleryOpen.className='sf-open';
+styleGalleryOpen.textContent='Buka galeri gaya';
+styleGalleryOpen.hidden=true;
+gallery.before(styleGalleryOpen);
+const sfCss=document.createElement('style');
+sfCss.textContent=[
+'.sf-gallery{position:relative;min-width:0}',
+'.sf-gallery[hidden],.sf-open[hidden]{display:none!important}',
+'.sf-head{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;margin-bottom:18px}',
+'.sf-head h2{margin:3px 0;font-size:21px}',
+'.sf-head .note{margin:4px 0 0}',
+'.sf-close{flex:none;width:40px;min-width:40px;height:40px;padding:0;font-size:24px;line-height:1;border-radius:50%}',
+'.sf-legacy{padding:14px;margin:8px 0 14px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}',
+'.sf-top{display:grid;grid-template-columns:minmax(210px,.82fr) minmax(0,1.18fr);gap:18px;align-items:stretch;margin-bottom:20px}',
+'.sf-preview-column{min-width:0}',
+'.sf-preview-label{display:flex;justify-content:space-between;gap:8px;margin:0 0 8px;font-size:10px;font-weight:750;letter-spacing:.09em;color:var(--muted)}',
+'.sf-preview-stage{width:100%;max-width:320px;aspect-ratio:9/16;max-height:570px;margin:0 auto;position:relative;overflow:hidden;border:1px solid var(--line);border-radius:12px;background:#090b10;display:grid;place-items:center}',
+'.sf-static-preview,.sf-video-wrap{width:100%;height:100%;min-width:0;min-height:0}',
+'.sf-static-preview svg,.sf-static-preview img{display:block;width:100%;height:100%;object-fit:contain}',
+'.sf-video-wrap video{display:block;width:100%;height:100%;object-fit:contain;background:#08090c}',
+'.sf-preview-note{max-width:320px;margin:7px auto 0;font-size:11px}',
+'.sf-detail{min-width:0;padding:18px;border:1px solid var(--line);border-radius:12px;background:var(--surface);display:flex;flex-direction:column;gap:10px}',
+'.sf-category{align-self:flex-start;padding:4px 8px;border-radius:20px;background:var(--selected,var(--control));color:var(--accent);font-size:10px;font-weight:750;letter-spacing:.06em;text-transform:uppercase}',
+'.sf-detail h3{font-size:23px;line-height:1.2;margin:0}',
+'.sf-desc{margin:0;color:var(--muted);line-height:1.55}',
+'.sf-meta{display:grid;grid-template-columns:minmax(90px,.7fr) minmax(0,1.3fr);gap:10px;padding-top:9px;border-top:1px solid var(--line);font-size:12px}',
+'.sf-meta span{color:var(--muted)}',
+'.sf-meta strong{font-weight:600;overflow-wrap:anywhere}',
+'.sf-tools{display:grid;gap:12px;margin:16px 0 12px}',
+'.sf-search input{width:100%;min-height:42px;padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--text)}',
+'.sf-tabs{display:flex;gap:7px;overflow-x:auto;padding:2px 2px 8px;scrollbar-width:thin}',
+'.sf-tab{display:inline-flex;flex:none;align-items:center;gap:7px;min-height:36px;padding:7px 11px;border:1px solid var(--line);border-radius:22px;background:var(--surface);color:var(--text);font-size:12px;white-space:nowrap}',
+'.sf-tab[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--ink);font-weight:750}',
+'.sf-tab-count{font-variant-numeric:tabular-nums;opacity:.8}',
+'.sf-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}',
+'.sf-card{display:flex;flex-direction:column;gap:8px;min-width:0;padding:9px!important;text-align:left;white-space:normal;background:var(--surface);border:1px solid var(--line);border-radius:11px;color:var(--text);cursor:pointer}',
+'.sf-card[aria-pressed=true]{border:2px solid var(--accent);padding:8px!important;background:var(--selected)}',
+'.sf-card:disabled{opacity:.45;cursor:not-allowed}',
+'.sf-thumb{position:relative;display:grid;place-items:center;aspect-ratio:9/10;overflow:hidden;border-radius:7px;background:#10141d}',
+'.sf-thumb img,.sf-thumb svg{display:block;width:100%;height:100%;object-fit:cover}',
+'.sf-card strong{font-size:13px;line-height:1.3;overflow-wrap:anywhere}',
+'.sf-card small{font-size:11px;line-height:1.35;color:var(--muted)}',
+'.sf-card-kind{font-size:9px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--accent)}',
+'.sf-empty{padding:18px;text-align:center;border:1px dashed var(--line);border-radius:10px}',
+'.sf-sticky{position:sticky;bottom:0;z-index:5;display:flex;justify-content:space-between;align-items:center;gap:14px;margin:18px -2px -2px;padding:12px 2px 4px;background:linear-gradient(180deg,transparent,var(--panel) 24%)}',
+'.sf-sticky button{flex:none;min-width:170px}',
+'.sf-pick-hint{min-width:0}',
+'.sf-status{margin:8px 0 0}',
+'.sf-open{margin:0 0 12px}',
+'.sf-sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}',
+'@media(max-width:760px){.sf-top{grid-template-columns:minmax(0,1fr);gap:12px}.sf-preview-stage{max-width:250px;max-height:445px}.sf-detail{padding:14px}.sf-detail h3{font-size:20px}}',
+'@media(max-width:520px){.sf-cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.sf-card{padding:7px!important}.sf-card[aria-pressed=true]{padding:6px!important}.sf-sticky{align-items:stretch;flex-direction:column;gap:8px}.sf-sticky button{width:100%}.sf-meta{grid-template-columns:90px minmax(0,1fr)}}'
+].join('');
+document.head.append(sfCss);
 const arts={Otomatis:'<rect width="160" height="94" fill="#24332c"/><path d="M80 12L88 37L113 46L88 55L80 82L72 55L47 46L72 37Z" fill="#c3f47a"/><circle cx="125" cy="22" r="6" fill="#81ad86"/><circle cx="36" cy="68" r="4" fill="#81ad86"/>','livingtoon-classic@1':'<rect width="160" height="94" fill="#c8af86"/><rect y="67" width="160" height="27" fill="#a18463"/><rect x="12" y="9" width="42" height="46" rx="4" fill="#8db7b8"/><path d="M33 9V55M12 32H54" stroke="#f1e4c9" stroke-width="3"/><g stroke="#24272c" stroke-width="2.3" stroke-linecap="round"><path d="M76 62L72 88M90 62L99 88M73 54L58 68L47 59M95 55L106 64L117 54" fill="none"/><path d="M73 50Q84 44 95 50L99 74H70Z" fill="#659e73"/><circle cx="84" cy="31" r="25" fill="#fff7e5"/><path d="M69 25Q74 18 79 25M89 25Q94 18 99 25M74 38Q84 49 95 38" fill="none"/><ellipse cx="75" cy="29" rx="2" ry="4"/><ellipse cx="94" cy="29" rx="2" ry="4"/></g>','livingtoon-cinematic@1':'<rect width="160" height="94" fill="#162638"/><path d="M0 9L48 23V94H0M160 0L118 28V94H160" fill="#243745"/><path d="M48 94L78 43L118 94" fill="#53606a"/><circle cx="125" cy="25" r="20" fill="#f4ad63" opacity=".15"/><rect x="121" y="10" width="8" height="18" rx="2" fill="#f6c078"/><g stroke="#10191f" stroke-width="2.3" stroke-linecap="round"><path d="M72 63L65 88M85 63L91 88M68 56L56 69M89 56L100 70" fill="none"/><path d="M68 51L88 51L93 73H66Z" fill="#e5ddd0"/><circle cx="78" cy="34" r="23" fill="#d8dbe1"/><path d="M56 28Q55 4 79 6Q97 7 101 27L116 29L94 33Z" fill="#9f6c45"/><ellipse cx="85" cy="35" rx="2" ry="3.5"/><path d="M83 45Q88 48 93 44" fill="none"/></g>','motion-graphics@1':'<rect width="160" height="94" fill="#1e2840"/><circle cx="130" cy="24" r="20" fill="#b3e17e"/><path d="M12 77L55 38L83 66L112 40" stroke="#f7ac71" stroke-width="7" fill="none" stroke-linejoin="round"/><rect x="12" y="13" width="75" height="8" rx="4" fill="#f1eee6"/><rect x="12" y="25" width="48" height="5" rx="2" fill="#8e9cba"/>'};
-function changeStyle(id){if(!validStyleProfile(id))return;if(preflight||exportController||frameCheckController)return toast('Selesaikan render/ekspor dahulu.');if(styleRequested()===id)return;const hasWork=project.storyboardImported||project.scenes.some(s=>s.code.trim()||s.description.trim());if(hasWork&&!confirm('Ganti template gaya? Storyboard dan animasi harus dibuat ulang. Backup proyek lama jika ingin menyimpannya.'))return;C().styleProfile=id;C().styleNeedsStoryboard=hasWork;C().autoLockSignature='';C().effective={};C().ideasSignature='';ideaRequest=storyRequest=null;copiedTarget=null;resetRepair();pause();clearReadyVideo();creativeChanged();refreshCreative();updateVideoSummary();}
-gallery.querySelector('.sf-head').style.cssText='display:flex;justify-content:space-between;gap:10px;align-items:center';
-
-gallery.querySelector('.sf-head').style.flexWrap='wrap';
-
+function changeStyle(id){
+ if(!validStyleProfile(id))return;
+ if(preflight||exportController||frameCheckController)return toast('Selesaikan render/ekspor dahulu.');
+ if(styleRequested()===id)return;
+ const hasWork=project.storyboardImported||project.scenes.some(s=>s.code.trim()||s.description.trim());
+ if(hasWork&&!confirm('Ganti template gaya? Storyboard dan animasi harus dibuat ulang. Backup proyek lama jika ingin menyimpannya.'))return;
+ C().styleProfile=id;C().styleNeedsStoryboard=hasWork;C().autoLockSignature='';C().effective={};C().ideasSignature='';ideaRequest=storyRequest=null;copiedTarget=null;resetRepair();pause();clearReadyVideo();creativeChanged();refreshCreative();updateVideoSummary();
+}
 const stylePreviewWrap=document.createElement('div');
-stylePreviewWrap.hidden=true;stylePreviewWrap.style.cssText='margin-top:12px';
+stylePreviewWrap.className='sf-video-wrap';
+stylePreviewWrap.hidden=true;
 const stylePreviewVideo=document.createElement('video');
-stylePreviewVideo.muted=true;stylePreviewVideo.loop=true;stylePreviewVideo.playsInline=true;stylePreviewVideo.controls=true;stylePreviewVideo.preload='metadata';
-stylePreviewVideo.style.cssText='display:block;width:100%;max-width:420px;background:#111;border-radius:8px';
-const stylePreviewNote=document.createElement('p');stylePreviewNote.className='note';
-stylePreviewWrap.append(stylePreviewVideo,stylePreviewNote);
-$('sfCards').after(stylePreviewWrap);
-// A single inline media element owns the decoder; load() aborts outstanding play requests.
+stylePreviewVideo.muted=true;
+stylePreviewVideo.loop=true;
+stylePreviewVideo.playsInline=true;
+stylePreviewVideo.controls=true;
+stylePreviewVideo.preload='metadata';
+stylePreviewWrap.append(stylePreviewVideo);
+$('sfPreviewStage').append(stylePreviewWrap);
+const staticPreview=$('sfStaticPreview');
 const stylePreviewMotion=matchMedia('(prefers-reduced-motion: reduce)');
 let stylePreviewPageActive=true,stylePreviewManualPause=false,stylePreviewAutoAttempted=false,stylePreviewExportBusy=false;
-function stylePreviewAllowed(){return stylePreviewPageActive&&uxStep===0&&styleActive()&&!document.hidden&&!exportController&&!stylePreviewExportBusy;}
+let pendingStyleId=styleRequested()||STYLE_AUTO,lastCommittedStyleId=styleRequested();
+let activeStyleCategory='Semua',styleSearchValue='';
+function stylePreviewAllowed(){return stylePreviewPageActive&&uxStep===0&&styleActive()&&!gallery.hidden&&!document.hidden&&!exportController&&!stylePreviewExportBusy;}
 function releaseStylePreview(){
  const hadSource=stylePreviewVideo.hasAttribute('src');
  stylePreviewWrap.hidden=true;stylePreviewAutoAttempted=false;
  stylePreviewVideo.pause();
  if(hadSource){stylePreviewVideo.removeAttribute('src');stylePreviewVideo.load();}
 }
-stylePreviewVideo.addEventListener('pause',()=>{if(stylePreviewAllowed()&&!stylePreviewWrap.hidden&&stylePreviewVideo.hasAttribute('src')&&stylePreviewVideo.readyState>0&&stylePreviewVideo.paused)stylePreviewManualPause=true;});
-stylePreviewVideo.addEventListener('play',()=>{if(!stylePreviewAllowed()||stylePreviewWrap.hidden||!stylePreviewVideo.hasAttribute('src')){releaseStylePreview();return;}if(!stylePreviewVideo.paused){stylePreviewManualPause=false;stylePreviewAutoAttempted=true;}});
+stylePreviewVideo.addEventListener('pause',()=>{
+ if(stylePreviewAllowed()&&!stylePreviewWrap.hidden&&stylePreviewVideo.hasAttribute('src')&&stylePreviewVideo.readyState>0&&stylePreviewVideo.paused)stylePreviewManualPause=true;
+});
+stylePreviewVideo.addEventListener('play',()=>{
+ if(!stylePreviewAllowed()||stylePreviewWrap.hidden||!stylePreviewVideo.hasAttribute('src')){releaseStylePreview();return;}
+ if(!stylePreviewVideo.paused){stylePreviewManualPause=false;stylePreviewAutoAttempted=true;}
+});
 function showStylePreview(id,autoplay=true){
  const src=id==='livingtoon-classic@2'?classicPreviewVideo:id==='livingtoon-cinematic@2'?cinematicPreviewVideo:'';
- if(!src||!stylePreviewAllowed()){releaseStylePreview();return;}
+ if(!src||!stylePreviewAllowed()){releaseStylePreview();return false;}
  if(stylePreviewVideo.getAttribute('src')!==src){
-  // Retain a user's pause across refresh/switch; never resume merely on gallery rebuild.
   if(stylePreviewVideo.hasAttribute('src')&&stylePreviewVideo.readyState>0&&stylePreviewVideo.paused&&stylePreviewAutoAttempted)stylePreviewManualPause=true;
   releaseStylePreview();stylePreviewVideo.src=src;
  }
  stylePreviewWrap.hidden=false;
- stylePreviewNote.textContent=id==='livingtoon-classic@2'?'Preview aktual LivingToon Classic — demo 9 detik dari renderer Classic. Hasil AI bisa berbeda.':'Preview aktual LivingToon Cinematic — demo procedural 9 detik; bukan latar fotografis. Background impor opsional.';
+ $('sfPreviewNote').textContent=id==='livingtoon-classic@2'?'Demo video bawaan 9 detik. Pratinjau dibisukan.':'Demo video procedural bawaan 9 detik. Pratinjau dibisukan; bukan latar fotografis.';
  if(autoplay&&!stylePreviewMotion.matches&&!stylePreviewManualPause&&!stylePreviewAutoAttempted){stylePreviewAutoAttempted=true;stylePreviewVideo.play().catch(()=>{});}
+ return true;
+}
+function renderStylePreview(id,autoplay=true){
+ if(!stylePreviewAllowed()){releaseStylePreview();staticPreview.hidden=true;return;}
+ if(showStylePreview(id,autoplay)){staticPreview.hidden=true;$('sfPreviewMode').textContent='VIDEO DEMO';return;}
+ staticPreview.hidden=false;stylePreviewWrap.hidden=true;
+ const cover=id==='livingtoon-classic@2'?classicCover:id==='livingtoon-cinematic@2'?cinematicCover:'';
+ if(cover)staticPreview.innerHTML='<img alt="Cover statis '+(id==='livingtoon-classic@2'?'LivingToon Classic':'LivingToon Cinematic')+'" src="'+cover+'">';
+ else staticPreview.innerHTML='<svg viewBox="0 0 160 284" role="img" aria-label="Ilustrasi statis gaya"><rect width="160" height="284" fill="#111827"/><g transform="translate(0 95)">'+(arts[id]||arts[STYLE_AUTO])+'</g></svg>';
+ $('sfPreviewMode').textContent='VISUAL STATIS';
+ $('sfPreviewNote').textContent=id===STYLE_AUTO?'Mode otomatis. Tampilan gaya ditentukan saat ide atau storyboard dibuat.':'Preview visual statis. Demo video hidup untuk gaya ini belum tersedia.';
 }
 stylePreviewMotion.addEventListener('change',e=>{if(e.matches)stylePreviewVideo.pause();});
-document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseStylePreview();else if(stylePreviewAllowed())showStylePreview(styleRequested(),false);});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseStylePreview();else if(stylePreviewAllowed())renderStylePreview(pendingStyleId,false);});
 window.addEventListener('pagehide',()=>{stylePreviewPageActive=false;releaseStylePreview();});
-window.addEventListener('pageshow',()=>{stylePreviewPageActive=true;if(stylePreviewAllowed())showStylePreview(styleRequested(),false);});
-const stylePreviewStep=goStep;goStep=function(n,focus=true){try{return stylePreviewStep(n,focus);}finally{if(uxStep!==0)releaseStylePreview();}};
-const stylePreviewBusy=setExportBusy;setExportBusy=function(b){stylePreviewExportBusy=!!b;if(b)releaseStylePreview();return stylePreviewBusy(b);};
-
-function renderStyleGallery(){let active=styleActive(),r=$('sfCards');r.hidden=!active;$('sfEnable').hidden=active;$('style').disabled=active;$('style').closest('.field').hidden=active;if(active)$('custom-style-wrap').hidden=true;let chosen=styleRequested(),locked=currentAutoLock()?C().effective.styleProfile:null;r.replaceChildren();if(active){for(let id of [STYLE_AUTO,...Object.keys(STYLE_PROFILES).filter(k=>!['livingtoon-classic@1','livingtoon-cinematic@1'].includes(k)||chosen===k||locked===k)]){let p=STYLE_PROFILES[id],b=document.createElement('button');b.type='button';b.className='sf-card';b.setAttribute('aria-pressed',String(chosen===id));b.disabled=!!p&&!profileAllowed(p,C().character)&&chosen!==id;b.innerHTML='<svg aria-hidden="true" viewBox="0 0 160 94">'+arts[id]+'</svg><strong></strong><small></small>';if(['livingtoon-classic@2','livingtoon-cinematic@2'].includes(id)){let img=document.createElement('img');img.src=id==='livingtoon-classic@2'?classicCover:cinematicCover;img.alt=p.name+' — frame hasil render';img.style.cssText='width:100%;aspect-ratio:160/94;object-fit:cover;border-radius:7px;display:block';b.querySelector('svg').replaceWith(img);}b.querySelector('strong').textContent=p?.name||'Otomatis';b.querySelector('small').textContent=p?.tag||'AI memilih dari katalog';b.onclick=()=>{changeStyle(id);if(styleRequested()===id)showStylePreview(id);};b.onmouseenter=()=>showStylePreview(id);b.onfocus=()=>showStylePreview(id);b.onmouseleave=()=>showStylePreview(styleRequested(),false);b.onblur=()=>showStylePreview(styleRequested(),false);r.append(b);}}let name=STYLE_PROFILES[locked||chosen]?.name;let incompatible=active&&chosen!==STYLE_AUTO&&!profileChoices().includes(chosen);$('sfStatus').textContent=!active?'Proyek legacy — gaya lama dipertahankan. Aktifkan jika ingin memakai katalog baru.':incompatible?'Karakter tidak kompatibel dengan gaya terpilih. Ubah salah satunya.':(locked?'Terkunci: '+name+' · '+locked:name?'Dipilih: '+name:'Otomatis — ditentukan saat ide/storyboard, lalu dikunci.')+(['livingtoon-classic@2','livingtoon-cinematic@2'].includes(locked||chosen)?' · Official style: cover dari render asli; benchmark artistik masih terbuka.':' · Profil lain: cover ilustrasi konsep.')+(C().styleNeedsStoryboard?' Storyboard baru diperlukan.':'');showStylePreview(active?styleRequested():null,false);}
-$('sfEnable').onclick=()=>changeStyle(STYLE_AUTO);
-const sfRefresh=refreshCreative;refreshCreative=function(){sfRefresh();renderStyleGallery();};
+window.addEventListener('pageshow',()=>{stylePreviewPageActive=true;if(stylePreviewAllowed())renderStylePreview(pendingStyleId,false);});
+const stylePreviewStep=goStep;
+goStep=function(n,focus=true){try{return stylePreviewStep(n,focus);}finally{if(uxStep!==0)releaseStylePreview();}};
+const stylePreviewBusy=setExportBusy;
+setExportBusy=function(b){stylePreviewExportBusy=!!b;if(b)releaseStylePreview();return stylePreviewBusy(b);};
+function styleGalleryIds(){
+ const chosen=styleRequested(),locked=currentAutoLock()?C().effective.styleProfile:null;
+ return [STYLE_AUTO,...Object.keys(STYLE_PROFILES).filter(k=>!['livingtoon-classic@1','livingtoon-cinematic@1'].includes(k)||chosen===k||locked===k)];
+}
+function styleCategory(id){
+ if(id===STYLE_AUTO)return 'Otomatis';
+ const kind=STYLE_PROFILES[id]?.style;
+ return kind==='Flat vector'?'Ilustratif':kind==='Cinematic 2D'?'Sinematik':'Grafis';
+}
+function styleInfo(id){
+ if(id===STYLE_AUTO)return {name:'Otomatis',style:'Mode otomatis',tag:'AI memilih identitas visual berdasarkan ide dan storyboard.',models:'Ditentukan AI',palette:'Disesuaikan dengan cerita',category:'Otomatis'};
+ const p=STYLE_PROFILES[id];
+ return {name:p.name,style:p.style,tag:p.tag,models:p.characterTypes.join(' · '),palette:p.dna?.palette||'Tidak tersedia',category:styleCategory(id)};
+}
+function styleHasVideo(id){return id==='livingtoon-classic@2'||id==='livingtoon-cinematic@2';}
+function styleCompatible(id){const p=STYLE_PROFILES[id];return !p||profileAllowed(p,C().character);}
+function renderStyleTabs(ids){
+ const tabs=$('sfTabs');tabs.replaceChildren();
+ const categories=['Semua','Ilustratif','Sinematik','Grafis','Otomatis'];
+ const counts={Semua:ids.length};
+ for(const category of categories.slice(1))counts[category]=ids.filter(id=>styleCategory(id)===category).length;
+ if(!counts[activeStyleCategory])activeStyleCategory='Semua';
+ for(const category of categories){
+  if(category!=='Semua'&&!counts[category])continue;
+  const b=document.createElement('button');b.type='button';b.className='sf-tab';b.setAttribute('aria-pressed',String(activeStyleCategory===category));
+  const label=document.createElement('span');label.textContent=category;
+  const count=document.createElement('span');count.className='sf-tab-count';count.textContent=String(counts[category]);
+  b.append(label,count);b.onclick=()=>{activeStyleCategory=category;renderStyleGallery();};tabs.append(b);
+ }
+}
+function renderStyleCards(ids){
+ const grid=$('sfCards');grid.replaceChildren();
+ const term=styleSearchValue;
+ const visible=ids.filter(id=>{
+  const info=styleInfo(id),p=STYLE_PROFILES[id];
+  const categoryMatch=activeStyleCategory==='Semua'||styleCategory(id)===activeStyleCategory;
+  const haystack=[id,info.name,info.style,info.tag,info.models,info.palette].join(' ').toLocaleLowerCase('id');
+  return categoryMatch&&(!term||haystack.includes(term));
+ });
+ for(const id of visible){
+  const info=styleInfo(id),b=document.createElement('button');b.type='button';b.className='sf-card';b.setAttribute('aria-pressed',String(id===pendingStyleId));b.setAttribute('aria-label','Pilih '+info.name);
+  b.disabled=!styleCompatible(id)&&id!==pendingStyleId;
+  const thumb=document.createElement('div');thumb.className='sf-thumb';
+  const cover=id==='livingtoon-classic@2'?classicCover:id==='livingtoon-cinematic@2'?cinematicCover:'';
+  if(cover){const img=document.createElement('img');img.src=cover;img.alt='';thumb.append(img);}
+  else thumb.innerHTML='<svg viewBox="0 0 160 94" aria-hidden="true">'+(arts[id]||arts[STYLE_AUTO])+'</svg>';
+  const kind=document.createElement('small');kind.className='sf-card-kind';kind.textContent=styleHasVideo(id)?'Video demo':'Preview statis';
+  const title=document.createElement('strong');title.textContent=info.name;
+  const sub=document.createElement('small');sub.textContent=info.category+' · '+info.style;
+  b.append(thumb,kind,title,sub);
+  b.onclick=()=>{pendingStyleId=id;renderStyleGallery();renderStylePreview(id,true);};
+  grid.append(b);
+ }
+ $('sfEmpty').hidden=visible.length!==0;
+ $('sfCards').hidden=visible.length===0;
+}
+function closeStyleGallery(){
+ gallery.hidden=true;styleGalleryOpen.hidden=false;releaseStylePreview();
+ const current=styleRequested()||STYLE_AUTO;styleGalleryOpen.textContent='Ubah gaya · '+styleInfo(current).name;
+}
+function renderStyleGallery(){
+ const committed=styleRequested();
+ if(committed!==lastCommittedStyleId){lastCommittedStyleId=committed;pendingStyleId=committed||STYLE_AUTO;}
+ const active=styleActive();
+ $('style').disabled=active;$('style').closest('.field').hidden=active;
+ $('sfPickerContent').hidden=!active;$('sfSticky').hidden=!active;$('sfLegacyNotice').hidden=active;$('sfEnable').hidden=active;
+ styleGalleryOpen.textContent='Ubah gaya · '+styleInfo(committed||STYLE_AUTO).name;
+ if(!active){$('sfStatus').textContent='Proyek legacy — katalog gaya belum diaktifkan.';releaseStylePreview();return;}
+ const ids=styleGalleryIds();
+ if(!ids.includes(pendingStyleId))pendingStyleId=committed||STYLE_AUTO;
+ const info=styleInfo(pendingStyleId);
+ $('sfCategory').textContent=info.category;
+ $('sfName').textContent=info.name;
+ $('sfDesc').textContent=info.tag;
+ $('sfVisualType').textContent=info.style;
+ $('sfModels').textContent=info.models;
+ $('sfPalette').textContent=info.palette;
+ $('sfRenderStatus').textContent=styleHasVideo(pendingStyleId)?'Demo video bawaan tersedia (9 detik).':'Preview statis; demo hidup belum tersedia.';
+ $('sfAudioStatus').textContent='INCOMPLETE / WARNING — belum ada SFX terverifikasi.';
+ $('sfPickHint').textContent='Pilihan sementara: '+info.name+'. Gaya proyek saat ini: '+styleInfo(committed||STYLE_AUTO).name+'.';
+ $('sfApply').disabled=pendingStyleId===committed||!styleCompatible(pendingStyleId);
+ $('sfStatus').textContent='Template bawaan Framecraft bersifat baca/pakai saja. Pemilihan belum mengubah proyek sampai tombol “Pakai gaya ini” ditekan.';
+ renderStyleTabs(ids);renderStyleCards(ids);
+ if(!gallery.hidden)renderStylePreview(pendingStyleId,true);
+}
+$('sfSearch').addEventListener('input',()=>{styleSearchValue=$('sfSearch').value.trim().toLocaleLowerCase('id');renderStyleCards(styleGalleryIds());});
+$('sfClose').onclick=closeStyleGallery;
+styleGalleryOpen.onclick=()=>{gallery.hidden=false;styleGalleryOpen.hidden=true;renderStyleGallery();renderStylePreview(pendingStyleId,true);};
+$('sfEnable').onclick=()=>{changeStyle(STYLE_AUTO);if(styleActive()){pendingStyleId=STYLE_AUTO;lastCommittedStyleId=STYLE_AUTO;renderStyleGallery();}};
+$('sfApply').onclick=()=>{
+ const target=pendingStyleId;
+ if(target===styleRequested()||!styleCompatible(target))return;
+ changeStyle(target);
+ if(styleRequested()===target){lastCommittedStyleId=target;pendingStyleId=target;closeStyleGallery();}
+ else{pendingStyleId=styleRequested()||STYLE_AUTO;renderStyleGallery();}
+};
+const sfRefresh=refreshCreative;
+refreshCreative=function(){sfRefresh();renderStyleGallery();};
 renderStyleGallery();
+
 
 
