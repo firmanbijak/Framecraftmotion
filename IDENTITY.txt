@@ -25,7 +25,7 @@ js/storage.js — v7
 js/narration.js — v1
 js/demos.js — v1
 js/environment.js — v1
-dist/index.html — v10
+dist/index.html — v11
 docs/style-studio/ss1-policy.md — v3
 
 qa/ss1/qa.html — v3
