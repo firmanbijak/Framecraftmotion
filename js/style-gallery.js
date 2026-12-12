@@ -495,9 +495,9 @@ const ss3Launcher=document.createElement('button');ss3Launcher.type='button';ss3
 const ss3Panel=document.createElement('section');ss3Panel.className='section panel ss3-panel';ss3Panel.hidden=true;ss3Panel.setAttribute('aria-label','Pembuatan gaya dengan AI');
 ss3Panel.innerHTML='<div class="ss3-head"><div><div class="micro">STYLE STUDIO · SS3</div><h2>Buat gaya dari ide singkat</h2><p class="note">Isi nama dan ide saja. Prompt disalin ke AI eksternal pilihanmu.</p></div><button id="ss3Close" type="button" aria-label="Tutup">×</button></div><label>Nama gaya<input id="ss3Name" maxlength="120" autocomplete="off" placeholder="Contoh: Kota Neon"></label><label>Ide (maks. 2 baris)<textarea id="ss3Idea" rows="2" placeholder="Ceritakan gaya yang ingin dibuat…"></textarea></label><div class="ss3-actions"><button id="ss3Compile" class="primary" type="button">Kembangkan dengan AI</button><button id="ss3Copy" type="button" disabled>Salin prompt</button><button id="ss3Paste" type="button" disabled>Tempel & proses</button></div><label>Prompt siap salin<textarea id="ss3Prompt" rows="8" readonly></textarea></label><div class="ss3-actions"><button id="ss3Repair" type="button" hidden>Siapkan Repair</button><button id="ss3Enhance" type="button" hidden>Siapkan Enhance</button><button id="ss3Save" type="button" disabled>Simpan gaya</button></div><p id="ss3Candidate" class="note" aria-live="polite">Belum ada kandidat. Demo code tidak pernah dijalankan atau dipreview di SS3.</p><p id="ss3Status" class="note" aria-live="polite">Backend belum tersedia: create/save tetap SERVICE UNAVAILABLE — NOT SAVED. Pattern registry fail-closed; NO NOSE visual REVIEW REQUIRED / NOT RUN.</p>';
 const ss3Css=document.createElement('style');ss3Css.textContent='.ss3-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}.ss3-head h2{margin:4px 0}.ss3-panel label{display:block;margin:12px 0;font-weight:650}.ss3-actions{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}.ss3-actions button:disabled{opacity:.5}.ss3-head button{min-width:40px}.ss3-panel textarea,.ss3-panel input{display:block;width:100%;margin-top:6px;box-sizing:border-box}.ss3-panel textarea{resize:vertical}.ss3-panel #ss3Prompt{font-family:monospace;font-size:12px}';document.head.append(ss3Css);
-function ss3ClosePanel(){if(ss3Panel.hidden)return;ss3RequestEpoch++;ss3Panel.hidden=true;$('ss3Paste').disabled=true;ss3Status('Panel ditutup; proses tempel yang masih berjalan dibatalkan.');}
-styleGalleryOpen.before(ss3Launcher,ss3Panel);ss3Launcher.onclick=()=>{if(ss3Panel.hidden){ss3Panel.hidden=false;$('ss3Name').focus();}else ss3ClosePanel();};$('ss3Close').onclick=ss3ClosePanel;
-for(const id of ['ss3Name','ss3Idea'])$(id).addEventListener('input',()=>{ss3RequestEpoch++;ss3Candidate=null;ss3CompiledPrompt='';$('ss3Prompt').value='';$('ss3Copy').disabled=true;$('ss3Paste').disabled=true;$('ss3Save').disabled=true;$('ss3Repair').hidden=true;$('ss3Enhance').hidden=true;ss3Status('Input berubah; prompt dan kandidat sebelumnya kedaluwarsa.');});
+function ss3ClosePanel(){if(ss3Panel.hidden)return;ss3RequestEpoch++;if(window.FramecraftMediaIntake)window.FramecraftMediaIntake.close();ss3Panel.hidden=true;$('ss3Paste').disabled=true;ss3Status('Panel ditutup; proses tempel yang masih berjalan dibatalkan.');}
+styleGalleryOpen.before(ss3Launcher,ss3Panel);ss3Launcher.onclick=()=>{if(ss3Panel.hidden){ss3Panel.hidden=false;if(window.FramecraftMediaIntake)window.FramecraftMediaIntake.open();$('ss3Name').focus();}else ss3ClosePanel();};$('ss3Close').onclick=ss3ClosePanel;
+for(const id of ['ss3Name','ss3Idea'])$(id).addEventListener('input',()=>{ss3RequestEpoch++;if(window.FramecraftMediaIntake)window.FramecraftMediaIntake.invalidate('Input SS3 berubah. Referensi dan deskripsi sementara dilepas.');ss3Candidate=null;ss3CompiledPrompt='';$('ss3Prompt').value='';$('ss3Copy').disabled=true;$('ss3Paste').disabled=true;$('ss3Save').disabled=true;$('ss3Repair').hidden=true;$('ss3Enhance').hidden=true;ss3Status('Input berubah; prompt dan kandidat sebelumnya kedaluwarsa.');});
 $('ss3Compile').onclick=()=>{try{const p=ss3Compile('create');$('ss3Paste').disabled=false;ss3Status('Prompt siap. Salin ke AI eksternal; Framecraft tidak menghubungi provider langsung.');copyAction(p,'Prompt pembuatan gaya');}catch(e){ss3Status(e.message);}};
 $('ss3Copy').onclick=()=>{if(ss3CompiledPrompt)copyAction(ss3CompiledPrompt,'Prompt pembuatan gaya');};
 $('ss3Paste').onclick=()=>{if(!ss3CompiledPrompt||ss3Panel.hidden)return;const epoch=ss3RequestEpoch;pasteAction('Tempel jawaban AI lengkap',async raw=>{if(epoch!==ss3RequestEpoch||ss3Panel.hidden)return;ss3Process(raw);});};
@@ -505,3 +505,24 @@ $('ss3Repair').onclick=()=>{try{const p=ss3Compile('repair',ss3Diagnostics);$('s
 $('ss3Enhance').onclick=()=>{if(!ss3Candidate)return;try{const p=ss3Compile('enhance');$('ss3Paste').disabled=false;ss3Status('Prompt Enhance siap; kandidat tetap sementara dan perlu review eksplisit.');copyAction(p,'Prompt Enhance');}catch(e){ss3Status(e.message);}};
 $('ss3Save').onclick=()=>ss3Status('SERVICE UNAVAILABLE — NOT SAVED.');
 
+
+function ss4AcceptMediaDescription(raw){
+ if(ss3Panel.hidden)throw Error('Panel SS3 tidak aktif.');
+ if(typeof raw!=='string')throw Error('Deskripsi harus berupa teks.');
+ const text=raw;
+ if(!text.trim())throw Error('Deskripsi kosong.');
+ const bytes=ss3Utf8Bytes(text),lines=text.split(/\r\n|\r|\n/).length;
+ if(bytes>1024||lines>2)throw Error('Deskripsi harus diedit hingga maksimal 1.024 byte UTF-8 dan 2 baris.');
+ if(/[\u0000-\u0009\u000B\u000C\u000E-\u001F\u007F-\u009F\u2028\u2029]/u.test(text))throw Error('Deskripsi mengandung karakter kontrol yang tidak diizinkan.');
+ const idea=$('ss3Idea');
+ if(idea.value.trim()&&!window.confirm('Ide SS3 sudah berisi teks. Ganti dengan deskripsi yang telah kamu tinjau?'))return false;
+ idea.value=text;
+ idea.dispatchEvent(new Event('input',{bubbles:true}));
+ idea.focus();
+ ss3Status('Deskripsi teks diterima ke ide SS3. Lanjutkan secara manual melalui satu pipeline SS3; tidak ada compile, preview, atau save otomatis.');
+ return true;
+}
+if(window.FramecraftMediaIntake&&typeof window.FramecraftMediaIntake.mount==='function'){
+ try{window.FramecraftMediaIntake.mount(ss3Panel,{onAccept:ss4AcceptMediaDescription});}
+ catch(error){ss3Status('Referensi foto/video tidak tersedia. Jalur manual SS3 tetap berfungsi.');}
+}
