@@ -130,8 +130,8 @@ stylePreviewWrap.className='sf-video-wrap';
 stylePreviewWrap.hidden=true;
 const stylePreviewVideo=document.createElement('video');
 function resetStylePreviewAudio(){
- stylePreviewVideo.defaultMuted=true;
- stylePreviewVideo.muted=true;
+ stylePreviewVideo.defaultMuted=false;
+ stylePreviewVideo.muted=false;
  stylePreviewVideo.volume=1;
 }
 resetStylePreviewAudio();
@@ -145,14 +145,16 @@ $('sfPreviewStage').append(stylePreviewWrap);
 const staticPreview=$('sfStaticPreview');
 const stylePreviewMotion=matchMedia('(prefers-reduced-motion: reduce)');
 let stylePreviewPageActive=true,stylePreviewManualPause=false,stylePreviewAutoAttempted=false,stylePreviewExportBusy=false;
+let stylePreviewPlayGeneration=0,stylePreviewPlayNotice='',stylePreviewNoteBase='';
 let pendingStyleId=styleRequested()||STYLE_AUTO,lastCommittedStyleId=styleRequested();
 let activeStyleCategory='Semua',styleSearchValue='';
 function stylePreviewAllowed(){return stylePreviewPageActive&&uxStep===0&&styleActive()&&!gallery.hidden&&!document.hidden&&!exportController&&!stylePreviewExportBusy;}
 function releaseStylePreview(){
  const hadSource=stylePreviewVideo.hasAttribute('src');
  stylePreviewWrap.hidden=true;stylePreviewAutoAttempted=false;
- resetStylePreviewAudio();
+ stylePreviewPlayGeneration++;stylePreviewPlayNotice='';
  stylePreviewVideo.pause();
+ resetStylePreviewAudio();
  if(hadSource){stylePreviewVideo.removeAttribute('src');stylePreviewVideo.load();}
  syncStylePreviewControls();
 }
@@ -161,7 +163,7 @@ stylePreviewVideo.addEventListener('pause',()=>{
 });
 stylePreviewVideo.addEventListener('play',()=>{
  if(!stylePreviewAllowed()||stylePreviewWrap.hidden||!stylePreviewVideo.hasAttribute('src')){releaseStylePreview();return;}
- if(!stylePreviewVideo.paused){stylePreviewManualPause=false;stylePreviewAutoAttempted=true;}
+ if(!stylePreviewVideo.paused){stylePreviewManualPause=false;stylePreviewAutoAttempted=true;stylePreviewPlayNotice='';syncStylePreviewControls();}
 });
 function syncStylePreviewControls(){
  const available=stylePreviewAllowed()&&!stylePreviewWrap.hidden&&stylePreviewVideo.hasAttribute('src');
@@ -171,11 +173,22 @@ function syncStylePreviewControls(){
  play.setAttribute('aria-label',available&&!stylePreviewVideo.paused?'Jeda preview':'Putar preview');
  mute.textContent=stylePreviewVideo.muted?'Bunyikan':'Bisukan';
  mute.setAttribute('aria-label',stylePreviewVideo.muted?'Bunyikan preview':'Bisukan preview');
+ if(available)$('sfPreviewNote').textContent=stylePreviewNoteBase+(stylePreviewPlayNotice?' '+stylePreviewPlayNotice:'');
+}
+function requestStylePreviewPlay(){
+ const generation=++stylePreviewPlayGeneration;
+ stylePreviewPlayNotice='';
+ stylePreviewVideo.play().catch(error=>{
+  if(generation!==stylePreviewPlayGeneration||!stylePreviewAllowed()||stylePreviewWrap.hidden||!stylePreviewVideo.hasAttribute('src')||!stylePreviewVideo.paused)return;
+  if(error&&error.name==='AbortError')return;
+  stylePreviewPlayNotice=error&&error.name==='NotAllowedError'?'Autoplay diblokir browser. Klik Putar untuk memulai preview.':'Preview gagal diputar. Klik Putar untuk mencoba lagi.';
+  syncStylePreviewControls();
+ });
 }
 for(const event of ['play','pause','volumechange','loadedmetadata','emptied','error'])stylePreviewVideo.addEventListener(event,syncStylePreviewControls);
 $('sfPause').onclick=()=>{
  if(!stylePreviewAllowed()||stylePreviewWrap.hidden||!stylePreviewVideo.hasAttribute('src'))return;
- if(stylePreviewVideo.paused){stylePreviewManualPause=false;stylePreviewVideo.play().catch(syncStylePreviewControls);}
+ if(stylePreviewVideo.paused){stylePreviewManualPause=false;requestStylePreviewPlay();}
  else{stylePreviewManualPause=true;stylePreviewVideo.pause();}
  syncStylePreviewControls();
 };
@@ -187,13 +200,12 @@ function showStylePreview(id,autoplay=true){
  const src=id==='livingtoon-classic@2'?classicPreviewVideo:id==='livingtoon-cinematic@2'?cinematicPreviewVideo:'';
  if(!src||!stylePreviewAllowed()){releaseStylePreview();return false;}
  if(stylePreviewVideo.getAttribute('src')!==src){
-  if(stylePreviewVideo.hasAttribute('src')&&stylePreviewVideo.readyState>0&&stylePreviewVideo.paused&&stylePreviewAutoAttempted)stylePreviewManualPause=true;
-  releaseStylePreview();resetStylePreviewAudio();stylePreviewVideo.src=src;
+  releaseStylePreview();stylePreviewManualPause=false;resetStylePreviewAudio();stylePreviewVideo.src=src;
  }
  stylePreviewWrap.hidden=false;
- $('sfPreviewNote').textContent=id==='livingtoon-classic@2'?'Demo video bawaan 9 detik; audio tidak terverifikasi.':'Demo video procedural bawaan 9 detik; bukan latar fotografis. Audio tidak terverifikasi.';
+ stylePreviewNoteBase=id==='livingtoon-classic@2'?'Demo video bawaan 9 detik; berkas tanpa trek audio.':'Demo video procedural bawaan 9 detik; bukan latar fotografis. Berkas tanpa trek audio.';
  syncStylePreviewControls();
- if(autoplay&&!stylePreviewMotion.matches&&!stylePreviewManualPause&&!stylePreviewAutoAttempted){stylePreviewAutoAttempted=true;stylePreviewVideo.play().catch(()=>{});}
+ if(autoplay&&!stylePreviewMotion.matches&&!stylePreviewManualPause&&!stylePreviewAutoAttempted){stylePreviewAutoAttempted=true;requestStylePreviewPlay();}
  return true;
 }
 function renderStylePreview(id,autoplay=true){
