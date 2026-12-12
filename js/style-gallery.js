@@ -337,7 +337,7 @@ renderStyleGallery();
 // SS3 — minimal-input external-AI workflow. AI output remains inert data.
 let ss3Candidate=null,ss3CompiledPrompt='',ss3Diagnostics=[],ss3RequestEpoch=0;
 const ss3Utf8Bytes=s=>{if(typeof s!=='string')throw Error('Input harus berupa teks.');for(const ch of s){const p=ch.codePointAt(0);if(p>=0xd800&&p<=0xdfff)throw Error('Unicode tidak valid.');}return new TextEncoder().encode(s).length;};
-function ss3ValidateInput(){const name=$('ss3Name').value,idea=$('ss3Idea').value,nb=ss3Utf8Bytes(name),ib=ss3Utf8Bytes(idea),lines=idea.split(/\r\n|\r|\n/).length;if(!name.trim())throw Error('Nama gaya wajib diisi.');if(/[\u0000-\u001F\u007F]/u.test(name))throw Error('Nama tidak boleh mengandung tab atau karakter kontrol.');if(nb>120||name.trim().split(/\s+/u).length>3)throw Error('Nama maksimal 120 byte UTF-8 dan 3 kata.');if(!idea.trim())throw Error('Ide wajib diisi.');if(ib>1024||lines>2)throw Error('Ide maksimal 1.024 byte UTF-8 dan 2 baris.');if(/[\u0000-\u0009\u000B\u000C\u000E-\u001F\u007F]/u.test(idea))throw Error('Ide mengandung tab atau karakter kontrol; hanya newline untuk dua baris yang diizinkan.');return {name,idea};}
+function ss3ValidateInput(){const name=$('ss3Name').value,idea=$('ss3Idea').value,nb=ss3Utf8Bytes(name),ib=ss3Utf8Bytes(idea),lines=idea.split(/\r\n|\r|\n/).length;if(!name.trim())throw Error('Nama gaya wajib diisi.');if(/[\u0000-\u001F\u007F-\u009F\u2028\u2029]/u.test(name))throw Error('Nama tidak boleh mengandung karakter kontrol atau pemisah baris Unicode.');if(nb>120||name.trim().split(/\s+/u).length>3)throw Error('Nama maksimal 120 byte UTF-8 dan 3 kata.');if(!idea.trim())throw Error('Ide wajib diisi.');if(ib>1024||lines>2)throw Error('Ide maksimal 1.024 byte UTF-8 dan 2 baris.');if(/[\u0000-\u0009\u000B\u000C\u000E-\u001F\u007F-\u009F\u2028\u2029]/u.test(idea))throw Error('Ide mengandung tab, karakter kontrol, atau pemisah baris Unicode; hanya newline CR/LF untuk dua baris yang diizinkan.');return {name,idea};}
 function ss3Compile(kind='create',diagnostics=[]){
  const {name,idea}=ss3ValidateInput(),brief=JSON.stringify({name,idea});
  const layers=[
@@ -362,9 +362,23 @@ function ss3Compile(kind='create',diagnostics=[]){
 }
 function ss3Status(s){$('ss3Status').textContent=s;}
 function ss3HasNoNoseContradiction(candidate){
- const positive=/(?:\b(?:with|add|draw|include|show|make|has|having|wearing)\s+(?:a\s+|the\s+)?(?:visible\s+)?(?:nose|nostrils?)\b|\b(?:nose|nostrils?)\s+(?:is|are|with|visible|protruding|shaped)\b|\b(?:dengan|tambahkan|gambar|buat|memiliki|punya|tampilkan|berhidung)\s+(?:sebuah\s+|ada\s+)?(?:hidung|lubang\s+hidung)\b|\b(?:hidung|lubang\s+hidung)\s+(?:terlihat|menonjol|kecil|besar|jelas)\b)/iu;
- const negative=/(?:\bno\s+(?:visible\s+)?nose\b|\bwithout\s+(?:a\s+)?nose\b|\bno\s+nostrils?\b|\btanpa\s+hidung\b|\btidak\s+ada\s+hidung\b|\bdilarang\s+(?:ada\s+)?hidung\b|\bjangan\s+(?:tambahkan|gambar|buat)\s+hidung\b)/iu;
- const visit=(value,key='')=>{if(/nose|nostril|hidung/i.test(key)&&value!==false&&value!==null&&value!==''&&value!==0)return true;if(typeof value==='string'){if(!positive.test(value))return false;const terms=[...value.matchAll(/nose|nostrils?|hidung|lubang\s+hidung/giu)];return terms.some(m=>!negative.test(value.slice(Math.max(0,m.index-36),m.index+Math.max(m[0].length,1))));}if(Array.isArray(value))return value.some(v=>visit(v));if(value&&typeof value==='object')return Object.entries(value).some(([k,v])=>visit(v,k));return false;};
+ const positive=/(?:\b(?:with|add|draw|include|show|make|has|having|wearing)\s+(?:(?:a|the)\s+)?(?:visible\s+)?(?:nose|nostrils?)\b|\b(?:nose|nostrils?)\s+(?:is|are|with|visible|protruding|shaped)\b|\bnose[- ]like\s+protrusion\b|\b(?:dengan|tambahkan|gambar|buat|memiliki|punya|tampilkan|berhidung)\s+(?:sebuah\s+|ada\s+)?(?:hidung|lubang\s+hidung)\b|\b(?:hidung|lubang\s+hidung)\s+(?:terlihat|menonjol|kecil|besar|jelas)\b)/giu;
+ const negatedPrefix=/(?:\bno\b|\bwithout\b|\bnot\b|\bnever\b|\btanpa\b|\btidak\s+ada\b|\bdilarang\b|\bjangan\b)\s+(?:(?:a|an|the|visible|any|sebuah|ada)\s+)*$/iu;
+ const negatedSuffix=/^\s*(?:(?:is|are|was|were)\s+)?(?:not|absent|missing|removed|forbidden|prohibited|tidak\s+ada|tidak\s+terlihat|tidak\s+menonjol)\b/iu;
+ const visit=(value,key='')=>{
+  if(/nose|nostril|hidung/i.test(key)&&value!==false&&value!==null&&value!==''&&value!==0)return true;
+  if(typeof value==='string'){
+   for(const match of value.matchAll(positive)){
+    const before=value.slice(Math.max(0,match.index-32),match.index);
+    const after=value.slice(match.index+match[0].length,match.index+match[0].length+32);
+    if(!negatedPrefix.test(before)&&!negatedSuffix.test(after))return true;
+   }
+   return false;
+  }
+  if(Array.isArray(value))return value.some(v=>visit(v));
+  if(value&&typeof value==='object')return Object.entries(value).some(([k,v])=>visit(v,k));
+  return false;
+ };
  return visit(candidate);
 }
 function ss3Process(raw){
