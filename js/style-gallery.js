@@ -31,18 +31,11 @@ const gallery=document.createElement('section');
 gallery.className='section panel sf-gallery';
 gallery.setAttribute('aria-label','Galeri gaya Framecraft');
 gallery.innerHTML=[
- '<div class="sf-head"><div><div class="micro">FRAMECRAFT STYLE STUDIO</div><h2>Pilih gaya</h2><p class="note">Jelajahi template Founder bawaan dan pilih identitas visual untuk proyek ini.</p></div><button id="sfClose" class="sf-close" type="button" aria-label="Tutup galeri gaya">×</button></div>',
- '<div id="sfLegacyNotice" class="sf-legacy" hidden>Proyek lama ini belum memakai katalog gaya. Aktifkan katalog untuk memilih template bawaan.</div>',
- '<div id="sfPickerContent">',
-  '<div class="sf-top">',
-   '<div class="sf-preview-column"><div class="sf-preview-label"><span>PREVIEW 9:16</span><span id="sfPreviewMode">VISUAL STATIS</span></div><div id="sfPreviewStage" class="sf-preview-stage"><div id="sfStaticPreview" class="sf-static-preview"></div></div><p id="sfPreviewNote" class="note sf-preview-note" aria-live="polite"></p></div>',
-   '<aside class="sf-detail" aria-live="polite"><span id="sfCategory" class="sf-category"></span><h3 id="sfName"></h3><p id="sfDesc" class="sf-desc"></p><div class="sf-meta"><span>Jenis visual</span><strong id="sfVisualType"></strong></div><div class="sf-meta"><span>Saran model</span><strong id="sfModels"></strong></div><div class="sf-meta"><span>Arah palet</span><strong id="sfPalette"></strong></div><div class="sf-meta"><span>Status preview</span><strong id="sfRenderStatus"></strong></div><div class="sf-meta"><span>Audio gaya</span><strong id="sfAudioStatus"></strong></div></aside>',
-  '</div>',
-  '<div class="sf-tools"><label class="sf-search"><span class="sf-sr-only">Cari gaya</span><input id="sfSearch" type="search" placeholder="Cari nama, kategori, atau model…" autocomplete="off"></label><div id="sfTabs" class="sf-tabs" role="group" aria-label="Kategori gaya"></div></div>',
-  '<div id="sfCards" class="sf-cards" role="list" aria-label="Template gaya"></div><p id="sfEmpty" class="note sf-empty" hidden>Tidak ada gaya yang cocok. Ubah kata pencarian atau kategori.</p>',
- '</div>',
- '<div id="sfSticky" class="sf-sticky"><span id="sfPickHint" class="note"></span><button id="sfApply" class="primary" type="button">Pakai gaya ini</button></div>',
- '<p id="sfStatus" class="note sf-status" aria-live="polite"></p><button id="sfEnable" class="primary" type="button" hidden>Aktifkan katalog gaya</button>'
+"<div class=\"sf-head\"><div><div class=\"micro\">FRAMECRAFT STYLE STUDIO</div><h2>Pilih gaya</h2></div><button id=\"sfClose\" class=\"sf-close\" type=\"button\" aria-label=\"Tutup galeri gaya\">×</button></div>",
+"<div id=\"sfLegacyNotice\" class=\"sf-legacy\" hidden>Proyek lama ini belum memakai katalog gaya. Aktifkan katalog untuk memilih template bawaan.</div>",
+"<div id=\"sfPickerContent\" class=\"sf-top\"><div class=\"sf-preview-column\"><div class=\"sf-preview-label\"><span>PREVIEW 9:16</span><span id=\"sfPreviewMode\">VISUAL STATIS</span></div><div id=\"sfPreviewStage\" class=\"sf-preview-stage\"><div id=\"sfStaticPreview\" class=\"sf-static-preview\"></div></div><p id=\"sfPreviewNote\" class=\"note sf-preview-note\" aria-live=\"polite\"></p></div><div class=\"sf-catalog\"><div class=\"sf-tools\"><div id=\"sfTabs\" class=\"sf-tabs\" role=\"group\" aria-label=\"Kategori gaya\"></div><label class=\"sf-search\"><span class=\"sf-sr-only\">Cari gaya</span><input id=\"sfSearch\" type=\"search\" placeholder=\"Cari nama, kategori, atau model…\" autocomplete=\"off\"></label></div><div class=\"sf-catalog-scroll\" tabindex=\"0\" aria-label=\"Daftar gaya\"><div id=\"sfCards\" class=\"sf-cards\" role=\"list\" aria-label=\"Template gaya\"></div><p id=\"sfEmpty\" class=\"note sf-empty\" hidden>Tidak ada gaya yang cocok. Ubah kata pencarian atau kategori.</p><details class=\"sf-detail\"><summary>Detail gaya terpilih</summary><div aria-live=\"polite\"><span id=\"sfCategory\" class=\"sf-category\"></span><h3 id=\"sfName\"></h3><p id=\"sfDesc\" class=\"sf-desc\"></p><div class=\"sf-meta\"><span>Jenis visual</span><strong id=\"sfVisualType\"></strong></div><div class=\"sf-meta\"><span>Saran model</span><strong id=\"sfModels\"></strong></div><div class=\"sf-meta\"><span>Arah palet</span><strong id=\"sfPalette\"></strong></div><div class=\"sf-meta\"><span>Status preview</span><strong id=\"sfRenderStatus\"></strong></div><div class=\"sf-meta\"><span>Audio gaya</span><strong id=\"sfAudioStatus\"></strong></div></div></details><p id=\"sfStatus\" class=\"note sf-status\" aria-live=\"polite\"></p></div></div></div>",
+"<div id=\"sfSticky\" class=\"sf-sticky\"><div class=\"sf-player-controls\" role=\"group\" aria-label=\"Kontrol video\"><button id=\"sfPause\" type=\"button\" disabled>Putar</button><button id=\"sfMute\" type=\"button\" disabled>Bisukan</button></div><div class=\"sf-selection\"><small>Gaya proyek saat ini</small><strong id=\"sfCurrent\"></strong><span id=\"sfPickHint\" class=\"note\" aria-live=\"polite\"></span></div><div class=\"sf-actions\"><button id=\"sfApply\" class=\"primary\" type=\"button\">Pakai gaya ini</button><button id=\"sfDone\" type=\"button\">Selesai</button></div></div>",
+"<button id=\"sfEnable\" class=\"primary\" type=\"button\" hidden>Aktifkan katalog gaya</button>"
 ].join('');
 $('creativeBrief').closest('section').before(gallery);
 const styleGalleryOpen=document.createElement('button');
@@ -100,6 +93,21 @@ sfCss.textContent=[
 '@media(max-width:760px){.sf-top{grid-template-columns:minmax(0,1fr);gap:12px}.sf-preview-stage{max-width:250px;max-height:445px}.sf-detail{padding:14px}.sf-detail h3{font-size:20px}}',
 '@media(max-width:520px){.sf-cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.sf-card{padding:7px!important}.sf-card[aria-pressed=true]{padding:6px!important}.sf-sticky{align-items:stretch;flex-direction:column;gap:8px}.sf-sticky button{width:100%}.sf-meta{grid-template-columns:90px minmax(0,1fr)}}'
 ].join('');
+sfCss.textContent+=[
+".sf-gallery.sf-active-picker{position:fixed;inset:10px;max-width:1260px;margin:0 auto!important;padding:12px!important;z-index:100;display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:10px;overflow:hidden;background:var(--panel);box-shadow:0 0 0 100vmax #0008,0 12px 44px #0007}",
+".sf-head{align-items:center;margin:0}.sf-top{grid-template-columns:minmax(0,.8fr) minmax(0,2fr);gap:14px;min-height:0;margin:0;overflow:hidden}",
+".sf-preview-column{min-height:0;display:flex;flex-direction:column;align-items:center;gap:5px;padding:0 8px;overflow:hidden}.sf-preview-label{width:100%;max-width:340px;margin:0}",
+".sf-preview-stage{flex:none;width:min(100%,340px,calc(56.25vh - 112px));max-width:none;max-height:none;aspect-ratio:9/16}.sf-static-preview,.sf-video-wrap{position:absolute;inset:0}.sf-preview-note{margin:0;line-height:1.35}",
+"@supports(height:100dvh){.sf-preview-stage{width:min(100%,340px,calc(56.25dvh - 112px))}}",
+".sf-catalog{display:grid;grid-template-rows:auto minmax(0,1fr);gap:8px;min-width:0;min-height:0;border-left:1px solid var(--line);padding-left:12px}.sf-catalog-scroll{min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:2px 4px 4px}",
+".sf-tools{gap:7px;margin:0;min-width:0}.sf-search input{min-height:36px;padding:6px 10px}.sf-tabs{gap:6px;padding:2px 2px 5px}.sf-tab{min-height:34px;padding:5px 9px}",
+".sf-cards{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.sf-card{gap:5px}.sf-thumb{width:100%;aspect-ratio:9/12;max-height:230px}.sf-card small{overflow-wrap:anywhere}",
+".sf-detail{display:block;margin-top:10px;padding:10px}.sf-detail summary{cursor:pointer;font-size:12px;font-weight:650}.sf-detail summary+div{padding-top:10px}.sf-detail h3{font-size:16px}.sf-desc{font-size:12px}.sf-meta{padding:5px 0}.sf-status{font-size:11px}",
+".sf-sticky{position:relative;bottom:auto;flex-direction:row;align-items:center;gap:10px;min-width:0;margin:0;border-top:1px solid var(--line);padding:9px 0 0;background:var(--panel)}.sf-sticky button{width:auto;min-width:0;min-height:38px;padding:6px 11px}.sf-player-controls,.sf-actions{display:flex;flex:none;gap:6px;align-items:center}.sf-selection{display:flex;flex:1;min-width:0;flex-direction:column;line-height:1.25;overflow-wrap:anywhere}.sf-selection small,.sf-selection .note{font-size:11px;color:var(--muted);margin:0}",
+"@media(max-width:950px){.sf-cards{grid-template-columns:repeat(3,minmax(0,1fr))}}",
+"@media(max-width:700px){.sf-gallery.sf-active-picker{inset:6px;padding:9px!important;gap:7px}.sf-top{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:7px}.sf-preview-column{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto 1fr;align-items:start;gap:5px 9px;padding:0}.sf-preview-stage{grid-row:1/3;width:min(26vw,calc(18vh - 8px));min-width:48px}.sf-preview-label{grid-column:2;flex-wrap:wrap;justify-content:flex-start}.sf-preview-note{grid-column:2}.sf-catalog{border-left:0;padding-left:0;gap:5px}.sf-cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.sf-thumb{aspect-ratio:9/10;max-height:145px}.sf-sticky{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px}.sf-actions{grid-column:1/-1;justify-content:flex-end}.sf-sticky button{min-height:34px;padding:5px 9px}}",
+"@media(max-height:500px) and (min-width:701px){.sf-preview-stage{width:min(100%,calc(56.25vh - 88px))}.sf-preview-note{font-size:10px}.sf-thumb{max-height:110px}}"
+].join('');
 document.head.append(sfCss);
 const arts={Otomatis:'<rect width="160" height="94" fill="#24332c"/><path d="M80 12L88 37L113 46L88 55L80 82L72 55L47 46L72 37Z" fill="#c3f47a"/><circle cx="125" cy="22" r="6" fill="#81ad86"/><circle cx="36" cy="68" r="4" fill="#81ad86"/>','livingtoon-classic@1':'<rect width="160" height="94" fill="#c8af86"/><rect y="67" width="160" height="27" fill="#a18463"/><rect x="12" y="9" width="42" height="46" rx="4" fill="#8db7b8"/><path d="M33 9V55M12 32H54" stroke="#f1e4c9" stroke-width="3"/><g stroke="#24272c" stroke-width="2.3" stroke-linecap="round"><path d="M76 62L72 88M90 62L99 88M73 54L58 68L47 59M95 55L106 64L117 54" fill="none"/><path d="M73 50Q84 44 95 50L99 74H70Z" fill="#659e73"/><circle cx="84" cy="31" r="25" fill="#fff7e5"/><path d="M69 25Q74 18 79 25M89 25Q94 18 99 25M74 38Q84 49 95 38" fill="none"/><ellipse cx="75" cy="29" rx="2" ry="4"/><ellipse cx="94" cy="29" rx="2" ry="4"/></g>','livingtoon-cinematic@1':'<rect width="160" height="94" fill="#162638"/><path d="M0 9L48 23V94H0M160 0L118 28V94H160" fill="#243745"/><path d="M48 94L78 43L118 94" fill="#53606a"/><circle cx="125" cy="25" r="20" fill="#f4ad63" opacity=".15"/><rect x="121" y="10" width="8" height="18" rx="2" fill="#f6c078"/><g stroke="#10191f" stroke-width="2.3" stroke-linecap="round"><path d="M72 63L65 88M85 63L91 88M68 56L56 69M89 56L100 70" fill="none"/><path d="M68 51L88 51L93 73H66Z" fill="#e5ddd0"/><circle cx="78" cy="34" r="23" fill="#d8dbe1"/><path d="M56 28Q55 4 79 6Q97 7 101 27L116 29L94 33Z" fill="#9f6c45"/><ellipse cx="85" cy="35" rx="2" ry="3.5"/><path d="M83 45Q88 48 93 44" fill="none"/></g>','motion-graphics@1':'<rect width="160" height="94" fill="#1e2840"/><circle cx="130" cy="24" r="20" fill="#b3e17e"/><path d="M12 77L55 38L83 66L112 40" stroke="#f7ac71" stroke-width="7" fill="none" stroke-linejoin="round"/><rect x="12" y="13" width="75" height="8" rx="4" fill="#f1eee6"/><rect x="12" y="25" width="48" height="5" rx="2" fill="#8e9cba"/>'};
 function changeStyle(id){
@@ -133,6 +141,7 @@ function releaseStylePreview(){
  stylePreviewWrap.hidden=true;stylePreviewAutoAttempted=false;
  stylePreviewVideo.pause();
  if(hadSource){stylePreviewVideo.removeAttribute('src');stylePreviewVideo.load();}
+ syncStylePreviewControls();
 }
 stylePreviewVideo.addEventListener('pause',()=>{
  if(stylePreviewAllowed()&&!stylePreviewWrap.hidden&&stylePreviewVideo.hasAttribute('src')&&stylePreviewVideo.readyState>0&&stylePreviewVideo.paused)stylePreviewManualPause=true;
@@ -141,6 +150,26 @@ stylePreviewVideo.addEventListener('play',()=>{
  if(!stylePreviewAllowed()||stylePreviewWrap.hidden||!stylePreviewVideo.hasAttribute('src')){releaseStylePreview();return;}
  if(!stylePreviewVideo.paused){stylePreviewManualPause=false;stylePreviewAutoAttempted=true;}
 });
+function syncStylePreviewControls(){
+ const available=stylePreviewAllowed()&&!stylePreviewWrap.hidden&&stylePreviewVideo.hasAttribute('src');
+ const play=$('sfPause'),mute=$('sfMute');
+ play.disabled=mute.disabled=!available;
+ play.textContent=available&&!stylePreviewVideo.paused?'Jeda':'Putar';
+ play.setAttribute('aria-label',available&&!stylePreviewVideo.paused?'Jeda preview':'Putar preview');
+ mute.textContent=stylePreviewVideo.muted?'Bunyikan':'Bisukan';
+ mute.setAttribute('aria-label',stylePreviewVideo.muted?'Bunyikan preview':'Bisukan preview');
+}
+for(const event of ['play','pause','volumechange','loadedmetadata','emptied','error'])stylePreviewVideo.addEventListener(event,syncStylePreviewControls);
+$('sfPause').onclick=()=>{
+ if(!stylePreviewAllowed()||stylePreviewWrap.hidden||!stylePreviewVideo.hasAttribute('src'))return;
+ if(stylePreviewVideo.paused){stylePreviewManualPause=false;stylePreviewVideo.play().catch(syncStylePreviewControls);}
+ else{stylePreviewManualPause=true;stylePreviewVideo.pause();}
+ syncStylePreviewControls();
+};
+$('sfMute').onclick=()=>{
+ if(!stylePreviewAllowed()||stylePreviewWrap.hidden||!stylePreviewVideo.hasAttribute('src'))return;
+ stylePreviewVideo.muted=!stylePreviewVideo.muted;syncStylePreviewControls();
+};
 function showStylePreview(id,autoplay=true){
  const src=id==='livingtoon-classic@2'?classicPreviewVideo:id==='livingtoon-cinematic@2'?cinematicPreviewVideo:'';
  if(!src||!stylePreviewAllowed()){releaseStylePreview();return false;}
@@ -149,7 +178,8 @@ function showStylePreview(id,autoplay=true){
   releaseStylePreview();stylePreviewVideo.src=src;
  }
  stylePreviewWrap.hidden=false;
- $('sfPreviewNote').textContent=id==='livingtoon-classic@2'?'Demo video bawaan 9 detik. Pratinjau dibisukan.':'Demo video procedural bawaan 9 detik. Pratinjau dibisukan; bukan latar fotografis.';
+ $('sfPreviewNote').textContent=id==='livingtoon-classic@2'?'Demo video bawaan 9 detik; audio tidak terverifikasi.':'Demo video procedural bawaan 9 detik; bukan latar fotografis. Audio tidak terverifikasi.';
+ syncStylePreviewControls();
  if(autoplay&&!stylePreviewMotion.matches&&!stylePreviewManualPause&&!stylePreviewAutoAttempted){stylePreviewAutoAttempted=true;stylePreviewVideo.play().catch(()=>{});}
  return true;
 }
@@ -217,7 +247,7 @@ function renderStyleCards(ids){
   const cover=id==='livingtoon-classic@2'?classicCover:id==='livingtoon-cinematic@2'?cinematicCover:'';
   if(cover){const img=document.createElement('img');img.src=cover;img.alt='';thumb.append(img);}
   else thumb.innerHTML='<svg viewBox="0 0 160 94" aria-hidden="true">'+(arts[id]||arts[STYLE_AUTO])+'</svg>';
-  const kind=document.createElement('small');kind.className='sf-card-kind';kind.textContent=styleHasVideo(id)?'Video demo':'Preview statis';
+  const kind=document.createElement('small');kind.className='sf-card-kind';kind.textContent=(styleHasVideo(id)?'Video demo':'Preview statis')+(id===(styleRequested()||STYLE_AUTO)?' · Dipakai':'');
   const title=document.createElement('strong');title.textContent=info.name;
   const sub=document.createElement('small');sub.textContent=info.category+' · '+info.style;
   b.append(thumb,kind,title,sub);
@@ -229,12 +259,14 @@ function renderStyleCards(ids){
 }
 function closeStyleGallery(){
  gallery.hidden=true;styleGalleryOpen.hidden=false;releaseStylePreview();
- const current=styleRequested()||STYLE_AUTO;styleGalleryOpen.textContent='Ubah gaya · '+styleInfo(current).name;
+ const current=styleRequested()||STYLE_AUTO;pendingStyleId=current;styleGalleryOpen.textContent='Ubah gaya · '+styleInfo(current).name;
+ styleGalleryOpen.focus();
 }
 function renderStyleGallery(){
  const committed=styleRequested();
  if(committed!==lastCommittedStyleId){lastCommittedStyleId=committed;pendingStyleId=committed||STYLE_AUTO;}
  const active=styleActive();
+ gallery.classList.toggle('sf-active-picker',active);
  $('style').disabled=active;$('style').closest('.field').hidden=active;
  $('sfPickerContent').hidden=!active;$('sfSticky').hidden=!active;$('sfLegacyNotice').hidden=active;$('sfEnable').hidden=active;
  styleGalleryOpen.textContent='Ubah gaya · '+styleInfo(committed||STYLE_AUTO).name;
@@ -250,21 +282,23 @@ function renderStyleGallery(){
  $('sfPalette').textContent=info.palette;
  $('sfRenderStatus').textContent=styleHasVideo(pendingStyleId)?'Demo video bawaan tersedia (9 detik).':'Preview statis; demo hidup belum tersedia.';
  $('sfAudioStatus').textContent='INCOMPLETE / WARNING — belum ada SFX terverifikasi.';
- $('sfPickHint').textContent='Pilihan sementara: '+info.name+'. Gaya proyek saat ini: '+styleInfo(committed||STYLE_AUTO).name+'.';
+ $('sfCurrent').textContent=styleInfo(committed||STYLE_AUTO).name;
+ $('sfPickHint').textContent=pendingStyleId===committed?'Pilihan sudah diterapkan.':'Pilihan sementara: '+info.name;
  $('sfApply').disabled=pendingStyleId===committed||!styleCompatible(pendingStyleId);
  $('sfStatus').textContent='Template Founder bawaan Framecraft bersifat baca/pakai saja. Pemilihan belum mengubah proyek sampai tombol “Pakai gaya ini” ditekan.';
  renderStyleTabs(ids);renderStyleCards(ids);
  if(!gallery.hidden)renderStylePreview(pendingStyleId,true);
 }
 $('sfSearch').addEventListener('input',()=>{styleSearchValue=$('sfSearch').value.trim().toLocaleLowerCase('id');renderStyleCards(styleGalleryIds());});
-$('sfClose').onclick=closeStyleGallery;
+$('sfClose').onclick=$('sfDone').onclick=closeStyleGallery;
+gallery.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();closeStyleGallery();}});
 styleGalleryOpen.onclick=()=>{gallery.hidden=false;styleGalleryOpen.hidden=true;renderStyleGallery();renderStylePreview(pendingStyleId,true);};
 $('sfEnable').onclick=()=>{changeStyle(STYLE_AUTO);if(styleActive()){pendingStyleId=STYLE_AUTO;lastCommittedStyleId=STYLE_AUTO;renderStyleGallery();}};
 $('sfApply').onclick=()=>{
  const target=pendingStyleId;
  if(target===styleRequested()||!styleCompatible(target))return;
  changeStyle(target);
- if(styleRequested()===target){lastCommittedStyleId=target;pendingStyleId=target;closeStyleGallery();}
+ if(styleRequested()===target){lastCommittedStyleId=target;pendingStyleId=target;renderStyleGallery();}
  else{pendingStyleId=styleRequested()||STYLE_AUTO;renderStyleGallery();}
 };
 const sfRefresh=refreshCreative;
