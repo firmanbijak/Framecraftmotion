@@ -7,7 +7,7 @@ css/host.css — v1
 js/runtime-sources.js — v1
 js/style-media.js — v1
 src/legacy.js — v9
-tools/assemble-v6-s1.py — v18
+tools/assemble-v6-s1.py — v19
 js/core.js — v1
 js/muxer.js — v1
 js/project-model.js — v3
@@ -20,7 +20,7 @@ js/preview.js — v1
 js/frame-capture.js — v1
 js/video-export.js — v1
 js/device-audit.js — v1
-js/style-gallery.js — v5
+js/style-gallery.js — v6
 js/storage.js — v7
 js/narration.js — v1
 js/demos.js — v1
