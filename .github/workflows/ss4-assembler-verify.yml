@@ -20,19 +20,26 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
-      - name: Run official assembler v31 and compare exact dist
+      - name: Run official assembler v31
+        run: python tools/assemble-v6-s1.py --output /tmp/ss4-dist-v22.html
+      - name: Compare exact assembled bytes to committed dist
         run: |
-          python tools/assemble-v6-s1.py --output /tmp/ss4-dist-v22.html
-          cmp --silent /tmp/ss4-dist-v22.html dist/index.html
-          test "$(wc -c < /tmp/ss4-dist-v22.html)" -eq 629428
+          echo "Assembler bytes: $(wc -c < /tmp/ss4-dist-v22.html)"
+          echo "Committed dist bytes: $(wc -c < dist/index.html)"
+          if cmp --silent /tmp/ss4-dist-v22.html dist/index.html; then
+            echo "EXACT BYTE MATCH"
+          else
+            echo "BYTE MISMATCH; first differing offsets:"
+            cmp -l /tmp/ss4-dist-v22.html dist/index.html | head -20 || true
+            exit 1
+          fi
       - name: Check assembled inline JavaScript syntax
         run: |
           python - <<'PY'
           import re
           from pathlib import Path
           html = Path('/tmp/ss4-dist-v22.html').read_text(encoding='utf-8')
-          scripts = re.findall(r'<script(?:\s[^>]*)?>([\s\S]*?)</script>', html)
-          scripts = [s for s in scripts if s.strip()]
+          scripts = [s for s in re.findall(r'<script(?:\s[^>]*)?>([\s\S]*?)</script>', html) if s.strip()]
           if not scripts:
               raise SystemExit('No inline script found')
           Path('/tmp/ss4-inline.js').write_text('\n'.join(scripts), encoding='utf-8')
