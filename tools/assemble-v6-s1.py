@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v29)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v33)."""
 import argparse
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
-# v29: G33 v16 polarity/scope grammar with explicit AMBIGUOUS status.
+# v33: SS4 mutation-removal history, section ownership and pre-handoff context validation.
 
 # Each entry consumes the next N bytes from that source pack.
 ORDER = (
@@ -99,8 +99,8 @@ ORDER = (
     ("js/style-gallery.js", 22350),
     ("js/style-media.js", 100100),
     ("js/style-gallery.js", 0),
-    ("js/style-media.js", 80340),
-    ("js/style-gallery.js", 37617),
+    ("js/style-media.js", 92113),
+    ("js/style-gallery.js", 39163),
     ("js/device-audit.js", 6796),
     ("js/project-flow.js", 8625),
     # SS1 foundation: append declarations in dependency order before closing script.
