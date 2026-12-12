@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v33)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v34)."""
 import argparse
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
-# v33: SS4 mutation-removal history, section ownership and pre-handoff context validation.
+# v34: SS4 sticky detach invalidation epoch across mount, chooser callbacks and SS3 handoff.
 
 # Each entry consumes the next N bytes from that source pack.
 ORDER = (
@@ -99,7 +99,7 @@ ORDER = (
     ("js/style-gallery.js", 22350),
     ("js/style-media.js", 100100),
     ("js/style-gallery.js", 0),
-    ("js/style-media.js", 92113),
+    ("js/style-media.js", 92553),
     ("js/style-gallery.js", 39163),
     ("js/device-audit.js", 6796),
     ("js/project-flow.js", 8625),
