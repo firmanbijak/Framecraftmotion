@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v30)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v31)."""
 import argparse
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
-# v30: SS4 M18 local media intake; exact byte fragments retained.
+# v31: SS4 M18 stale-picker rejection and deterministic detach cleanup.
 
 # Each entry consumes the next N bytes from that source pack.
 ORDER = (
@@ -99,7 +99,7 @@ ORDER = (
     ("js/style-gallery.js", 22350),
     ("js/style-media.js", 100100),
     ("js/style-gallery.js", 0),
-    ("js/style-media.js", 87859),
+    ("js/style-media.js", 89898),
     ("js/style-gallery.js", 39163),
     ("js/device-audit.js", 6796),
     ("js/project-flow.js", 8625),
