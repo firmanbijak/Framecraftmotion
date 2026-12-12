@@ -1424,29 +1424,44 @@ function ss3Compile(kind='create',diagnostics=[]){
  if(ss3Utf8Bytes(prompt)>16384)throw Error('Prompt melampaui batas M02 v3.');ss3CompiledPrompt=prompt;$('ss3Prompt').value=prompt;$('ss3Copy').disabled=false;return prompt;
 }
 function ss3Status(s){$('ss3Status').textContent=s;}
+// G33 v11 — clause-aware negation scope; attribute negation is not absence.
 function ss3HasNoNoseContradiction(candidate){
- const mentions=/\b(?:nose[- ]like\s+protrusions?|nose[- ]shaped\s+protrusions?|noses?|nostrils?|hidung|lubang\s+hidung)\b/giu;
- const negatedPrefix=[
-  /(?:^|\b)(?:no|without|not|never|tanpa|dilarang|jangan|tidak\s+ada)\s+(?:(?:a|an|the|visible|any|one|single|sebuah|ada)\s+)*$/iu,
-  /\bthere\s+(?:isn't|is\s+not|aren't|are\s+not|wasn't|was\s+not|weren't|were\s+not)\s+(?:(?:a|an|the|any|visible|one)\s+)*$/iu,
-  /\b(?:do\s+not|don't|does\s+not|doesn't|did\s+not|didn't|never)\s+(?:add|draw|include|show|make|create|form|give|put|have)\s+(?:(?:(?:the|a|this|that)\s+)?(?:character|person|figure|mascot)\s+|(?:it|them|this|that)\s+)?(?:(?:a|an|the|any|visible|one|single|sebuah)\s+)*$/iu,
-  /\b(?:the\s+)?(?:character|person|figure|mascot)\s+(?:does\s+not|doesn't|do\s+not|don't|did\s+not|didn't)\s+have\s+(?:(?:a|an|the|any|visible|one)\s+)*$/iu,
-  /\bnot\s+having\s+(?:(?:a|an|the|any|visible|one)\s+)*$/iu
+ const mentions=/\b(?:nose(?:[- ]like\s+protrusions?|[- ]shaped\s+protrusions?|[- ](?:free|less))?|noses?|nostrils?(?:[- ](?:free|less))?|hidung|lubang\s+hidung)\b/giu;
+ const leadPatterns=[
+  /(?:^|\b)(?:no|without|never|avoid(?:s|ed|ing)?|exclude(?:s|d)?|neither|not\s+having|not\s+to|absence\s+of|free\s+of)\s+(?:(?:to|be|add|adding|draw|drawing|depict|depicting|include|including|show|showing|make|making|create|creating|form|forming|give|giving|put|putting|have|having|appear|appearing|present|visible)\s+)*(?:(?:a|an|the|this|that|any|one|single|visible|small|sebuah|suatu)\s+)*$/iu,
+  /\bnot\s+(?:(?:a|an|the|any|visible|one|single)\s+)*$/iu,
+  /\b(?:do\s+not|don't|does\s+not|doesn't|did\s+not|didn't|never)\s+(?:(?:add|draw|include|show|make|create|form|give|put|depict|present|display|render|place|introduce)\s+)?(?:(?:(?:the|a|this|that)\s+)?(?:character|person|figure|mascot|face|head)\s+|(?:it|them|this|that)\s+)?(?:(?:a|an|the|any|visible|one|single|sebuah)\s+)*$/iu,
+  /\b(?:the\s+)?(?:character|person|figure|mascot|face|head)\s+(?:does\s+not|doesn't|do\s+not|don't|did\s+not|didn't)\s+have\s+(?:(?:a|an|the|any|visible|one|single)\s+)*$/iu,
+  /\b(?:has|have|had)\s+no\s+(?:(?:a|an|the|any|visible|one|single)\s+)*$/iu,
+  /\bthere\s+(?:(?:should|must|shall|can|may|will|would)\s+)?(?:isn't|is\s+not|aren't|are\s+not|wasn't|was\s+not|weren't|were\s+not)\s+(?:(?:a|an|the|any|visible|one|single)\s+)*$/iu,
+  /\bthere\s+(?:(?:should|must|shall|can|may|will|would)\s+)?be\s+no\s+(?:(?:a|an|the|any|visible|one|single)\s+)*$/iu
  ];
- const negatedSuffix=/^\s*(?:(?:is|are|was|were|isn't|aren't|wasn't|weren't)\s+)?(?:absent|missing|removed|forbidden|prohibited|not\s+(?:present|there|visible|included|allowed|formed|depicted|drawn|shown|added)|(?:does|do|did)\s+not\s+(?:exist|appear|remain)|(?:doesn't|don't|didn't)\s+(?:exist|appear|remain)|tidak\s+ada|tidak\s+terlihat|tidak\s+ditampilkan|tidak\s+dibuat)\b/iu;
- const boundary=/[;,.!?\r\n:—–]/gu;
+ const suffix=/^(?:\s*(?:(?:(?:is|are|was|were|should|must|shall|can|may|will|would)\s+)?(?:be\s+)?)(?:absent|missing|removed|forbidden|prohibited)\b|\s*(?:is|are|was|were)\s+not\s+(?:present|there|visible|included|formed|depicted|drawn|shown|added)\b|\s*(?:isn't|aren't|wasn't|weren't)\s+(?:present|there|visible|included|formed|depicted|drawn|shown|added)\b|\s*(?:should|must|shall|can|may|will|would|needs?\s+to)\s+(?:never\s+|not\s+)(?:be\s+)?(?:added|drawn|depicted|shown|included|formed|present|visible|appear|exist|remain|introduced|rendered|displayed)\b|\s*(?:does|do|did)\s+not\s+(?:exist|appear|remain|show|include|form|contain)\b|\s*(?:doesn't|don't|didn't)\s+(?:exist|appear|remain|show|include|form|contain)\b|\s*(?:(?:is|are|was|were)\s+)?not\s+to\s+be\s+(?:added|drawn|depicted|shown|included|formed)\b|\s*not\s+(?:present|there|visible|included|formed|depicted|drawn|shown|added)\b|\s*(?:is|are|was|were)\s+not\s+allowed(?:\s*(?:$|\b(?:and|or|nor|but|in|on|by|for)\b))|\s*(?:cannot|can't|can\s+not|could\s+not)\s+(?:be\s+)?(?:seen|shown|depicted|drawn|included|added|appear)\b)/iu;
  const visit=(value,key='')=>{
   if(/nose|nostril|hidung/i.test(key)&&value!==false&&value!==null&&value!==''&&value!==0){
-   if(typeof value==='string'&&/^(?:none|absent|missing|not\s+present|not\s+there|not\s+visible)$/iu.test(value.trim()))return false;
+   if(typeof value==='string'&&/^(?:none|absent|missing|not\s+present|not\s+there|not\s+visible|nose[- ]?(?:free|less)|no\s+nose|without\s+(?:a\s+)?nose)$/iu.test(value.trim()))return false;
    return true;
   }
   if(typeof value==='string'){
-   for(const match of value.matchAll(mentions)){
-    const rawBefore=value.slice(0,match.index);let clauseStart=0;
-    for(const cut of rawBefore.matchAll(boundary))clauseStart=cut.index+cut[0].length;
-    const before=rawBefore.slice(clauseStart).replace(/["'“”‘’`([{]+$/u,'');
-    const after=value.slice(match.index+match[0].length).replace(/^[\s"'“”‘’`)\]}]+/u,'');
-    if(!negatedPrefix.some(pattern=>pattern.test(before))&&!negatedSuffix.test(after))return true;
+   const clauses=value.split(/[;,.!?\r\n:—–]+/u);
+   for(const clause of clauses){
+    const matches=[...clause.matchAll(mentions)];
+    let previousNegative=false,previousEnd=-1,previousType='';
+    for(const m of matches){
+     const token=m[0];
+     const leftRaw=clause.slice(0,m.index).replace(/["'“”‘’`([{]+$/u,'');
+     const right=clause.slice(m.index+token.length).replace(/^[\s"'“”‘’`)\]}]+/u,'');
+     const compound=/^(?:nose|noses|nostril|nostrils)[- ](?:free|less)$/iu.test(token);
+     const prefix=leadPatterns.some(re=>re.test(leftRaw));
+     const suffixNegative=suffix.test(right);
+     const between=previousEnd<0?"":clause.slice(previousEnd,m.index);
+     const currentType=/nostril/i.test(token)?"nostril":"nose";
+     const connector=between.match(/\b(and|or|nor)\s+(?:(?:a|an|the|any|visible)\s+)?$/iu)?.[1]?.toLowerCase()||"";
+     const previousCoordinated=previousNegative&&Boolean(connector)&&previousType!==currentType;
+     const negative=compound||prefix||suffixNegative||previousCoordinated;
+     if(!negative)return true;
+     previousNegative=negative;previousEnd=m.index+token.length;previousType=currentType;
+    }
    }
    return false;
   }
