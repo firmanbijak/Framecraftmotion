@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v25)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v26)."""
 import argparse
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
-# v25: updated final M17 v12 byte boundary for clause-local negation polarity.
+# v26: updated final M17 v12 byte boundary for clause-local negation polarity.
 
 # Each entry consumes the next N bytes from that source pack.
 ORDER = (
@@ -100,7 +100,7 @@ ORDER = (
     ("js/style-media.js", 100100),
     ("js/style-gallery.js", 0),
     ("js/style-media.js", 80340),
-    ("js/style-gallery.js", 36589),
+    ("js/style-gallery.js", 38728),
     ("js/device-audit.js", 6796),
     ("js/project-flow.js", 8625),
     # SS1 foundation: append declarations in dependency order before closing script.
