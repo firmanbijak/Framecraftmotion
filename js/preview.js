@@ -212,8 +212,17 @@ document.addEventListener('DOMContentLoaded',function installDemo(){
  goStep=function(n,...args){if(n!==0)closeDemo();return priorStep(n,...args);};
  const observer=new MutationObserver(records=>{
   if(!views.length)return;
-  if(!available()||records.some(r=>Array.from(r.removedNodes).some(n=>n===root||n.contains(root)||n===stage||views.some(v=>n===v.frame))))closeDemo();
+  if(!available()||records.some(r=>Array.from(r.removedNodes).some(n=>n===root||n.contains(root)||n===stage||views.some(v=>n===v.frame)))){
+   closeDemo();return;
+  }
+  // A single toggle may cover close + reopen. An absent open attribute
+  // before re-addition proves the previous session crossed a closed state.
+  if(records.some(r=>r.target===root&&r.attributeName==='open'&&r.oldValue===null)){
+   release();
+   prepare(); // fresh frames at zero, never resume without a trusted Play
+  }
  });
  observer.observe(document,{subtree:true,childList:true,attributes:true,attributeFilter:['hidden','open']});
+ observer.observe(root,{attributes:true,attributeFilter:['open'],attributeOldValue:true});
  display();
 },{once:true});
