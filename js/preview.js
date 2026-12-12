@@ -25,3 +25,195 @@ $('renderBtn').onclick=()=>{pause();if(!current().code.trim()){toast('Tempel kod
 $('clearCode').onclick=()=>{if(!current().code||confirm('Hapus kode scene ini?')){current().code='';$('code').value='';pause();destroyFrame();updateLists();scheduleSave();}};
 function startBatchPlayback(){let [a,z]=bounds();if(project.scenes.slice(a,z).some(s=>!s.code.trim())){status('Batch belum lengkap. Tempel hasil semua scene terlebih dahulu.',true);return;}pause();selected=a;sceneFields();globalTime=offset(a);mode='batch';playIndex=a;destroyFrame();playing=true;lastTick=performance.now();$('playBatchBtn').textContent='Ⅱ Pause batch';showTime();raf=requestAnimationFrame(tick);}
 $('playBatchBtn').onclick=()=>{if(playing&&mode==='batch'){pause();return;}startBatchPlayback();};
+
+// SS5 uses only the two bundled Saturn renderers. Four camera shots, no
+// project imports, personal code, synthesized assets or registry fallback.
+function ss5Shots(shots){
+ if(!Array.isArray(shots)||shots.length!==4)throw Error('Empat scene wajib tersedia.');
+ return Object.freeze(Array.from(shots,(s,i)=>{
+  if(!s||Object.getPrototypeOf(s)!==Object.prototype||
+     Object.keys(s).some(k=>!['kind','start','zoom','duration','sfx'].includes(k))||
+     s.kind!==(i<2?1:2)||s.duration!==3||![0,2].includes(s.start)||
+     !Number.isFinite(s.zoom)||s.zoom<1||s.zoom>2)
+   throw Error('Scene demo tidak valid.');
+  // Empty production allowlist. Do not strip invalid cues or normalize absence.
+  if('sfx' in s&&(!Object.hasOwn(s,'sfx')||!Array.isArray(s.sfx)||s.sfx.length))
+   throw Error('SFX tidak terdaftar.');
+  const copy={...s};
+  if(Object.hasOwn(s,'sfx'))copy.sfx=Object.freeze([]);
+  return Object.freeze(copy);
+ }));
+}
+function ss5Document(shot){
+ // Disable the standalone resize clock and two-shot caption. The host
+ // supplies the viewport and the four-shot indicator instead.
+ const html=demoCode(shot.kind)
+  .replace(/window\.renderAt=renderAt;addEventListener[^\n]+/,'window.renderAt=renderAt;')
+  .replace(/g\.fillText\(kind===1[^;]+;/,'');
+ if(html.includes('renderAt(last)')||!html.includes('window.renderAt=renderAt;')||!html.includes('</head>'))throw Error('Demo tidak tersedia.');
+ const policy="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; media-src 'none'; worker-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
+ // Only a private port may advance this frame. It carries local seconds only.
+ const bridge=`<script>
+ (()=>{function init(e){
+  if(e.source!==parent||e.data!=='ss5:init'||e.ports.length!==1)return;
+  removeEventListener('message',init);
+  const port=e.ports[0];
+  port.onmessage=({data:t})=>{
+   if(!Number.isFinite(t)||t<0||t>3)return;
+   try{
+    renderAt(${shot.start}+t,{width:360,height:640});
+    c.style.transform='scale('+(${shot.zoom}+0.05*Math.sin(Math.PI*t/3))+')';
+   }catch{port.postMessage('error');}
+  };
+  port.postMessage(typeof window.renderAt==='function'?'ready':'error');
+ }
+ addEventListener('message',init);})();
+ <\/script>`;
+ return html.replace('<head>','<head><meta http-equiv="Content-Security-Policy" content="'+policy+'">')
+  .replace('</body>',bridge+'</body>');
+}
+document.addEventListener('DOMContentLoaded',function installDemo(){
+ const root=document.createElement('details');
+ root.className='ss5';
+ root.innerHTML=`<summary>Preview animasi · Saturn</summary>
+ <div class="ss5-layout">
+ <div class="ss5-stage"><span>Saturn</span></div>
+ <div class="ss5-panel">
+ <strong>Saturn · Demo bawaan</strong>
+ <small>4 potongan kamera dari 2 animasi asli. Kandidat AI belum tersedia.</small>
+ <nav aria-label="Pilih scene demo"></nav>
+ <output aria-live="off"></output>
+ <input type="range" aria-label="Posisi demo dalam detik" min="0" max="12" value="0" step="0.01">
+ <div class="ss5-actions"><button type="button" class="primary">Play</button><button type="button">Stop</button><button type="button" aria-pressed="false">Bisukan</button></div>
+ <small class="ss5-warning">INCOMPLETE · SFX belum tersedia untuk keempat scene.</small>
+ <small role="status">Suara aktif secara default. Tanpa trek audio.</small>
+ </div></div>`;
+ ss3Launcher.before(root);
+ const find=q=>root.querySelector(q),stage=find('.ss5-stage'),seek=find('input'),time=find('output'),notice=find('[role=status]');
+ const [play,stop,mute]=root.querySelectorAll('button');
+ const audio=createDemoAudio(msg=>notice.textContent=msg);
+ const buttons=Array.from({length:4},(_,i)=>{
+  const b=document.createElement('button');
+  b.type='button';b.textContent=String(i+1);
+  b.setAttribute('aria-label','Scene '+(i+1)+', SFX belum tersedia');
+  b.onclick=()=>jump(i*3);
+  find('nav').append(b);return b;
+ });
+ let pos=0,origin=0,running=false,request=0,generation=0,timeout=0,views=[],ready=false;
+ function available(){
+  return root.isConnected&&root.open&&!document.hidden&&uxStep===0&&!exportController&&!stylePreviewExportBusy&&
+   !root.closest('[hidden]')&&root.getClientRects().length>0;
+ }
+ function display(){
+  const index=Math.min(3,Math.floor(pos/3)),local=pos-index*3;
+  time.textContent='Scene '+(index+1)+'/4 · '+pos.toFixed(2)+' / 12 s';
+  seek.value=String(pos);
+  buttons.forEach((b,i)=>b.setAttribute('aria-current',String(i===index)));
+  if(!ready)return;
+  views.forEach(({frame},i)=>{if(frame.hidden!==(i!==index))frame.hidden=i!==index;});
+  views[index].port.postMessage(local);
+ }
+ function pauseDemo(){
+  running=false;cancelAnimationFrame(request);request=0;
+  play.textContent='Play';audio.stopAll();
+ }
+ function release(message='Demo dihentikan.',end=0){
+  ++generation;clearTimeout(timeout);pauseDemo();
+  for(const v of views){
+   v.frame.onload=null;v.port.onmessage=null;v.port.close();v.pending?.close();v.frame.remove();
+  }
+  views=[];ready=false;pos=end;play.disabled=false;
+  notice.textContent=message;display();
+ }
+ function fail(){release('Demo tidak tersedia. Coba lagi.');}
+ function prepare(){
+  if(views.length)return;
+  const id=++generation;
+  try{
+   const shots=ss5Shots([
+    {kind:1,start:0,zoom:1,duration:3},
+    {kind:1,start:2,zoom:1.65,duration:3},
+    {kind:2,start:0,zoom:1.3,duration:3},
+    {kind:2,start:2,zoom:1,duration:3}
+   ]);
+   const docs=shots.map(ss5Document);
+   play.disabled=true;notice.textContent='Menyiapkan visual…';
+   timeout=setTimeout(()=>{if(id===generation)fail();},5000);
+   docs.forEach((doc,i)=>{
+    const frame=document.createElement('iframe'),channel=new MessageChannel();
+    const view={frame,port:channel.port1,pending:channel.port2,loaded:false};views.push(view);
+    frame.tabIndex=-1;frame.title='Saturn · Scene '+(i+1);frame.hidden=true;
+    frame.setAttribute('sandbox','allow-scripts');frame.referrerPolicy='no-referrer';
+    frame.onload=()=>{
+     if(id!==generation)return;
+     frame.onload=null;
+     try{frame.contentWindow.postMessage('ss5:init','*',[channel.port2]);view.pending=null;}catch{fail();}
+    };
+    view.port.onmessage=({data})=>{
+     if(id!==generation)return;
+     if(data==='error')return fail();
+     if(data!=='ready'||view.loaded)return;
+     view.loaded=true;
+     if(!views.every(v=>v.loaded))return;
+     clearTimeout(timeout);ready=true;play.disabled=false;
+     display();
+     if(running){origin=performance.now()-pos*1000;tick(id);}
+     else notice.textContent='Visual siap. Tanpa trek audio.';
+    };
+    frame.srcdoc=doc;stage.append(frame);
+   });
+  }catch{fail();}
+ }
+ function jump(t){
+  if(!available()||!Number.isFinite(t))return;
+  if(t>=12)return release('Demo selesai.',12);
+  pos=Math.max(0,t);origin=performance.now()-pos*1000;
+  prepare();display();
+ }
+ function tick(id){
+  if(id!==generation||!running)return;
+  if(!available())return release();
+  pos=Math.max(pos,(performance.now()-origin)/1000);
+  if(pos>=12)return release('Demo selesai.',12);
+  display();request=requestAnimationFrame(()=>tick(id));
+ }
+ play.onclick=e=>{
+  if(!e.isTrusted||!available()||play.disabled)return;
+  if(running){pauseDemo();notice.textContent='Dijeda.';return;}
+  if(pos===12)pos=0;
+  prepare();
+  if(!views.length)return;
+  audio.play(e);running=true;play.textContent='Jeda';
+  if(ready){origin=performance.now()-pos*1000;tick(generation);}
+ };
+ seek.oninput=()=>jump(seek.valueAsNumber);
+ stop.onclick=()=>release();
+ mute.onclick=()=>{
+  const muted=audio.toggleMute();
+  mute.setAttribute('aria-pressed',String(muted));mute.textContent=muted?'Aktifkan suara':'Bisukan';
+ };
+ root.ontoggle=()=>{
+  if(available()){
+   if(!gallery.hidden)releaseStylePreview();
+   prepare();
+  }else release();
+ };
+ function closeDemo(){if(root.open||views.length){root.open=false;release();}}
+ window.addEventListener('pagehide',closeDemo);
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)closeDemo();});
+ for(const el of [ss3Launcher,styleGalleryOpen,gallery,$('ss3Name'),$('ss3Idea')]){
+  el.addEventListener(el.tagName==='INPUT'||el.tagName==='TEXTAREA'?'input':'click',closeDemo,true);
+ }
+ const candidateObserver=new MutationObserver(closeDemo);
+ candidateObserver.observe($('ss3Candidate'),{childList:true,subtree:true,characterData:true});
+ const priorBusy=setExportBusy;
+ setExportBusy=function(b){if(b)closeDemo();return priorBusy(b);};
+ const priorStep=goStep;
+ goStep=function(n,...args){if(n!==0)closeDemo();return priorStep(n,...args);};
+ const observer=new MutationObserver(records=>{
+  if(!views.length)return;
+  if(!available()||records.some(r=>Array.from(r.removedNodes).some(n=>n===root||n.contains(root)||n===stage||views.some(v=>n===v.frame))))closeDemo();
+ });
+ observer.observe(document,{subtree:true,childList:true,attributes:true,attributeFilter:['hidden','open']});
+ display();
+},{once:true});
