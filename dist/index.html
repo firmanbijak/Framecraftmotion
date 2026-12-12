@@ -1424,7 +1424,7 @@ function ss3Compile(kind='create',diagnostics=[]){
  if(ss3Utf8Bytes(prompt)>16384)throw Error('Prompt melampaui batas M02 v3.');ss3CompiledPrompt=prompt;$('ss3Prompt').value=prompt;$('ss3Copy').disabled=false;return prompt;
 }
 function ss3Status(s){$('ss3Status').textContent=s;}
-// G33 v12 — clause-local polarity, scoped coordination, anaphora and modal negation.
+// G33 v13 — scope-aware negative coordination and double-negation detection.
 function ss3HasNoNoseContradiction(candidate){
  const mentionPattern=/\b(?:nose(?:[- ]like(?:\s+protrusion)?|[- ]shaped(?:\s+protrusion)?|[- ](?:free|less))?|noses?|nostrils?(?:[- ](?:free|less))?|hidung|lubang\s+hidung)\b/giu;
  const prefixPatterns=[
@@ -1451,6 +1451,7 @@ function ss3HasNoNoseContradiction(candidate){
   /^\s*(?:should|must|shall|can|may|will|would|could|might|ought\s+to|needs?\s+to)\s+(?:never|not|n't)\s+(?:ever\s+)?(?:be\s+)?(?:added|drawn|depicted|shown|included|formed|present|visible|appear|exist|remain|introduced|rendered|displayed|seen|contained)\b/iu,
   /^\s*(?:shouldn't|mustn't|won't|wouldn't|can't|couldn't|mayn't|mightn't)\s+(?:ever\s+)?(?:be\s+)?(?:added|drawn|depicted|shown|included|formed|present|visible|appear|exist|remain|introduced|rendered|displayed|seen|contained)\b/iu,
   /^\s*(?:is|are|was|were|isn't|aren't|wasn't|weren't)\s+not\s+(?:present|there|visible|included|formed|depicted|drawn|shown|added)\b/iu,
+  /^\s*not\s+(?:present|there|visible|included|formed|depicted|drawn|shown|added)\b/iu,
   /^\s*(?:is|are|was|were|isn't|aren't|wasn't|weren't)\s+(?:absent|missing|omitted|removed|forbidden|prohibited|excluded)\b/iu,
   /^\s*(?:should|must|shall|can|may|will|would|could|might)\s+(?:be\s+)?(?:absent|missing|omitted|removed|forbidden|prohibited|excluded)\b/iu,
   /^\s*(?:does|do|did)\s+not\s+(?:exist|appear|remain|show|include|form|contain|have|possess)\b/iu,
@@ -1468,7 +1469,7 @@ function ss3HasNoNoseContradiction(candidate){
  const positiveAnaphoraAction=/\b(?:add|include|draw|depict|show|make|create|give|put|form|render|display|introduce|place)\s+(?:it|them|one|either)\b(?!\s+(?:eye|eyebrow|mouth|ear|character|figure|mascot|object|item|feature)\b)/giu;
  const positiveAnaphoraSubject=/\b(?:it|one|they|them)\s+(?:is|are|was|were|will|would|should|must|can|could|may)\s+(?:be\s+)?(?:visible|present|included|added|drawn|shown|depicted|formed|there|exist|appear)\b|\b(?:it|one)\s+(?:exists?|appears?|remains?)\b|\bthere\s+(?:is|was|will\s+be|would\s+be|should\s+be|must\s+be)\s+one\b/giu;
  const negativeAnaphora=/\b(?:do\s+not|don't|does\s+not|doesn't|did\s+not|didn't|never|avoid|exclude|should\s+not|must\s+not|shall\s+not|cannot|can't|won't|wouldn't|shouldn't|mustn't)\s+(?:ever\s+)?(?:add|include|draw|depict|show|make|create|give|put|form|render|display|introduce|place|be\s+)?\s*$/iu;
- const directConnector=/\s*,?\s*(?:and|or|nor)\s+(?:(?:the|any)\s+)?$/iu;
+ const directConnector=/\s*,?\s*\b(and|or|nor)\s+(?:(?:a|an|the|any|visible|present|one|single|small|pair\s+of)\s+)*$/iu;
  const positiveLead=/\b(?:but|yet|however)\s*$/iu;
  const hasNoseKey=k=>/nose|nostril|hidung/i.test(k);
  const scanText=(value)=>{
@@ -1482,30 +1483,48 @@ function ss3HasNoNoseContradiction(candidate){
   for(const seg of segments){
    mentionPattern.lastIndex=0;const local=[...text.slice(seg.start,seg.end).matchAll(mentionPattern)].map(m=>({...m,index:m.index+seg.start,end:m.index+seg.start+m[0].length}));
    let previous=null;
-   for(const m of local){
-    const token=m[0], clause=text.slice(seg.start,seg.end);
-    const localIndex=m.index-seg.start;
+   const clause=text.slice(seg.start,seg.end);
+   if(!local.length)continue;
+   const last=local[local.length-1];
+   const lastTail=clause.slice(last.end-seg.start);
+   const sharedSuffixDouble=suffixDouble.test(lastTail);
+   const sharedSuffixNegative=suffixNegativePatterns.some(re=>re.test(lastTail))&&!sharedSuffixDouble;
+   const allCoordinated=local.length>1&&local.slice(1).every((item,j)=>{
+    const gap=clause.slice(local[j].end-seg.start,item.index-seg.start);
+    return /\b(?:and|or|nor)\b/iu.test(gap)&&!/\b(?:but|yet|however)\b/iu.test(gap);
+   });
+   for(let i=0;i<local.length;i++){
+    const m=local[i],token=m[0],localIndex=m.index-seg.start;
     const left=clause.slice(0,localIndex),right=clause.slice(localIndex+token.length);
+    const next=local[i+1]||null;
+    const afterThis=next?clause.slice(localIndex+token.length,next.index-seg.start):right;
     const compound=/(?:nose|noses|nostrils?)[ -](?:free|less)$/iu.test(token);
-    let prefixNegative=prefixPatterns.some(re=>re.test(left));
+    const prefixNegative=prefixPatterns.some(re=>re.test(left));
     const prefixDouble=/\b(?:not|(?:is|are|was|were|should|must|shall|can|may|will|would|could|might)\s+not)\s+(?:be\s+)?(?:no|without|avoid|exclude|never|neither|nose[- ]?(?:free|less)|nostril[- ]?(?:free|less))\s+(?:(?:a|an|the|any|visible|one|single|small|adding|to\s+add|drawing|depicting|include|show|give|make|form)\s+)*$/iu.test(left);
+    const doubleSubjectPrefix=/\b(?:(?:not|is\s+not|isn't|are\s+not|aren't|was\s+not|wasn't|were\s+not|should\s+not|shouldn't|must\s+not|mustn't)\s+(?:(?:a|an|the)\s+)?(?:face|head|character|person|figure|mascot)\s+|(?:(?:the|a|an)\s+)?(?:face|head|character|person|figure|mascot)\s+(?:(?:is|are|was|were)\s+)?(?:not|isn't|aren't|wasn't|weren't)\s+|(?:(?:the|a|an)\s+)?(?:face|head|character|person|figure|mascot)\s+(?:must|should|may|might|could|would|will|can)\s+not\s+(?:be\s+)?)(?:without|with\s+no)\s+(?:(?:a|an|the|any|visible|one|single|small)\s+)*$/iu.test(left);
     const negatedLack=/\b(?:does|do|did)\s+not\s+lack\s+(?:(?:a|an|the|any|visible|one|single|small)\s+)*$/iu.test(left);
-    const compoundDouble=compound&&/\b(?:not|is\s+not|are\s+not|was\s+not|were\s+not|isn't|aren't|wasn't|weren't|(?:should|must|shall|can|may|will|would|could|might)\s+not|shouldn't|mustn't|can't|cannot|won't|wouldn't)\s+(?:be\s+)?(?:a\s+|an\s+|the\s+)?$/iu.test(left);
-    const suffixIsDouble=suffixDouble.test(right);
-    const suffixIsNegative=suffixNegativePatterns.some(re=>re.test(right))&&!suffixIsDouble;
-    const suffixIsPositive=suffixPositive.test(right);
+    const compoundDouble=compound&&/\b(?:not|is\s+not|are\s+not|was\s+not|were\s+not|isn't|aren't|wasn't|weren't|(?:should|must|shall|can|may|will|would|could|might)\s+not(?:\s+be)?|shouldn't|mustn't|can't|cannot|won't|wouldn't)\s+(?:be\s+)?(?:a\s+|an\s+|the\s+)?$/iu.test(left);
+    const suffixIsDouble=suffixDouble.test(afterThis);
+    const suffixIsNegative=suffixNegativePatterns.some(re=>re.test(afterThis))&&!suffixIsDouble;
+    const suffixIsPositive=suffixPositive.test(afterThis);
     const between=previous?clause.slice(previous.end-seg.start,localIndex):'';
     const connectorMatch=between.match(directConnector);
-    const bridge=connectorMatch?between.slice(0,connectorMatch.index):between;
-    const bridgeIsNegative=!bridge.trim()||suffixNegativePatterns.some(re=>re.test(bridge));
-    const inherited=Boolean(previous?.negative)&&Boolean(connectorMatch)&&bridgeIsNegative&&!positiveLead.test(between);
-    const isNegative=(compound&&!compoundDouble)||(prefixNegative&&!prefixDouble)||suffixIsNegative||inherited;
-    const isPositive=prefixDouble||negatedLack||compoundDouble||suffixIsDouble||(suffixIsPositive&&!prefixNegative&&!suffixIsNegative);
+    const connectorType=connectorMatch?.[1]?.toLowerCase()||'';
+    const connectorWord=connectorMatch?connectorMatch[0].match(/\b(?:and|or|nor)\b/i)[0]:'';
+    const joinLead=connectorMatch?between.slice(connectorMatch.index+connectorMatch[0].indexOf(connectorWord)+connectorWord.length).trimStart():'';
+    const positiveAndJoin=/^(?:(?:a|an|one|single|visible|present|existing)\b|(?:pair|set|row|group)\s+of\b|(?:draw|add|include|show|give|depict|make|create|form|render|display|introduce|place)\b)/iu.test(joinLead);
+    const positiveOrJoin=/^(?:(?:a|an|one|single)\b|(?:draw|add|include|show|give|depict|make|create|form|render|display|introduce|place)\b)/iu.test(joinLead);
+    const inherited=Boolean(previous?.negative)&&Boolean(connectorMatch)&&!positiveLead.test(between)&&(
+     connectorType==='nor'||(connectorType==='or'&&!positiveOrJoin)||
+     (connectorType==='and'&&!positiveAndJoin&&!suffixIsPositive&&!suffixIsDouble)
+    );
+    const isNegative=(compound&&!compoundDouble)||(prefixNegative&&!prefixDouble&&!doubleSubjectPrefix)||(suffixIsNegative)||(sharedSuffixNegative&&allCoordinated)||inherited;
+    const isPositive=prefixDouble||doubleSubjectPrefix||negatedLack||compoundDouble||suffixIsDouble||
+     (suffixIsPositive&&!inherited&&!prefixNegative&&!suffixIsNegative);
     if(isPositive||!isNegative)return true;
     negativeMentions.push({end:m.end,clauseEnd:seg.end});
     previous={end:m.end,negative:true};
-   }
-  }
+   }  }
   // A positive anaphoric reference can reverse an earlier explicit NO-NOSE mention.
   for(const ref of negativeMentions){
    const tail=text.slice(ref.end,Math.min(text.length,ref.end+180));
