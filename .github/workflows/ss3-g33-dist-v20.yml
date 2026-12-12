@@ -31,19 +31,14 @@ jobs:
           repo = "firmanbijak/Framecraftmotion"
           wanted = {7650496780, 7650428714, 7650664682}
           found = {}
-          for page in range(1, 8):
+          for cid in wanted:
               req = urllib.request.Request(
-                  f"https://api.github.com/repos/{repo}/issues/40/comments?per_page=100&page={page}",
+                  f"https://api.github.com/repos/{repo}/issues/comments/{cid}",
                   headers={"Accept":"application/vnd.github+json",
                            "Authorization":"Bearer "+os.environ["GH_TOKEN"],
                            "X-GitHub-Api-Version":"2022-11-28"})
               with urllib.request.urlopen(req, timeout=30) as response:
-                  rows = json.load(response)
-              for row in rows:
-                  if row["id"] in wanted:
-                      found[row["id"]] = row["body"]
-              if len(rows) < 100 or wanted.issubset(found):
-                  break
+                  found[cid] = json.load(response)["body"]
           assert wanted.issubset(found), f"Missing source comments: {wanted-set(found)}"
           b, j, x = (found[7650496780], found[7650428714], found[7650664682])
           beaked = [{"id":f"B-{m.group(1)}","text":m.group(2),
