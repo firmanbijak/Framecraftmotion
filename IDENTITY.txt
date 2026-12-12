@@ -3,11 +3,11 @@
 # Verifikasi: rakit ulang lalu bandingkan langsung dengan file asli — sama atau beda, tanpa kode hash.
 index.html — v1
 src/index.html — v1
-css/host.css — v1
+css/host.css — v2
 js/runtime-sources.js — v1
-js/style-media.js — v5
+js/style-media.js — v6
 src/legacy.js — v9
-tools/assemble-v6-s1.py — v33
+tools/assemble-v6-s1.py — v34
 js/core.js — v1
 js/muxer.js — v1
 js/project-model.js — v3
@@ -16,7 +16,7 @@ js/scenes.js — v1
 js/wizard.js — v1
 js/clipboard.js — v1
 js/batch.js — v1
-js/preview.js — v1
+js/preview.js — v2
 js/frame-capture.js — v1
 js/video-export.js — v1
 js/device-audit.js — v1
@@ -25,7 +25,7 @@ js/storage.js — v7
 js/narration.js — v1
 js/demos.js — v1
 js/environment.js — v1
-dist/index.html — v24
+dist/index.html — v25
 docs/style-studio/ss1-policy.md — v3
 
 qa/ss1/qa.html — v3
