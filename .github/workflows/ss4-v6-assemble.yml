@@ -4,7 +4,7 @@ on:
     branches:
       - style-studio/ss4-photo-video-fail-closed
     paths:
-      - '.ss4-v6e-assemble-trigger'
+      - '.ss4-v6f-assemble-trigger'
 permissions:
   contents: write
 jobs:
@@ -64,18 +64,9 @@ jobs:
                     });
                     window.FramecraftMediaIntake.open();
                   }""")
-                  debug = page.evaluate("""() => {
-                    const panel = document.querySelector('#ss4-test-panel');
-                    const section = panel && panel.querySelector('section[aria-label="Referensi foto atau video"]');
-                    const buttons = section ? section.querySelectorAll('button') : [];
-                    if (buttons[0]) buttons[0].click();
-                    return {section: !!section, parentIsPanel: !!section && section.parentNode === panel,
-                      buttons: buttons.length, inputCount: panel.querySelectorAll('input[type=file]').length,
-                      status: section && section.querySelector('[role=status]')?.textContent};
-                  }""")
-                  print("CHOOSER DEBUG", debug)
-                  assert debug["inputCount"] == 1, debug
-                  page.locator("#ss4-test-panel input[type=file]").set_input_files({
+                  with page.expect_file_chooser() as chooser:
+                      page.locator("#ss4-test-panel > section button").nth(0).evaluate("(e) => e.click()")
+                  chooser.value.set_files({
                     "name": "valid.jpg", "mimeType": "image/jpeg", "buffer": b"synthetic-jpeg"
                   })
                   page.locator("#ss4-test-panel textarea").fill("stale text")
@@ -122,8 +113,9 @@ jobs:
                 window.FramecraftMediaIntake.mount(panel,{onAccept:text=>{window.__handoffs.push(text);return true;}});
                 window.FramecraftMediaIntake.open();
               }""")
-              page.locator("#ss4-test-panel > section button").nth(0).evaluate("(e) => e.click()")
-              page.locator("#ss4-test-panel input[type=file]").set_input_files({
+              with page.expect_file_chooser() as chooser:
+                  page.locator("#ss4-test-panel > section button").nth(0).evaluate("(e) => e.click()")
+              chooser.value.set_files({
                 "name":"valid.jpg","mimeType":"image/jpeg","buffer":b"synthetic-jpeg"
               })
               page.locator("#ss4-test-panel textarea").fill("fresh text")
