@@ -1,0 +1,249 @@
+name: SS3 temporary official assembler v27
+on:
+  push:
+    branches:
+      - style-studio/ss3-minimal-input
+    paths:
+      - .github/workflows/ss3-official-build-temp.yml
+permissions:
+  contents: write
+jobs:
+  assemble:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Run official assembler v27
+        run: |
+          python3 -B tools/assemble-v6-s1.py --output dist/index.html
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib
+          data = Path("dist/index.html").read_bytes()
+          if len(data) != 621181:
+              raise SystemExit(f"Unexpected dist v18 byte length: {len(data)} (expected 621181)")
+          report = [
+              "assembler=tools/assemble-v6-s1.py",
+              "identity=assembler v27 / M17 v14",
+              f"bytes={len(data)}",
+              f"sha256={hashlib.sha256(data).hexdigest()}",
+          ]
+          Path("build-info.txt").write_text("\n".join(report) + "\n", encoding="utf-8")
+          print("\n".join(report))
+          PY
+      - name: Check inline JavaScript syntax
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          html = Path("dist/index.html").read_text(encoding="utf-8")
+          scripts = re.findall(r"<script\b[^>]*>(.*?)</script\s*>", html, flags=re.I | re.S)
+          if not scripts:
+              raise SystemExit("No inline script blocks found")
+          for index, source in enumerate(scripts):
+              Path(f"/tmp/ss3-inline-{index}.js").write_text(source, encoding="utf-8")
+          print(f"Extracted {len(scripts)} script blocks")
+          PY
+          for file in /tmp/ss3-inline-*.js; do node --check "$file"; done
+
+      - name: Verify assembled G33 source and dist identity
+        run: |
+          node <<'NODE'
+          const fs=require('node:fs');
+          const src=fs.readFileSync('js/style-gallery.js','utf8');
+          const dist=fs.readFileSync('dist/index.html','utf8');
+          const start=src.indexOf('function ss3HasNoNoseContradiction(candidate){');
+          const end=src.indexOf(String.fromCharCode(10)+'function ss3Process',start);
+          if(start<0||end<0)throw Error('G33 source function missing');
+          const fn=src.slice(start,end);
+          const count=dist.split(fn).length-1;
+          if(count!==1)throw Error('G33 source/dist identity mismatch: '+count+' copies');
+          console.log('G33 source/dist byte-text identity '+count+'/1');
+          NODE
+      - name: Test G33 clause-aware corpus
+        run: |
+          node <<'NODE'
+          const fs=require('node:fs');
+          const src=fs.readFileSync('js/style-gallery.js','utf8');
+          const start=src.indexOf('function ss3HasNoNoseContradiction(candidate){');
+          const end=src.indexOf(String.fromCharCode(10)+'function ss3Process',start);
+          if(start<0||end<0) throw Error('G33 function missing');
+          const check=new Function(src.slice(start,end)+'; return ss3HasNoNoseContradiction;')();
+          const negatives=["there isn't a nose","don't add a nose","do not give the character a nose","the character does not have a nose","not having a nose","never give it a nose","without adding a nose","avoid a nose","avoid adding a nose","nose-free character","nose should not be added","no visible nose or nostrils","neither a nose nor nostrils","nose must not appear","the nose must be absent","do not depict a nose","avoid depicting a nose","exclude the nose","nose-less character","not to add a nose","no nose","without a nose","do not add a nose","no nose-like protrusion","nose is absent","nose is not present","there should be no nose","the face has no nose","keep the face nose-free","no noses","no nostrils","without nostrils","avoid nostrils","nostrils are absent","the nose is not visible","the nose is not included","nose does not appear","nose doesn't exist","absence of a nose","without adding a nose or nostrils","avoid a nose or nostrils","no nose and no nostrils","the character doesn't have a nose","the face does not have a nose","nose should never appear","don't give it a nose","no visible nose","no nose or nostrils","nose not to be added","nose must not be depicted","there is no nose","a character without a nose","the face is without a nose","not having any nose","never add any nose","do not show any nostrils","nostril-free character","keep the face without a nose","the character has no nose","the face has no nose","not visible nose","keep the face free of a nose","no nose should be present","the nose is not to be added","the nose cannot be seen","nose cannot appear","the nose is absent and nostrils","nose should not be added or nostrils","absence of nose and nostrils","neither nose nor nostrils","no visible nose and nostrils"];
+          const affirmatives=["a small nose","a dot forming a nose","nose-like protrusion","draw a nose","nose-shaped protrusion","a protruding nose","give the character a nose","there is a nose on the face","nostril openings","a character with multiple noses","noses","nose-like protrusion is not small","nose is small","the nose is visible","add nose and nostrils","nose is not small","the nose isn't small","nostrils are not small","the nose should not be small","nose must not be small","the nose is not a dot","not a small nose","nose-free character with a small nose","No nose; add a nose","No nose, but add a nose","without adding a nose, draw a nose","nose is absent, but draw a nose","no nose or draw a nose","nose-shaped protrusion is not tiny","nose is not tiny","a character with one nose and multiple nostrils","draw nostrils","nose appears","there are two noses","a dot that looks like a nose","nose-like shading","a nose is forming","a nose is not missing","a nose is not absent","nose is not allowed to be small","nose isn't small","the nose is not a protrusion","nose is not allowed to be tiny","nose must not be too small","no eyes and a nose","no nose and a nose","no nose or a nose","without a nose but draw a nose","nose-free character but add a nose","no nose and a pair of nostrils"];
+          const structural=[[{"prompt":"no nose"},false],[{"nested":{"description":"a small nose"}},true],[{"nose":false},false],[{"nose":null},false],[{"nose":"absent"},false],[{"nose":"none"},false],[{"nose":true},true],[{"nose":"present"},true]];
+          const badN=negatives.filter(x=>check(x)!==false);
+          const badA=affirmatives.filter(x=>check(x)!==true);
+          const badS=structural.filter(([v,e])=>check(v)!==e);
+          console.log('G33 negatives '+(negatives.length-badN.length)+'/'+negatives.length+'; affirmatives '+(affirmatives.length-badA.length)+'/'+affirmatives.length+'; structural '+(structural.length-badS.length)+'/'+structural.length);
+          if(badN.length||badA.length||badS.length) throw Error(JSON.stringify({badN,badA,badS}));
+          NODE
+      - name: Test G33 corrected coordination and adversarial polarity
+        run: |
+          node <<'NODE'
+          const fs=require('node:fs');
+          const src=fs.readFileSync('js/style-gallery.js','utf8');
+          const start=src.indexOf('function ss3HasNoNoseContradiction(candidate){');
+          const end=src.indexOf(String.fromCharCode(10)+'function ss3Process',start);
+          if(start<0||end<0)throw Error('G33 function missing');
+          const check=new Function(src.slice(start,end)+'; return ss3HasNoNoseContradiction;')();
+          function expect(name,values,expected){const bad=values.filter(v=>check(v)!==expected);console.log(name+' '+(values.length-bad.length)+'/'+values.length);if(bad.length)throw Error(name+' failed: '+JSON.stringify(bad));}
+          function expectPairs(name,values){const bad=values.filter(([v,e])=>check(v)!==e);console.log(name+' '+(values.length-bad.length)+'/'+values.length);if(bad.length)throw Error(name+' failed: '+JSON.stringify(bad));}
+          const legacyValid=["there must not be a nose","the face should not have a nose","the nose shouldn't be added","the character lacks a nose","nose is omitted","without a nose or nose-like protrusion","without a nose and nostrils","no nose and nostrils","no visible nose and nostrils","no nose or nostrils","neither a nose nor nostrils","no nose, nor nostrils","there should not be a nose","there shall not be a nose","there cannot be a nose","there must never be a nose","there should never be a nose","the face must not have any nose","the character should not be given a nose","the character must not be given a nose","the nose must not be present","the nose must not be visible","the nose should not appear","the nose cannot appear","the nose can't be seen","the nose may not be shown","the nose might not be included","the nose mustn't be added","the nose shouldn't appear","nose should not be included","nose should not be formed","nose should not be drawn","nose should not be shown","nose should not be visible","nose should not exist","nose should not remain","nose should not be present","nose is not there","nose is not drawn","nose is not shown","nose is not formed","nose is missing","nose is removed","nose is forbidden","nose is excluded","the nose is omitted","the character has no nose","the face has no nose","the character has no visible nose","without adding any nose","avoid adding any nose","exclude any nose","no nose should ever be added","there must not be any nose","there must not be a visible nose","there should be no visible nose","without a nose, no nostrils either","no nose, and do not include one","no nose, but do not add one","tanpa hidung","tidak ada hidung","jangan tambahkan hidung","dilarang menambahkan hidung","hidung tidak terlihat","lubang hidung tidak terlihat","hidung tidak boleh ditambahkan","tidak boleh ada hidung","wajah tidak memiliki hidung","jangan beri karakter hidung","hidung harus tidak ada","hidung tidak boleh muncul"];
+          const legacyAdditionalAffirmations=["not without a nose","not nose-free","not no nose","no nose and nostrils are visible","without a nose and visible nostrils","No nose, but include one","No nose; add one","No nose. Include one.","no nose but include it","no nose but one is visible","no nose but it is present","no nose but there is one","no nose but it should be visible","no nose but one should be included","no nose, but add it","no nose, but show one","not nose-less","not nostril-free","the face is not without a nose","the face is not nose-free","the face must not be without a nose","the face should not be nose-free","the character does not lack a nose","the nose is not absent","the nose should not be absent","the nose must not be missing","the nose is not not visible","nose must not not be added","no nose but include one nose","no nose but add a nose","without a nose but give the character a nose","no nose, but nostrils are visible","no nose and visible nostrils","without a nose and nostrils are visible","no nose but nostrils are visible","a nose is visible","there must be a nose","the face should have a nose","add a nose","include a nose","nose is not small","nose-like protrusion is not small","nose is not a dot","nose isn't tiny","a small nose is present","nostrils are visible","no nose and a nose is present","no nose, but it should be included","no nose, but one is there"];
+          const doubleNegation=["not without a nose","not without adding a nose","not nose-free","not nose-less","not no nose","not a nose-free face","the face is not without a nose","the face must not be without a nose","the face is not nose-free","the character isn't nose-free","not nostril-free","not without nostrils","the nose is not absent","the nose should not be absent","the nose must not be missing","the nose is not not visible","nose must not not be added","the nose isn't not visible","the face should not be nose-free","the character does not lack a nose"];
+          const coordination=["no nose and nostrils are visible","without a nose and visible nostrils","no nose but nostrils are visible","no nose and visible nostrils","without a nose, nostrils visible","no nose or a nose","no nose and a nose","no nose and a pair of nostrils","without a nose and the nostrils are visible","neither a nose nor a nose is visible","no nose or nose-like protrusion is visible","without a nose or nose-like protrusion is visible","no nose but show nostrils","no nose; show nostrils","no nose, yet add nostrils","no nose but include one nose","no nose and nostrils appear","no nose, nostrils present","no nose and nostrils visible","no nose or nostrils are present"];
+          const coordinationValidExpected=["neither a nose nor a nose is visible","no nose or nose-like protrusion is visible","without a nose or nose-like protrusion is visible","no nose or nostrils are present"];
+          const anaphora=["No nose, but include one","No nose; add one","No nose. Include one.","No nose, but add it","No nose but show it","No nose but one is visible","No nose but it is present","No nose but there is one","No nose but one should be included","No nose but it should be visible","No nose, yet depict one","No nose; make one","No nose but put it in","No nose, one appears","No nose, one is there","No nose but include one in the face","No nose but one exists","No nose but one appears","No nose but it exists","No nose but there is one visible"];
+          const modalAffirmatives=["there must be a nose","there should be a nose","there will be a nose","there may be a nose","there can be a nose","the face must have a nose","the face should have a nose","the character must be given a nose","the nose must be present","the nose should be visible","the nose will appear","the nose may be included","the nose can be drawn","the nose should not be absent","the nose must not be missing","nose is not prohibited","nose is not forbidden","the face is not without a nose","the nose is not excluded","the nose isn't missing"];
+          const nonNoseAnaphora=["No nose but include one eye","No nose, but include one eyebrow"];
+          const validCoordination=["neither a nose nor visible nostrils","no nose or visible nostrils","without a nose or visible nostrils","no nose or nostrils are visible","no nose or nostrils are present","no nose or nostrils should be visible","no nose or nostrils may appear","no nose or nose-like protrusion may appear","no nose or nose-like protrusion is visible","without a nose or nose-like protrusion is visible","neither nose nor nostrils are visible","neither nose nor visible nostrils are present","no nose, nor nostrils are visible","without a nose, nor visible nostrils","no nose and no nostrils are visible","without a nose and nostrils","no nose and nostrils","no visible nose and nostrils","no nose and visible nostrils are absent","the face does not have a nose or visible nostrils","there should be no nose or visible nostrils","there must not be a nose or nostrils","nose should not appear or be visible","nose and nostrils are not visible","no nose, nor visible nostrils","neither nose nor nostrils should appear","no nose or nostrils should ever be added","without adding a nose or visible nostrils","avoid a nose or visible nostrils","exclude a nose or visible nostrils","no nose or nose-shaped protrusion is visible","no nose or nose-like protrusion should appear","no nose or nostrils appear","no nose or nostrils exist","no nose or nostrils are present in the face","no nose or nostrils can be seen","no nose or nostrils will be shown","no nose or nostrils may be included","no nose or nostrils are drawn","no nose or nostrils are depicted","no nose or nostrils are added","neither a nose nor a nose is visible"];
+          const contradictions=["no nose and nostrils are visible","without a nose and visible nostrils","no nose and visible nostrils","without a nose and nostrils are visible","no nose and nostrils appear","no nose and nostrils are present","no nose and nostrils visible","without a nose, nostrils visible","no nose but nostrils are visible","no nose but show nostrils","no nose, yet add nostrils","no nose; show nostrils","no nose, nostrils present","no nose and a nose","no nose or a nose","no nose and a pair of nostrils","without a nose and the nostrils are visible","no nose and a visible pair of nostrils","without a nose and nostrils appear","no nose and visible nostrils appear","not a face without a nose","not the face without a nose","the face is not without a nose","the character isn't without a nose","not a character without a nose","not a face with no nose","not nose-free","not without a nose","not no nose","No nose, but include one","No nose; add one","no nose but one is visible","no nose but there is one"];
+          expect('G33 expanded valid negations',legacyValid,false);
+          expect('G33 additional affirmations (corrected oracle)',legacyAdditionalAffirmations,true);
+          expect('G33 double-negation contradictions',doubleNegation,true);
+          expectPairs('G33 legacy coordination polarity (corrected oracle)',coordination.map(v=>[v,!coordinationValidExpected.includes(v)]));
+          expect('G33 anaphora contradictions',anaphora,true);
+          expect('G33 modal affirmations',modalAffirmatives,true);
+          expect('G33 non-nose anaphora controls',nonNoseAnaphora,false);
+          expect('G33 new valid negative coordination',validCoordination,false);
+          expect('G33 new affirmative/contradictory coordination and double-negation',contradictions,true);
+          console.log('G33 adversarial 80/80: double-negation 20/20; coordination 20/20 (16 contradictions + 4 corrected valid negatives); anaphora 20/20; modal 20/20.');
+          NODE
+      - name: Test G33 expanded informal negation, lack morphology and coordination
+        run: |
+          node <<'NODE'
+          const fs=require('node:fs');
+          const src=fs.readFileSync('js/style-gallery.js','utf8');
+          const start=src.indexOf('function ss3HasNoNoseContradiction(candidate){');
+          const end=src.indexOf(String.fromCharCode(10)+'function ss3Process',start);
+          if(start<0||end<0)throw Error('G33 function missing');
+          const check=new Function(src.slice(start,end)+'; return ss3HasNoNoseContradiction;')();
+          const informalDouble=["there isn't no nose","there isn't no nostril","there ain't no nose","there ain't no nostrils","the character doesn't lack a nose","the character don't lack a nose","the character didn't lack a nose","the face doesn't lack a nose","the face isn't lacking a nose","the character is not lacking a nose","not lacking a nose","not lacking any nostrils","there isn't without a nose","the face isn't without a nose","the character isn't without a nose","there is not no nose","the character does not lack a nose","the character hasn't no nose","the face hasn't no nostril","the character doesn't have no nose","the character didn't have no nostrils","the head isn't nose-free","the face ain't nose-free","the character wasn't lacking a nose","the face doesn't lack any nostrils","there ain't no nostril","the character does not lack visible nostrils","the nose doesn't lack any nostrils","the nose isn't lacking a nostril"];
+          const validLack=["the character lacks a nose","the character lack a nose","the character is lacking a nose","the face is lacking a nose","lacking a nose","lacks a nose","lack a nose","the character lacks any nostrils","the character is lacking visible nostrils","the face lacks a nostril","the character lacks nostrils","the face is without a nose","without a nose","the character lacks a nose or a nostril","the character is lacking a nose or nostrils","without a nose or a nostril","without a nostril or a nose","without a nose or a nostrils","without a nostril or noses","the face has no nose or a nostril","no nose or a nostril is visible","no nose or a nostril","no noses or a nostril are visible","no nostril or a nose is visible","no nose or nostrils are visible","no nose or nostril is visible","neither a nose nor a nostril is visible","neither a nostril nor a nose is visible","no nose and no nostril are visible","without a nose and without a nostril","no noses or a nostril is visible","no nostrils or a nose are visible","no nose nor a nostril is visible","no nose, nor a nostril is visible","no nose or any nostrils are visible","without a nose or any nostril","there must not be a nose or a nostril","no nose or a nostril should be added","no nose or a nostril may appear","neither nose nor nostril should appear","no nose or a nostril is present","no nose or a nostril is drawn","no nose or a nostril exists","the character lacks a nose and lacks a nostril","lacking a nose and nostrils","the character is lacking a nose and nostrils","there ain't a nose","there ain't a nostril","the face ain't a nose","the face ain't any nose"];
+          const coordContradictions=["no nose and nostrils are visible","no nose and a nostril is visible","without a nose and a nostril is visible","no nose and a nostril","without a nose and nostrils are visible","no nose and noses are visible","no noses and a nose is visible","without a nostril and a nose is visible","no nostril and nostrils are visible","no nostrils and a nostril is visible","no nose or a nose is visible","no noses or a nose is visible","without a nose or a nose is visible","no nostril or a nostril is visible","no nostrils or a nostril is visible","no nose but nostrils are visible","without a nose but a nostril is visible","no nose yet a nostril is visible","no nose; add a nostril","no nose, show nostrils","no nose but include one","not without a nose","no nostrils and a nose is visible","without noses and nostrils are visible","no nose and visible nostrils","no nose or a nose appears","no nostril or a nostril appears","no nose and a nose appears","without a nose and a nose is visible","no nose or a nose is present","without a nostril or a nostril is visible"];
+          const validCoord=["without a nose or a nostril","no nose or a nostril is visible","without a nostril or a nose","no nose or nostrils are visible","no noses or a nostril are visible","no nostril or a nose is visible","neither a nose nor a nostril is visible","neither a nostril nor a nose is visible","no nose or a nostril","without a nose or nostrils","without noses or a nostril","no nostrils or a nose are visible","no nose nor a nostril is visible","no nose, nor a nostril is visible","no nose and no nostril are visible","without a nose and without a nostril","the character lacks a nose or a nostril","the face is lacking a nose or nostrils","no nose or any nostrils are visible","without a nose or any nostril","there must not be a nose or a nostril","no nose or a nostril should be added","no nose or a nostril may appear","neither nose nor nostril should appear","no nose or a nostril is present","no nose or a nostril is drawn","no nose or a nostril exists","no nostrils or a nose should be visible","without a nostril or a nose should be visible","no nose or visible nostrils","without a nose or visible nostrils","neither nose nor visible nostrils","no noses or nostrils are visible","without noses or nostrils","no nostrils or noses are visible"];
+          const unique=a=>[...new Set(a)];
+          const contradictions=unique([...informalDouble,...coordContradictions]);
+          const accepted=unique([...validLack,...validCoord]);
+          const expect=(label,items,want)=>{const bad=items.filter(v=>check(v)!==want);console.log(label+' '+(items.length-bad.length)+'/'+items.length);if(bad.length)throw Error(label+' failed: '+JSON.stringify(bad));};
+          expect('G33 informal double negation',informalDouble,true);
+          expect('G33 lack morphology / valid negatives',validLack,false);
+          expect('G33 coordinated affirmative contradictions',coordContradictions,true);
+          expect('G33 valid singular/plural negative coordination',validCoord,false);
+          expect('G33 expanded unique contradictions',contradictions,true);
+          expect('G33 expanded unique valid negatives',accepted,false);
+          console.log('G33 expanded corpus: '+contradictions.length+'/'+contradictions.length+' contradictions detected; '+accepted.length+'/'+accepted.length+' valid negatives accepted.');
+          NODE
+      - name: Regression G13 controls and QA13 close epoch on every panel-close path
+        run: |
+          node <<'NODE'
+          const fs=require('node:fs');
+          const src=fs.readFileSync('js/style-gallery.js','utf8');
+          const start=src.indexOf('const ss3Utf8Bytes=');
+          const end=src.indexOf(String.fromCharCode(10)+'function ss3Compile',start);
+          if(start<0||end<0) throw Error('G13 validator source missing');
+          const fields={ss3Name:{value:'Valid'},ss3Idea:{value:'Valid idea'}};
+          const validate=new Function('$',src.slice(start,end)+'; return ss3ValidateInput;')(id=>fields[id]);
+          let passed=0,total=0;
+          function rejected(name,idea){fields.ss3Name.value=name;fields.ss3Idea.value=idea;try{validate();return false;}catch(e){return true;}}
+          function accepted(name,idea){fields.ss3Name.value=name;fields.ss3Idea.value=idea;try{validate();return true;}catch(e){return false;}}
+          const nameCodes=[...Array(32).keys(),127,...Array.from({length:32},(_,i)=>128+i),0x2028,0x2029];
+          for(const cp of nameCodes){total++;if(rejected('A'+String.fromCodePoint(cp),'Valid idea'))passed++;else throw Error('G13 name accepted control U+'+cp.toString(16));}
+          const ideaCodes=[...Array(32).keys()].filter(cp=>cp!==10&&cp!==13).concat([127],Array.from({length:32},(_,i)=>128+i),[0x2028,0x2029]);
+          for(const cp of ideaCodes){total++;if(rejected('Valid','A'+String.fromCodePoint(cp)))passed++;else throw Error('G13 idea accepted control U+'+cp.toString(16));}
+          total++;if(rejected(String.fromCharCode(0xD800),'Valid idea'))passed++;else throw Error('G13 accepted unpaired high surrogate in name');
+          total++;if(rejected('Valid',String.fromCharCode(0xDC00)))passed++;else throw Error('G13 accepted unpaired low surrogate in idea');
+          if(total!==134||passed!==134) throw Error('G13 control corpus '+passed+'/'+total);
+          if(!accepted('Valid','line one'+String.fromCharCode(10)+'line two')||!accepted('Valid','line one'+String.fromCharCode(13,10)+'line two')||!rejected('Valid','one'+String.fromCharCode(10)+'two'+String.fromCharCode(10)+'three')) throw Error('G13 newline boundary regression');
+          console.log('G13 C0/C1/DEL/U+2028/U+2029 controls '+passed+'/'+total+'; LF/CRLF boundaries 3/3');
+          const closeStart=src.indexOf('function ss3ClosePanel(){');
+          const closeEnd=src.indexOf(String.fromCharCode(10),closeStart);
+          const pasteStart=src.indexOf("$('ss3Paste').onclick=()=>{");
+          const pasteEnd=src.indexOf(String.fromCharCode(10),pasteStart);
+          const launcherStart=src.indexOf('ss3Launcher.onclick=()=>{');
+          const launcherEnd=src.indexOf('};',launcherStart)+2;
+          if(closeStart<0||pasteStart<0||launcherStart<0||launcherEnd<2)throw Error('QA13 source handlers missing');
+          const closeLine=src.slice(closeStart,closeEnd);
+          const pasteLine=src.slice(pasteStart,pasteEnd);
+          const launcherLine=src.slice(launcherStart,launcherEnd);
+          const xLine="$('ss3Close').onclick=ss3ClosePanel;";
+          if(!src.includes(xLine)||!src.includes('if(epoch!==ss3RequestEpoch||ss3Panel.hidden)return;'))throw Error('QA13 X-close wiring or stale callback guard missing');
+          const build=new Function('initial','state','$','pasteAction','ss3Status','ss3Process','ss3CompiledPrompt',
+            'let ss3RequestEpoch=initial;const ss3Panel=state.panel;const ss3Launcher=state.launcher;const elements=state.elements;'+
+            closeLine+pasteLine+launcherLine+xLine+
+            ';return {start:()=>elements.ss3Paste.onclick(),closeLauncher:()=>ss3Launcher.onclick(),reopenLauncher:()=>ss3Launcher.onclick(),closeX:()=>elements.ss3Close.onclick(),run:()=>state.pending("stale"),get epoch(){return ss3RequestEpoch;},get hidden(){return ss3Panel.hidden;},get pasteDisabled(){return elements.ss3Paste.disabled;},get processed(){return state.processed;}};');
+          function make(){const state={panel:{hidden:false},launcher:{},elements:{ss3Paste:{disabled:false},ss3Close:{},ss3Name:{focus(){}}},pending:null,processed:0};const $=id=>state.elements[id];const pasteAction=(label,cb)=>{state.pending=cb;};const ss3Status=()=>{};const ss3Process=()=>{state.processed++;};return build(11,state,$,pasteAction,ss3Status,ss3Process,'compiled');}
+          async function testClose(name,close){const c=make();c.start();const before=c.epoch;close(c);if(c.epoch!==before+1||!c.hidden||!c.pasteDisabled)throw Error(name+' did not invalidate/hide/disable');await c.run();if(c.processed!==0)throw Error(name+' stale callback processed while closed');c.reopenLauncher();if(c.hidden)throw Error(name+' did not reopen');await c.run();if(c.processed!==0)throw Error(name+' stale callback processed after close→reopen without input change');console.log('QA13 '+name+' close→reopen stale callback 1/1');}
+          (async()=>{await testClose('launcher-toggle',c=>c.closeLauncher());await testClose('X-button',c=>c.closeX());console.log('QA13 all panel close paths 2/2; stale callbacks after reopen 2/2');})().catch(e=>{console.error(e);process.exitCode=1;});
+          NODE
+      - name: Commit dist v18 through GitHub Git Data API and remove temporary runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import base64, hashlib, json, os
+          from pathlib import Path
+          from urllib.parse import quote
+          from urllib.request import Request, urlopen
+
+          repo = os.environ["GITHUB_REPOSITORY"]
+          branch = os.environ["GITHUB_REF_NAME"]
+          head = os.environ["GITHUB_SHA"]
+          token = os.environ["GH_TOKEN"]
+          api = f"https://api.github.com/repos/{repo}"
+
+          def call(method, path, payload=None):
+              data = None if payload is None else json.dumps(payload).encode("utf-8")
+              req = Request(api + path, data=data, method=method, headers={
+                  "Accept": "application/vnd.github+json",
+                  "Authorization": f"Bearer {token}",
+                  "X-GitHub-Api-Version": "2022-11-28",
+                  "Content-Type": "application/json",
+              })
+              with urlopen(req, timeout=30) as response:
+                  return json.load(response)
+
+          ref_path = "/git/ref/heads/" + quote(branch, safe="/")
+          current = call("GET", ref_path)
+          if current["object"]["sha"] != head:
+              raise SystemExit(f"HEAD moved during build: expected {head}, got {current['object']['sha']}")
+
+          data = Path("dist/index.html").read_bytes()
+          digest = hashlib.sha256(data).hexdigest()
+          blob = call("POST", "/git/blobs", {
+              "content": base64.b64encode(data).decode("ascii"),
+              "encoding": "base64",
+          })
+          base = call("GET", f"/git/commits/{head}")
+          tree = call("POST", "/git/trees", {
+              "base_tree": base["tree"]["sha"],
+              "tree": [
+                  {"path": "dist/index.html", "mode": "100644", "type": "blob", "sha": blob["sha"]},
+                  {"path": ".github/workflows/ss3-official-build-temp.yml", "mode": "100644", "type": "blob", "sha": None},
+              ],
+          })
+          commit = call("POST", "/git/commits", {
+              "message": "build(ss3): assemble dist v18 with assembler v27",
+              "tree": tree["sha"],
+              "parents": [head],
+          })
+          update_path = "/git/refs/heads/" + quote(branch, safe="/")
+          result = call("PATCH", update_path, {"sha": commit["sha"], "force": False})
+          print(f"commit={commit['sha']}")
+          print(f"dist_blob={blob['sha']}")
+          print(f"bytes={len(data)}")
+          print(f"sha256={digest}")
+          print("temporary_workflow=deleted in same final commit")
+          print(f"branch_ref={result['ref']}")
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ss3-dist-v18
+          path: |
+            dist/index.html
+            build-info.txt
+          if-no-files-found: error
+          retention-days: 7
