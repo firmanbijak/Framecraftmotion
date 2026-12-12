@@ -97,7 +97,8 @@ jobs:
               "tree": tree["sha"],
               "parents": [head],
           })
-          result = call("PATCH", ref_path, {"sha": commit["sha"], "force": False})
+          update_path = "/git/refs/heads/" + quote(branch, safe="/")
+          result = call("PATCH", update_path, {"sha": commit["sha"], "force": False})
           print(f"commit={commit['sha']}")
           print(f"dist_blob={blob['sha']}")
           print(f"bytes={len(data)}")
