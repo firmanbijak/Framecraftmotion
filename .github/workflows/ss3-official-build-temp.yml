@@ -6,7 +6,7 @@ on:
     paths:
       - .github/workflows/ss3-official-build-temp.yml
 permissions:
-  contents: read
+  contents: write
 jobs:
   assemble:
     runs-on: ubuntu-24.04
@@ -45,6 +45,66 @@ jobs:
           print(f"Extracted {len(scripts)} script blocks")
           PY
           for file in /tmp/ss3-inline-*.js; do node --check "$file"; done
+
+      - name: Commit dist v14 through GitHub Git Data API and remove temporary runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import base64, hashlib, json, os
+          from pathlib import Path
+          from urllib.parse import quote
+          from urllib.request import Request, urlopen
+
+          repo = os.environ["GITHUB_REPOSITORY"]
+          branch = os.environ["GITHUB_REF_NAME"]
+          head = os.environ["GITHUB_SHA"]
+          token = os.environ["GH_TOKEN"]
+          api = f"https://api.github.com/repos/{repo}"
+
+          def call(method, path, payload=None):
+              data = None if payload is None else json.dumps(payload).encode("utf-8")
+              req = Request(api + path, data=data, method=method, headers={
+                  "Accept": "application/vnd.github+json",
+                  "Authorization": f"Bearer {token}",
+                  "X-GitHub-Api-Version": "2022-11-28",
+                  "Content-Type": "application/json",
+              })
+              with urlopen(req, timeout=30) as response:
+                  return json.load(response)
+
+          ref_path = "/git/ref/heads/" + quote(branch, safe="/")
+          current = call("GET", ref_path)
+          if current["object"]["sha"] != head:
+              raise SystemExit(f"HEAD moved during build: expected {head}, got {current['object']['sha']}")
+
+          data = Path("dist/index.html").read_bytes()
+          digest = hashlib.sha256(data).hexdigest()
+          blob = call("POST", "/git/blobs", {
+              "content": base64.b64encode(data).decode("ascii"),
+              "encoding": "base64",
+          })
+          base = call("GET", f"/git/commits/{head}")
+          tree = call("POST", "/git/trees", {
+              "base_tree": base["tree"]["sha"],
+              "tree": [
+                  {"path": "dist/index.html", "mode": "100644", "type": "blob", "sha": blob["sha"]},
+                  {"path": ".github/workflows/ss3-official-build-temp.yml", "mode": "100644", "type": "blob", "sha": None},
+              ],
+          })
+          commit = call("POST", "/git/commits", {
+              "message": "build(ss3): assemble dist v14 with assembler v23",
+              "tree": tree["sha"],
+              "parents": [head],
+          })
+          result = call("PATCH", ref_path, {"sha": commit["sha"], "force": False})
+          print(f"commit={commit['sha']}")
+          print(f"dist_blob={blob['sha']}")
+          print(f"bytes={len(data)}")
+          print(f"sha256={digest}")
+          print("temporary_workflow=deleted in same final commit")
+          print(f"branch_ref={result['ref']}")
+          PY
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: ss3-dist-v14
