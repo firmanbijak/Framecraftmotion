@@ -1,0 +1,55 @@
+name: SS3 temporary official assembler v23
+on:
+  push:
+    branches:
+      - style-studio/ss3-minimal-input
+    paths:
+      - .github/workflows/ss3-official-build-temp.yml
+permissions:
+  contents: read
+jobs:
+  assemble:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Run official assembler v23
+        run: |
+          python3 -B tools/assemble-v6-s1.py --output dist/index.html
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib
+          data = Path("dist/index.html").read_bytes()
+          report = [
+              "assembler=tools/assemble-v6-s1.py",
+              "identity=assembler v23 / M17 v10",
+              f"bytes={len(data)}",
+              f"sha256={hashlib.sha256(data).hexdigest()}",
+          ]
+          Path("build-info.txt").write_text("\n".join(report) + "\n", encoding="utf-8")
+          print("\n".join(report))
+          PY
+      - name: Check inline JavaScript syntax
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          html = Path("dist/index.html").read_text(encoding="utf-8")
+          scripts = re.findall(r"<script\\b[^>]*>(.*?)</script\\s*>", html, flags=re.I | re.S)
+          if not scripts:
+              raise SystemExit("No inline script blocks found")
+          for index, source in enumerate(scripts):
+              Path(f"/tmp/ss3-inline-{index}.js").write_text(source, encoding="utf-8")
+          print(f"Extracted {len(scripts)} script blocks")
+          PY
+          for file in /tmp/ss3-inline-*.js; do node --check "$file"; done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ss3-dist-v14
+          path: |
+            dist/index.html
+            build-info.txt
+          if-no-files-found: error
+          retention-days: 7
