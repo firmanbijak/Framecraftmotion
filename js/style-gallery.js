@@ -362,15 +362,15 @@ function ss3Compile(kind='create',diagnostics=[]){
 }
 function ss3Status(s){$('ss3Status').textContent=s;}
 function ss3HasNoNoseContradiction(candidate){
- const positive=/(?:\b(?:with|add|draw|include|show|make|has|having|wearing)\s+(?:(?:a|the)\s+)?(?:visible\s+)?(?:nose|nostrils?)\b|\b(?:nose|nostrils?)\s+(?:is|are|with|visible|protruding|shaped)\b|\bnose[- ]like\s+protrusion\b|\b(?:dengan|tambahkan|gambar|buat|memiliki|punya|tampilkan|berhidung)\s+(?:sebuah\s+|ada\s+)?(?:hidung|lubang\s+hidung)\b|\b(?:hidung|lubang\s+hidung)\s+(?:terlihat|menonjol|kecil|besar|jelas)\b)/giu;
- const negatedPrefix=/(?:\bno\b|\bwithout\b|\bnot\b|\bnever\b|\btanpa\b|\btidak\s+ada\b|\bdilarang\b|\bjangan\b)\s+(?:(?:a|an|the|visible|any|sebuah|ada)\s+)*$/iu;
- const negatedSuffix=/^\s*(?:(?:is|are|was|were)\s+)?(?:not|absent|missing|removed|forbidden|prohibited|tidak\s+ada|tidak\s+terlihat|tidak\s+menonjol)\b/iu;
+ const mentions=/\b(?:nose[- ]like\s+protrusion|nose|nostrils?|hidung|lubang\s+hidung)\b/giu;
+ const negatedPrefix=/(?:\b(?:no|without|not|never|tanpa|dilarang|jangan|tidak\s+ada)\s+(?:(?:a|an|the|visible|any|sebuah|ada)\s+)*|\b(?:do(?:es)?\s+not|not)\s+(?:add|draw|include|show|make|create|form|give|put)\s+(?:(?:a|an|the|visible|any|sebuah|ada)\s+)*|\bnever\s+(?:add|draw|include|show|make|create|form|give|put)\s+(?:(?:a|an|the|visible|any|sebuah|ada)\s+)*|\bjangan\s+(?:tambahkan|gambar|tampilkan|buat|ciptakan|membuat|menambahkan)\s+(?:(?:sebuah|ada)\s+)*)$/iu;
+ const negatedSuffix=/^\s*(?:(?:is|are|was|were|isn't|aren't|wasn't|weren't)\s+)?(?:absent|missing|removed|forbidden|prohibited|not\s+(?:present|there|visible|included|allowed|formed|depicted|drawn|shown|added)|(?:does|do)\s+not\s+(?:exist|appear|remain)|tidak\s+ada|tidak\s+terlihat|tidak\s+ditampilkan|tidak\s+dibuat)\b/iu;
  const visit=(value,key='')=>{
   if(/nose|nostril|hidung/i.test(key)&&value!==false&&value!==null&&value!==''&&value!==0)return true;
   if(typeof value==='string'){
-   for(const match of value.matchAll(positive)){
-    const before=value.slice(Math.max(0,match.index-32),match.index);
-    const after=value.slice(match.index+match[0].length,match.index+match[0].length+32);
+   for(const match of value.matchAll(mentions)){
+    const before=value.slice(Math.max(0,match.index-36),match.index);
+    const after=value.slice(match.index+match[0].length,match.index+match[0].length+36);
     if(!negatedPrefix.test(before)&&!negatedSuffix.test(after))return true;
    }
    return false;
@@ -391,7 +391,8 @@ const ss3Launcher=document.createElement('button');ss3Launcher.type='button';ss3
 const ss3Panel=document.createElement('section');ss3Panel.className='section panel ss3-panel';ss3Panel.hidden=true;ss3Panel.setAttribute('aria-label','Pembuatan gaya dengan AI');
 ss3Panel.innerHTML='<div class="ss3-head"><div><div class="micro">STYLE STUDIO · SS3</div><h2>Buat gaya dari ide singkat</h2><p class="note">Isi nama dan ide saja. Prompt disalin ke AI eksternal pilihanmu.</p></div><button id="ss3Close" type="button" aria-label="Tutup">×</button></div><label>Nama gaya<input id="ss3Name" maxlength="120" autocomplete="off" placeholder="Contoh: Kota Neon"></label><label>Ide (maks. 2 baris)<textarea id="ss3Idea" rows="2" placeholder="Ceritakan gaya yang ingin dibuat…"></textarea></label><div class="ss3-actions"><button id="ss3Compile" class="primary" type="button">Kembangkan dengan AI</button><button id="ss3Copy" type="button" disabled>Salin prompt</button><button id="ss3Paste" type="button" disabled>Tempel & proses</button></div><label>Prompt siap salin<textarea id="ss3Prompt" rows="8" readonly></textarea></label><div class="ss3-actions"><button id="ss3Repair" type="button" hidden>Siapkan Repair</button><button id="ss3Enhance" type="button" hidden>Siapkan Enhance</button><button id="ss3Save" type="button" disabled>Simpan gaya</button></div><p id="ss3Candidate" class="note" aria-live="polite">Belum ada kandidat. Demo code tidak pernah dijalankan atau dipreview di SS3.</p><p id="ss3Status" class="note" aria-live="polite">Backend belum tersedia: create/save tetap SERVICE UNAVAILABLE — NOT SAVED. Pattern registry fail-closed; NO NOSE visual REVIEW REQUIRED / NOT RUN.</p>';
 const ss3Css=document.createElement('style');ss3Css.textContent='.ss3-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}.ss3-head h2{margin:4px 0}.ss3-panel label{display:block;margin:12px 0;font-weight:650}.ss3-actions{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}.ss3-actions button:disabled{opacity:.5}.ss3-head button{min-width:40px}.ss3-panel textarea,.ss3-panel input{display:block;width:100%;margin-top:6px;box-sizing:border-box}.ss3-panel textarea{resize:vertical}.ss3-panel #ss3Prompt{font-family:monospace;font-size:12px}';document.head.append(ss3Css);
-styleGalleryOpen.before(ss3Launcher,ss3Panel);ss3Launcher.onclick=()=>{ss3Panel.hidden=!ss3Panel.hidden;if(!ss3Panel.hidden)$('ss3Name').focus();};$('ss3Close').onclick=()=>{ss3RequestEpoch++;ss3Panel.hidden=true;$('ss3Paste').disabled=true;ss3Status('Panel ditutup; proses tempel yang masih berjalan dibatalkan.');};
+function ss3ClosePanel(){if(ss3Panel.hidden)return;ss3RequestEpoch++;ss3Panel.hidden=true;$('ss3Paste').disabled=true;ss3Status('Panel ditutup; proses tempel yang masih berjalan dibatalkan.');}
+styleGalleryOpen.before(ss3Launcher,ss3Panel);ss3Launcher.onclick=()=>{if(ss3Panel.hidden){ss3Panel.hidden=false;$('ss3Name').focus();}else ss3ClosePanel();};$('ss3Close').onclick=ss3ClosePanel;
 for(const id of ['ss3Name','ss3Idea'])$(id).addEventListener('input',()=>{ss3RequestEpoch++;ss3Candidate=null;ss3CompiledPrompt='';$('ss3Prompt').value='';$('ss3Copy').disabled=true;$('ss3Paste').disabled=true;$('ss3Save').disabled=true;$('ss3Repair').hidden=true;$('ss3Enhance').hidden=true;ss3Status('Input berubah; prompt dan kandidat sebelumnya kedaluwarsa.');});
 $('ss3Compile').onclick=()=>{try{const p=ss3Compile('create');$('ss3Paste').disabled=false;ss3Status('Prompt siap. Salin ke AI eksternal; Framecraft tidak menghubungi provider langsung.');copyAction(p,'Prompt pembuatan gaya');}catch(e){ss3Status(e.message);}};
 $('ss3Copy').onclick=()=>{if(ss3CompiledPrompt)copyAction(ss3CompiledPrompt,'Prompt pembuatan gaya');};
