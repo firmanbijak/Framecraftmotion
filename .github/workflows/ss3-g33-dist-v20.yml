@@ -1,0 +1,205 @@
+name: SS3 G33 v16 corpus and dist v20
+on:
+  push:
+    branches:
+      - style-studio/ss3-minimal-input
+    paths:
+      - .github/workflows/ss3-g33-dist-v20.yml
+permissions:
+  contents: write
+  issues: read
+jobs:
+  verify-build-finalize:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: \${{ github.ref_name }}
+          token: \${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Load exact corpora from Issue 40
+        env:
+          GH_TOKEN: \${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python - <<'PY'
+          import json, os, re, urllib.request
+          repo = "firmanbijak/Framecraftmotion"
+          wanted = {7650496780, 7650428714, 7650664682}
+          found = {}
+          for page in range(1, 8):
+              req = urllib.request.Request(
+                  f"https://api.github.com/repos/{repo}/issues/40/comments?per_page=100&page={page}",
+                  headers={"Accept":"application/vnd.github+json",
+                           "Authorization":"Bearer "+os.environ["GH_TOKEN"],
+                           "X-GitHub-Api-Version":"2022-11-28"})
+              with urllib.request.urlopen(req, timeout=30) as response:
+                  rows = json.load(response)
+              for row in rows:
+                  if row["id"] in wanted:
+                      found[row["id"]] = row["body"]
+              if len(rows) < 100 or wanted.issubset(found):
+                  break
+          assert wanted.issubset(found), f"Missing source comments: {wanted-set(found)}"
+          b, j, x = (found[7650496780], found[7650428714], found[7650664682])
+          beaked = [{"id":f"B-{m.group(1)}","text":m.group(2),
+                     "expected":"COMPLIANT" if m.group(3).startswith("PASS") else "CONTRADICTION"}
+                    for m in re.finditer(r'^\s*(\d+)\.\s+[“"](.+?)[”"]\s+—\s+(PASS / ACCEPT|REJECT / DETECT)(?=[.;,]|$)', b, re.M)]
+          jarit = [{"id":f"J-{i+1}","text":m.group(1),
+                    "expected":"COMPLIANT" if m.group(2)=="PASS" else "CONTRADICTION"}
+                   for i,m in enumerate(re.finditer(r'^\|\s*[“"](.+?)[”"]\s*\|\s*(PASS|FLAG)\s*\|', j, re.M))]
+          jessica = [{"id":m.group(1),"text":m.group(2),
+                      "expected":{"LULUS-NEGASI":"COMPLIANT","TOLAK-AFIRMASI":"CONTRADICTION","AMBIGU-DITANDAI":"AMBIGUOUS"}[m.group(3)]}
+                     for m in re.finditer(r'^\|\s*(J-G33-[A-Z]+-\d+)\s*\|[^|]*\|\s*[“"](.+?)[”"]\s*\|\s*(LULUS-NEGASI|TOLAK-AFIRMASI|AMBIGU-DITANDAI)\s*\|', x, re.M)]
+          assert len(beaked)==82, f"Beaked literal corpus count {len(beaked)} != 82"
+          assert len(jarit)==31, f"Jarit corpus count {len(jarit)} != 31"
+          assert len(jessica)==40, f"Jessica corpus count {len(jessica)} != 40"
+          ids={v["id"] for v in jessica}
+          assert {"J-G33-DN-10","J-G33-AN-07"}.issubset(ids)
+          assert sum(v["expected"]=="AMBIGUOUS" for v in jessica)==2
+          with open("/tmp/g33-corpus.json","w",encoding="utf-8") as f:
+              json.dump({"beaked":beaked,"jarit":jarit,"jessica":jessica},f,ensure_ascii=False)
+          print(f"Loaded exact corpus: Beaked {len(beaked)} literal; Jarit {len(jarit)}; Jessica {len(jessica)}; total {len(beaked)+len(jarit)+len(jessica)}.")
+          print("Beaked #88 NOT RUN: source comment has no literal payload. #89 belongs to the M02 schema gate.")
+          PY
+      - name: Assemble official dist v20
+        run: python tools/assemble-v6-s1.py --output dist/index.html
+      - name: Verify source, dist, corpora, G13, QA13, M02, and JavaScript syntax
+        run: |
+          python - <<'PY'
+          from html.parser import HTMLParser
+          from pathlib import Path
+          import hashlib
+          class InlineScripts(HTMLParser):
+              def __init__(self):
+                  super().__init__(); self.current=None; self.items=[]
+              def handle_starttag(self, tag, attrs):
+                  if tag.lower()=="script" and not dict(attrs).get("src"): self.current=[]
+              def handle_data(self, data):
+                  if self.current is not None: self.current.append(data)
+              def handle_endtag(self, tag):
+                  if tag.lower()=="script" and self.current is not None:
+                      self.items.append("".join(self.current)); self.current=None
+          parser=InlineScripts()
+          parser.feed(Path("dist/index.html").read_text(encoding="utf-8"))
+          assert parser.items, "No inline scripts extracted from dist"
+          for i,script in enumerate(parser.items):
+              Path(f"/tmp/ss3-inline-{i}.js").write_text(script,encoding="utf-8")
+          print(f"Extracted {len(parser.items)} inline script(s) for node --check.")
+          for name in ["js/style-gallery.js","tools/assemble-v6-s1.py","dist/index.html"]:
+              data=Path(name).read_bytes()
+              print(f"{name}: {len(data)} bytes; sha256={hashlib.sha256(data).hexdigest()}")
+          PY
+          for f in /tmp/ss3-inline-*.js; do node --check "$f"; done
+          node <<'NODE'
+          (async()=>{
+          const fs=require("fs");
+          const src=fs.readFileSync("js/style-gallery.js","utf8");
+          const dist=fs.readFileSync("dist/index.html","utf8");
+          const corpora=JSON.parse(fs.readFileSync("/tmp/g33-corpus.json","utf8"));
+          function extract(s,name,nextName){
+            const p=s.indexOf("function "+name+"(");
+            const q=s.indexOf("\nfunction "+nextName,p);
+            if(p<0||q<0)throw new Error("Cannot extract "+name);
+            return s.slice(p,q).trim();
+          }
+          const sourceCode=extract(src,"ss3ClassifyNoNose","ss3HasNoNoseContradiction");
+          const distCode=extract(dist,"ss3ClassifyNoNose","ss3HasNoNoseContradiction");
+          if(sourceCode!==distCode)throw new Error("G33 source/dist function mismatch");
+          const sourceFn=new Function(sourceCode+"; return ss3ClassifyNoNose;")();
+          const distFn=new Function(distCode+"; return ss3ClassifyNoNose;")();
+          function run(fn,items,label){
+            const failures=[];
+            for(const t of items){
+              let actual;
+              try{actual=fn(t.text).status;}catch(e){actual="ERROR: "+e.message;}
+              if(actual!==t.expected)failures.push({id:t.id,expected:t.expected,actual,text:t.text});
+            }
+            console.log(label+": "+(items.length-failures.length)+"/"+items.length);
+            if(failures.length)console.error(JSON.stringify(failures,null,2));
+            return failures;
+          }
+          const all=[...corpora.beaked,...corpora.jarit,...corpora.jessica];
+          const sf=[...run(sourceFn,corpora.beaked,"Source Beaked"),...run(sourceFn,corpora.jarit,"Source Jarit"),...run(sourceFn,corpora.jessica,"Source Jessica")];
+          const df=[...run(distFn,corpora.beaked,"Dist Beaked"),...run(distFn,corpora.jarit,"Dist Jarit"),...run(distFn,corpora.jessica,"Dist Jessica")];
+          if(sf.length||df.length||all.length!==153)throw new Error("G33 corpus gate failed: source "+(153-sf.length)+"/153, dist "+(153-df.length)+"/153");
+          for(const item of [
+            ["#83",{nose:false},"COMPLIANT"],["#84",{nose:null},"COMPLIANT"],
+            ["#85",{nose:"none"},"COMPLIANT"],["#86",{nose:"absent"},"COMPLIANT"],
+            ["#87",{nose:true},"CONTRADICTION"]]){
+            const a=sourceFn(item[1]).status,b=distFn(item[1]).status;
+            if(a!==item[2]||b!==item[2])throw new Error(item[0]+" structural mismatch: source="+a+" dist="+b);
+            console.log(item[0]+" structural: "+a);
+          }
+          for(const id of ["J-G33-DN-10","J-G33-AN-07"]){
+            const t=corpora.jessica.find(x=>x.id===id);
+            const a=sourceFn(t.text),b=distFn(t.text);
+            if(a.status!=="AMBIGUOUS"||b.status!=="AMBIGUOUS"||!a.reason||!b.reason)throw new Error(id+" lacks explicit AMBIGUOUS reason");
+            console.log(id+": AMBIGUOUS / REVIEW_REQUIRED — "+a.reason);
+          }
+          console.log("#88 NOT RUN — no literal payload in Beaked source comment; no substitute fabricated.");
+          console.log("#89 checked separately through canonical M02 schema.");
+          const helper=src.slice(src.indexOf("const ss3Utf8Bytes="),src.indexOf("\nfunction ss3ValidateInput"));
+          const validator=src.slice(src.indexOf("function ss3ValidateInput()"),src.indexOf("\nfunction ss3Compile"));
+          function validateInput(name,idea){
+            const $=id=>({value:id==="ss3Name"?name:idea});
+            return new Function("$",helper+"\n"+validator+"\nreturn ss3ValidateInput;")($)();
+          }
+          const accepted=(name,idea)=>{try{validateInput(name,idea);return true;}catch{return false;}};
+          const nameBad=[...Array(32).keys(),127,...Array.from({length:32},(_,i)=>128+i),0x2028,0x2029];
+          const ideaBad=[...Array(10).keys(),11,12,...Array.from({length:18},(_,i)=>14+i),127,...Array.from({length:32},(_,i)=>128+i),0x2028,0x2029];
+          const nOK=nameBad.every(cp=>!accepted("A"+String.fromCodePoint(cp)+"B","A valid creative idea"));
+          const iOK=ideaBad.every(cp=>!accepted("Style","A"+String.fromCodePoint(cp)+"B"));
+          const nlOK=["A\rB","A\nB","A\r\nB"].every(v=>accepted("Style",v));
+          const limitOK=!accepted("A".repeat(121),"A valid creative idea")&&!accepted("Style","A".repeat(1025))&&!accepted("Style","one\ntwo\nthree")&&!accepted("Style","\uD800")&&!accepted("one two three four","A valid creative idea");
+          if(!nOK||!iOK||!nlOK||!limitOK)throw new Error("G13 regression");
+          console.log("G13 focused: name controls 67/67 rejected; idea controls 65/65 rejected; CR/LF/CRLF 3/3 accepted; limits/surrogate/word-count 5/5 rejected.");
+          const close=src.slice(src.indexOf("function ss3ClosePanel"),src.indexOf("\nstyleGalleryOpen.before",src.indexOf("function ss3ClosePanel")));
+          const paste=src.slice(src.indexOf("$('ss3Paste').onclick"),src.indexOf("\n$('ss3Repair').onclick"));
+          const input=src.slice(src.indexOf("for(const id of ['ss3Name','ss3Idea'])"),src.indexOf("\n$('ss3Compile').onclick"));
+          const staticChecks=[
+            /ss3RequestEpoch\+\+/.test(close),/ss3Panel\.hidden=true/.test(close),/\$\('ss3Paste'\)\.disabled=true/.test(close),
+            /const epoch=ss3RequestEpoch/.test(paste),/epoch!==ss3RequestEpoch\|\|ss3Panel\.hidden/.test(paste),
+            /ss3RequestEpoch\+\+/.test(input),paste.indexOf("if(epoch!==ss3RequestEpoch||ss3Panel.hidden)return;")<paste.indexOf("ss3Process(raw)")
+          ];
+          if(!staticChecks.every(Boolean))throw new Error("QA13 source guard regression");
+          const staleCode="let ss3RequestEpoch=0;const ss3Panel={hidden:false};const ss3CompiledPrompt='ready';"+
+            "let callback=null,processed=0;const pasteButton={};const $=id=>id==='ss3Paste'?pasteButton:{};"+
+            "const pasteAction=(label,fn)=>{callback=fn;};const ss3Process=()=>{processed++;};"+
+            paste+";pasteButton.onclick();ss3RequestEpoch++;ss3Panel.hidden=true;ss3Panel.hidden=false;"+
+            "return callback('stale').then(()=>processed);";
+          const staleCount=await new Function(staleCode)();
+          if(staleCount!==0)throw new Error("QA13 stale callback processed after close/reopen");
+          console.log("QA13 focused: close epoch + hidden + disabled; input invalidation; stale paste close/reopen ignored (simulation PASS).");
+          const pm=fs.readFileSync("js/project-model.js","utf8");
+          const ms=pm.indexOf("function createStyleStudioModel(");
+          if(ms<0)throw new Error("M02 createStyleStudioModel not found");
+          const modelFactory=new Function(pm.slice(ms)+"; return createStyleStudioModel;")();
+          const model=modelFactory({patterns:["flat"]});
+          const candidate={format:"framecraft.style",schemaVersion:1,id:"test-style",name:"Test Style",sourceMode:"manual",
+            prompt:"Sentence one. Sentence two. Sentence three. Sentence four.",look:"2d",finish:"clean",
+            colors:["#112233","#223344","#334455"],pace:"santai",mascot:"",
+            background:{paper:{top:"#112233",bottom:"#223344",pattern:"flat"},dusk:{top:"#112233",bottom:"#223344",pattern:"flat"},night:{top:"#112233",bottom:"#223344",pattern:"flat"}},
+            tags:[],demo:Array.from({length:4},(_,i)=>({text:"A simple visual scene "+(i+1),emphasis:"visual",theme:i%2?"dusk":"paper",visual:"A simple composition",duration:3,code:"// inert"})),
+            metadata:{createdAt:"2026-12-12T00:00:00.000Z",updatedAt:"2026-12-12T00:00:00.000Z"},completionMarker:"=== AKHIR PERINTAH ==="};
+          model.parse(JSON.stringify(candidate));
+          let rejected=false;try{model.parse(JSON.stringify({...candidate,nostrils:[]}));}catch(e){rejected=/unexpected\/missing fields/.test(e.message);}
+          if(!rejected)throw new Error("M02 did not reject #89 extra nostrils key");
+          console.log("#89 M02 schema: baseline accepted; extra nostrils=[] rejected.");
+          console.log("G33 final: SOURCE 153/153; DIST 153/153; function parity exact.");
+          })().catch(e=>{console.error(e);process.exit(1);});
+          NODE
+          echo "Official assembler v29 and node --check passed."
+          git rm .github/workflows/ss3-g33-dist-v20.yml
+          git add dist/index.html
+          echo "Final staged changes:"
+          git diff --cached --name-status
+          test "$(git diff --cached --name-only | sort | tr '\n' ' ')" = ".github/workflows/ss3-g33-dist-v20.yml dist/index.html "
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "SS3: sync dist v20 from M17 v16 (assembler v29)"
+          git push origin "HEAD:\${GITHUB_REF_NAME}"
