@@ -187,3 +187,51 @@ const cinematicCover="data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAU
  }
  window.FramecraftMediaIntake={mount,open,close,invalidate,requestAnalysis};
 })();
+
+// SS5: host owns the master bus. No registered SFX, decoder or media input.
+function createDemoAudio(report){
+ let context=null,master=null,muted=false,epoch=0;
+ function stopAll(){
+  ++epoch;
+  const old=context;
+  if(master){
+   try{master.gain.value=0;master.disconnect();}catch{}
+  }
+  context=master=null;
+  if(old){
+   old.onstatechange=null;
+   try{if(old.state!=='closed')old.close().catch(()=>{});}catch{}
+  }
+ }
+ function toggleMute(){
+  muted=!muted;
+  if(master)master.gain.value=muted?0:1;
+  return muted;
+ }
+ function play(event){
+  if(!event.isTrusted||event.type!=='click')return;
+  const session=++epoch;
+  function failed(){
+   if(session!==epoch)return;
+   stopAll();
+   report('Audio tidak tersedia. Visual tetap berjalan.');
+  }
+  try{
+   const AudioAPI=window.AudioContext||window.webkitAudioContext;
+   if(!AudioAPI)return failed();
+   context=new AudioAPI();
+   master=context.createGain();
+   master.gain.value=muted?0:1;
+   master.connect(context.destination);
+   const update=()=>{
+    if(session!==epoch)return;
+    if(context.state==='closed')return failed();
+    report(context.state==='running'?'Tanpa trek audio.':'Audio tertunda. Visual tetap berjalan.');
+   };
+   context.onstatechange=update;
+   update();
+   if(context&&context.state==='suspended')context.resume().then(update,failed);
+  }catch{failed();}
+ }
+ return Object.freeze({play,toggleMute,stopAll,dispose:stopAll});
+}
