@@ -1,0 +1,49 @@
+name: SS4 v5 official assembler and syntax verification
+on:
+  push:
+    branches:
+      - style-studio/ss4-photo-video-fail-closed
+    paths:
+      - '.ss4-v5-assemble-trigger'
+permissions:
+  contents: write
+jobs:
+  assemble:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Run official assembler v33
+        run: python tools/assemble-v6-s1.py
+      - name: Validate assembled inline JavaScript
+        run: |
+          python - <<'PY'
+          import re
+          from pathlib import Path
+          html = Path('dist/index.html').read_text(encoding='utf-8')
+          scripts = [s for s in re.findall(r'<script(?:\s[^>]*)?>([\s\S]*?)</script>', html) if s.strip()]
+          if len(scripts) != 1:
+              raise SystemExit(f'Expected one inline script, got {len(scripts)}')
+          Path('/tmp/ss4-inline.js').write_text(scripts[0], encoding='utf-8')
+          print(f'Inline script blocks: {len(scripts)}; dist bytes: {Path("dist/index.html").stat().st_size}')
+          PY
+          node --check /tmp/ss4-inline.js
+      - name: Confirm assembler changed only dist
+        run: |
+          git status --short
+          test "$(git status --short | wc -l)" -eq 1
+          test "$(git status --short | sed 's/^...//')" = "dist/index.html"
+      - name: Commit assembled dist v24
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add dist/index.html
+          git commit -m "SS4: sync dist v24 from official assembler v33"
+          git push origin HEAD:refs/heads/style-studio/ss4-photo-video-fail-closed
