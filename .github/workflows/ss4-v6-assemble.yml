@@ -1,0 +1,144 @@
+name: SS4 v6 official assembler and Chromium R3 verification
+on:
+  push:
+    branches:
+      - style-studio/ss4-photo-video-fail-closed
+    paths:
+      - '.ss4-v6-assemble-trigger'
+permissions:
+  contents: write
+jobs:
+  assemble-and-r3:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install Chromium Playwright
+        run: |
+          python -m pip install playwright
+          python -m playwright install chromium --with-deps
+      - name: Run official assembler v34
+        run: python tools/assemble-v6-s1.py
+      - name: Validate assembled inline JavaScript
+        run: |
+          python - <<'PY'
+          import re
+          from pathlib import Path
+          html = Path('dist/index.html').read_text(encoding='utf-8')
+          scripts = [s for s in re.findall(r'<script(?:\\s[^>]*)?>([\\s\\S]*?)</script>', html) if s.strip()]
+          if len(scripts) != 1:
+              raise SystemExit(f'Expected one inline script, got {len(scripts)}')
+          Path('/tmp/ss4-inline.js').write_text(scripts[0], encoding='utf-8')
+          print(f'Inline script blocks: {len(scripts)}; dist bytes: {Path("dist/index.html").stat().st_size}')
+          PY
+          node --check /tmp/ss4-inline.js
+      - name: Verify R3 same-task removal and pre-handoff guard in Chromium
+        run: |
+          cat > /tmp/ss4-r3-test.py <<'PY'
+          from pathlib import Path
+          from playwright.sync_api import sync_playwright
+
+          uri = Path("dist/index.html").resolve().as_uri()
+          cases = ("section_to_body", "section_to_original_panel", "panel_to_body")
+          with sync_playwright() as p:
+              browser = p.chromium.launch(headless=True)
+              page = browser.new_page()
+              for case in cases:
+                  page.goto(uri)
+                  page.wait_for_function("!!window.FramecraftMediaIntake")
+                  page.evaluate("""
+                    () => {
+                      window.__handoffs = [];
+                      const panel = document.createElement('div');
+                      panel.id = 'ss4-test-panel';
+                      document.body.append(panel);
+                      window.__ss4Panel = panel;
+                      window.FramecraftMediaIntake.mount(panel, {
+                        onAccept: text => { window.__handoffs.push(text); return true; }
+                      });
+                      window.FramecraftMediaIntake.open();
+                    }
+                  """)
+                  page.get_by_role("button", name="Pilih satu file lokal").click()
+                  page.locator("#ss4-test-panel input[type=file]").set_input_files({
+                    "name": "valid.jpg", "mimeType": "image/jpeg", "buffer": b"synthetic-jpeg"
+                  })
+                  page.locator("#ss4-test-panel textarea").fill("stale text")
+                  assert page.locator("#ss4-test-panel button", has_text="Terima deskripsi ke ide SS3").is_enabled()
+                  page.evaluate("""caseName => {
+                    const panel = window.__ss4Panel;
+                    const section = panel.querySelector('section[aria-label="Referensi foto atau video"]');
+                    const oldInput = section.querySelector('input[type=file]');
+                    const oldDescription = section.querySelector('textarea');
+                    const oldAccept = Array.from(section.querySelectorAll('button')).find(b => b.textContent === 'Terima deskripsi ke ide SS3');
+                    window.__oldNodes = {section, oldInput, oldDescription, oldAccept};
+                    if (caseName === 'section_to_body') {
+                      section.remove();
+                      document.body.append(section);
+                    } else if (caseName === 'section_to_original_panel') {
+                      section.remove();
+                      panel.append(section);
+                    } else {
+                      panel.remove();
+                      document.body.append(panel);
+                    }
+                    // Invoke handoff in the same JS task as the detach/reinsert.
+                    oldAccept.click();
+                  }""", case)
+                  page.wait_for_timeout(120)
+                  result = page.evaluate("""() => ({
+                    handoffs: window.__handoffs.slice(),
+                    inputFiles: window.__oldNodes.oldInput.files.length,
+                    description: window.__oldNodes.oldDescription.value,
+                    acceptDisabled: window.__oldNodes.oldAccept.disabled,
+                    sectionRemoved: window.__oldNodes.section.parentNode === null
+                  })""")
+                  assert result["handoffs"] == [], (case, result)
+                  assert result["inputFiles"] == 0, (case, result)
+                  assert result["description"] == "", (case, result)
+                  assert result["acceptDisabled"] is True, (case, result)
+                  assert result["sectionRemoved"] is True, (case, result)
+                  # Reopen after invalidation: exactly one fresh owned section.
+                  page.evaluate("window.FramecraftMediaIntake.open()")
+                  assert page.locator("#ss4-test-panel > section[aria-label='Referensi foto atau video']").count() == 1, case
+                  print(f"PASS {case}: no file, no text, Accept disabled, zero handoff, one remount")
+              # Control: valid, still-owned section can hand off once.
+              page.goto(uri)
+              page.wait_for_function("!!window.FramecraftMediaIntake")
+              page.evaluate("""() => {
+                window.__handoffs = [];
+                const panel = document.createElement('div'); panel.id='ss4-test-panel'; document.body.append(panel);
+                window.__ss4Panel=panel;
+                window.FramecraftMediaIntake.mount(panel,{onAccept:text=>{window.__handoffs.push(text);return true;}});
+                window.FramecraftMediaIntake.open();
+              }""")
+              page.get_by_role("button", name="Pilih satu file lokal").click()
+              page.locator("#ss4-test-panel input[type=file]").set_input_files({
+                "name":"valid.jpg","mimeType":"image/jpeg","buffer":b"synthetic-jpeg"
+              })
+              page.locator("#ss4-test-panel textarea").fill("fresh text")
+              page.get_by_role("button", name="Terima deskripsi ke ide SS3").click()
+              assert page.evaluate("window.__handoffs") == ["fresh text"]
+              print("PASS normal owned-context handoff exactly once")
+              browser.close()
+          PY
+          python /tmp/ss4-r3-test.py
+      - name: Confirm assembler changed only dist
+        run: |
+          git status --short
+          test "$(git status --short | wc -l)" -eq 1
+          test "$(git status --short | sed 's/^...//')" = "dist/index.html"
+      - name: Commit assembled dist v25
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add dist/index.html
+          git commit -m "SS4: sync dist v25 from official assembler v34"
+          git push origin HEAD:refs/heads/style-studio/ss4-photo-video-fail-closed
