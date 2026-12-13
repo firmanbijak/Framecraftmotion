@@ -2482,7 +2482,15 @@ test('M22 keeps collection and invocation dispatch stable after host prototype r
       ...reflectApply, value: poison('Reflect.apply')
     });
 
-    controller = Preview.createController({ model: DNA });
+    controller = Preview.createController({
+      model: {
+        parse: function (raw) { return JSON.parse(raw); },
+        serialize: function (value) { return JSON.stringify(value); },
+        noNoseStatus: function () {
+          return { status: 'REVIEW_REQUIRED', reason: 'Fixture NO NOSE review required.' };
+        }
+      }
+    });
     const unsubscribe = controller.subscribe(function () {
       notificationCount++;
     });
