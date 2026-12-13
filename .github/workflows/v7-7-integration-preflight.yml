@@ -11,18 +11,19 @@ permissions:
   contents: read
 
 concurrency:
-  group: v7-7-preflight-\${{ github.event.pull_request.number }}
+  group: v7-7-preflight-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 jobs:
   integration-preflight:
-    name: Exact checkout preflight (not E2E acceptance)
+    name: Exact PR-head preflight (not E2E acceptance)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Checkout candidate
+      - name: Checkout exact PR head
         uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 1
       - name: Set up Node
         uses: actions/setup-node@v4
@@ -32,5 +33,10 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.x'
-      - name: Run one preflight suite
-        run: node --test qa/v7-7/integration-preflight.test.js
+      - name: Verify exact checkout and run one preflight suite
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha }}"
+          node --check qa/v7-7/integration-preflight.js
+          node --check qa/v7-7/integration-preflight.test.js
+          node --test qa/v7-7/integration-preflight.test.js
