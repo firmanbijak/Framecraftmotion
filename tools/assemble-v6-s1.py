@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Assemble Framecraft source fragments in their original byte order (assembler v95)."""
+"""Assemble Framecraft source fragments in their original byte order (assembler v119)."""
 import argparse
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
-# v95: append M25 after the merged M22 preview module; retain exact canonical source byte accounting.
+# v119: preserve merged M21/M22 assembly and append M25 with exact source-byte accounting. retain exact canonical source byte accounting.
 # v94: pin JSON serialization and preserve variadic Object.assign merges for M22 state transitions.
 # v93: admit implementation-defined native parameter lists for M22 intrinsic trust checks.
 # v91: snapshot M22 host validation, serialization, collection, and traversal intrinsics.
