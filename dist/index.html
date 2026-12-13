@@ -1322,6 +1322,16 @@ gallery.innerHTML=[
 "<div id=\"sfSticky\" class=\"sf-sticky\"><div class=\"sf-player-controls\" role=\"group\" aria-label=\"Kontrol video\"><button id=\"sfPause\" type=\"button\" disabled>Putar</button><button id=\"sfMute\" type=\"button\" disabled>Bisukan</button></div><div class=\"sf-selection\"><small>Gaya proyek saat ini</small><strong id=\"sfCurrent\"></strong><span id=\"sfPickHint\" class=\"note\" aria-live=\"polite\"></span></div><div class=\"sf-actions\"><button id=\"sfApply\" class=\"primary\" type=\"button\">Pakai gaya ini</button><button id=\"sfDone\" type=\"button\">Selesai</button></div></div>",
 "<button id=\"sfEnable\" class=\"primary\" type=\"button\" hidden>Aktifkan katalog gaya</button>"
 ].join('');
+// SS6: no personal target, transaction or event handler until account storage is authoritative.
+gallery.querySelector('.sf-detail').insertAdjacentHTML('beforeend',`
+ <div role="group" aria-label="Kelola gaya pribadi" aria-describedby="sfPersonalNotice">
+  <p id="sfPersonalNotice" class="note">Template bawaan hanya bisa dipakai. Pengelolaan gaya pribadi belum tersedia karena layanan akun belum terhubung.</p>
+  <div class="ss3-actions">
+   <button type="button" disabled>Edit</button>
+   <button type="button" disabled>Timpa</button>
+   <button type="button" disabled>Hapus</button>
+  </div>
+ </div>`);
 $('creativeBrief').closest('section').before(gallery);
 const styleGalleryOpen=document.createElement('button');
 styleGalleryOpen.type='button';
