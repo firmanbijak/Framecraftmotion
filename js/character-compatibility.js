@@ -452,7 +452,7 @@
           typeof length !== 'number' || length < 0 || length > 64 || length % 1 !== 0) return false;
       return isNativeFunction(expected, name, length) &&
         isNativeFunction(value, name, length) &&
-        bootstrapFunctionToString(value) === bootstrapFunctionToString(expected);
+        functionToString(value) === functionToString(expected);
     } catch (_) {
       return false;
     }
@@ -1583,7 +1583,7 @@
 
   function getState() {
     return freeze({
-      version: 38,
+      version: 39,
       status: 'READ_ONLY_FAIL_CLOSED',
       compatibility: 'unknown',
       selection: selectionAvailability(),
@@ -1625,7 +1625,7 @@
   }
 
   const api = freezeObject({
-    version: 38,
+    version: 39,
     status: 'READ_ONLY_FAIL_CLOSED',
     assess,
     assessProject,

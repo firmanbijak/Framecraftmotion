@@ -2,7 +2,7 @@
 
 ## Status
 
-**M24 v38 is a read-only, fail-closed assessment slice. Overall V7-5 remains HOLD / PARTIAL.** This PR is stacked on the latest V7-4 candidate branch commit `848ed895163972207e21ccb16acbd392fcc0f61a`. PR #79 remains OPEN / DRAFT / NOT MERGED; V7-5 was rebased onto that candidate without merging either PR.
+**M24 v39 is a read-only, fail-closed assessment slice. Overall V7-5 remains HOLD / PARTIAL.** This PR is stacked on the latest V7-4 candidate branch commit `848ed895163972207e21ccb16acbd392fcc0f61a`. PR #79 remains OPEN / DRAFT / NOT MERGED; V7-5 was rebased onto that candidate without merging either PR.
 
 ## Base synchronization
 
@@ -151,3 +151,11 @@ NO NOSE = `REVIEW_REQUIRED` · fail-closed · paid/provider OFF · no merge.
 - The same checks run against the captured local Object.prototype and foreign-realm prototypes, so post-load local poisoning, same-name userland method replacements, altered descriptor flags and replaced native accessors fail closed.
 - QA v55 adds current-realm and foreign-realm method-replacement cases, plus data-descriptor and accessor-descriptor tampering. The existing unmodified cross-realm consent case remains the positive control.
 - Source M24 v38; QA v55 (61 test declarations); assembler v94; dist v81. The seven-path PR envelope is unchanged.
+
+
+## Runtime prototype revalidation dispatch — M24 v39
+
+- Cross-realm native method/accessor comparisons use M24's independently admitted captured native Reflect.apply dispatcher after initialization, not the bootstrap Function.prototype.call path.
+- This prevents a post-load replacement of Function.prototype.call from intercepting repeated prototype/descriptor validation. If native Reflect.apply is unavailable, the comparison fails closed.
+- QA v56 adds a post-load Function.prototype.call poisoning regression and requires zero replacement invocations while valid consent inspection still reaches the existing blocked/no-adapter result.
+- Source M24 v39; QA v56 (62 test declarations); assembler v95; dist v82.
