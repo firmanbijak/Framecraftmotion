@@ -22,6 +22,8 @@ test('M20 exposes the canonical DNA and project-reference surface', () => {
   assert.equal(report.m20.compatibility, 'unavailable');
   assert.equal(report.m20.limitsStatus, 'PROPOSED_NOT_RATIFIED');
   assert.equal(report.m20.noNoseStatus, 'REVIEW_REQUIRED');
+  assert.equal(report.m20.noNoseStatusOk, true);
+  assert.equal(report.m20.authorityStatus, 'DENIED');
 });
 
 test('assembler ORDER consumes every source-pack byte exactly', () => {
@@ -125,7 +127,7 @@ test('module API probe is static, exact and leaves M24 contract explicitly unver
 });
 
 
-test('candidate API inspection reads source text without executing candidate code', () => {
+test('candidate API inspection reads only a public UMD export and never executes candidate code', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'framecraft-v7-7-static-api-'));
   const marker = '__framecraft_v77_candidate_was_executed__';
   try {
@@ -133,7 +135,16 @@ test('candidate API inspection reads source text without executing candidate cod
     delete globalThis[marker];
     fs.writeFileSync(
       path.join(root, 'js/character-studio.js'),
-      'globalThis.' + marker + ' = true;\nfunction exportCandidate() {\n  return Object.freeze({ buildPrompt, createSession, mount });\n}\n'
+      [
+        '(function (root, factory) {',
+        '  const api = factory();',
+        '  root.FramecraftCharacterStudio = api;',
+        '})(globalThis, function () {',
+        '  globalThis.' + marker + ' = true;',
+        '  return Object.freeze({ buildPrompt, createSession, mount });',
+        '});',
+        ''
+      ].join('\n')
     );
     const m21 = preflight.inspectModuleApis(root).find(item => item.id === 'M21');
     assert.equal(m21.status, 'API_SURFACE_PRESENT');
@@ -144,22 +155,19 @@ test('candidate API inspection reads source text without executing candidate cod
   }
 });
 
-
 test('static API probe ignores comments, strings and nested object properties', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'framecraft-v7-7-api-decoys-'));
   try {
     fs.mkdirSync(path.join(root, 'js'), { recursive: true });
     fs.writeFileSync(path.join(root, 'js/character-studio.js'), [
-      'const quoted = "return Object.freeze({ buildPrompt, createSession, mount })";',
-      '// return Object.freeze({ buildPrompt, createSession, mount });',
-      'const pattern = /Object\\.freeze\\(\\{ buildPrompt, createSession, mount \\}\\)/;',
-      'function makeApi() {',
+      '(function (root, factory) { const api = factory(); root.FramecraftCharacterStudio = api; })',
+      '(globalThis, function () {',
       '  return Object.freeze({',
       '    nested: { buildPrompt },',
       '    createSession,',
       "    note: 'mount'",
       '  });',
-      '}'
+      '});'
     ].join('\n'));
     const m21 = preflight.inspectModuleApis(root).find(item => item.id === 'M21');
     assert.equal(m21.status, 'API_INCOMPLETE');
@@ -175,7 +183,12 @@ test('static API probe recognizes direct method, quoted and shorthand export key
     fs.mkdirSync(path.join(root, 'js'), { recursive: true });
     fs.writeFileSync(
       path.join(root, 'js/character-studio.js'),
-      'function makeApi() { return Object.freeze({ buildPrompt() {}, "createSession": function () {}, mount }); }'
+      [
+        '(function (root, factory) { const api = factory(); root.FramecraftCharacterStudio = api; })',
+        '(globalThis, function () {',
+        '  return Object.freeze({ buildPrompt() {}, "createSession": function () {}, mount });',
+        '});'
+      ].join('\n')
     );
     const m21 = preflight.inspectModuleApis(root).find(item => item.id === 'M21');
     assert.equal(m21.status, 'API_SURFACE_PRESENT');
@@ -208,7 +221,15 @@ test('static API probe reads const api Object.freeze exports from the opening br
     fs.mkdirSync(path.join(root, 'js'), { recursive: true });
     fs.writeFileSync(
       path.join(root, 'js/character-studio.js'),
-      'const api = Object.freeze({ buildPrompt, createSession, mount }); return api;'
+      [
+        '(function (root, factory) {',
+        '  const api = factory();',
+        '  root.FramecraftCharacterStudio = api;',
+        '})(globalThis, function () {',
+        '  const api = Object.freeze({ buildPrompt, "createSession": function () {}, mount });',
+        '  return api;',
+        '});'
+      ].join('\n')
     );
     const m21 = preflight.inspectModuleApis(root).find(item => item.id === 'M21');
     assert.equal(m21.status, 'API_SURFACE_PRESENT');
@@ -263,6 +284,30 @@ test('dependency and classic-script order stays NOT MAPPED until Scans provides 
   assert.equal(report.dependencyOrder.status, 'NOT_MAPPED');
   assert.match(report.dependencyOrder.source, /Scans post-merge/);
   assert.ok(report.blockers.some(item => item.includes('dependency/classic-script order map')));
+});
+
+test('M20 NO NOSE probe reads the real method result and detects policy drift', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'framecraft-v7-7-m20-drift-'));
+  try {
+    fs.mkdirSync(path.join(root, 'js'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'js/character-model.js'), [
+      'module.exports = {',
+      '  parse() {}, validate() { return {}; }, serialize() {},',
+      '  authorize() { return { allowed: false, status: "authority-unavailable" }; },',
+      '  createProjectReference() {}, normalizeProjectContract() {},',
+      '  validateProjectContract() {}, resolveProjectReference() {},',
+      '  noNoseStatus() { return { status: "PASS", reason: "test-only drift" }; },',
+      '  compatibility: "unavailable", limitsStatus: "PROPOSED_NOT_RATIFIED"',
+      '};',
+      ''
+    ].join('\n'));
+    const result = preflight.inspectM20(root);
+    assert.equal(result.noNoseStatus, 'PASS');
+    assert.equal(result.noNoseStatusOk, false);
+    assert.equal(result.authorityStatus, 'DENIED');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test('M20 access authority stays denied and NO NOSE stays REVIEW_REQUIRED', () => {
