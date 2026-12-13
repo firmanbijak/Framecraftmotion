@@ -160,33 +160,44 @@
   const SUBTLE_CRYPTO_CONSTRUCTOR = ownDataValue(root, 'SubtleCrypto');
   const SUBTLE_CRYPTO_PROTOTYPE = ownDataValue(SUBTLE_CRYPTO_CONSTRUCTOR, 'prototype');
   const SUBTLE_DIGEST_METHOD = ownDataValue(SUBTLE_CRYPTO_PROTOTYPE, 'digest');
+  // M25 v68: retain the exact provider instances/prototypes and revalidate their descriptors before every digest.
   const WEB_CRYPTO_PROVIDER = (() => {
+    const unavailable = () => freezeObject({
+      cryptoObject: null, cryptoPrototype: null, subtle: null, subtlePrototype: null,
+      subtleGetter: null, digestMethod: null
+    });
     try {
       const cryptoObject = globalCryptoObject();
       // A substituted global Crypto constructor must not nominate an arbitrary getter.
       // The actual platform crypto instance must inherit from the captured prototype.
       if (!cryptoObject || !CRYPTO_PROTOTYPE ||
-          getPrototypeOf(cryptoObject) !== CRYPTO_PROTOTYPE) {
-        return freezeObject({ subtle: null, digestMethod: null });
-      }
+          getPrototypeOf(cryptoObject) !== CRYPTO_PROTOTYPE) return unavailable();
+      const subtleDescriptor = ownDescriptor(CRYPTO_PROTOTYPE, 'subtle');
+      const digestDescriptor = ownDescriptor(SUBTLE_CRYPTO_PROTOTYPE, 'digest');
+      if (!subtleDescriptor || subtleDescriptor.get !== CRYPTO_SUBTLE_GETTER ||
+          !digestDescriptor || !hasOwn(digestDescriptor, 'value') ||
+          digestDescriptor.value !== SUBTLE_DIGEST_METHOD) return unavailable();
       const subtle = typeof CRYPTO_SUBTLE_GETTER === 'function'
         ? REFLECT_APPLY(CRYPTO_SUBTLE_GETTER, cryptoObject, []) : null;
       // A substituted SubtleCrypto constructor must not nominate an attacker-controlled
       // digest method for the genuine platform subtle object.
       if (!subtle || !SUBTLE_CRYPTO_PROTOTYPE ||
           getPrototypeOf(subtle) !== SUBTLE_CRYPTO_PROTOTYPE ||
-          typeof SUBTLE_DIGEST_METHOD !== 'function') {
-        return freezeObject({ subtle: null, digestMethod: null });
-      }
-      return freezeObject({ subtle, digestMethod: SUBTLE_DIGEST_METHOD });
+          typeof SUBTLE_DIGEST_METHOD !== 'function') return unavailable();
+      return freezeObject({
+        cryptoObject, cryptoPrototype: CRYPTO_PROTOTYPE, subtle,
+        subtlePrototype: SUBTLE_CRYPTO_PROTOTYPE, subtleGetter: CRYPTO_SUBTLE_GETTER,
+        digestMethod: SUBTLE_DIGEST_METHOD
+      });
     } catch (_) {
-      return freezeObject({ subtle: null, digestMethod: null });
+      return unavailable();
     }
   })();
 
   const M20_AVAILABLE = M20_FORMAT === 'framecraft.character' &&
     typeof M20_PARSE === 'function' && typeof M20_SERIALIZE === 'function' &&
     typeof M20_AUTHORIZE === 'function' && typeof M20_NO_NOSE_STATUS === 'function';
+  // M25 v68: revalidate pinned Web Crypto provider prototypes/descriptors at use time.
   // M25 v67: require the actual Crypto and SubtleCrypto instance prototype chain.
   // M25 v65: advertise inspection only when every required integrity primitive
   // was captured successfully. M20 presence alone cannot make SHA-256 inspection work.
@@ -205,7 +216,10 @@
     typeof TYPED_ARRAY_INTRINSICS.byteOffsetGetter === 'function' &&
     typeof UINT8_ARRAY_DECODER === 'function' &&
     typeof ARRAY_BUFFER_BYTE_LENGTH_GETTER === 'function' &&
-    !!WEB_CRYPTO_PROVIDER.subtle && typeof WEB_CRYPTO_PROVIDER.digestMethod === 'function';
+    !!WEB_CRYPTO_PROVIDER.cryptoObject && !!WEB_CRYPTO_PROVIDER.cryptoPrototype &&
+    !!WEB_CRYPTO_PROVIDER.subtle && !!WEB_CRYPTO_PROVIDER.subtlePrototype &&
+    typeof WEB_CRYPTO_PROVIDER.subtleGetter === 'function' &&
+    typeof WEB_CRYPTO_PROVIDER.digestMethod === 'function';
   const INSPECTION_AVAILABLE = M20_AVAILABLE && INTEGRITY_PRIMITIVES_AVAILABLE;
   // M20 numeric limits are PROPOSED_NOT_RATIFIED. They may tighten this local
   // defensive ceiling, but can never increase it until product policy is ratified.
@@ -495,6 +509,23 @@
     }
     return null;
   }
+  function webCryptoProviderIntact() {
+    const provider = WEB_CRYPTO_PROVIDER;
+    if (!provider.cryptoObject || !provider.cryptoPrototype || !provider.subtle ||
+        !provider.subtlePrototype || typeof provider.subtleGetter !== 'function' ||
+        typeof provider.digestMethod !== 'function') return false;
+    try {
+      if (getPrototypeOf(provider.cryptoObject) !== provider.cryptoPrototype ||
+          getPrototypeOf(provider.subtle) !== provider.subtlePrototype) return false;
+      const cryptoDescriptor = ownDescriptor(provider.cryptoPrototype, 'subtle');
+      const digestDescriptor = ownDescriptor(provider.subtlePrototype, 'digest');
+      return !!cryptoDescriptor && cryptoDescriptor.get === provider.subtleGetter &&
+        !!digestDescriptor && hasOwn(digestDescriptor, 'value') &&
+        digestDescriptor.value === provider.digestMethod;
+    } catch (_) {
+      return false;
+    }
+  }
   function isPlainObject(value) {
     if (value === null || typeof value !== 'object' || isArray(value)) return false;
     const prototype = getPrototypeOf(value);
@@ -641,8 +672,8 @@
   async function sha256(value) {
     const subtle = WEB_CRYPTO_PROVIDER.subtle;
     const digestMethod = WEB_CRYPTO_PROVIDER.digestMethod;
-    if (!subtle || typeof digestMethod !== 'function' || typeof UINT8_ARRAY_DECODER !== 'function' ||
-        typeof REFLECT_APPLY !== 'function' ||
+    if (!subtle || typeof digestMethod !== 'function' || !webCryptoProviderIntact() ||
+        typeof UINT8_ARRAY_DECODER !== 'function' || typeof REFLECT_APPLY !== 'function' ||
         typeof ARRAY_BUFFER_BYTE_LENGTH_GETTER !== 'function') {
       fail('INTEGRITY_UNAVAILABLE', 'Web Crypto SHA-256 is unavailable; package inspection is blocked.');
     }
@@ -815,8 +846,9 @@
     const limitsStatus = M20_AVAILABLE && M20_LIMITS_STATUS === 'PROPOSED_NOT_RATIFIED'
       ? 'PROPOSED_NOT_RATIFIED' : 'UNKNOWN';
     const m20AuthorityReason = m20AuthorityDiagnostic();
+    const inspectionAvailable = INSPECTION_AVAILABLE && webCryptoProviderIntact();
     const blockers = [];
-    if (!INTEGRITY_PRIMITIVES_AVAILABLE) {
+    if (!inspectionAvailable) {
       blockers[blockers.length] = blocker('INTEGRITY_UNAVAILABLE', 'M25',
         'Required native UTF-8 encoding, Web Crypto SHA-256 or digest-decoding primitives are unavailable.');
     }
@@ -829,7 +861,7 @@
     return freezeObject({
       status: 'INSPECTION_ONLY', packageFormat: PACKAGE_FORMAT, packageVersion: PACKAGE_VERSION,
       capabilities: freezeObject({
-        inspectPackage: INSPECTION_AVAILABLE, preflightImport: INSPECTION_AVAILABLE, exportPackage: false,
+        inspectPackage: inspectionAvailable, preflightImport: inspectionAvailable, exportPackage: false,
         commitImport: false, revise: false, duplicate: false, archive: false, restore: false
       }),
       integrations: BASELINE, limitsStatus,
