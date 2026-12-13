@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v54)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v55)."""
 import argparse
 from pathlib import Path
 
@@ -7,6 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 # v33: SS4 mutation-removal history, section ownership and pre-handoff context validation.
 
+# v55: M23 M20 authorization decisions are read as safe data descriptors.
 # v54: M23 empty-state messaging is scoped to the active source class.
 # v53: M23 validates native plain-object contracts across JavaScript realms.
 # v52: M23 NO NOSE accepts only ordinary/null-prototype data records.
@@ -119,7 +120,7 @@ ORDER = (
     # SS1 foundation: append declarations in dependency order before closing script.
     ("js/project-model.js", 9209),
     ("js/storage.js", 12095),
-    ("js/character-library.js", 20838),
+    ("js/character-library.js", 21655),
     ("src/index.html", 130),
 )
 

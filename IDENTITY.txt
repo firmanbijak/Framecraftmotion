@@ -7,10 +7,10 @@ css/host.css — v2
 js/runtime-sources.js — v1
 js/style-media.js — v8
 src/legacy.js — v9
-tools/assemble-v6-s1.py — v54
+tools/assemble-v6-s1.py — v55
 js/core.js — v1
 js/character-model.js — v3
-js/character-library.js — v8
+js/character-library.js — v9
 js/muxer.js — v1
 js/project-model.js — v7
 js/project-flow.js — v3
@@ -27,7 +27,7 @@ js/storage.js — v7
 js/narration.js — v1
 js/demos.js — v1
 js/environment.js — v1
-dist/index.html — v45
+dist/index.html — v46
 docs/style-studio/ss1-policy.md — v3
 docs/character-studio/character-dna-schema.md — v3
 qa/v7-1/character-dna/character-model.test.js — v5

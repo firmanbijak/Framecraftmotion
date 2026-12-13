@@ -96,6 +96,32 @@
     }
   }
 
+  function authorizationAllowed(decision) {
+    try {
+      if (!isPlainDataObject(decision)) return false;
+      const descriptor = Object.getOwnPropertyDescriptor(decision, 'allowed');
+      return !!(descriptor && Object.hasOwn(descriptor, 'value') &&
+        descriptor.enumerable === true && descriptor.value === true);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function authorizationReason(decision) {
+    try {
+      if (!isPlainDataObject(decision)) return '';
+      const descriptor = Object.getOwnPropertyDescriptor(decision, 'reason');
+      if (!descriptor || !Object.hasOwn(descriptor, 'value') ||
+          descriptor.enumerable !== true || typeof descriptor.value !== 'string' ||
+          !descriptor.value.trim() || utf8ByteLength(descriptor.value) > 512) {
+        return '';
+      }
+      return descriptor.value;
+    } catch (_) {
+      return '';
+    }
+  }
+
   function makeSnapshot(value) {
     const result = Object.freeze({
       sourceAvailable: value.sourceAvailable === true,
@@ -172,7 +198,7 @@
       } catch (_) {
         readDecision = null;
       }
-      if (!readDecision || readDecision.allowed !== true) {
+      if (!authorizationAllowed(readDecision)) {
         restricted++;
         if (Object.hasOwn(withheldByClass, asset.sourceClass)) withheldByClass[asset.sourceClass]++;
         continue;
@@ -193,7 +219,8 @@
       }
       const license = asset.license;
       const noseReview = noNoseReview(asset);
-      const useAllowed = !!(useDecision && useDecision.allowed === true);
+      const useAllowed = authorizationAllowed(useDecision);
+      const useReason = authorizationReason(useDecision);
       const item = Object.freeze({
         key,
         asset,
@@ -210,7 +237,7 @@
         licenseReference: license.reference,
         selectable: false,
         selectReason: !useAllowed
-          ? (useDecision && typeof useDecision.reason === 'string' ? useDecision.reason : 'M20 did not authorize use.')
+          ? (useReason || 'M20 did not authorize use.')
           : noseReview.reason,
         noNoseStatus: noseReview.status,
         noNoseReason: noseReview.reason,
@@ -218,7 +245,7 @@
         tags: Object.freeze([]),
         availabilityStatus: 'Unknown — M20 does not expose record/dependency availability',
         licenseStatus: 'Metadata only — rights are not inferred from license labels',
-        permissionStatus: useDecision && useDecision.allowed === true ? 'Use authorized by M20' : 'Use not authorized by M20',
+        permissionStatus: useAllowed ? 'Use authorized by M20' : 'Use not authorized by M20',
         archiveStatus: 'Unknown — archive state is not defined by M20',
         compatibilityStatus: 'Unknown — compatibility registry is unavailable',
         previewStatus: 'Unavailable — M22 preview contract is not integrated on this base'
@@ -287,7 +314,7 @@
     } catch (_) {
       decision = null;
     }
-    if (!decision || decision.allowed !== true) {
+    if (!authorizationAllowed(decision)) {
       throw libraryError('M20 did not authorize use; no project or asset data was changed.', 'CHARACTER_LIBRARY_ACCESS_DENIED');
     }
     const noseReview = noNoseReview(item.asset);
@@ -461,7 +488,7 @@
   }
 
   const api = Object.freeze({
-    version: 4,
+    version: 5,
     status: 'READ_ONLY_FAIL_CLOSED',
     sourceClasses: SOURCE_CLASSES,
     catalog,

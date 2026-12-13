@@ -160,6 +160,81 @@ test('selection revalidates use authorization at the moment of selection', () =>
   assert.throws(() => library.select(result.items[0]), /did not authorize use/);
 });
 
+test('malformed M20 read decisions with accessors or proxy traps are withheld fail-closed', () => {
+  const decisions = [
+    ['throwing allowed getter', () => Object.defineProperty({}, 'allowed', {
+      enumerable: true,
+      get() { throw new Error('untrusted authorization getter'); }
+    })],
+    ['non-enumerable allowed', () => {
+      const value = {};
+      Object.defineProperty(value, 'allowed', { value: true, enumerable: false });
+      return value;
+    }],
+    ['missing allowed', () => ({ status: 'allowed' })],
+    ['array response', () => ({ allowed: true, asArray: true }) && [true]],
+    ['throwing proxy descriptor trap', () => new Proxy(
+      { allowed: true },
+      { getOwnPropertyDescriptor() { throw new Error('authorization descriptor trap'); } }
+    )]
+  ];
+  for (const [label, makeDecision] of decisions) {
+    const model = {
+      parse(raw) { return Object.freeze(JSON.parse(raw)); },
+      authorize() { return makeDecision(); },
+      noNoseStatus() { return { status: 'REVIEW_REQUIRED', reason: 'Visual review remains required.' }; },
+      createProjectReference() { throw new Error('Read denial must prevent selection.'); }
+    };
+    const library = load(model);
+    const result = library.catalog(JSON.stringify([JSON.stringify(fixture())]));
+    assert.equal(result.items.length, 0, label);
+    assert.equal(result.restricted, 1, label);
+    assert.equal(result.withheldByClass.official, 1, label);
+  }
+});
+
+test('malformed M20 use decisions cannot authorize selection or leak unsafe reasons', () => {
+  const model = {
+    parse(raw) { return Object.freeze(JSON.parse(raw)); },
+    authorize(asset, action) {
+      if (action === 'read') return { allowed: true };
+      return Object.defineProperties({}, {
+        allowed: { enumerable: true, get() { throw new Error('use getter'); } },
+        reason: { enumerable: true, get() { throw new Error('reason getter'); } }
+      });
+    },
+    noNoseStatus() { return { status: 'REVIEW_REQUIRED', reason: 'Visual review remains required.' }; },
+    createProjectReference() { throw new Error('Malformed authorization must never create a reference.'); }
+  };
+  const library = load(model);
+  const result = library.catalog(JSON.stringify([JSON.stringify(fixture())]));
+  assert.equal(result.items.length, 1);
+  assert.equal(result.items[0].permissionStatus, 'Use not authorized by M20');
+  assert.equal(result.items[0].selectable, false);
+  assert.equal(result.items[0].selectReason, 'M20 did not authorize use.');
+  assert.throws(() => library.select(result.items[0]), /M20 did not authorize use/);
+});
+
+test('M20 authorization data objects from another realm remain readable but NO NOSE still blocks selection', () => {
+  const model = {
+    parse(raw) { return Object.freeze(JSON.parse(raw)); },
+    authorize() {
+      return vm.runInNewContext('({ allowed: true, status: "authorized", reason: "Cross-realm authority." })');
+    },
+    noNoseStatus() {
+      return vm.runInNewContext('({ status: "REVIEW_REQUIRED", reason: "Cross-realm visual review remains required." })');
+    },
+    createProjectReference() { throw new Error('NO NOSE must prevent reference creation.'); }
+  };
+  const library = load(model);
+  const result = library.catalog(JSON.stringify([JSON.stringify(fixture())]));
+  assert.equal(result.items.length, 1);
+  assert.equal(result.items[0].permissionStatus, 'Use authorized by M20');
+  assert.equal(result.items[0].noNoseStatus, 'REVIEW_REQUIRED');
+  assert.equal(result.items[0].selectable, false);
+  assert.throws(() => library.select(result.items[0]), /NO NOSE remains REVIEW_REQUIRED/);
+});
+
 test('NO NOSE remains REVIEW_REQUIRED and blocks selection without an M20 PASS', () => {
   const library = load(fakeModel({ read: true, use: true, noNose: 'REVIEW_REQUIRED' }));
   const result = library.catalog(JSON.stringify([JSON.stringify(fixture())]));
