@@ -831,6 +831,7 @@ server
 })(globalThis, function(root) {
   'use strict';
   let nextPreviewSessionSequence = 0;
+  // M21 v53: retain the M20 review method without extra descriptor reads at session creation.
   // M21 v52: expose a read-only, canonical M20-checked candidate/session handoff to M22.
   // M21 v51: inspect prototype toString descriptors before lookup and preserve cross-realm native functions.
   let intrinsicErrorConstructor = null;
@@ -1511,8 +1512,7 @@ server
     let serialize = null;
     let noNoseStatus = null;
     try { serialize = modelFunction(model, 'serialize', 'M20 Character DNA serializer'); } catch (_) {}
-    try { noNoseStatus = modelFunction(model, 'noNoseStatus', 'Pemeriksaan NO NOSE M20'); } catch (_) {}
-    if (!isSafeIntegerValue(nextPreviewSessionSequence) || nextPreviewSessionSequence >= MAX_SAFE_INTEGER) {
+    if (nextPreviewSessionSequence >= MAX_SAFE_INTEGER) {
       throw createM21Error('Nomor sesi preview M21 tidak tersedia; handoff ditahan.');
     }
     nextPreviewSessionSequence = nextPreviewSessionSequence + 1;
@@ -1790,8 +1790,9 @@ server
         if (!trimString(state.raw)) throw createM21Error('Tempel satu objek JSON Character DNA terlebih dahulu.');
         const candidate = applyCaptured(parse, model, [state.raw]);
         if (token !== state.revision) throw createM21Error('Respons sudah stale; validasi ulang respons terbaru.');
-        const noNoseStatus = modelFunction(model, 'noNoseStatus', 'Pemeriksaan NO NOSE M20');
-        const visual = applyCaptured(noNoseStatus, model, [candidate]);
+        const noNoseStatusMethod = modelFunction(model, 'noNoseStatus', 'Pemeriksaan NO NOSE M20');
+        noNoseStatus = noNoseStatusMethod;
+        const visual = applyCaptured(noNoseStatusMethod, model, [candidate]);
         if (!isCanonicalReviewRequired(visual, checked.limits.stringBytes)) {
           throw createM21Error('Status visual M20 tidak valid atau tidak lengkap; review visual tetap wajib.');
         }

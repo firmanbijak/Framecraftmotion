@@ -1,6 +1,6 @@
 # M21 — Character Studio / External Prompt Workflow
 
-Status: implementation candidate, draft-only. Contract revision: M21 v52 / QA v73. This document describes only the V7-2 M21 boundary.
+Status: implementation candidate, draft-only. Contract revision: M21 v53 / QA v73. This document describes only the V7-2 M21 boundary.
 
 ## User flow
 
@@ -38,7 +38,7 @@ Status: implementation candidate, draft-only. Contract revision: M21 v52 / QA v7
 ## M21 → M22 read-only candidate/session handoff
 
 - `createSession` exposes `getPreviewCandidate()` and `subscribe(listener)` as read-only lifecycle APIs. Subscribers receive an immutable state snapshot immediately and after session transitions; unsubscribe is idempotent. Disposal publishes one final `DISPOSED` snapshot, clears transient state and releases subscriber references.
-- A handoff exists only while a validated candidate is current at the same session revision. M21 captures M20's own-data `serialize`, `parse`, and `noNoseStatus` functions at session creation; it serializes and reparses the candidate, requires a byte-identical canonical round trip within the existing M20 raw-byte ceiling, and rechecks the exact two-field `NO NOSE: REVIEW_REQUIRED` record. Missing, malformed, over-bound, or unstable evidence fails closed.
+- A handoff exists only while a validated candidate is current at the same session revision. M21 captures M20's own-data `serialize` and `parse` functions at session creation and pins `noNoseStatus` at the successful validation boundary; it serializes and reparses the candidate, requires a byte-identical canonical round trip within the existing M20 raw-byte ceiling, and rechecks the exact two-field `NO NOSE: REVIEW_REQUIRED` record. Missing, malformed, over-bound, or unstable evidence fails closed.
 - The immutable envelope contains only `candidateId`, `sessionId`, and canonical `assetJSON`. A changed response, description, retry, cancel, failed validation, or disposal makes an earlier envelope unavailable. Session identifiers are monotonic within the module and do not claim identity, ownership, licence, visual approval, or persistence.
 - The mounted M21 panel exposes the same `getPreviewCandidate` and `subscribe` methods and is published through the read-only `FramecraftCharacterStudioPanel` host reference for M22. Destroy disposes the session and removes only the panel reference it owns. M22 may inspect metadata only; no commit, storage, upload, provider, project mutation, or rig rendering authority is introduced.
 
