@@ -53,6 +53,20 @@ async function withoutGlobal(name, callback) {
   }
 }
 
+async function withGlobal(name, value, callback) {
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, name);
+  try {
+    Object.defineProperty(globalThis, name, {
+      configurable: true, enumerable: descriptor ? descriptor.enumerable : false,
+      writable: true, value
+    });
+    return await callback();
+  } finally {
+    if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+    else delete globalThis[name];
+  }
+}
+
 test('reports inspection-only capability and explicit upstream blockers', () => {
   const result = portability.status();
   assert.equal(result.status, 'INSPECTION_ONLY');
@@ -169,6 +183,14 @@ test('fails closed when Web Crypto SHA-256 is unavailable', async () => {
   assert.equal(result.writesPerformed, false);
 });
 
+test('fails closed when Web Crypto SHA-256 digest operation rejects', async () => {
+  const raw = validPackage();
+  const failingCrypto = { subtle: { digest: async () => { throw new Error('simulated digest rejection'); } } };
+  const result = await withGlobal('crypto', failingCrypto, () => portability.preflightImport(raw));
+  assert.equal(result.status, 'REJECTED');
+  assert.equal(result.code, 'INTEGRITY_UNAVAILABLE');
+  assert.equal(result.writesPerformed, false);
+});
 test('rejects unsupported package formats', async () => {
   const envelope = JSON.parse(validPackage());
   envelope.format = 'framecraft.other-package';

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v50)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v51)."""
 import argparse
 from pathlib import Path
 
@@ -7,6 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 # v33: SS4 mutation-removal history, section ownership and pre-handoff context validation.
 
+# v51: classify rejected Web Crypto digest operations as integrity unavailable.
 # v50: freeze M25 blocker collections; preserve immutable fail-closed reports.
 # v49: require M20 visual-review contract; keep unavailable runtime primitives fail-closed.
 # v48: bind M25 runtime globals explicitly; keep lifecycle gates fail-closed.
@@ -114,7 +115,7 @@ ORDER = (
     # SS1 foundation: append declarations in dependency order before closing script.
     ("js/project-model.js", 9209),
     ("js/storage.js", 12095),
-    ("js/character-portability.js", 13305),
+    ("js/character-portability.js", 13474),
     ("src/index.html", 130),
 )
 

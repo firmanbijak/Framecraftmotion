@@ -3315,7 +3315,13 @@ function mountStyleStudioPersistenceQA(run) {
   async function sha256(value) {
     const subtle = root.crypto && root.crypto.subtle;
     if (!subtle || typeof subtle.digest !== 'function') fail('INTEGRITY_UNAVAILABLE', 'Web Crypto SHA-256 is unavailable; package inspection is blocked.');
-    const digest = await subtle.digest('SHA-256', utf8(value));
+    const bytes = utf8(value);
+    let digest;
+    try {
+      digest = await subtle.digest('SHA-256', bytes);
+    } catch (_) {
+      fail('INTEGRITY_UNAVAILABLE', 'Web Crypto SHA-256 failed; package inspection is blocked.');
+    }
     return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
   }
   async function inspectInternal(raw) {

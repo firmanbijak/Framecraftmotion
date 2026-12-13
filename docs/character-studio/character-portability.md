@@ -64,3 +64,9 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - Public blocker arrays returned by status, import preflight, export denial, import-commit denial and lifecycle denial are now frozen, as are their individual blocker records.
 - Regression coverage verifies unsupported package formats, malformed integrity algorithms, non-canonical envelope whitespace, unsafe embedded JSON keys and self-referential dependencies.
 - Embedded DNA rejection continues to come from the canonical M20 parser; M25 does not add a parallel DNA validator or resolve external dependencies.
+
+## M25 v6 Web Crypto operation failure boundary
+
+- A present Web Crypto `subtle.digest()` implementation that throws or rejects now produces the explicit `INTEGRITY_UNAVAILABLE` result; a missing UTF-8 encoder remains a separate `UTF8_ENCODER_UNAVAILABLE` condition.
+- Added a local negative-path fixture that makes SHA-256 reject and confirms import preflight returns `REJECTED` with `writesPerformed: false`.
+- This is local fail-closed error classification only. It adds no external provider, network access, export authority, import commit, or lifecycle capability.
