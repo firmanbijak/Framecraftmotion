@@ -2,7 +2,7 @@
 
 ## Status
 
-**M24 v11 is a read-only, fail-closed assessment slice. Overall V7-5 remains HOLD / PARTIAL.** This PR is stacked on the latest V7-4 candidate branch commit `848ed895163972207e21ccb16acbd392fcc0f61a`. PR #79 remains OPEN / DRAFT / NOT MERGED; V7-5 was rebased onto that candidate without merging either PR.
+**M24 v12 is a read-only, fail-closed assessment slice. Overall V7-5 remains HOLD / PARTIAL.** This PR is stacked on the latest V7-4 candidate branch commit `848ed895163972207e21ccb16acbd392fcc0f61a`. PR #79 remains OPEN / DRAFT / NOT MERGED; V7-5 was rebased onto that candidate without merging either PR.
 
 ## Base synchronization
 
@@ -28,6 +28,7 @@
 - Panel detail is capped at 1,200 characters while reserving the fixed fail-closed NO NOSE notice, so oversized dependency diagnostics cannot truncate the review status.
 - Current M02 project pins are copied through a bounded own-data-only JSON snapshot before M20 validation. Accessors, sparse/oversized arrays, unsupported objects, uninspectable proxies, and M20 depth/node/string/raw-byte limit breaches fail closed without invoking property getters.
 - The selected scene engine is read through own data descriptors for both the active scene array index and its engine field; accessor-backed scene entries are ignored without invoking getters.
+- Captures global M20/M23 dependencies and their callable API members only through own data-property descriptors; accessor-backed dependencies fail closed without invoking getters. Publishes the M24 global API without invoking a pre-existing host setter.
 - Uses DOM `textContent` only for a small status panel; no metadata is executed or inserted as markup.
 - Requires action-specific consent as exactly two enumerable own data properties on an ordinary plain record, a cross-realm plain record whose prototype is tied to the native Object intrinsic, or a null-prototype record. Accessors, inherited/custom-prototype, forged Object-like prototypes, symbol-extended and uninspectable consent values fail closed. No adaptation runs because no approved adapter/derived-asset/storage contract exists.
 - Consent inspection keeps trap-capable operations inside the fail-closed boundary; revoked proxies and throwing proxy traps return `consent_required` without propagating inspection exceptions.
