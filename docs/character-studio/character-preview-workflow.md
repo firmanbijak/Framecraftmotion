@@ -317,3 +317,12 @@ The state emitter now suppresses an outer stale notification when a nested contr
 The M22 emitter now checks its generation immediately after each subscriber callback. If a callback synchronously changes or closes the controller, the nested operation's newer snapshot is allowed to complete its notification, and the stale outer fan-out stops before later subscribers can receive the older snapshot. Regression coverage exercises both candidate invalidation and terminal controller close during notification.
 
 This is an in-memory notification-ordering correction only. It grants no authority, does not activate rendering, and does not change the fail-closed actual-rig boundary. NO NOSE remains `REVIEW_REQUIRED`; paid/provider/backend/payment, upload, and persistent writes remain OFF.
+
+
+## M22 snapshots collection and invocation primitives (v1.37.0)
+
+M22 now captures the native WeakSet constructor and its membership/update methods, together with Reflect.apply, during module initialization. Bounded descriptor traversal uses those captured references rather than mutable global constructors or prototype dispatch. The generic M20 response allow-list uses a short indexed comparison instead of a mutable Set.
+
+The controller subscriber registry is now a private indexed list. Notification fan-out takes a manual snapshot and iterates it by index, so later replacement of Set methods or Array.from cannot redirect listener registration, removal, cleanup, or ordering. Captured invocation also keeps M20 and M21 callbacks on the original call path if the global Reflect.apply slot is replaced after initialization.
+
+This is runtime-integrity hardening only. It does not grant M20 authority, ratify compatibility/resource limits, provide an approved DNA-to-M11 rig adapter, enable actual-rig rendering, or change NO NOSE REVIEW_REQUIRED. Actual-rig acceptance remains HOLD; paid/provider/backend/payment, upload, and persistent writes remain OFF.
