@@ -1,4 +1,5 @@
 'use strict';
+// M25 QA v83: pin the native browser Crypto.subtle getter source grammar.
 // M25 QA v82: retain browser accessor-source grammar and Node platform admission.
 // M25 QA v81: preserve genuine Node Web Crypto admission while rejecting forged providers.
 // M25 QA v80: use valid named-function fixtures to exercise native-source admission.
@@ -1924,6 +1925,12 @@ test('fails closed when captured Web Crypto prototype descriptors change after i
   } finally {
     Object.defineProperty(nativeSubtlePrototype, 'digest', originalDigestDescriptor);
   }
+});
+
+test('recognizes the native browser Crypto.subtle getter source signature', () => {
+  assert.ok(portabilitySource.includes(
+    'return regexTest(/^(?:function get subtle|get subtle)\\\\(\\\\)\\\\s*\\\\{\\\\s*\\\\[native code\\\\]\\\\s*\\\\}$/, source);'
+  ));
 });
 
 test('accepts genuine Node Web Crypto platform implementations and verifies SHA-256', async () => {
