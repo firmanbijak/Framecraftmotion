@@ -1,6 +1,6 @@
 # V7-6 M25 Character Portability — bounded implementation slice
 
-Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v72 validates browser-native Web Crypto intrinsics, including native getter function-source grammar, or pinned Node platform implementation signatures at capture and revalidates them before use; QA v84 executes the production getter regex against both native spellings and a forged source; lifecycle writes remain disabled).
+Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v72 validates browser-native Web Crypto intrinsics, including native getter function-source grammar, or pinned Node platform implementation signatures at capture and revalidates them before use; QA v85 extracts and executes the production getter regex against both native spellings and a forged source; lifecycle writes remain disabled).
 
 ## Baseline and implementation
 
@@ -636,3 +636,10 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - Replaced the v83 over-escaped string-presence assertion with a test that extracts the actual getter regex from `nativeFunction` in the production source and executes it.
 - Confirms both supported native source spellings are accepted and a userland forged getter source is rejected.
 - This closes a test false-positive/false-negative gap without changing provider admission behavior or weakening fail-closed checks.
+
+
+## QA v85 — make production-regex extraction escape-independent
+
+- The getter regression now locates the production `get subtle` branch and extracts its regex literal using fixed source markers, avoiding a second regex with fragile nested escaping.
+- The extracted production regex is evaluated in the QA VM and exercised against both supported native source spellings plus a forged userland source.
+- Production code and fail-closed admission behavior are unchanged.
