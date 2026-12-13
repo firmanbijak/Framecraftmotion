@@ -11,7 +11,7 @@ const model = require(path.join(root, 'js/character-model.js'));
 const librarySource = fs.readFileSync(path.join(root, 'js/character-library.js'), 'utf8');
 const source = fs.readFileSync(path.join(root, 'js/character-compatibility.js'), 'utf8');
 
-function load(modelOverride = model, libraryOverride = null) {
+function load(modelOverride = model, libraryOverride = null, prepareContext = null) {
   const context = {
     FramecraftCharacterDNA: modelOverride,
     STYLE_PROFILES: {
@@ -21,6 +21,7 @@ function load(modelOverride = model, libraryOverride = null) {
   };
   vm.runInNewContext(librarySource, context, { filename: 'character-library.js' });
   if (libraryOverride) context.FramecraftCharacterLibrary = libraryOverride;
+  if (typeof prepareContext === 'function') prepareContext(context);
   vm.runInNewContext(source, context, { filename: 'character-compatibility.js' });
   return { api: context.FramecraftCharacterCompatibility, context };
 }
@@ -410,9 +411,9 @@ test('engine/runtime labels reject markup, control characters and executable URL
 test('M24 state keeps NO NOSE REVIEW_REQUIRED and all unavailable boundaries explicit', () => {
   const { api } = load();
   const state = api.getState();
-  assert.equal(api.version, 32);
+  assert.equal(api.version, 33);
 
-  assert.equal(state.version, 32);
+  assert.equal(state.version, 33);
   assert.equal(state.status, 'READ_ONLY_FAIL_CLOSED');
   assert.equal(state.compatibility, 'unknown');
   assert.equal(state.selection.status, 'blocked');
@@ -776,7 +777,7 @@ test('M24 reads global M20/M23 dependencies as own data values and publishes wit
   assert.equal(libraryGetterCalls, 0);
   assert.equal(publicationSetterCalls, 0);
   assert.equal(typeof published.value, 'object');
-  assert.equal(published.value.version, 32);
+  assert.equal(published.value.version, 33);
   assert.equal(published.value.getState().selection.status, 'blocked');
 });
 
@@ -1801,4 +1802,88 @@ test('M24 project-hook fallback uses captured descriptor intrinsics after host r
   assert.equal(vm.runInContext('scheduleSave === originalScheduleSave', context), false);
   assert.equal(vm.runInContext('replacementCalls', context), 0);
   assert.equal(vm.runInContext('scheduleSave()', context), 'saved');
+});
+
+
+test('M24 rejects pre-load non-native Map and WeakSet constructors without invoking them', () => {
+  let mapConstructorCalls = 0;
+  let weakSetConstructorCalls = 0;
+  const { api } = load(model, { catalog: () => ({}) }, context => {
+    const NativeMap = vm.runInContext('Map', context);
+    const NativeWeakSet = vm.runInContext('WeakSet', context);
+    context.Map = function Map() {
+      mapConstructorCalls++;
+      return new NativeMap();
+    };
+    context.WeakSet = function WeakSet() {
+      weakSetConstructorCalls++;
+      return new NativeWeakSet();
+    };
+  });
+
+  const state = api.getState();
+  assert.equal(state.noNoseStatus, 'REVIEW_REQUIRED');
+  const projectJSON = JSON.stringify({
+    characterRefs: [reference()],
+    characterStylePairs: []
+  });
+  const result = api.assessProject(
+    projectJSON,
+    'livingtoon-classic@2',
+    'HTML5 Canvas 2D'
+  );
+
+  assert.equal(result.status, 'unknown');
+  assert.equal(result.characterCount, 0);
+  assert.equal(mapConstructorCalls, 0);
+  assert.equal(weakSetConstructorCalls, 0);
+});
+
+test('M24 rejects pre-load non-native Map and Set methods without invoking replacements', () => {
+  let mapHasCalls = 0;
+  const mapCase = load(model, { catalog: () => ({}) }, context => {
+    const prototype = vm.runInContext('Map.prototype', context);
+    const descriptor = Object.getOwnPropertyDescriptor(prototype, 'has');
+    Object.defineProperty(prototype, 'has', {
+      ...descriptor,
+      value() {
+        mapHasCalls++;
+        throw new Error('pre-load Map.prototype.has replacement must not run');
+      }
+    });
+  });
+  const mapResult = mapCase.api.assessProject(
+    JSON.stringify({ characterRefs: [reference()], characterStylePairs: [] }),
+    'livingtoon-classic@2',
+    'HTML5 Canvas 2D'
+  );
+  assert.equal(mapResult.status, 'unknown');
+  assert.equal(mapHasCalls, 0);
+
+  let setAddCalls = 0;
+  const setCase = load(model, { catalog: () => ({}) }, context => {
+    const prototype = vm.runInContext('Set.prototype', context);
+    const descriptor = Object.getOwnPropertyDescriptor(prototype, 'add');
+    Object.defineProperty(prototype, 'add', {
+      ...descriptor,
+      value() {
+        setAddCalls++;
+        throw new Error('pre-load Set.prototype.add replacement must not run');
+      }
+    });
+  });
+  const asset = validAsset();
+  const projectJSON = JSON.stringify({
+    characterRefs: [reference(asset)],
+    characterStylePairs: [
+      model.createComposition(JSON.stringify(asset), 'livingtoon-classic@2')
+    ]
+  });
+  const setResult = setCase.api.assessProject(
+    projectJSON,
+    'livingtoon-classic@2',
+    'HTML5 Canvas 2D'
+  );
+  assert.equal(setResult.status, 'unknown');
+  assert.equal(setAddCalls, 0);
 });

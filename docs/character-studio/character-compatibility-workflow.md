@@ -2,7 +2,7 @@
 
 ## Status
 
-**M24 v32 is a read-only, fail-closed assessment slice. Overall V7-5 remains HOLD / PARTIAL.** This PR is stacked on the latest V7-4 candidate branch commit `848ed895163972207e21ccb16acbd392fcc0f61a`. PR #79 remains OPEN / DRAFT / NOT MERGED; V7-5 was rebased onto that candidate without merging either PR.
+**M24 v33 is a read-only, fail-closed assessment slice. Overall V7-5 remains HOLD / PARTIAL.** This PR is stacked on the latest V7-4 candidate branch commit `848ed895163972207e21ccb16acbd392fcc0f61a`. PR #79 remains OPEN / DRAFT / NOT MERGED; V7-5 was rebased onto that candidate without merging either PR.
 
 ## Base synchronization
 
@@ -35,6 +35,7 @@
 - Captures native `Object.keys` and `Reflect.ownKeys` from own data descriptors at M24 initialization; later host replacement cannot hide extra canonical fields or non-index array properties during bounded snapshots and exact-envelope validation.
 - Captures the own-data descriptor, prototype, object-shape, array, number, JSON serialization, function-source and object-freezing intrinsics used by M24 validation; later host replacement cannot redirect those checks.
 - Captures Array, String, RegExp, Map, Set and WeakSet intrinsics after initialization. Array map/filter/slice/append helpers use own-data indexed loops and captured Object.defineProperty, avoiding mutable Array species/constructor hooks and inherited numeric setters. Regex checks call captured RegExp.prototype.exec directly, avoiding the mutable RegExpExec lookup performed by native RegExp.prototype.test. UTF-16 validation and collection traversal use indexed loops rather than mutable iterators.
+- Admits captured Map/Set/WeakSet constructors and the methods M24 uses only when native function source, name and arity match. Pre-load non-native replacements are not invoked; unavailable Map/Set blocks project assessment, while unavailable WeakSet switches output freezing to a local identity-list tracker.
 - Resolves M17 `STYLE_PROFILES` through an own data descriptor or the production classic-script lexical binding only after rejecting own/inherited accessor interception; accessor-backed global catalog bindings fail closed without invoking getters.
 - Invokes captured M02 project lifecycle hooks through the captured native dispatcher, preserving receiver/arguments without consulting a mutable global `Reflect.apply` slot or reading host-function `.apply` accessors; regression covers save, replacement, and scene-selection hooks.
 - If strict-mode assignment cannot replace a configurable own data-property project hook, the fallback updates it with M24's captured native `Object.defineProperty`; it never re-enters the outer mutable global publication helper. A regression replaces global `Object.getOwnPropertyDescriptor` and `Object.defineProperty` after initialization and confirms the hook is wrapped without invoking either replacement. Hook discovery uses guarded global-binding reads, preserving lexical declarations while rejecting own/inherited accessors and prototype interceptors; replacement occurs only after the binding passes the same descriptor checks.

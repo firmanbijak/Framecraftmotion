@@ -231,6 +231,33 @@
     return applyCaptured(capturedFunctionToString, value, []);
   }
 
+  // Collection constructors and methods are executable code too. A same-name
+  // replacement present before M24 loads must not be trusted merely because it
+  // occupies an own data property on the global constructor/prototype.
+  function isNativeFunction(value, expectedName, expectedLength) {
+    if (typeof value !== 'function') return false;
+    try {
+      const name = getOwnPropertyDescriptor(value, 'name');
+      const length = getOwnPropertyDescriptor(value, 'length');
+      return name && hasOwn(name, 'value') && name.value === expectedName &&
+        length && hasOwn(length, 'value') && length.value === expectedLength &&
+        functionToString(value) === 'function ' + expectedName + '() { [native code] }';
+    } catch (_) {
+      return false;
+    }
+  }
+
+  const nativeMapConstructor = isNativeFunction(mapConstructor, 'Map', 0) ? mapConstructor : null;
+  const nativeSetConstructor = isNativeFunction(setConstructor, 'Set', 0) ? setConstructor : null;
+  const nativeWeakSetConstructor = isNativeFunction(weakSetConstructor, 'WeakSet', 0) ? weakSetConstructor : null;
+  const nativeMapHas = isNativeFunction(capturedMapHas, 'has', 1) ? capturedMapHas : null;
+  const nativeMapGet = isNativeFunction(capturedMapGet, 'get', 1) ? capturedMapGet : null;
+  const nativeMapSet = isNativeFunction(capturedMapSet, 'set', 2) ? capturedMapSet : null;
+  const nativeSetHas = isNativeFunction(capturedSetHas, 'has', 1) ? capturedSetHas : null;
+  const nativeSetAdd = isNativeFunction(capturedSetAdd, 'add', 1) ? capturedSetAdd : null;
+  const nativeWeakSetHas = isNativeFunction(capturedWeakSetHas, 'has', 1) ? capturedWeakSetHas : null;
+  const nativeWeakSetAdd = isNativeFunction(capturedWeakSetAdd, 'add', 1) ? capturedWeakSetAdd : null;
+
   function invokeCaptured(method, receiver, args, label) {
     if (!method) throw new Error('Native ' + label + ' is unavailable.');
     return applyCaptured(method, receiver, args);
@@ -330,46 +357,52 @@
   }
 
   function createMap() {
-    if (!mapConstructor) throw new Error('Native Map is unavailable.');
-    return new mapConstructor();
+    if (!nativeMapConstructor || !nativeMapHas || !nativeMapGet || !nativeMapSet) {
+      throw new Error('Native Map constructor/methods are unavailable.');
+    }
+    return new nativeMapConstructor();
   }
 
   function createSet() {
-    if (!setConstructor) throw new Error('Native Set is unavailable.');
-    return new setConstructor();
+    if (!nativeSetConstructor || !nativeSetHas || !nativeSetAdd) {
+      throw new Error('Native Set constructor/methods are unavailable.');
+    }
+    return new nativeSetConstructor();
   }
 
   function createWeakSet() {
-    if (!weakSetConstructor) throw new Error('Native WeakSet is unavailable.');
-    return new weakSetConstructor();
+    if (!nativeWeakSetConstructor || !nativeWeakSetHas || !nativeWeakSetAdd) {
+      throw new Error('Native WeakSet constructor/methods are unavailable.');
+    }
+    return new nativeWeakSetConstructor();
   }
 
   function mapHas(value, key) {
-    return invokeCaptured(capturedMapHas, value, [key], 'Map.prototype.has');
+    return invokeCaptured(nativeMapHas, value, [key], 'Map.prototype.has');
   }
 
   function mapGet(value, key) {
-    return invokeCaptured(capturedMapGet, value, [key], 'Map.prototype.get');
+    return invokeCaptured(nativeMapGet, value, [key], 'Map.prototype.get');
   }
 
   function mapSet(value, key, item) {
-    return invokeCaptured(capturedMapSet, value, [key, item], 'Map.prototype.set');
+    return invokeCaptured(nativeMapSet, value, [key, item], 'Map.prototype.set');
   }
 
   function setHas(value, item) {
-    return invokeCaptured(capturedSetHas, value, [item], 'Set.prototype.has');
+    return invokeCaptured(nativeSetHas, value, [item], 'Set.prototype.has');
   }
 
   function setAdd(value, item) {
-    return invokeCaptured(capturedSetAdd, value, [item], 'Set.prototype.add');
+    return invokeCaptured(nativeSetAdd, value, [item], 'Set.prototype.add');
   }
 
   function weakSetHas(value, item) {
-    return invokeCaptured(capturedWeakSetHas, value, [item], 'WeakSet.prototype.has');
+    return invokeCaptured(nativeWeakSetHas, value, [item], 'WeakSet.prototype.has');
   }
 
   function weakSetAdd(value, item) {
-    return invokeCaptured(capturedWeakSetAdd, value, [item], 'WeakSet.prototype.add');
+    return invokeCaptured(nativeWeakSetAdd, value, [item], 'WeakSet.prototype.add');
   }
 
   function applyCaptured(target, receiver, args) {
@@ -391,9 +424,27 @@
   let panelStatus = null;
   let panelDetail = null;
 
-  function freeze(value, seen = createWeakSet()) {
-    if (!value || typeof value !== 'object' || weakSetHas(seen, value)) return value;
-    weakSetAdd(seen, value);
+  function createFreezeTracker() {
+    try {
+      return { weak: createWeakSet(), list: null };
+    } catch (_) {
+      // If WeakSet was replaced before M24 initialization, do not invoke it.
+      // The bounded M24 output graph can still be frozen with local identity tracking.
+      return { weak: null, list: [] };
+    }
+  }
+
+  function freeze(value, seen = createFreezeTracker()) {
+    if (!value || typeof value !== 'object') return value;
+    if (seen.weak) {
+      if (weakSetHas(seen.weak, value)) return value;
+      weakSetAdd(seen.weak, value);
+    } else {
+      for (let index = 0; index < seen.list.length; index++) {
+        if (seen.list[index] === value) return value;
+      }
+      arrayPush(seen.list, value);
+    }
     const keys = objectKeys(value);
     for (let index = 0; index < keys.length; index++) {
       freeze(value[keys[index]], seen);
@@ -1325,7 +1376,7 @@
 
   function getState() {
     return freeze({
-      version: 32,
+      version: 33,
       status: 'READ_ONLY_FAIL_CLOSED',
       compatibility: 'unknown',
       selection: selectionAvailability(),
@@ -1367,7 +1418,7 @@
   }
 
   const api = freezeObject({
-    version: 32,
+    version: 33,
     status: 'READ_ONLY_FAIL_CLOSED',
     assess,
     assessProject,
