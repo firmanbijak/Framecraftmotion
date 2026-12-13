@@ -1290,3 +1290,43 @@ test('neutralizes Unicode format controls beyond the enumerated legacy ranges', 
   assert.equal(pending.summary.visualStatus, 'REVIEW_REQUIRED');
   assert.equal(pending.writesPerformed, false);
 });
+
+
+test('filters default-ignorable diagnostics while preserving supplementary variation selectors', async () => {
+  const defaultIgnorables = '\\ufff0\\ufff1\\ufff8';
+  const variationSelectors = '\\u{e0100}\\u{e01ef}';
+  const isolated = isolatedPortability(
+    isolatedNoNoseStatus,
+    () => Object.assign(Object.create(null), {
+      allowed: false,
+      status: 'authority-unavailable',
+      reason: `M20${defaultIgnorables} authorization${variationSelectors} is unavailable.`
+    })
+  );
+  const result = await isolated.preflightImport(validPackage());
+  const authority = result.blockers.find(item => item.code === 'M20_AUTHORITY_UNAVAILABLE');
+  assert.equal(result.authorization, 'DENIED');
+  assert.equal(authority.reason, `M20 authorization${variationSelectors} is unavailable.`);
+  assert.equal(result.writesPerformed, false);
+
+  const defaultIgnorableOnly = isolatedPortability(() => noNoseResult('REVIEW_REQUIRED', defaultIgnorables));
+  const defaultIgnorableRejection = await defaultIgnorableOnly.preflightImport(validPackage());
+  assert.equal(defaultIgnorableRejection.status, 'REJECTED');
+  assert.equal(defaultIgnorableRejection.code, 'M20_NO_NOSE_INVALID');
+  assert.equal(defaultIgnorableRejection.writesPerformed, false);
+
+  const variationSelectorOnly = isolatedPortability(() => noNoseResult('REVIEW_REQUIRED', variationSelectors));
+  const variationSelectorRejection = await variationSelectorOnly.preflightImport(validPackage());
+  assert.equal(variationSelectorRejection.status, 'REJECTED');
+  assert.equal(variationSelectorRejection.code, 'M20_NO_NOSE_INVALID');
+  assert.equal(variationSelectorRejection.writesPerformed, false);
+
+  const readableWithVariationSelectors = isolatedPortability(() => noNoseResult(
+    'REVIEW_REQUIRED',
+    `Visual${variationSelectors} review remains pending.`
+  ));
+  const pending = await readableWithVariationSelectors.preflightImport(validPackage());
+  assert.equal(pending.status, 'BLOCKED');
+  assert.equal(pending.summary.visualStatus, 'REVIEW_REQUIRED');
+  assert.equal(pending.writesPerformed, false);
+});

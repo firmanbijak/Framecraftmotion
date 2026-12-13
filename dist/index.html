@@ -3262,10 +3262,12 @@ function mountStyleStudioPersistenceQA(run) {
   'use strict';
   const PACKAGE_FORMAT = 'framecraft.character-package';
   const PACKAGE_VERSION = 1;
-  // Unicode General_Category=Cf catches format controls added beyond the explicit legacy ranges below.
-  // Variation selectors (Mn) are intentionally preserved for visible emoji/text presentation.
+  // Unicode format and default-ignorable properties cover invisible diagnostic controls.
+  // Variation selectors, including supplementary selectors, are preserved for visible text.
   const UNICODE_FORMAT_CONTROL = /\p{Cf}/u;
-  // M25 v40: normalize all Unicode format controls in bounded diagnostics.
+  const UNICODE_DEFAULT_IGNORABLE = /\p{Default_Ignorable_Code_Point}/u;
+  const UNICODE_VARIATION_SELECTOR = /\p{Variation_Selector}/u;
+  // M25 v41: filter default-ignorables without stripping variation selectors.
   // Defensive parser ceiling only. M20 labels its numeric limits PROPOSED_NOT_RATIFIED.
   // Snapshot M20 members as own data; accessor getters are never invoked.
   // Proxy descriptor traps may run, but ownDataValue contains failures as unavailable.
@@ -3330,7 +3332,8 @@ function mountStyleStudioPersistenceQA(run) {
     // Normalize every Unicode format control, including newly assigned Cf code points.
     // The explicit ranges below retain coverage for non-Cf invisible fillers and historic controls.
     // Keep variation selectors intact so visible emoji/text presentation is not needlessly altered.
-    return UNICODE_FORMAT_CONTROL.test(character) ||
+    if (UNICODE_VARIATION_SELECTOR.test(character)) return false;
+    return UNICODE_DEFAULT_IGNORABLE.test(character) || UNICODE_FORMAT_CONTROL.test(character) ||
       point === 0x00ad || point === 0x034f || point === 0x061c ||
       point === 0x115f || point === 0x1160 ||
       (point >= 0x17b4 && point <= 0x17b5) ||
@@ -3372,6 +3375,14 @@ function mountStyleStudioPersistenceQA(run) {
       bytes += size;
     }
     return output.join('');
+  }
+  function hasVisibleDiagnosticContent(value, maxBytes = 512) {
+    // A variation selector is preserved when attached to readable text, but cannot by itself
+    // satisfy the visible-reason requirement.
+    for (const character of boundedText(value, maxBytes)) {
+      if (!UNICODE_VARIATION_SELECTOR.test(character)) return true;
+    }
+    return false;
   }
   function ownDataValue(value, key) {
     if (value === null || (typeof value !== 'object' && typeof value !== 'function')) return null;
@@ -3426,7 +3437,7 @@ function mountStyleStudioPersistenceQA(run) {
       }
       // Bound the scan, then require visible content after diagnostic controls are normalized.
       if (status.value !== 'REVIEW_REQUIRED' || typeof reason.value !== 'string' ||
-          utf8ByteLength(reason.value, 512) > 512 || !boundedText(reason.value, 512)) {
+          utf8ByteLength(reason.value, 512) > 512 || !hasVisibleDiagnosticContent(reason.value, 512)) {
         fail('M20_NO_NOSE_INVALID', 'M20 NO NOSE result must remain REVIEW_REQUIRED with a reason of at most 512 UTF-8 bytes.');
       }
     } catch (error) {
@@ -3460,7 +3471,7 @@ function mountStyleStudioPersistenceQA(run) {
       // A future allow or status change requires explicit contract integration; never infer it here.
       if (allowed.value !== false || status.value !== 'authority-unavailable' ||
           typeof reason.value !== 'string' || utf8ByteLength(reason.value, 512) > 512 ||
-          !reason.value.trim()) return unavailable;
+          !hasVisibleDiagnosticContent(reason.value, 512)) return unavailable;
       const safeReason = boundedText(reason.value, 512);
       if (!safeReason) return unavailable;
       return Object.freeze({ allowed: false, decision: 'DENIED', reason: safeReason });

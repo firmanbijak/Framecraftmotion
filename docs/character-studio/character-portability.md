@@ -1,6 +1,6 @@
 # V7-6 M25 Character Portability — bounded implementation slice
 
-Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v36 C1 diagnostic control sanitization).
+Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v41 default-ignorable diagnostic filtering and variation-selector preservation).
 
 ## Baseline and implementation
 
@@ -315,3 +315,12 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - Non-Cf invisible fillers and historic controls remain covered by the explicit ranges; variation selectors remain preserved because they are marks used for visible emoji/text presentation.
 - Regression coverage includes Arabic format marks and Egyptian hieroglyph format controls, verifying readable authorization remains DENIED, controls-only NO NOSE reasons are rejected, readable NO NOSE reasons remain REVIEW_REQUIRED, and no writes occur.
 - This is diagnostic hardening only. It does not establish owner/license authority or enable package export, import commit, dependency resolution, persistence or lifecycle writes. NO NOSE remains REVIEW_REQUIRED.
+
+
+## M25 v41 default-ignorable filtering and variation-selector preservation
+
+- Bounded M20 authorization and NO NOSE diagnostics now filter Unicode Default_Ignorable_Code_Point values in addition to General_Category=Cf controls and the explicit historic invisible ranges.
+- Variation_Selector code points are explicitly preserved, including supplementary selectors in U+E0100–U+E01EF, even though that range sits inside the broader Unicode tag-block defensive range.
+- Preserved variation selectors do not count as visible diagnostic content on their own. A NO NOSE reason containing only default-ignorables or variation selectors is rejected; readable reasons containing variation selectors remain REVIEW_REQUIRED.
+- Regression coverage includes U+FFF0–U+FFF8 default-ignorables, supplementary variation selectors, readable authorization remaining DENIED, and no writes.
+- This remains diagnostic hardening only. It grants no owner/license authority and enables no export, import commit, dependency resolution, persistence or lifecycle writes. NO NOSE remains REVIEW_REQUIRED.
