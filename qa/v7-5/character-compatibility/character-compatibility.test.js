@@ -935,4 +935,3 @@ test('M24 rejects accessor-backed and malformed M20 project-normalizer outputs w
   assert.equal(malformedResult.status, 'unknown');
   assert.match(malformedResult.reason, /uninspectable or malformed contract/i);
 });
-
