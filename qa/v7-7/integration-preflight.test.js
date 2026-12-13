@@ -3,9 +3,10 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const preflight = require('./integration-preflight');
+const report = preflight.createReport(preflight.ROOT);
 
 test('M20 exposes the canonical DNA and project-reference surface', () => {
-  const result = preflight.inspectM20(preflight.ROOT);
+  const result = report.m20;
   assert.equal(result.status, 'AVAILABLE');
   assert.deepEqual(result.missing, []);
   assert.equal(result.compatibility, 'unavailable');
@@ -14,22 +15,17 @@ test('M20 exposes the canonical DNA and project-reference surface', () => {
 });
 
 test('assembler ORDER consumes every source pack byte exactly', () => {
-  const fs = require('node:fs');
-  const path = require('node:path');
-  const assembler = fs.readFileSync(path.join(preflight.ROOT, 'tools/assemble-v6-s1.py'), 'utf8');
-  const entries = preflight.parseAssemblerOrder(assembler);
-  const result = preflight.inspectSourcePacks(preflight.ROOT, entries);
+  const result = report.sourcePacks;
   assert.equal(result.ok, true, JSON.stringify(result.files.filter(file => file.status !== 'MATCH'), null, 2));
 });
 
 test('official assembler rebuild is byte-identical to committed distribution', () => {
-  const result = preflight.rebuildDistribution(preflight.ROOT);
+  const result = report.assemblerParity;
   assert.equal(result.ok, true, JSON.stringify(result));
   assert.equal(result.committedBytes, result.rebuiltBytes);
 });
 
 test('missing upstream modules remain BLOCKED and never become acceptance PASS', () => {
-  const report = preflight.createReport(preflight.ROOT);
   assert.equal(report.acceptanceStatus, 'NOT_RUN');
   assert.notEqual(report.status, 'PASS');
   assert.equal(report.safety.noNose, 'REVIEW_REQUIRED');
@@ -46,7 +42,6 @@ test('missing upstream modules remain BLOCKED and never become acceptance PASS',
 });
 
 test('registered module requires file, IDENTITY, assembler entry, and one dist global', () => {
-  const report = preflight.createReport(preflight.ROOT);
   const m20 = report.modules.find(module => module.id === 'M20');
   assert.equal(m20.status, 'REGISTERED');
   assert.ok(m20.identityVersion);
