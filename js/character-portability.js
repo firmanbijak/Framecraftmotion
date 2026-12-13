@@ -37,7 +37,7 @@
   const UNICODE_DEFAULT_IGNORABLE = /\p{Default_Ignorable_Code_Point}/u;
   const UNICODE_VARIATION_SELECTOR = /\p{Variation_Selector}/u;
   const UNICODE_MARK = /\p{M}/u;
-  // M25 v47: snapshot the verified Web Crypto digest provider at module initialization.
+  // M25 v48: pin canonical JSON parser and serializer intrinsics at module initialization.
   // Defensive parser ceiling only. M20 labels its numeric limits PROPOSED_NOT_RATIFIED.
   // Snapshot M20 members as own data; accessor getters are never invoked.
   // Proxy descriptor traps may run, but ownDataValue contains failures as unavailable.
@@ -49,6 +49,10 @@
   const M20_LIMITS = ownDataValue(dna, 'limits');
   const M20_LIMITS_STATUS = ownDataValue(dna, 'limitsStatus');
   const M20_RAW_BYTES = ownDataValue(M20_LIMITS, 'rawBytes');
+  // Snapshot canonical JSON primitives as own data properties; later host mutation cannot replace them.
+  const JSON_OBJECT = ownDataValue(root, 'JSON');
+  const JSON_PARSE = ownDataValue(JSON_OBJECT, 'parse');
+  const JSON_STRINGIFY = ownDataValue(JSON_OBJECT, 'stringify');
   // Pin the platform digest provider once. Later replacement of global crypto or
   // mutation of its digest property cannot silently replace the integrity trust root.
   const WEB_CRYPTO_PROVIDER = (() => {
@@ -209,6 +213,16 @@
       return null;
     }
   }
+  function parseJson(value) {
+    if (typeof JSON_PARSE !== 'function') fail('JSON_UNAVAILABLE', 'The canonical JSON parser is unavailable; package inspection is blocked.');
+    return Reflect.apply(JSON_PARSE, JSON_OBJECT, [value]);
+  }
+  function stringifyJson(value) {
+    if (typeof JSON_STRINGIFY !== 'function') fail('JSON_UNAVAILABLE', 'The canonical JSON serializer is unavailable; package inspection is blocked.');
+    const result = Reflect.apply(JSON_STRINGIFY, JSON_OBJECT, [value]);
+    if (typeof result !== 'string') fail('JSON_UNAVAILABLE', 'The canonical JSON serializer returned an invalid result; package inspection is blocked.');
+    return result;
+  }
   function inheritedDataMethod(value, key) {
     if (value === null || (typeof value !== 'object' && typeof value !== 'function')) return null;
     try {
@@ -244,7 +258,7 @@
     }
   }
   function packagePayload(assetJson, dependencies) {
-    return JSON.stringify({ format: PACKAGE_FORMAT, packageVersion: PACKAGE_VERSION, assetJson, dependencies });
+    return stringifyJson({ format: PACKAGE_FORMAT, packageVersion: PACKAGE_VERSION, assetJson, dependencies });
   }
   function canonicalAssetData(canonicalAsset) {
     if (typeof canonicalAsset !== 'string') {
@@ -254,9 +268,9 @@
       fail('PACKAGE_TOO_LARGE', 'Canonical M20 asset exceeds the current defensive package byte ceiling.');
     }
     let value;
-    try { value = JSON.parse(canonicalAsset); }
+    try { value = parseJson(canonicalAsset); }
     catch (_) { fail('PACKAGE_ASSET_INVALID', 'M20 returned invalid canonical asset JSON.'); }
-    if (!isPlainObject(value) || JSON.stringify(value) !== canonicalAsset || !Array.isArray(value.dependencies)) {
+    if (!isPlainObject(value) || stringifyJson(value) !== canonicalAsset || !Array.isArray(value.dependencies)) {
       fail('PACKAGE_ASSET_INVALID', 'M20 returned malformed canonical asset JSON.');
     }
     return value;
@@ -340,7 +354,7 @@
     if (utf8ByteLength(raw, PACKAGE_MAX_BYTES) > PACKAGE_MAX_BYTES) fail('PACKAGE_TOO_LARGE', 'Package exceeds the current defensive M20 byte ceiling.');
     utf8(raw); // Verify the bounded encoder output before parsing.
     let envelope;
-    try { envelope = JSON.parse(raw); }
+    try { envelope = parseJson(raw); }
     catch (_) { fail('PACKAGE_JSON_INVALID', 'Package is not valid JSON.'); }
     exactKeys(envelope, ['format', 'packageVersion', 'assetJson', 'dependencies', 'integrity'], 'PACKAGE_FIELDS_INVALID', 'Package envelope');
     if (envelope.format !== PACKAGE_FORMAT) fail('PACKAGE_FORMAT_UNSUPPORTED', 'Unsupported character package format.');
@@ -353,7 +367,7 @@
       fail('PACKAGE_INTEGRITY_INVALID', 'Package integrity metadata is malformed.');
     }
     // Re-serialization rejects duplicate keys, unsafe extra fields and alternate encodings.
-    if (JSON.stringify(envelope) !== raw) fail('PACKAGE_NOT_CANONICAL', 'Package envelope must use canonical JSON encoding.');
+    if (stringifyJson(envelope) !== raw) fail('PACKAGE_NOT_CANONICAL', 'Package envelope must use canonical JSON encoding.');
     let asset;
     try { asset = Reflect.apply(M20_PARSE, dna, [envelope.assetJson]); }
     catch (_) { fail('PACKAGE_ASSET_INVALID', 'M20 rejected the package asset.'); }
@@ -362,7 +376,7 @@
     catch (_) { fail('PACKAGE_ASSET_INVALID', 'M20 could not canonicalize the package asset.'); }
     if (canonicalAsset !== envelope.assetJson) fail('PACKAGE_ASSET_NOT_CANONICAL', 'Embedded DNA must match canonical M20 serialization.');
     const canonicalData = canonicalAssetData(canonicalAsset);
-    if (JSON.stringify(envelope.dependencies) !== JSON.stringify(canonicalData.dependencies)) {
+    if (stringifyJson(envelope.dependencies) !== stringifyJson(canonicalData.dependencies)) {
       fail('PACKAGE_DEPENDENCY_MANIFEST_MISMATCH', 'Envelope dependencies do not match the canonical M20 asset.');
     }
     return { asset, summary: assetSummary(asset, canonicalData), integrity: envelope.integrity,
