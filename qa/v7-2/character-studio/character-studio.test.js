@@ -2789,3 +2789,150 @@ test('V72-77 M21 pins numeric, freeze/create and allowlist intrinsics after modu
   assert.equal(blockedInputPrevented, true, 'explicit insertion allowlist rejects unknown input without Array.includes');
 });
 
+test('V72-78 M21 rejects Proxy-synthesized and Proxy-wrapped Reflect.apply callables', () => {
+  let fakeApplyCalls = 0;
+  function apply(target, receiver, args) {
+    fakeApplyCalls++;
+    return Reflect.apply(target, receiver, args);
+  }
+  const proxyReflect = new Proxy({}, {
+    getOwnPropertyDescriptor(target, key) {
+      if (key === 'apply') return { configurable: true, enumerable: false, writable: true, value: apply };
+      if (key === 'ownKeys') return { configurable: true, enumerable: false, writable: true, value: Reflect.ownKeys };
+      return Reflect.getOwnPropertyDescriptor(target, key);
+    }
+  });
+  const synthesizedApi = loadStudioWithReflect({
+    configurable: true, enumerable: false, writable: true, value: proxyReflect
+  });
+  const synthesized = validateWithoutTrustedApply(synthesizedApi);
+  assert.equal(fakeApplyCalls, 0, 'a Proxy-synthesized apply function is never invoked');
+  assert.equal(synthesized.parserCalls, 0, 'M20 parsing is blocked without native Reflect.apply');
+  assert.equal(synthesized.state.status, 'INVALID');
+  assert.equal(synthesized.state.candidateCurrent, false);
+  assert.match(synthesized.state.error, /Native Reflect\\.apply is unavailable/);
+  assert.ok(synthesized.validationError);
+
+  const wrappedReflect = { apply: new Proxy(Reflect.apply, {}), ownKeys: Reflect.ownKeys };
+  const wrappedApi = loadStudioWithReflect({
+    configurable: true, enumerable: false, writable: true, value: wrappedReflect
+  });
+  const wrapped = validateWithoutTrustedApply(wrappedApi);
+  assert.equal(wrapped.parserCalls, 0, 'a Proxy-wrapped native apply is rejected before parsing');
+  assert.equal(wrapped.state.status, 'INVALID');
+  assert.equal(wrapped.state.candidateCurrent, false);
+  assert.match(wrapped.state.error, /Native Reflect\\.apply is unavailable/);
+  assert.ok(wrapped.validationError);
+});
+
+test('V72-79 M21 rejects Proxy-synthesized Reflect.ownKeys before NO NOSE admission', () => {
+  let fakeOwnKeysCalls = 0;
+  let parserCalls = 0;
+  function ownKeys() {
+    fakeOwnKeysCalls++;
+    return ['status', 'reason'];
+  }
+  const proxyReflect = new Proxy({}, {
+    getOwnPropertyDescriptor(target, key) {
+      if (key === 'apply') return { configurable: true, enumerable: false, writable: true, value: Reflect.apply };
+      if (key === 'ownKeys') return { configurable: true, enumerable: false, writable: true, value: ownKeys };
+      return Reflect.getOwnPropertyDescriptor(target, key);
+    }
+  });
+  const api = loadStudioWithReflect({
+    configurable: true, enumerable: false, writable: true, value: proxyReflect
+  });
+  const model = Object.assign({}, DNA, {
+    limits: Object.assign(Object.create(null), DNA.limits),
+    parse(value) { parserCalls++; return DNA.parse(value); },
+    noNoseStatus() {
+      return {
+        status: 'REVIEW_REQUIRED',
+        reason: 'Manual visual review remains required.',
+        unexpected: 'must not be hidden by a Proxy-supplied ownKeys function'
+      };
+    }
+  });
+  const candidateSession = api.createSession(model);
+  candidateSession.setDescription('Sample', 'A thoughtful, friendly character.');
+  candidateSession.generatePrompt();
+  candidateSession.setRawResponse(raw(asset('char_v72_79_proxy_own_keys')));
+  let validationError = null;
+  try { candidateSession.validate(); } catch (error) { validationError = error; }
+  assert.equal(fakeOwnKeysCalls, 0, 'the Proxy-supplied ownKeys function is never invoked');
+  assert.equal(parserCalls, 1, 'the native parser may run, but NO NOSE admission still fails closed');
+  assert.ok(validationError);
+  assert.equal(candidateSession.getState().status, 'INVALID');
+  assert.equal(candidateSession.getState().candidateCurrent, false);
+  assert.match(candidateSession.getState().error, /Status visual M20/);
+});
+
+test('V72-80 M21 rejects descriptor-supplied non-native Object.getPrototypeOf and Array.isArray', () => {
+  function runWithFakeIntrinsic(targetName, propertyName, fakeName, nativeExpression, expectedError) {
+    const context = vm.createContext({ module: { exports: {} }, fakeCalls: 0 });
+    const setup = `
+      globalThis.__originalIntrinsic = Object.getOwnPropertyDescriptor(${targetName}, '${propertyName}');
+      globalThis.__nativeIntrinsic = ${nativeExpression};
+      Object.defineProperty(${targetName}, '${propertyName}', {
+        configurable: true, enumerable: false, writable: true,
+        value: function ${fakeName}(value) {
+          globalThis.fakeCalls++;
+          return globalThis.__nativeIntrinsic(value);
+        }
+      });
+    `;
+    vm.runInContext(setup, context);
+    vm.runInContext(STUDIO_SOURCE, context, { filename: 'character-studio.js' });
+    vm.runInContext(`Object.defineProperty(${targetName}, '${propertyName}', globalThis.__originalIntrinsic);`, context);
+    const api = context.module.exports;
+    let parserCalls = 0;
+    const model = Object.assign({}, DNA, {
+      limits: Object.assign(Object.create(null), DNA.limits),
+      parse(value) { parserCalls++; return DNA.parse(value); }
+    });
+    const candidateSession = api.createSession(model);
+    let validationError = null;
+    try { candidateSession.validate(); } catch (error) { validationError = error; }
+    assert.equal(context.fakeCalls, 0, 'the fake ' + propertyName + ' function is never invoked');
+    assert.equal(parserCalls, 0, 'the M20 parser is not reached without a native primitive');
+    assert.ok(validationError);
+    assert.equal(candidateSession.getState().status, 'INVALID');
+    assert.equal(candidateSession.getState().candidateCurrent, false);
+    assert.match(candidateSession.getState().error, expectedError);
+  }
+  runWithFakeIntrinsic('Object', 'getPrototypeOf', 'getPrototypeOf', 'Object.getPrototypeOf',
+    /Native Object\\.getPrototypeOf is unavailable/);
+  runWithFakeIntrinsic('Array', 'isArray', 'isArray', 'Array.isArray',
+    /Native Array\\.isArray is unavailable/);
+});
+
+test('V72-81 M21 rejects non-native Number.isSafeInteger before resource admission', () => {
+  const context = vm.createContext({ module: { exports: {} }, fakeCalls: 0 });
+  vm.runInContext(`
+    globalThis.__originalIntrinsic = Object.getOwnPropertyDescriptor(Number, 'isSafeInteger');
+    globalThis.__nativeIntrinsic = Number.isSafeInteger;
+    Object.defineProperty(Number, 'isSafeInteger', {
+      configurable: true, enumerable: false, writable: true,
+      value: function isSafeInteger(value) {
+        globalThis.fakeCalls++;
+        return globalThis.__nativeIntrinsic(value);
+      }
+    });
+  `, context);
+  vm.runInContext(STUDIO_SOURCE, context, { filename: 'character-studio.js' });
+  vm.runInContext("Object.defineProperty(Number, 'isSafeInteger', globalThis.__originalIntrinsic);", context);
+  const api = context.module.exports;
+  let parserCalls = 0;
+  const model = Object.assign({}, DNA, {
+    limits: Object.assign(Object.create(null), DNA.limits),
+    parse(value) { parserCalls++; return DNA.parse(value); }
+  });
+  const candidateSession = api.createSession(model);
+  let validationError = null;
+  try { candidateSession.validate(); } catch (error) { validationError = error; }
+  assert.equal(context.fakeCalls, 0, 'the fake Number.isSafeInteger function is never invoked');
+  assert.equal(parserCalls, 0, 'resource validation fails before M20 parsing');
+  assert.ok(validationError);
+  assert.equal(candidateSession.getState().status, 'INVALID');
+  assert.equal(candidateSession.getState().candidateCurrent, false);
+});
