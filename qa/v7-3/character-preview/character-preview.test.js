@@ -156,6 +156,59 @@ test('M22 rejects accessor and proxy M20 authorization responses without reading
   }
 });
 
+
+test('M22 rejects non-string M20 authorization reasons and reason accessors fail closed', function () {
+  for (const reason of [null, 7, {}, []]) {
+    const model = Object.assign({}, DNA, {
+      authorize: function () {
+        return { allowed: true, status: 'AUTHORIZED', reason: reason };
+      }
+    });
+    const controller = Preview.createController({ model: model });
+    const result = controller.setCandidate(candidate());
+    const diagnostic = result.state.readiness.diagnostics.find(function (item) {
+      return item.label === 'M20 read/use authority';
+    });
+    assert.equal(diagnostic.status, 'MALFORMED');
+    assert.equal(diagnostic.blocking, true);
+    controller.close();
+  }
+
+  let reasonReads = 0;
+  const accessorDecision = { allowed: true, status: 'AUTHORIZED' };
+  Object.defineProperty(accessorDecision, 'reason', {
+    enumerable: true,
+    get: function () {
+      reasonReads++;
+      return 'Unsafe accessor reason.';
+    }
+  });
+  const accessorModel = Object.assign({}, DNA, {
+    authorize: function () { return accessorDecision; }
+  });
+  const accessorController = Preview.createController({ model: accessorModel });
+  const accessorResult = accessorController.setCandidate(candidate());
+  const accessorDiagnostic = accessorResult.state.readiness.diagnostics.find(function (item) {
+    return item.label === 'M20 read/use authority';
+  });
+  assert.equal(accessorDiagnostic.status, 'MALFORMED');
+  assert.equal(accessorDiagnostic.blocking, true);
+  assert.equal(reasonReads, 0);
+  accessorController.close();
+
+  const optionalReasonModel = Object.assign({}, DNA, {
+    authorize: function () { return { allowed: true, status: 'AUTHORIZED' }; }
+  });
+  const optionalReasonController = Preview.createController({ model: optionalReasonModel });
+  const optionalReasonResult = optionalReasonController.setCandidate(candidate());
+  const optionalReasonDiagnostic = optionalReasonResult.state.readiness.diagnostics.find(function (item) {
+    return item.label === 'M20 read/use authority';
+  });
+  assert.equal(optionalReasonDiagnostic.status, 'AUTHORIZED');
+  assert.equal(optionalReasonDiagnostic.blocking, false);
+  optionalReasonController.close();
+});
+
 test('M22 builds only a blocked pose/expression matrix and never invokes a renderer', async function () {
   const controller = Preview.createController({ model: DNA });
   assert.equal(controller.setCandidate(candidate()).ok, true);

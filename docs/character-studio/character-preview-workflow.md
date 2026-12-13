@@ -121,3 +121,10 @@ M22 now rejects present-but-blank or oversized authorization status text instead
 Exact-version resolver status is bounded to 1–32 UTF-8 bytes, and an optional reason must be non-empty and no larger than 512 UTF-8 bytes. A resolved response must carry exactly one snapshot; an unavailable/unknown status must carry none. `assetJSON`/`assetJson` must be JSON strings, while `asset` may be a string or object DNA accepted by M20 serialization. Wrong payload types, inconsistent status/payload pairs, and malformed reason/status values fail closed before authority or NO NOSE checks.
 
 This increment only tightens the existing M20 read boundary. It does not change M20 policy, grant authority, enable rendering, or alter NO NOSE `REVIEW_REQUIRED` / actual-rig HOLD. Paid/provider/backend/payment remain OFF.
+
+
+## M22 M20 authorization reason type guard (v1.10.0)
+
+If M20 supplies an optional authorization `reason`, its value must be a string data property. A present non-string value (including null, number, object, or array) is malformed and cannot accompany a positive `allowed` decision. Accessor-backed reason fields remain rejected without invoking the getter. A missing reason remains optional and uses the existing neutral bounded diagnostic; blank or oversized string reasons retain the documented neutral fallback.
+
+This is response-shape hardening only. It does not alter M20 authority policy, grant read/use access, enable actual-rig rendering, or change NO NOSE `REVIEW_REQUIRED`. Paid/provider/backend/payment remain OFF.
