@@ -392,3 +392,35 @@ test('M22 panel enables matrix cancellation only while metadata tiles exist and 
     else delete globalThis.document;
   }
 });
+
+
+test('M22 cancel is inert without an active matrix and idempotent after cancellation', async function () {
+  const controller = Preview.createController({ model: DNA });
+
+  const initial = controller.getState();
+  const idleCancel = controller.cancel();
+  assert.equal(idleCancel.status, initial.status);
+  assert.equal(idleCancel.generation, initial.generation);
+  assert.equal(idleCancel.tileCount, 0);
+
+  assert.equal(controller.setCandidate(candidate()).ok, true);
+  const planned = await controller.preview();
+  assert.equal(planned.state.tileCount, 4);
+
+  const cancelled = controller.cancel();
+  assert.equal(cancelled.status, Preview.statuses.CANCELLED);
+  assert.equal(cancelled.generation, planned.state.generation + 1);
+  assert.ok(cancelled.tiles.every(function (tile) { return tile.status === 'CANCELLED'; }));
+
+  const repeatedCancel = controller.cancel();
+  assert.equal(repeatedCancel.status, Preview.statuses.CANCELLED);
+  assert.equal(repeatedCancel.generation, cancelled.generation);
+  assert.deepEqual(repeatedCancel.tiles, cancelled.tiles);
+
+  const refreshed = controller.refresh();
+  assert.equal(refreshed.tileCount, 0);
+  const cancelAfterRefresh = controller.cancel();
+  assert.equal(cancelAfterRefresh.status, refreshed.status);
+  assert.equal(cancelAfterRefresh.generation, refreshed.generation);
+  controller.close();
+});

@@ -83,3 +83,10 @@ This lifecycle increment does not activate rendering or change any M20/M21/M11/M
 - Refreshing prerequisites advances the generation and clears the previous matrix so stale tiles cannot remain displayed as current.
 - A valid DNA candidate with an empty pose list is reported as unsupported sheet input, not as an unavailable external dependency.
 - The actual-rig render control remains disabled. M20/M21/M11/M12 contracts, authority, and compatibility policy are unchanged; NO NOSE remains `REVIEW_REQUIRED`.
+
+
+## M22 cancellation state guard (v1.5.0)
+
+- Calling `controller.cancel()` without an active metadata matrix is a no-op. Empty, unsupported, or refreshed states do not become falsely `CANCELLED`, and the generation is not advanced.
+- Cancelling an existing metadata matrix marks its tiles `CANCELLED`; repeating the same cancellation is idempotent and does not advance the generation again.
+- This guard changes only transient matrix lifecycle semantics. It does not enable rendering, alter M20/M21/M11/M12 contracts, or change visual review. Actual-rig remains BLOCKED and NO NOSE remains `REVIEW_REQUIRED`.

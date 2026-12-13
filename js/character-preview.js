@@ -5,7 +5,7 @@
 })(globalThis, function (root) {
   'use strict';
 
-  const VERSION = '1.4.0';
+  const VERSION = '1.5.0';
   const MAX_POSES = 4;
   const MAX_EXPRESSIONS = 6;
   const MAX_TILES = 24;
@@ -527,6 +527,10 @@
 
     function cancel() {
       if (closed) return state();
+      const activeMatrix = tiles.some(function (tile) {
+        return tile.status !== 'CANCELLED';
+      });
+      if (!activeMatrix) return state();
       generation++;
       tiles = tiles.map(function (tile) {
         return Object.assign({}, tile, { status: 'CANCELLED', reason: 'Preview dibatalkan.', url: null });
