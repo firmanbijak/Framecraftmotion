@@ -26,6 +26,29 @@
     if (typeof root.TextEncoder !== 'function') fail('UTF8_ENCODER_UNAVAILABLE', 'UTF-8 byte counting is unavailable.');
     return new root.TextEncoder().encode(value);
   }
+  function boundedText(value, maxBytes = 512) {
+    if (typeof value !== 'string') return '';
+    const normalized = value.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+    let output = '';
+    let bytes = 0;
+    for (const character of normalized) {
+      const point = character.codePointAt(0);
+      const size = point <= 0x7f ? 1 : point <= 0x7ff ? 2 : point <= 0xffff ? 3 : 4;
+      if (bytes + size > maxBytes) break;
+      output += character;
+      bytes += size;
+    }
+    return output;
+  }
+  function ownDataValue(value, key) {
+    if (value === null || (typeof value !== 'object' && typeof value !== 'function')) return null;
+    try {
+      const descriptor = Object.getOwnPropertyDescriptor(value, key);
+      return descriptor && Object.hasOwn(descriptor, 'value') ? descriptor.value : null;
+    } catch (_) {
+      return null;
+    }
+  }
   function isPlainObject(value) {
     if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
     const prototype = Object.getPrototypeOf(value);
@@ -87,7 +110,7 @@
           !status || !Object.hasOwn(status, 'value') ||
           !reason || !Object.hasOwn(reason, 'value')) return unavailable;
       if (typeof allowed.value !== 'boolean' ||
-          typeof status.value !== 'string' || !status.value.trim() ||
+          typeof status.value !== 'string' || !status.value.trim() || utf8(status.value).byteLength > 64 ||
           typeof reason.value !== 'string' || !reason.value.trim() ||
           utf8(reason.value).byteLength > 512) return unavailable;
       return Object.freeze({ allowed: allowed.value, reason: reason.value });
@@ -124,10 +147,10 @@
     if (JSON.stringify(envelope) !== raw) fail('PACKAGE_NOT_CANONICAL', 'Package envelope must use canonical JSON encoding.');
     let asset;
     try { asset = dna.parse(envelope.assetJson); }
-    catch (error) { fail('PACKAGE_ASSET_INVALID', 'M20 rejected the package asset: ' + error.message); }
+    catch (_) { fail('PACKAGE_ASSET_INVALID', 'M20 rejected the package asset.'); }
     let canonicalAsset;
     try { canonicalAsset = dna.serialize(asset); }
-    catch (error) { fail('PACKAGE_ASSET_INVALID', 'M20 could not canonicalize the package asset: ' + error.message); }
+    catch (_) { fail('PACKAGE_ASSET_INVALID', 'M20 could not canonicalize the package asset.'); }
     if (canonicalAsset !== envelope.assetJson) fail('PACKAGE_ASSET_NOT_CANONICAL', 'Embedded DNA must match canonical M20 serialization.');
     if (JSON.stringify(envelope.dependencies) !== JSON.stringify(asset.dependencies)) {
       fail('PACKAGE_DEPENDENCY_MANIFEST_MISMATCH', 'Envelope dependencies do not match the canonical M20 asset.');
@@ -163,9 +186,12 @@
     });
   }
   function rejection(error) {
+    const rawCode = ownDataValue(error, 'code');
+    const rawMessage = ownDataValue(error, 'message');
     return Object.freeze({
-      status: 'REJECTED', code: error && error.code ? error.code : 'PACKAGE_INVALID',
-      reason: error && error.message ? error.message : 'Package validation failed.',
+      status: 'REJECTED',
+      code: typeof rawCode === 'string' && /^[A-Z0-9_]{1,64}$/.test(rawCode) ? rawCode : 'PACKAGE_INVALID',
+      reason: boundedText(rawMessage, 512) || 'Package validation failed.',
       writesPerformed: false
     });
   }

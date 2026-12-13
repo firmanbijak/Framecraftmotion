@@ -8,12 +8,12 @@ if (!globalThis.crypto) globalThis.crypto = webcrypto;
 const dna = require('../../../js/character-model.js');
 const portability = require('../../../js/character-portability.js');
 const portabilitySource = fs.readFileSync(require.resolve('../../../js/character-portability.js'), 'utf8');
-function isolatedPortability(noNoseStatus = dna.noNoseStatus, authorize = dna.authorize) {
+function isolatedPortability(noNoseStatus = dna.noNoseStatus, authorize = dna.authorize, overrides = {}) {
   const sandbox = vm.createContext({
     module: { exports: {} },
     TextEncoder: globalThis.TextEncoder,
     crypto: globalThis.crypto,
-    FramecraftCharacterDNA: Object.freeze({ ...dna, noNoseStatus, authorize })
+    FramecraftCharacterDNA: Object.freeze({ ...dna, ...overrides, noNoseStatus, authorize })
   });
   vm.runInContext(portabilitySource, sandbox, { filename: 'js/character-portability.js' });
   return sandbox.module.exports;
@@ -372,4 +372,56 @@ test('fails closed on accessor and proxy M20 authorization reports', async () =>
   assert.equal(proxyResult.status, 'BLOCKED');
   assert.ok(proxyResult.blockers.some(item => item.code === 'M20_AUTHORITY_UNAVAILABLE'));
   assert.equal(proxyResult.writesPerformed, false);
+});
+
+test('rejects oversized M20 authorization status values', async () => {
+  const authorize = () => Object.assign(Object.create(null), {
+    allowed: false, status: 's'.repeat(65), reason: 'authority unavailable'
+  });
+  const isolated = isolatedPortability(isolatedNoNoseStatus, authorize);
+  const result = await isolated.preflightImport(validPackage());
+  assert.equal(result.status, 'BLOCKED');
+  assert.ok(result.blockers.some(item => item.code === 'M20_AUTHORITY_UNAVAILABLE'));
+  assert.equal(result.writesPerformed, false);
+});
+
+test('bounds parser rejection reports and never invokes error accessors', async () => {
+  const longMessage = 'private detail:' + 'x'.repeat(2000);
+  const denied = () => Object.assign(Object.create(null), {
+    allowed: false, status: 'authority-unavailable', reason: 'denied'
+  });
+  const brokenParser = isolatedPortability(
+    isolatedNoNoseStatus,
+    denied,
+    { parse() { throw new Error(longMessage); } }
+  );
+  const raw = validPackage();
+  const preflight = await brokenParser.preflightImport(raw);
+  assert.equal(preflight.status, 'REJECTED');
+  assert.equal(preflight.code, 'PACKAGE_ASSET_INVALID');
+  assert.equal(preflight.reason, 'M20 rejected the package asset.');
+  const exportFailure = brokenParser.exportPackage(dna.serialize(JSON.stringify(sampleAsset())));
+  assert.equal(exportFailure.status, 'REJECTED');
+  assert.ok(Buffer.byteLength(exportFailure.reason, 'utf8') <= 512);
+  assert.equal(exportFailure.reason.startsWith('private detail:'), true);
+  assert.equal(exportFailure.reason.includes('x'.repeat(2000)), false);
+  assert.equal(exportFailure.writesPerformed, false);
+
+  const hostileError = Object.create(null);
+  Object.defineProperty(hostileError, 'message', {
+    get() { throw new Error('message getter must not execute'); }
+  });
+  Object.defineProperty(hostileError, 'code', {
+    get() { throw new Error('code getter must not execute'); }
+  });
+  const hostileParser = isolatedPortability(
+    isolatedNoNoseStatus,
+    denied,
+    { parse() { throw hostileError; } }
+  );
+  const hostileResult = hostileParser.exportPackage(dna.serialize(JSON.stringify(sampleAsset())));
+  assert.equal(hostileResult.status, 'REJECTED');
+  assert.equal(hostileResult.code, 'PACKAGE_INVALID');
+  assert.equal(hostileResult.reason, 'Package validation failed.');
+  assert.equal(hostileResult.writesPerformed, false);
 });

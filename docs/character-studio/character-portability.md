@@ -1,6 +1,6 @@
 # V7-6 M25 Character Portability — bounded implementation slice
 
-Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v9 strict authorization-report gate).
+Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v11 bounded parser and authorization reports).
 
 ## Baseline and implementation
 
@@ -97,3 +97,9 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 
 - The isolated VM regressions now provide null-prototype M20 response records, matching the runtime's accepted plain-data boundary without relying on the host realm's `Object.prototype` identity.
 - Accessor and proxy cases therefore reach the authorization descriptor checks being tested; no production validation is relaxed.
+
+## M25 v11 bounded parser and authorization reports
+
+- M20 authorization status tokens are capped at 64 UTF-8 bytes and denial reasons at 512 UTF-8 bytes; malformed or oversized reports remain unavailable and fail closed.
+- M20 parse/serialize failures are normalized before preflight output. Public rejection reports read only own data properties, sanitize control characters, and cap returned messages at 512 UTF-8 bytes without invoking getters.
+- This hardening changes no authority, export, import-commit, dependency-resolution, persistence or lifecycle-write capability.
