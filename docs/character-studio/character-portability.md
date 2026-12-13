@@ -459,3 +459,10 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - Later replacement of the global `TextEncoder` slot cannot substitute an encoder during package inspection. Missing or accessor-backed initial encoders remain unavailable and reject before package parsing.
 - Regression coverage replaces the global slot with a throwing getter after initialization and supplies an accessor-backed initial slot; neither getter runs. Separate fixtures cover missing, throwing, malformed and same-length forged encoder output.
 - This prevents mutable host-global resolution from entering the UTF-8 integrity boundary. It does not establish owner/license authority or enable export, import commit, dependency resolution, persistence or lifecycle writes. NO NOSE remains `REVIEW_REQUIRED`; paid/provider/backend/payment remain OFF.
+
+
+## QA v64 — Node Web Crypto constructor fixture and rejection semantics
+
+- The Node 20 QA bootstrap derives `Crypto` and `SubtleCrypto` constructors from the trusted `node:crypto.webcrypto` object's platform prototypes, then installs the provider and matching constructors as own data properties. This avoids optional Node global constructor exposure and does not weaken M25's rejection of arbitrary accessor-backed providers.
+- The exact-key and mutable-array regressions now capture the rejected `inspectPackage()` promise and assert `PACKAGE_FIELDS_INVALID`; invalid package inspection is a rejection contract, not a `REJECTED` result object.
+- Valid-package inspection and preflight remain integrity-verified but authority-blocked, with no writes. M20 remains deny-only; NO NOSE remains `REVIEW_REQUIRED`; paid/provider/payment/backend remain OFF.
