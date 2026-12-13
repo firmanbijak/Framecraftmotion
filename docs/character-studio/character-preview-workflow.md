@@ -403,3 +403,12 @@ source forms and rejects a userland function body masquerading as native code.
 This test is diagnostic only: it does not weaken the fail-closed guard, change any authority
 decision, enable rendering, or change the NO NOSE REVIEW_REQUIRED and actual-rig HOLD boundary.
 Paid/provider/backend/payment, upload, and persistent writes remain OFF.
+
+
+### QA v54 diagnostic expansion
+
+The isolated-VM diagnostic now exercises the actual M22 authorization decision with both
+same-realm and foreign-realm plain-data records, checks the exact foreign Object constructor
+source/name/arity, and probes the record, array, UTF-8, and strict NO NOSE helpers independently.
+This separates native-source recognition from later authorization, resolver, and evidence gates.
+No diagnostic state is exported by the production module.

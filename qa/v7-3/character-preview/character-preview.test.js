@@ -2841,7 +2841,7 @@ test('M22 exposes runtime-only intrinsic admission diagnostics for the QA harnes
   const injection = '  const api = freezeValue({';
   const instrumented = source.replace(
     injection,
-    injection + '\n    __testIntrinsicFacts: { arrayConstructorFacts, arrayIsArrayFacts, arrayIsArrayReady, stringCharCodeAtFacts, stringCharCodeAtReady, nativeFunctionSourceMatches },'
+    injection + '\n    __testIntrinsicFacts: { arrayConstructorFacts, arrayIsArrayFacts, arrayIsArrayReady, stringCharCodeAtFacts, stringCharCodeAtReady, nativeFunctionSourceMatches, authorizationDecision, dataRecord, isArray, utf8ByteLength, isStrictNoNoseReview },'
   );
   assert.notEqual(instrumented, source);
   const context = vm.createContext({});
@@ -2854,4 +2854,18 @@ test('M22 exposes runtime-only intrinsic admission diagnostics for the QA harnes
   assert.equal(facts.nativeFunctionSourceMatches('function isArray(value) { [native code] }', 'isArray'), true);
   assert.equal(facts.nativeFunctionSourceMatches('function charCodeAt(string, index) { [native code] }', 'charCodeAt'), true);
   assert.equal(facts.nativeFunctionSourceMatches('function isArray(value) { return false; }', 'isArray'), false);
+  const foreignObject = vm.runInNewContext('Object');
+  const foreignObjectSource = Function.prototype.toString.call(foreignObject);
+  const foreignDecision = vm.runInNewContext('({ allowed: true, status: "AUTHORIZED", reason: "Fixture authority grant." })');
+  const foreignAuthorization = facts.authorizationDecision(foreignDecision);
+  assert.equal(foreignAuthorization.valid, true, JSON.stringify({ foreignObjectSource, foreignObjectName: foreignObject.name, foreignObjectLength: foreignObject.length, matcher: facts.nativeFunctionSourceMatches(foreignObjectSource, 'Object'), foreignAuthorization }));
+  const localDecision = vm.runInContext('({ allowed: true, status: "AUTHORIZED", reason: "Local fixture authority." })', context);
+  assert.equal(facts.authorizationDecision(localDecision).valid, true, JSON.stringify(facts.authorizationDecision(localDecision)));
+  const resolverRecord = vm.runInContext('({ status: "available", assetJSON: "{}" })', context);
+  assert.equal(facts.dataRecord(resolverRecord, 'resolver', ['status', 'assetJSON'], ['status']).status, 'available');
+  assert.equal(facts.isArray(vm.runInContext('({})', context)), false);
+  assert.equal(facts.isArray(vm.runInContext('([])', context)), true);
+  assert.equal(facts.utf8ByteLength('AUTHORIZED', 128), 10);
+  const review = vm.runInContext('({ status: "REVIEW_REQUIRED", reason: "Visual review pending." })', context);
+  assert.equal(facts.isStrictNoNoseReview(review), true);
 });
