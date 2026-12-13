@@ -83,6 +83,69 @@ function fakeModel({ read = true, use = true, noNose = 'REVIEW_REQUIRED' } = {})
   };
 }
 
+test('M20 global accessor is never invoked and leaves the Library unavailable', () => {
+  const metrics = { getterCalls: 0 };
+  const context = vm.createContext({ metrics });
+  vm.runInContext("Object.defineProperty(globalThis, 'FramecraftCharacterDNA', { configurable: true, get() { metrics.getterCalls++; throw new Error('M20 global getter must not run'); } });", context);
+  vm.runInContext(source, context, { filename: 'character-library.js' });
+  const library = context.FramecraftCharacterLibrary;
+  assert.ok(library);
+  const result = library.catalog(null);
+  assert.equal(metrics.getterCalls, 0);
+  assert.equal(result.sourceAvailable, false);
+  assert.match(result.reason, /M20 Character DNA is unavailable/);
+});
+
+test('M20 contract accessors and descriptor traps fail closed without invoking getters', () => {
+  let getterCalls = 0;
+  const accessorModel = fakeModel();
+  Object.defineProperty(accessorModel, 'parse', { configurable: true, enumerable: true, get() { getterCalls++; throw new Error('M20 parse getter must not run'); } });
+  const accessorLibrary = load(accessorModel);
+  const accessorResult = accessorLibrary.catalog(null);
+  assert.equal(getterCalls, 0);
+  assert.equal(accessorResult.sourceAvailable, false);
+
+  const proxyModel = new Proxy(fakeModel(), {
+    getOwnPropertyDescriptor(target, key) {
+      if (key === 'authorize') throw new Error('M20 descriptor trap');
+      return Reflect.getOwnPropertyDescriptor(target, key);
+    }
+  });
+  const proxyLibrary = load(proxyModel);
+  const proxyResult = proxyLibrary.catalog(null);
+  assert.equal(proxyResult.sourceAvailable, false);
+  assert.match(proxyResult.reason, /M20 Character DNA is unavailable/);
+});
+
+test('M20 contract data objects from another realm remain supported', () => {
+  const foreignModel = vm.runInNewContext("({\n" +
+    "  parse(raw) { return Object.freeze(JSON.parse(raw)); },\n" +
+    "  authorize(asset, action) { return { allowed: action === 'read' }; },\n" +
+    "  createProjectReference() { throw new Error('NO NOSE must prevent reference creation'); },\n" +
+    "  noNoseStatus() { return { status: 'REVIEW_REQUIRED', reason: 'Cross-realm M20 review remains required.' }; }\n" +
+    "})");
+  const library = load(foreignModel);
+  const result = library.catalog(JSON.stringify([JSON.stringify(fixture())]));
+  assert.equal(result.sourceAvailable, true);
+  assert.equal(result.items.length, 1);
+  assert.equal(result.items[0].permissionStatus, 'Use not authorized by M20');
+  assert.equal(result.items[0].noNoseStatus, 'REVIEW_REQUIRED');
+  assert.equal(result.items[0].selectable, false);
+});
+
+test('an accessor-backed optional M20 NO NOSE verifier is not invoked and remains review-required', () => {
+  let getterCalls = 0;
+  const model = fakeModel({ read: true, use: true });
+  Object.defineProperty(model, 'noNoseStatus', { configurable: true, enumerable: true, get() { getterCalls++; throw new Error('M20 NO NOSE getter must not run'); } });
+  const library = load(model);
+  const result = library.catalog(JSON.stringify([JSON.stringify(fixture())]));
+  assert.equal(getterCalls, 0);
+  assert.equal(result.items.length, 1);
+  assert.equal(result.items[0].noNoseStatus, 'REVIEW_REQUIRED');
+  assert.match(result.items[0].noNoseReason, /M20 NO NOSE status is unavailable/);
+  assert.equal(result.items[0].selectable, false);
+});
+
 test('missing catalog source is explicit and empty', () => {
   const library = load(fakeModel());
   const result = library.catalog(null);

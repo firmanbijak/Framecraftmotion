@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v61)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v62)."""
 import argparse
 from pathlib import Path
 
@@ -9,6 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 # v57: M23 revalidates M20 read authorization immediately before selection.
 # v58: M23 reports catalog-wide invalid counts only when no valid class items exist.
+# v62: M23 captures M20 contract methods through own data descriptors.
 # v61: M23 non-modal fallback focuses the close control and supports Escape.
 # v60: M23 fallback dialog close works without HTMLDialogElement.close and restores opener focus.
 # v59: M23 mounts an explicit unavailable state when M20 is missing.
@@ -126,7 +127,7 @@ ORDER = (
     # SS1 foundation: append declarations in dependency order before closing script.
     ("js/project-model.js", 9209),
     ("js/storage.js", 12095),
-    ("js/character-library.js", 22499),
+    ("js/character-library.js", 23844),
     ("src/index.html", 130),
 )
 

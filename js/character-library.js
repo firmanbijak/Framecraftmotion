@@ -1,5 +1,12 @@
 (function (root, factory) {
-  const api = factory(root.FramecraftCharacterDNA, root);
+  let model = null;
+  try {
+    const descriptor = Object.getOwnPropertyDescriptor(root, 'FramecraftCharacterDNA');
+    if (descriptor && Object.hasOwn(descriptor, 'value')) model = descriptor.value;
+  } catch (_) {
+    // A hostile global descriptor is treated as an unavailable M20 dependency.
+  }
+  const api = factory(model, root);
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.FramecraftCharacterLibrary = api;
 })(globalThis, function (model, root) {
@@ -68,11 +75,39 @@
     return Function.prototype.toString.call(constructor) === Function.prototype.toString.call(Object);
   }
 
+  function captureM20Contract(candidate) {
+    try {
+      if (!isPlainDataObject(candidate)) return null;
+      const method = name => {
+        const descriptor = Object.getOwnPropertyDescriptor(candidate, name);
+        if (!descriptor || !Object.hasOwn(descriptor, 'value') ||
+            typeof descriptor.value !== 'function') return null;
+        return descriptor.value;
+      };
+      const parse = method('parse');
+      const authorize = method('authorize');
+      const createProjectReference = method('createProjectReference');
+      if (!parse || !authorize || !createProjectReference) return null;
+      const noNoseStatus = method('noNoseStatus');
+      const bind = Function.prototype.bind;
+      return Object.freeze({
+        parse: bind.call(parse, candidate),
+        authorize: bind.call(authorize, candidate),
+        createProjectReference: bind.call(createProjectReference, candidate),
+        noNoseStatus: noNoseStatus ? bind.call(noNoseStatus, candidate) : null
+      });
+    } catch (_) {
+      return null;
+    }
+  }
+
+  const m20 = captureM20Contract(model);
+
   function noNoseReview(asset) {
     const fallbackReason = 'M20 NO NOSE status is unavailable or not exact REVIEW_REQUIRED; visual/rig review remains required.';
     try {
-      if (!model || typeof model.noNoseStatus !== 'function') throw new Error('M20 NO NOSE verifier is unavailable.');
-      const decision = model.noNoseStatus(asset);
+      if (!m20 || typeof m20.noNoseStatus !== 'function') throw new Error('M20 NO NOSE verifier is unavailable.');
+      const decision = m20.noNoseStatus(asset);
       if (!isPlainDataObject(decision)) {
         throw new Error('M20 NO NOSE response is not a plain data object.');
       }
@@ -138,9 +173,9 @@
   }
 
   function catalog(rawListJSON) {
-    if (!model || typeof model.parse !== 'function' ||
-        typeof model.authorize !== 'function' ||
-        typeof model.createProjectReference !== 'function') {
+    if (!m20 || typeof m20.parse !== 'function' ||
+        typeof m20.authorize !== 'function' ||
+        typeof m20.createProjectReference !== 'function') {
       return makeSnapshot({
         sourceAvailable: false,
         reason: 'M20 Character DNA is unavailable; no records are displayed.'
@@ -187,14 +222,14 @@
       }
       let asset;
       try {
-        asset = model.parse(raw);
+        asset = m20.parse(raw);
       } catch (_) {
         invalid++;
         continue;
       }
       let readDecision;
       try {
-        readDecision = model.authorize(asset, 'read');
+        readDecision = m20.authorize(asset, 'read');
       } catch (_) {
         readDecision = null;
       }
@@ -213,7 +248,7 @@
 
       let useDecision;
       try {
-        useDecision = model.authorize(asset, 'use');
+        useDecision = m20.authorize(asset, 'use');
       } catch (_) {
         useDecision = null;
       }
@@ -310,7 +345,7 @@
     if (!issuedItems.has(item)) throw libraryError('selection must use an authorized library item.', 'CHARACTER_LIBRARY_SELECTION');
     let readDecision;
     try {
-      readDecision = model.authorize(item.asset, 'read');
+      readDecision = m20.authorize(item.asset, 'read');
     } catch (_) {
       readDecision = null;
     }
@@ -320,7 +355,7 @@
 
     let decision;
     try {
-      decision = model.authorize(item.asset, 'use');
+      decision = m20.authorize(item.asset, 'use');
     } catch (_) {
       decision = null;
     }
@@ -516,7 +551,7 @@
   }
 
   const api = Object.freeze({
-    version: 9,
+    version: 10,
     status: 'READ_ONLY_FAIL_CLOSED',
     sourceClasses: SOURCE_CLASSES,
     catalog,
