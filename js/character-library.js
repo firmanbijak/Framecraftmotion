@@ -1,4 +1,4 @@
-// M23 v29: snapshot native Reflect.apply before any DOM host dispatch.
+// M23 v30: avoid host DOM property accessors and read native input values safely.
 (function (root, factory) {
   let model = null;
   try {
@@ -51,6 +51,17 @@
     return nativeReflectApply(method, receiver, args);
   }
 
+  function captureNativeFunctionToString() {
+    try {
+      const descriptor = Object.getOwnPropertyDescriptor(Function.prototype, 'toString');
+      if (!descriptor || !Object.hasOwn(descriptor, 'value') || typeof descriptor.value !== 'function') return null;
+      return descriptor.value;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  const nativeFunctionToString = captureNativeFunctionToString();
   const MAX_RECORDS = 128;
   const MAX_CATALOG_BYTES = 1048576;
   const MAX_DOM_PROTOTYPE_DEPTH = 32;
@@ -112,7 +123,9 @@
         prototypeDescriptor.enumerable !== false || prototypeDescriptor.configurable !== false) {
       return false;
     }
-    return Function.prototype.toString.call(constructor) === Function.prototype.toString.call(Object);
+    if (!nativeFunctionToString) return false;
+    return applyMethod(nativeFunctionToString, constructor, []) ===
+      applyMethod(nativeFunctionToString, Object, []);
   }
 
   function captureM20Contract(candidate) {
@@ -478,8 +491,12 @@
       throw libraryError('host document cannot create elements through a data method.', 'CHARACTER_LIBRARY_DOM');
     }
     const node = applyMethod(createElement, doc, [tag]);
-    if (className) node.className = className;
-    if (value !== undefined) node.textContent = value;
+    if (className && !setDomAttribute(node, 'class', className)) {
+      throw libraryError('host DOM cannot set a class through a safe data method.', 'CHARACTER_LIBRARY_DOM');
+    }
+    if (value !== undefined && !setNodeText(doc, node, value)) {
+      throw libraryError('host DOM cannot set text through safe DOM operations.', 'CHARACTER_LIBRARY_DOM');
+    }
     return node;
   }
 
@@ -526,6 +543,95 @@
   function addListener(target, type, listener, options) {
     const args = options === undefined ? [type, listener] : [type, listener, options];
     return callDataMethod(target, 'addEventListener', args);
+  }
+
+  // Attribute writes avoid host DOM property setters. Mirror id only on simple
+  // adapter nodes that have no reflected id descriptor anywhere in the chain.
+  function setDomAttribute(target, name, value) {
+    const text = String(value);
+    if (!callDataMethod(target, 'setAttribute', [name, text])) return false;
+    if (name !== 'id') return true;
+    try {
+      const own = Object.getOwnPropertyDescriptor(target, 'id');
+      if (own) {
+        if (Object.hasOwn(own, 'value') && own.writable === true) {
+          Object.defineProperty(target, 'id', { ...own, value: text });
+        }
+        return true;
+      }
+      let current = Object.getPrototypeOf(target);
+      const visited = new WeakSet();
+      for (let depth = 0; current !== null && depth < MAX_DOM_PROTOTYPE_DEPTH; depth++) {
+        if (visited.has(current)) return false;
+        visited.add(current);
+        if (Object.getOwnPropertyDescriptor(current, 'id')) return true;
+        current = Object.getPrototypeOf(current);
+      }
+      if (current !== null) return false;
+      Object.defineProperty(target, 'id', {
+        value: text,
+        enumerable: true,
+        writable: true,
+        configurable: true
+      });
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  // Real DOM textContent is an accessor. Replace children with a text node
+  // rather than invoking that accessor; plain adapters may use an own data slot.
+  function setNodeText(doc, target, value) {
+    const text = String(value);
+    try {
+      const own = Object.getOwnPropertyDescriptor(target, 'textContent');
+      if (own) {
+        if (!Object.hasOwn(own, 'value') || own.writable !== true) return false;
+        Object.defineProperty(target, 'textContent', { ...own, value: text });
+        return true;
+      }
+      const createTextNode = safeDataMethod(doc, 'createTextNode');
+      const replaceChildren = safeDataMethod(target, 'replaceChildren');
+      if (!createTextNode || !replaceChildren) return false;
+      const textNode = applyMethod(createTextNode, doc, [text]);
+      applyMethod(replaceChildren, target, [textNode]);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  // Read own data strings directly. An inherited accessor is accepted only
+  // when it is the expected native getter; custom accessors remain uninvoked.
+  function safeNativeStringProperty(target, name, maxLength) {
+    try {
+      let current = target;
+      const visited = new WeakSet();
+      for (let depth = 0; current !== null && depth < MAX_DOM_PROTOTYPE_DEPTH; depth++) {
+        if ((typeof current !== 'object' && typeof current !== 'function') || visited.has(current)) return null;
+        visited.add(current);
+        const descriptor = Object.getOwnPropertyDescriptor(current, name);
+        if (descriptor) {
+          if (Object.hasOwn(descriptor, 'value')) {
+            return typeof descriptor.value === 'string' && descriptor.value.length <= maxLength
+              ? descriptor.value
+              : null;
+          }
+          if (current === target || typeof descriptor.get !== 'function' || !nativeFunctionToString) return null;
+          const getterName = Object.getOwnPropertyDescriptor(descriptor.get, 'name');
+          if (!getterName || !Object.hasOwn(getterName, 'value') || getterName.value !== 'get ' + name) return null;
+          const getterSource = applyMethod(nativeFunctionToString, descriptor.get, []);
+          if (typeof getterSource !== 'string' || getterSource.indexOf('[native code]') === -1) return null;
+          const value = applyMethod(descriptor.get, target, []);
+          return typeof value === 'string' && value.length <= maxLength ? value : null;
+        }
+        current = Object.getPrototypeOf(current);
+      }
+    } catch (_) {
+      return null;
+    }
+    return null;
   }
 
   function safeDataValue(target, name) {
@@ -613,7 +719,7 @@
     } catch (_) {
       return false;
     }
-    style.textContent =
+    if (!setNodeText(doc, style,
       '.fc-library-dialog{width:min(920px,calc(100% - 24px));max-width:920px;max-height:88vh;padding:0;border:1px solid #3a4050;border-radius:16px;background:#171b24;color:#edf0f7;box-shadow:0 24px 80px #000a}' +
       '.fc-library-dialog::backdrop{background:#05070bcc;backdrop-filter:blur(3px)}' +
       '.fc-library-shell{display:grid;gap:14px;padding:20px;max-height:88vh;overflow:auto}' +
@@ -627,27 +733,28 @@
       '.fc-library-meta{display:grid;gap:3px;color:#a3acc0;font-size:12px;overflow-wrap:anywhere}' +
       '.fc-library-state{padding:14px;border:1px dashed #485064;border-radius:10px;color:#c3cad8;font-size:13px}' +
       '.fc-library-dialog button{min-height:36px}' +
-      '@media(max-width:600px){.fc-library-shell{padding:14px}.fc-library-head{align-items:flex-start}}';
+      '@media(max-width:600px){.fc-library-shell{padding:14px}.fc-library-head{align-items:flex-start}}'
+    )) return false;
     const opener = element(doc, 'button', 'small full', 'Character Library');
-    opener.type = 'button';
-    opener.id = 'fcCharacterLibraryOpen';
-    if (!callDataMethod(opener, 'setAttribute', ['aria-haspopup', 'dialog'])) return false;
-    if (!callDataMethod(opener, 'setAttribute', ['aria-controls', 'fcCharacterLibraryDialog'])) return false;
+    if (!setDomAttribute(opener, 'type', 'button')) return false;
+    if (!setDomAttribute(opener, 'id', 'fcCharacterLibraryOpen')) return false;
+    if (!setDomAttribute(opener, 'aria-haspopup', 'dialog')) return false;
+    if (!setDomAttribute(opener, 'aria-controls', 'fcCharacterLibraryDialog')) return false;
     const dialog = element(doc, 'dialog', 'fc-library-dialog');
-    dialog.id = 'fcCharacterLibraryDialog';
-    if (!callDataMethod(dialog, 'setAttribute', ['aria-labelledby', 'fcLibraryTitle'])) return false;
+    if (!setDomAttribute(dialog, 'id', 'fcCharacterLibraryDialog')) return false;
+    if (!setDomAttribute(dialog, 'aria-labelledby', 'fcLibraryTitle')) return false;
     const shell = element(doc, 'div', 'fc-library-shell');
     const head = element(doc, 'div', 'fc-library-head');
     const titleWrap = element(doc, 'div');
     const title = element(doc, 'h2', '', 'Character Library');
-    title.id = 'fcLibraryTitle';
+    if (!setDomAttribute(title, 'id', 'fcLibraryTitle')) return false;
     if (!appendChildren(
       titleWrap,
       title,
       element(doc, 'p', 'fc-library-intro', 'Katalog read-only. Akses aset tetap mengikuti otorisasi M20; tidak ada perubahan proyek.')
     )) return false;
     const close = element(doc, 'button', 'small', 'Tutup');
-    close.type = 'button';
+    if (!setDomAttribute(close, 'type', 'button')) return false;
     let fallbackDialogMode = false;
     function closeDialog() {
       const closeMethod = safeDataMethod(dialog, 'close');
@@ -677,29 +784,30 @@
     }
     if (!addListener(close, 'click', closeDialog)) return false;
     if (!addListener(dialog, 'keydown', event => {
-      if (fallbackDialogMode && event.key === 'Escape') {
-        event.preventDefault();
+      if (fallbackDialogMode && safeNativeStringProperty(event, 'key', 16) === 'Escape') {
+        callDataMethod(event, 'preventDefault', []);
         closeDialog();
       }
     })) return false;
     if (!appendChildren(head, titleWrap, close)) return false;
 
     const tabs = element(doc, 'div', 'fc-library-tabs');
-    if (!callDataMethod(tabs, 'setAttribute', ['role', 'group'])) return false;
-    if (!callDataMethod(tabs, 'setAttribute', ['aria-label', 'Filter kelas karakter'])) return false;
+    if (!setDomAttribute(tabs, 'role', 'group')) return false;
+    if (!setDomAttribute(tabs, 'aria-label', 'Filter kelas karakter')) return false;
     const list = element(doc, 'div', 'fc-library-list');
-    list.id = 'fcLibraryList';
-    if (!callDataMethod(list, 'setAttribute', ['aria-live', 'polite'])) return false;
+    if (!setDomAttribute(list, 'id', 'fcLibraryList')) return false;
+    if (!setDomAttribute(list, 'aria-live', 'polite')) return false;
     const status = element(doc, 'p', 'fc-library-note');
-    if (!callDataMethod(status, 'setAttribute', ['role', 'status'])) return false;
-    if (!callDataMethod(status, 'setAttribute', ['aria-live', 'polite'])) return false;
+    const setStatus = value => setNodeText(doc, status, value);
+    if (!setDomAttribute(status, 'role', 'status')) return false;
+    if (!setDomAttribute(status, 'aria-live', 'polite')) return false;
     const searchWrap = element(doc, 'label', 'fc-library-search');
     if (!appendChildren(searchWrap, element(doc, 'span', '', 'Cari aset yang sudah diizinkan'))) return false;
     const search = element(doc, 'input');
-    search.type = 'search';
-    search.maxLength = 160;
-    search.placeholder = 'Nama, ID, owner, namespace, atau lisensi';
-    if (!callDataMethod(search, 'setAttribute', ['aria-label', 'Cari karakter'])) return false;
+    if (!setDomAttribute(search, 'type', 'search')) return false;
+    if (!setDomAttribute(search, 'maxlength', '160')) return false;
+    if (!setDomAttribute(search, 'placeholder', 'Nama, ID, owner, namespace, atau lisensi')) return false;
+    if (!setDomAttribute(search, 'aria-label', 'Cari karakter')) return false;
     if (!appendChildren(searchWrap, search)) return false;
     const metadataNote = element(doc, 'p', 'fc-library-note',
       'Kategori/tag, status arsip, dependency, dan kompatibilitas tidak tersedia pada kontrak ini. License hanya metadata, bukan bukti hak. Preview M22 belum tersedia. NO NOSE tetap REVIEW_REQUIRED; seleksi dinonaktifkan dan verifikasi visual/rig belum tersedia pada kontrak ini.');
@@ -721,39 +829,39 @@
 
     function showEmpty() {
       if (!callDataMethod(list, 'replaceChildren', [])) {
-        status.textContent = 'Character Library tidak dapat memperbarui tampilan karena metode DOM host tidak aman.';
+        setStatus('Character Library tidak dapat memperbarui tampilan karena metode DOM host tidak aman.');
         return;
       }
       const box = element(doc, 'div', 'fc-library-state');
       const message = emptyStateMessage(snapshot, activeClass, searchQuery);
-      box.textContent = message;
-      status.textContent = message;
+      if (!setNodeText(doc, box, message)) return;
+      setStatus(message);
       if (!appendChildren(list, box)) {
-        status.textContent = 'Character Library tidak dapat memperbarui tampilan karena metode DOM host tidak aman.';
+        setStatus('Character Library tidak dapat memperbarui tampilan karena metode DOM host tidak aman.');
       }
     }
 
     function render() {
       for (const tab of tabButtons) {
-        if (!callDataMethod(tab.button, 'setAttribute', ['aria-pressed', String(tab.sourceClass === activeClass)])) {
-          status.textContent = 'Character Library tidak dapat memperbarui tampilan karena metode DOM host tidak aman.';
+        if (!setDomAttribute(tab.button, 'aria-pressed', String(tab.sourceClass === activeClass))) {
+          setStatus('Character Library tidak dapat memperbarui tampilan karena metode DOM host tidak aman.');
           return;
         }
       }
       if (searchQuery === null) {
         if (!callDataMethod(list, 'replaceChildren', [])) {
-          status.textContent = 'Character Library tidak dapat memperbarui tampilan karena metode DOM host tidak aman.';
+          setStatus('Character Library tidak dapat memperbarui tampilan karena metode DOM host tidak aman.');
           return;
         }
-        status.textContent = 'Pencarian tidak tersedia karena nilai input tidak valid.';
+        setStatus('Pencarian tidak tersedia karena nilai input tidak valid.');
         return;
       }
       const items = filter(snapshot, searchQuery, activeClass);
       if (!callDataMethod(list, 'replaceChildren', [])) {
-        status.textContent = 'Character Library tidak dapat memperbarui tampilan karena metode DOM host tidak aman.';
+        setStatus('Character Library tidak dapat memperbarui tampilan karena metode DOM host tidak aman.');
         return;
       }
-      status.textContent = items.length + ' aset dengan izin baca ditampilkan. NO NOSE: REVIEW_REQUIRED; seleksi tetap dinonaktifkan.';
+      setStatus(items.length + ' aset dengan izin baca ditampilkan. NO NOSE: REVIEW_REQUIRED; seleksi tetap dinonaktifkan.');
       if (!items.length) {
         showEmpty();
         return;
@@ -761,7 +869,7 @@
       for (const item of items) {
         const card = element(doc, 'article', 'fc-library-card');
         if (!appendChildren(card, element(doc, 'h3', '', item.name))) {
-          status.textContent = 'Character Library tidak dapat memperbarui tampilan karena metode DOM host tidak aman.';
+          setStatus('Character Library tidak dapat memperbarui tampilan karena metode DOM host tidak aman.');
           return;
         }
         const meta = element(doc, 'div', 'fc-library-meta');
@@ -783,38 +891,43 @@
         ];
         for (const row of rows) {
           if (!appendChildren(meta, element(doc, 'p', '', row))) {
-            status.textContent = 'Character Library tidak dapat memperbarui tampilan karena metode DOM host tidak aman.';
+            setStatus('Character Library tidak dapat memperbarui tampilan karena metode DOM host tidak aman.');
             return;
           }
         }
         if (!appendChildren(card, meta)) {
-          status.textContent = 'Character Library tidak dapat memperbarui tampilan karena metode DOM host tidak aman.';
+          setStatus('Character Library tidak dapat memperbarui tampilan karena metode DOM host tidak aman.');
           return;
         }
         const choose = element(doc, 'button', item.selectable ? 'primary' : 'small', 'Pilih');
-        choose.type = 'button';
-        choose.disabled = !item.selectable;
-        if (!item.selectable) choose.title = item.selectReason || 'M20 belum mengizinkan penggunaan aset ini.';
+        if (!setDomAttribute(choose, 'type', 'button')) return false;
+        if (!item.selectable) {
+          if (!setDomAttribute(choose, 'disabled', '') ||
+              !setDomAttribute(choose, 'title', item.selectReason || 'M20 belum mengizinkan penggunaan aset ini.')) {
+            setStatus('Character Library tidak dapat memperbarui tampilan karena metode DOM host tidak aman.');
+            return;
+          }
+        }
         if (!addListener(choose, 'click', () => {
           try {
             const reference = select(item);
             if (!callDataMethod(root, 'dispatchEvent', [new CustomEvent('framecraft:character-library-selection', { detail: reference })])) {
               throw libraryError('Host selection event dispatch is unavailable.', 'CHARACTER_LIBRARY_DOM');
             }
-            status.textContent = 'Referensi karakter disiapkan. Proyek dan DNA tidak diubah.';
+            setStatus('Referensi karakter disiapkan. Proyek dan DNA tidak diubah.');
           } catch (error) {
-            status.textContent = error.message;
+            setStatus(error.message);
           }
         })) {
-          status.textContent = 'Character Library tidak dapat memperbarui tampilan karena metode DOM host tidak aman.';
+          setStatus('Character Library tidak dapat memperbarui tampilan karena metode DOM host tidak aman.');
           return;
         }
         if (!appendChildren(card, choose)) {
-          status.textContent = 'Character Library tidak dapat memperbarui tampilan karena metode DOM host tidak aman.';
+          setStatus('Character Library tidak dapat memperbarui tampilan karena metode DOM host tidak aman.');
           return;
         }
         if (!appendChildren(list, card)) {
-          status.textContent = 'Character Library tidak dapat memperbarui tampilan karena metode DOM host tidak aman.';
+          setStatus('Character Library tidak dapat memperbarui tampilan karena metode DOM host tidak aman.');
           return;
         }
       }
@@ -822,8 +935,8 @@
 
     for (const sourceClass of SOURCE_CLASSES) {
       const button = element(doc, 'button', 'small', SOURCE_LABELS[sourceClass]);
-      button.type = 'button';
-      if (!callDataMethod(button, 'setAttribute', ['aria-pressed', String(sourceClass === activeClass)])) return false;
+      if (!setDomAttribute(button, 'type', 'button')) return false;
+      if (!setDomAttribute(button, 'aria-pressed', String(sourceClass === activeClass))) return false;
       const onTabClick = () => {
         activeClass = sourceClass;
         render();
@@ -833,12 +946,7 @@
       tabButtons.push({ button, sourceClass });
     }
     const onSearchInput = () => {
-      try {
-        const value = search.value;
-        searchQuery = typeof value === 'string' && value.length <= 160 ? value : null;
-      } catch (_) {
-        searchQuery = null;
-      }
+      searchQuery = safeNativeStringProperty(search, 'value', 160);
       render();
     };
     if (!addListener(search, 'input', onSearchInput)) return false;

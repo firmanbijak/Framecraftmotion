@@ -1738,7 +1738,7 @@ test('render contains an accessor-backed replaceChildren method without invoking
 
 
 // M23 v27 — hostile or oversized input values fail closed before catalog filtering.
-test('search input getter failures and invalid values do not escape the input handler', () => {
+test('search input accessors fail closed without invoking getters', () => {
   for (const hostileMode of ['throws', 'oversized', 'non-string']) {
     let getterCalls = 0;
     class FakeNode {
@@ -1794,7 +1794,7 @@ test('search input getter failures and invalid values do not escape the input ha
     });
 
     assert.doesNotThrow(() => search.listeners.input());
-    assert.equal(getterCalls, 1, hostileMode);
+    assert.equal(getterCalls, 0, hostileMode);
     assert.equal(list.children.length, 0, hostileMode);
     assert.match(status.textContent, /Pencarian tidak tersedia/, hostileMode);
   }
@@ -1925,4 +1925,162 @@ test('DOM dispatch remains functional after the host replaces global Reflect.app
   assert.equal(dialog.opened, false);
   assert.equal(opener.focused, true);
   assert.equal(context.__poisonCalls, 0);
+});
+
+
+// M23 v30 — reflected DOM properties use attributes and custom input accessors are never invoked.
+test('mount avoids reflected DOM property accessors and rejects inherited search accessors', () => {
+  let getterCalls = 0;
+  let setterCalls = 0;
+
+  class FakeNode {
+    constructor(tag) {
+      this.tagName = tag;
+      this.children = [];
+      this.listeners = Object.create(null);
+      this.attributes = Object.create(null);
+      this.textContent = '';
+    }
+    append(...nodes) { this.children.push(...nodes); }
+    replaceChildren(...nodes) { this.children = [...nodes]; }
+    setAttribute(name, value) { this.attributes[name] = String(value); }
+    removeAttribute(name) { delete this.attributes[name]; }
+    addEventListener(type, listener) { this.listeners[type] = listener; }
+    showModal() { this.opened = true; }
+    focus() { this.focused = true; }
+  }
+  for (const property of ['className', 'id', 'type', 'maxLength', 'placeholder', 'disabled', 'title', 'dataset']) {
+    Object.defineProperty(FakeNode.prototype, property, {
+      configurable: true,
+      get() { getterCalls++; throw new Error(property + ' getter must not run'); },
+      set() { setterCalls++; throw new Error(property + ' setter must not run'); }
+    });
+  }
+  Object.defineProperty(FakeNode.prototype, 'value', {
+    configurable: true,
+    get() { getterCalls++; throw new Error('inherited input value getter must not run'); },
+    set() { setterCalls++; throw new Error('inherited input value setter must not run'); }
+  });
+
+  const navSummary = new FakeNode('nav');
+  const head = new FakeNode('head');
+  const body = new FakeNode('body');
+  const document = {
+    head,
+    body,
+    createElement(tag) { return new FakeNode(tag); },
+    querySelector(selector) { return selector === '.nav-summary' ? navSummary : null; },
+    getElementById() { return null; }
+  };
+
+  const library = load(fakeModel());
+  assert.equal(library.mount(document), true);
+  const opener = navSummary.children[0];
+  assert.equal(opener.attributes.id, 'fcCharacterLibraryOpen');
+  opener.listeners.click();
+  const search = body.children[0].children[0].children[2].children[1];
+  search.listeners.input();
+  assert.equal(getterCalls, 0);
+  assert.equal(setterCalls, 0);
+  assert.match(body.children[0].children[0].children[4].textContent, /Pencarian tidak tersedia/);
+});
+
+
+// M23 v30 — inherited textContent accessors are bypassed with descriptor-safe text nodes.
+test('mount uses text nodes instead of invoking inherited textContent accessors', () => {
+  let accessorCalls = 0;
+
+  class FakeNode {
+    constructor(tag) {
+      this.tagName = tag;
+      this.children = [];
+      this.listeners = Object.create(null);
+      this.attributes = Object.create(null);
+    }
+    append(...nodes) { this.children.push(...nodes); }
+    replaceChildren(...nodes) { this.children = [...nodes]; }
+    setAttribute(name, value) { this.attributes[name] = String(value); }
+    removeAttribute(name) { delete this.attributes[name]; }
+    addEventListener(type, listener) { this.listeners[type] = listener; }
+    showModal() { this.opened = true; }
+    focus() { this.focused = true; }
+  }
+  Object.defineProperty(FakeNode.prototype, 'textContent', {
+    configurable: true,
+    get() { accessorCalls++; throw new Error('inherited textContent getter must not run'); },
+    set() { accessorCalls++; throw new Error('inherited textContent setter must not run'); }
+  });
+  class FakeTextNode {
+    constructor(data) { this.nodeType = 3; this.data = data; }
+  }
+
+  const navSummary = new FakeNode('nav');
+  const head = new FakeNode('head');
+  const body = new FakeNode('body');
+  const document = {
+    head,
+    body,
+    createElement(tag) { return new FakeNode(tag); },
+    createTextNode(data) { return new FakeTextNode(data); },
+    querySelector(selector) { return selector === '.nav-summary' ? navSummary : null; },
+    getElementById() { return null; }
+  };
+
+  const library = load(fakeModel());
+  assert.equal(library.mount(document), true);
+  assert.match(head.children[0].children[0].data, /\.fc-library-dialog/);
+  navSummary.children[0].listeners.click();
+  const status = body.children[0].children[0].children[4];
+  assert.ok(status.children[0].data.length > 0);
+  assert.equal(accessorCalls, 0);
+});
+
+
+// M23 v30 — own accessor-backed textContent fails closed before external insertion.
+test('mount rejects an own textContent accessor without invoking it or attaching nodes', () => {
+  let getterCalls = 0;
+  let setterCalls = 0;
+
+  class FakeNode {
+    constructor(tag) {
+      this.tagName = tag;
+      this.children = [];
+      this.listeners = Object.create(null);
+      this.attributes = Object.create(null);
+      this.textContent = '';
+    }
+    append(...nodes) { this.children.push(...nodes); }
+    replaceChildren(...nodes) { this.children = [...nodes]; }
+    setAttribute(name, value) { this.attributes[name] = String(value); }
+    addEventListener(type, listener) { this.listeners[type] = listener; }
+  }
+
+  const navSummary = new FakeNode('nav');
+  const head = new FakeNode('head');
+  const body = new FakeNode('body');
+  const document = {
+    head,
+    body,
+    createElement(tag) {
+      const node = new FakeNode(tag);
+      if (tag === 'style') {
+        Object.defineProperty(node, 'textContent', {
+          configurable: true,
+          get() { getterCalls++; throw new Error('own textContent getter must not run'); },
+          set() { setterCalls++; throw new Error('own textContent setter must not run'); }
+        });
+      }
+      return node;
+    },
+    querySelector(selector) { return selector === '.nav-summary' ? navSummary : null; },
+    getElementById() { return null; }
+  };
+
+  const library = load(fakeModel());
+  assert.equal(library.mount(document), false);
+  assert.equal(getterCalls, 0);
+  assert.equal(setterCalls, 0);
+  assert.equal(navSummary.children.length, 0);
+  assert.equal(head.children.length, 0);
+  assert.equal(body.children.length, 0);
 });
