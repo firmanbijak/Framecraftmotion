@@ -1,5 +1,5 @@
 'use strict';
-// V7-2 QA v62: cover native M21 JSON stringification against post-load replacement.
+// V7-2 QA v63: cover captured native Error construction after post-load replacement.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -3145,4 +3145,59 @@ test('V72-88 M21 prompt builder pins native JSON.stringify against post-load rep
   assert.ok(accessorPrompt.includes('Nama kerja: "Pinned"'));
   assert.ok(functionPrompt.includes(expected), 'newlines and quotes remain JSON escaped');
   assert.ok(accessorPrompt.includes(expected), 'accessor replacement cannot remove JSON escaping');
+});
+
+
+test('V72-89 M21 error construction pins native Error against post-load replacement/accessor', () => {
+  const errorDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'Error');
+  const NativeError = errorDescriptor.value;
+  let replacementCalls = 0;
+  let getterCalls = 0;
+  let functionError = null;
+  let accessorError = null;
+  try {
+    Object.defineProperty(globalThis, 'Error', {
+      configurable: true,
+      enumerable: errorDescriptor.enumerable,
+      writable: true,
+      value: function ErrorReplacement() {
+        replacementCalls++;
+        return {};
+      }
+    });
+    try {
+      Studio.buildPrompt({
+        name: 'n'.repeat(121),
+        description: 'A safe character description.'
+      }, DNA);
+    } catch (error) {
+      functionError = error;
+    }
+    Object.defineProperty(globalThis, 'Error', {
+      configurable: true,
+      enumerable: errorDescriptor.enumerable,
+      get() {
+        getterCalls++;
+        throw new NativeError('post-load Error accessor must not run');
+      }
+    });
+    try {
+      Studio.buildPrompt({
+        name: 'm'.repeat(121),
+        description: 'A safe character description.'
+      }, DNA);
+    } catch (error) {
+      accessorError = error;
+    }
+  } finally {
+    Object.defineProperty(globalThis, 'Error', errorDescriptor);
+  }
+
+  assert.equal(replacementCalls, 0, 'the post-load Error replacement is never invoked');
+  assert.equal(getterCalls, 0, 'the post-load Error accessor is never invoked');
+  assert.ok(functionError instanceof NativeError, 'replacement-function path throws the captured native Error');
+  assert.ok(accessorError instanceof NativeError, 'accessor path throws the captured native Error');
+  assert.match(functionError.message, /Nama kerja melebihi batas skema M20/);
+  assert.match(accessorError.message, /Nama kerja melebihi batas skema M20/);
+  assert.doesNotMatch(STUDIO_SOURCE, /\\bnew\\s+Error\\s*\\(/, 'M21 does not dynamically construct the global Error');
 });
