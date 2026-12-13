@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v74)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v75)."""
 import argparse
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
+# v75: snapshot M20 diagnostics and surface missing authority/resolver APIs as startup blockers.
 # v74: snapshot M20 callable members through own data descriptors; never invoke dependency accessors.
 # v72: bound M20 authorization and resolver own-key cardinality before descriptor reads.
 # v33: SS4 mutation-removal history, section ownership and pre-handoff context validation.
@@ -138,7 +139,7 @@ ORDER = (
     # SS1 foundation: append declarations in dependency order before closing script.
     ("js/project-model.js", 9209),
     ("js/storage.js", 12095),
-    ("js/character-preview.js", 47371),
+    ("js/character-preview.js", 48896),
     ("src/index.html", 130),
 )
 

@@ -1788,3 +1788,88 @@ test('M22 invokes captured M20 methods without triggering a dependency Proxy get
   assert.equal(getTrapReads, 0);
   controller.close();
 });
+
+
+test('M22 reports missing M20 authority and exact-version APIs as startup blockers', function () {
+  const incomplete = Object.assign({}, DNA);
+  delete incomplete.authorize;
+  delete incomplete.resolveProjectReference;
+  delete incomplete.normalizeCharacterReference;
+  delete incomplete.createProjectReference;
+  const blockedController = Preview.createController({ model: incomplete });
+  const blockedDiagnostics = blockedController.getState().readiness.diagnostics;
+  const authority = blockedDiagnostics.find(function (item) {
+    return item.label === 'M20 read/use authority';
+  });
+  const resolver = blockedDiagnostics.find(function (item) {
+    return item.label === 'M20 exact-version resolver';
+  });
+  assert.equal(authority.status, 'UNAVAILABLE');
+  assert.equal(authority.blocking, true);
+  assert.equal(resolver.status, 'UNAVAILABLE');
+  assert.equal(resolver.blocking, true);
+  assert.match(resolver.detail, /API exact-version M20 tidak lengkap/);
+  blockedController.close();
+
+  const completeController = Preview.createController({ model: authorizedModel() });
+  const completeDiagnostics = completeController.getState().readiness.diagnostics;
+  const completeAuthority = completeDiagnostics.find(function (item) {
+    return item.label === 'M20 read/use authority';
+  });
+  const completeResolver = completeDiagnostics.find(function (item) {
+    return item.label === 'M20 exact-version resolver';
+  });
+  assert.equal(completeAuthority.status, 'NOT_CHECKED');
+  assert.equal(completeAuthority.blocking, false);
+  assert.equal(completeResolver.status, 'NOT_CHECKED');
+  assert.equal(completeResolver.blocking, false);
+  completeController.close();
+});
+
+test('M22 snapshots M20 compatibility and resource-limit diagnostics for controller lifetime', function () {
+  const model = Object.assign({}, authorizedModel(), {
+    compatibility: 'candidate-rig/1',
+    limitsStatus: 'PROPOSED_NOT_RATIFIED'
+  });
+  const controller = Preview.createController({ model: model });
+  model.compatibility = 'ratified-rig/1';
+  model.limitsStatus = 'RATIFIED';
+  const diagnostics = controller.getState().readiness.diagnostics;
+  const compatibility = diagnostics.find(function (item) {
+    return item.label === 'M20 rig compatibility';
+  });
+  const limits = diagnostics.find(function (item) {
+    return item.label === 'M20 resource limits';
+  });
+  assert.equal(compatibility.status, 'UNVERIFIED');
+  assert.match(compatibility.detail, /candidate-rig\/1/);
+  assert.doesNotMatch(compatibility.detail, /ratified-rig\/1/);
+  assert.equal(limits.status, 'PROPOSED_NOT_RATIFIED');
+  controller.close();
+});
+
+test('M22 fails closed when M20 own-method descriptor inspection throws', function () {
+  let descriptorTrapReads = 0;
+  let ordinaryGetReads = 0;
+  const model = new Proxy(Object.assign({}, DNA), {
+    get: function () {
+      ordinaryGetReads++;
+      throw new Error('ordinary dependency get trap must not run');
+    },
+    getOwnPropertyDescriptor: function (target, key) {
+      if (key === 'parse') {
+        descriptorTrapReads++;
+        throw new Error('M20 descriptor inspection unavailable');
+      }
+      return Reflect.getOwnPropertyDescriptor(target, key);
+    }
+  });
+  const controller = Preview.createController({ model: model });
+  const result = controller.setCandidate(candidate());
+  assert.equal(result.ok, false);
+  assert.equal(result.code, 'VALIDATOR_UNAVAILABLE');
+  assert.equal(result.state.tileCount, 0);
+  assert.equal(descriptorTrapReads, 1);
+  assert.equal(ordinaryGetReads, 0);
+  controller.close();
+});

@@ -230,3 +230,12 @@ M22 resolves an injected `options.model` and the global `FramecraftCharacterDNA`
 All captured methods are invoked with the original model as `this`, preserving the existing API contract. Proxy descriptor traps remain an inspection boundary and failures are caught; ordinary property `get` traps and accessors are not used for method resolution.
 
 This is dependency-boundary hardening only. It does not grant M20 authority, add a trusted candidate/session handoff, ratify compatibility/resource limits or DNA→M11 mapping, enable actual-rig rendering, or change NO NOSE `REVIEW_REQUIRED`. Actual-rig acceptance remains HOLD; paid/provider/backend/payment remain OFF.
+
+
+## M22 startup dependency diagnostics and stable contract snapshot (v1.25.0)
+
+At controller creation, M22 snapshots the M20 `compatibility` and `limitsStatus` diagnostics through own data-property descriptors alongside the callable method references. Later mutation or accessor replacement cannot make an existing preview session report a newly changed compatibility/limit value; a new controller is required to observe a new M20 contract snapshot. No getter is invoked.
+
+Readiness now reports a missing M20 read/use authority method or incomplete exact-version resolver/reference API as `UNAVAILABLE` and blocking before a candidate is selected. When the API surface exists but has not yet been exercised, its status remains `NOT_CHECKED`; an unavailable resolver never falls back to a latest version.
+
+This improves early blocker visibility and keeps dependency diagnostics stable. It does not grant read/use authority, ratify compatibility or resource limits, provide the M21 immutable raw-DNA handoff, create the DNA→M11 adapter, enable actual-rig rendering, or change NO NOSE `REVIEW_REQUIRED`. Actual-rig acceptance remains HOLD; paid/provider/backend/payment remain OFF.

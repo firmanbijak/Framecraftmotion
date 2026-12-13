@@ -5,7 +5,7 @@
 })(globalThis, function (root) {
   'use strict';
 
-  const VERSION = '1.24.0';
+  const VERSION = '1.25.0';
   const functionToString = Function.prototype.toString;
   const nativeObjectConstructorSource = /^function Object\(\)\s*\{\s*\[native code\]\s*\}$/;
   const MAX_POSES = 4;
@@ -330,6 +330,19 @@
       normalizeCharacterReference: captureModelMethod('normalizeCharacterReference'),
       createProjectReference: captureModelMethod('createProjectReference')
     });
+    // Snapshot optional diagnostics with the callable contract; never re-read mutable getters.
+    const modelDiagnostics = Object.freeze({
+      compatibility: readOwnDataField(model, 'compatibility'),
+      limitsStatus: readOwnDataField(model, 'limitsStatus')
+    });
+    const exactVersionApiReady = !!(model &&
+      typeof modelMethods.parse === 'function' &&
+      typeof modelMethods.serialize === 'function' &&
+      typeof modelMethods.noNoseStatus === 'function' &&
+      typeof modelMethods.authorize === 'function' &&
+      typeof modelMethods.resolveProjectReference === 'function' &&
+      typeof modelMethods.normalizeCharacterReference === 'function' &&
+      typeof modelMethods.createProjectReference === 'function');
     let candidate = null;
     let savedVersion = null;
     let savedResolverStatus = 'NOT_CHECKED';
@@ -390,7 +403,16 @@
 
     function authorization() {
       const selected = candidate || savedVersion;
-      if (!selected) return { status: 'NOT_CHECKED', allowed: false, reason: 'Belum ada input DNA.' };
+      if (!selected) {
+        if (!model || typeof modelMethods.authorize !== 'function') {
+          return {
+            status: 'UNAVAILABLE',
+            allowed: false,
+            reason: 'M20 authority API tidak tersedia; akses ditahan.'
+          };
+        }
+        return { status: 'NOT_CHECKED', allowed: false, reason: 'Belum ada input DNA.' };
+      }
       const result = readAuthorization(selected.snapshot, 'use');
       return {
         status: result.status,
@@ -404,14 +426,23 @@
         typeof modelMethods.parse === 'function' &&
         typeof modelMethods.serialize === 'function' &&
         typeof modelMethods.noNoseStatus === 'function');
-      const compatibilityValue = readOwnDataField(model, 'compatibility');
+      const compatibilityValue = modelDiagnostics.compatibility;
       const compatibility = typeof compatibilityValue === 'string' &&
         /^[A-Za-z][A-Za-z0-9_.:-]{0,63}$/.test(compatibilityValue)
         ? compatibilityValue : 'unavailable';
-      const limitsStatusValue = readOwnDataField(model, 'limitsStatus');
+      const limitsStatusValue = modelDiagnostics.limitsStatus;
       const limitsStatus = typeof limitsStatusValue === 'string' &&
         /^[A-Z][A-Z0-9_]{0,63}$/.test(limitsStatusValue)
         ? limitsStatusValue : 'UNKNOWN';
+      const exactVersionStatus = savedResolverStatus === 'NOT_CHECKED' && !exactVersionApiReady
+        ? 'UNAVAILABLE' : savedResolverStatus;
+      const exactVersionDetail = !exactVersionApiReady
+        ? 'API exact-version M20 tidak lengkap (validator, authority, dan canonical resolver/reference); tidak ada fallback ke latest.'
+        : exactVersionStatus === 'UNAVAILABLE'
+          ? 'Resolver mengembalikan unavailable; tidak ada fallback ke latest.'
+          : exactVersionStatus === 'AUTHORITY_DENIED'
+            ? 'M20 menolak read authority untuk versi tersimpan; tidak ada fallback ke latest.'
+            : 'Versi tersimpan hanya boleh dipreview setelah resolver exact-version mengembalikan snapshot dan authority.';
       const facts = runtimeFacts();
       const auth = authorizationOverride || authorization();
       const diagnostics = [
@@ -431,15 +462,13 @@
           label: 'M20 read/use authority',
           status: auth.status,
           detail: auth.reason,
-          blocking: !!(candidate || savedVersion) && !auth.allowed
+          blocking: auth.status === 'UNAVAILABLE' || (!!(candidate || savedVersion) && !auth.allowed)
         },
         {
           label: 'M20 exact-version resolver',
-          status: savedResolverStatus,
-          detail: savedResolverStatus === 'UNAVAILABLE'
-            ? 'Resolver mengembalikan unavailable; tidak ada fallback ke latest.'
-            : 'Versi tersimpan hanya boleh dipreview setelah resolver exact-version mengembalikan snapshot dan authority.',
-          blocking: savedResolverStatus === 'UNAVAILABLE' || savedResolverStatus === 'AUTHORITY_DENIED'
+          status: exactVersionStatus,
+          detail: exactVersionDetail,
+          blocking: exactVersionStatus === 'UNAVAILABLE' || exactVersionStatus === 'AUTHORITY_DENIED'
         },
         {
           label: 'M21 candidate/session bridge',
