@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v46)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v53)."""
 import argparse
 from pathlib import Path
 
@@ -7,6 +7,13 @@ ROOT = Path(__file__).resolve().parents[1]
 
 # v33: SS4 mutation-removal history, section ownership and pre-handoff context validation.
 
+# v53: require explicit M20 limits status and invalidate candidates on contract failure.
+# v52: invalidate prior candidates after failed revalidation.
+# v51: pre-insertion UTF-8 admission and bounded input residency.
+# v50: exact M20 visual enum parity and UTF-8 UI no-truncation regression.
+# v49: fail-closed M21 UTF-8 bounds and invalid-input lifecycle handling.
+# v48: fail-closed NO NOSE status and dispose M21 session on teardown.
+# v47: add M21 draft-only Character Studio after M20 and before M02.
 # v46: detach editable state from checked project candidates.
 # v45: isolate app scope and gate project roots before import and replacement.
 # v44: M20 primitive input boundary and M02 duplicate-aware project decoding.
@@ -19,13 +26,14 @@ ORDER = (
     ("css/host.css", 1498),
     ("src/index.html", 1),
     ("css/host.css", 9781),
-    ("src/index.html", 35460),
+    ("src/index.html", 35566),
     ("css/host.css", 257),
     ("src/index.html", 6),
     ("css/host.css", 1806),
     ("src/index.html", 3350),
     ("js/core.js", 537),
     ("js/character-model.js", 30001),
+    ("js/character-studio.js", 32070),
     ("js/project-model.js", 4991),
     ("js/demos.js", 4085),
     ("js/project-model.js", 555),
