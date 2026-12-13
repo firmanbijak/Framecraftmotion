@@ -120,3 +120,8 @@ NO NOSE = `REVIEW_REQUIRED` · fail-closed · paid/provider OFF · no merge.
 - Added Proxy wrappers around those six native validators. Their name/length descriptors forward from the native targets, but the generic Proxy source form must be rejected before any apply trap executes.
 - This increment is QA-only; M24 runtime remains v35. The bootstrap trust boundary (initial own-descriptor/publication helpers, Function.prototype.toString and Reflect.apply) is unchanged and explicitly documented. No authorization or write capability is enabled.
 - QA registry v51 contains 58 test declarations. Docs v38 and IDENTITY are synchronized; assembler v91 and dist v78 remain unchanged because production source is unchanged.
+
+## VM counter isolation — QA v52
+
+- Corrected the pre-load native-helper replacement regression to read its invocation counter directly from the host-held VM context object. The test now asserts zero calls immediately after module load and again after assessment, avoiding a second VM evaluation merely to read the counter.
+- The trimEnd regression uses the same host-side counter observation. Runtime M24 remains v35; the test count remains 58. No production source, assembler, distribution or acceptance boundary changed.
