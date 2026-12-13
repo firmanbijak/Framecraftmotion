@@ -1275,11 +1275,38 @@ test('mount rejects an accessor-backed element factory without invoking its gett
 
 test('mount catches a throwing element factory before changing the DOM', () => {
   let calls = 0;
-  const navSummary = { children: [], append(...nodes) { this.children.push(...nodes); } };
+  const navSummary = {
+    children: [],
+    append(...nodes) { this.children.push(...nodes); },
+    removeChild(node) {
+      const index = this.children.indexOf(node);
+      if (index < 0) throw new Error('node is not attached to this container');
+      this.children.splice(index, 1);
+      return node;
+    }
+  };
   const document = {
     readyState: 'complete',
-    head: { children: [], append(...nodes) { this.children.push(...nodes); } },
-    body: { children: [], append(...nodes) { this.children.push(...nodes); } },
+    head: {
+      children: [],
+      append(...nodes) { this.children.push(...nodes); },
+      removeChild(node) {
+        const index = this.children.indexOf(node);
+        if (index < 0) throw new Error('node is not attached to this container');
+        this.children.splice(index, 1);
+        return node;
+      }
+    },
+    body: {
+      children: [],
+      append(...nodes) { this.children.push(...nodes); },
+      removeChild(node) {
+        const index = this.children.indexOf(node);
+        if (index < 0) throw new Error('node is not attached to this container');
+        this.children.splice(index, 1);
+        return node;
+      }
+    },
     querySelector(selector) { return selector === '.nav-summary' ? navSummary : null; },
     getElementById() { return null; },
     createElement() {
