@@ -593,7 +593,9 @@
           active = null;
         }
         status = cause && cause.code === 'RENDER_TIMEOUT' ? STATUS.RENDER_FAILED :
-          cause && cause.code === 'CANCELLED' ? STATUS.CANCELLED : STATUS.DEPENDENCY_UNAVAILABLE;
+          cause && cause.code === 'CANCELLED' ? STATUS.CANCELLED :
+          cause && (cause.code === 'SHEET_LIMIT_EXCEEDED' || cause.code === 'SHEET_EMPTY') ? STATUS.UNSUPPORTED :
+          STATUS.DEPENDENCY_UNAVAILABLE;
         message = safeMessage(cause);
         return emit();
       }
