@@ -581,14 +581,14 @@ test('workflow inspector rejects extra jobs and unreviewed steps', () => {
     {
       source: original.replace(
         '      - name: Set up Node',
-        '      - run: echo unreviewed\\n      - name: Set up Node'
+        '      - run: echo unreviewed\n      - name: Set up Node'
       ),
       expected: 'exactly the four reviewed steps'
     },
     {
       source: original.replace(
-        'jobs:\\n  integration-preflight:',
-        'jobs:\\n  unreviewed:\\n    runs-on: ubuntu-latest\\n    steps: []\\n  integration-preflight:'
+        'jobs:\n  integration-preflight:',
+        'jobs:\n  unreviewed:\n    runs-on: ubuntu-latest\n    steps: []\n  integration-preflight:'
       ),
       expected: 'exactly the reviewed integration-preflight job'
     }
@@ -615,14 +615,14 @@ test('workflow inspector rejects unreviewed job and step properties', () => {
     {
       source: original.replace(
         '    runs-on: ubuntu-latest',
-        '    runs-on: ubuntu-latest\\n    env:\\n      UNREVIEWED: value'
+        '    runs-on: ubuntu-latest\n    env:\n      UNREVIEWED: value'
       ),
       expected: 'job must contain only'
     },
     {
       source: original.replace(
-        '      - name: Set up Node\\n        uses:',
-        '      - name: Set up Node\\n        env:\\n          UNREVIEWED: value\\n        uses:'
+        '      - name: Set up Node\n        uses:',
+        '      - name: Set up Node\n        env:\n          UNREVIEWED: value\n        uses:'
       ),
       expected: 'has unreviewed properties'
     },
@@ -655,7 +655,7 @@ test('workflow inspector rejects extra commands in the exact-head shell block', 
     const original = fs.readFileSync(path.join(preflight.ROOT, preflight.WORKFLOW_PATH), 'utf8');
     const source = original.replace(
       '          node --test qa/v7-7/integration-preflight.test.js',
-      '          echo unreviewed\\n          node --test qa/v7-7/integration-preflight.test.js'
+      '          echo unreviewed\n          node --test qa/v7-7/integration-preflight.test.js'
     );
     assert.notEqual(source, original, 'fixture must add an unreviewed shell command');
     fs.writeFileSync(workflowPath, source);

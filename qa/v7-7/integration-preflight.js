@@ -1120,7 +1120,7 @@ function inspectWorkflow(root = ROOT) {
     errors.push('Set up Python must use the reviewed Python 3.12 runtime input.');
   }
 
-  const finalStep = namedWorkflowStep(configSource, 'Verify exact checkout and run one preflight suite') || '';
+  const finalStep = namedWorkflowStep(source, 'Verify exact checkout and run one preflight suite') || '';
   const expectedRunCommands = [
     'set -euo pipefail',
     'test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha }}"',
