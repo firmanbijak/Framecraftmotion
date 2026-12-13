@@ -1470,7 +1470,7 @@ test('M24 dispatch uses the captured native Reflect.apply after the global slot 
     const receiver = {};
     assert.equal(wrappedSave.call(receiver, 'snapshot'), 'saved:snapshot');
     assert.equal(receiver.savedToken, 'snapshot');
-    assert.deepEqual(replacementCalls, []);
+    assert.equal(replacementCalls, 0);
   } finally {
     reflectObject.apply = originalApply;
   }
@@ -1528,7 +1528,7 @@ test('M24 uses captured reflection and validation intrinsics after host replacem
     const consent = { action: 'm24.test', approved: true };
     const adaptation = api.requestAdaptation('m24.test', consent);
     assert.equal(adaptation.code, 'M24_ADAPTATION_UNAVAILABLE');
-    assert.equal(replacementCalls, 0);
+    assert.deepEqual(replacementCalls, []);
   } finally {
     targets.forEach(([target, key], index) => {
       target[key] = originals[index];
