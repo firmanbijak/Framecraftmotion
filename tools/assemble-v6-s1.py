@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v91)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v92)."""
 import argparse
 from pathlib import Path
 
@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 # v33: SS4 mutation-removal history, section ownership and pre-handoff context validation.
 
-# v91: pin native JSON.stringify to preserve prompt data escaping after post-load replacement.
+# v92: pin native Error construction against post-load global replacement.
 # v90: complete indexed deletion input classification after post-load String method substitution.
 # v89: pin native String methods and remove mutable Array helpers from M21 input/prompt paths.
 # v88: pin native M21 budget arithmetic and remove mutable Set from clipboard cycle detection.
@@ -70,7 +70,7 @@ ORDER = (
     ("src/index.html", 3350),
     ("js/core.js", 537),
     ("js/character-model.js", 30001),
-    ("js/character-studio.js", 71230),
+    ("js/character-studio.js", 72305),
     ("js/project-model.js", 4991),
     ("js/demos.js", 4085),
     ("js/project-model.js", 555),
