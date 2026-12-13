@@ -90,3 +90,10 @@ This lifecycle increment does not activate rendering or change any M20/M21/M11/M
 - Calling `controller.cancel()` without an active metadata matrix is a no-op. Empty, unsupported, or refreshed states do not become falsely `CANCELLED`, and the generation is not advanced.
 - Cancelling an existing metadata matrix marks its tiles `CANCELLED`; repeating the same cancellation is idempotent and does not advance the generation again.
 - This guard changes only transient matrix lifecycle semantics. It does not enable rendering, alter M20/M21/M11/M12 contracts, or change visual review. Actual-rig remains BLOCKED and NO NOSE remains `REVIEW_REQUIRED`.
+
+
+## M22 strict NO NOSE evidence boundary (v1.6.0)
+
+M22 validates the complete M20 NO NOSE response at candidate intake, exact-version intake, and immediately before metadata-matrix planning. Only a plain data record with exactly two own enumerable data fields is accepted: `status: REVIEW_REQUIRED` and a non-empty `reason` no larger than 512 UTF-8 bytes. Accessors, extra/symbol keys, malformed records, proxy-inspection failures, oversized reasons, thrown verifiers, and any other status are rejected fail-closed without reading accessor values.
+
+A later verifier result that drifts from `REVIEW_REQUIRED` blocks planning and produces no tiles. This does not constitute visual approval: NO NOSE remains `REVIEW_REQUIRED`, actual-rig rendering remains HOLD, and the renderer remains disabled pending a ratified rig contract.

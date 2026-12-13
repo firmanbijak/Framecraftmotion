@@ -5,7 +5,7 @@
 })(globalThis, function (root) {
   'use strict';
 
-  const VERSION = '1.5.0';
+  const VERSION = '1.6.0';
   const MAX_POSES = 4;
   const MAX_EXPRESSIONS = 6;
   const MAX_TILES = 24;
@@ -67,6 +67,36 @@
   function safeMessage(value) {
     const message = String(value && value.message ? value.message : value || 'Kegagalan preview.');
     return message.replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 220);
+  }
+
+
+  function utf8ByteLength(value) {
+    let bytes = 0;
+    for (const character of value) {
+      const point = character.codePointAt(0);
+      bytes += point <= 0x7f ? 1 : point <= 0x7ff ? 2 : point <= 0xffff ? 3 : 4;
+    }
+    return bytes;
+  }
+
+  function isStrictNoNoseReview(value) {
+    try {
+      if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+      const prototype = Object.getPrototypeOf(value);
+      if (prototype !== Object.prototype && prototype !== null) return false;
+      const keys = Reflect.ownKeys(value);
+      if (keys.length !== 2 || !keys.includes('status') || !keys.includes('reason')) return false;
+      const status = Object.getOwnPropertyDescriptor(value, 'status');
+      const reason = Object.getOwnPropertyDescriptor(value, 'reason');
+      if (!status || !status.enumerable || !Object.hasOwn(status, 'value') ||
+          !reason || !reason.enumerable || !Object.hasOwn(reason, 'value')) return false;
+      return status.value === 'REVIEW_REQUIRED' &&
+        typeof reason.value === 'string' &&
+        reason.value.trim().length > 0 &&
+        utf8ByteLength(reason.value) <= 512;
+    } catch (_) {
+      return false;
+    }
   }
 
   function runtimeFacts() {
@@ -150,6 +180,20 @@
           typeof model.noNoseStatus !== 'function') {
         throw error('VALIDATOR_UNAVAILABLE', 'M20 Character DNA validator tidak tersedia.');
       }
+    }
+
+
+    function requireNoNoseReview(snapshot) {
+      let result;
+      try {
+        result = model.noNoseStatus(snapshot);
+      } catch (_) {
+        throw error('NO_NOSE_REVIEW_REQUIRED', 'M20 NO NOSE verifier tidak tersedia; status tetap REVIEW_REQUIRED.');
+      }
+      if (!isStrictNoNoseReview(result)) {
+        throw error('NO_NOSE_REVIEW_REQUIRED', 'Bukti NO NOSE harus berupa status REVIEW_REQUIRED dengan alasan valid; preview ditolak.');
+      }
+      return result;
     }
 
     function authorization() {
@@ -347,10 +391,7 @@
         const normalized = model.parse(record.assetJSON);
         const snapshot = model.serialize(normalized);
         const rechecked = model.parse(snapshot);
-        const visual = model.noNoseStatus(snapshot);
-        if (!visual || visual.status !== 'REVIEW_REQUIRED') {
-          throw error('NO_NOSE_REVIEW_REQUIRED', 'NO NOSE status tidak persis REVIEW_REQUIRED; preview ditolak.');
-        }
+        requireNoNoseReview(snapshot);
         candidate = Object.freeze({
           candidateId: candidateId,
           sessionId: sessionId,
@@ -406,10 +447,7 @@
           message = 'M20 menolak read authority untuk versi tersimpan. Preview diblokir.';
           return { ok: false, code: 'READ_AUTHORITY_DENIED', state: emit() };
         }
-        const visual = model.noNoseStatus(raw);
-        if (!visual || visual.status !== 'REVIEW_REQUIRED') {
-          throw error('NO_NOSE_REVIEW_REQUIRED', 'NO NOSE status tidak persis REVIEW_REQUIRED; preview ditolak.');
-        }
+        requireNoNoseReview(raw);
         savedVersion = Object.freeze({
           snapshot: model.serialize(asset),
           assetId: asset.id,
@@ -474,10 +512,7 @@
         }
         const snapshot = candidate ? candidate.snapshot : savedVersion.snapshot;
         const asset = model.parse(snapshot);
-        const visual = model.noNoseStatus(snapshot);
-        if (!visual || visual.status !== 'REVIEW_REQUIRED') {
-          throw error('NO_NOSE_REVIEW_REQUIRED', 'NO NOSE status tidak persis REVIEW_REQUIRED; preview ditolak.');
-        }
+        requireNoNoseReview(snapshot);
         const sourceIdentity = candidate ? {
           kind: 'candidate-claim',
           candidateId: candidate.candidateId,

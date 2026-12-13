@@ -158,6 +158,118 @@ test('M22 cancellation and disposal do not mutate the input DNA', async function
   assert.equal(controller.close().status, Preview.statuses.CLOSED);
 });
 
+
+test('M22 accepts only strict bounded NO NOSE review evidence', function () {
+  const symbolResponse = { status: 'REVIEW_REQUIRED', reason: 'Review is pending.' };
+  symbolResponse[Symbol('extra')] = true;
+  const proxyResponse = new Proxy(
+    { status: 'REVIEW_REQUIRED', reason: 'Review is pending.' },
+    { ownKeys: function () { throw new Error('Proxy inspection failed.'); } }
+  );
+  const invalidResponses = [
+    { name: 'PASS status', response: { status: 'PASS', reason: 'Visual pass is not authorized.' } },
+    { name: 'blank reason', response: { status: 'REVIEW_REQUIRED', reason: '  ' } },
+    { name: 'oversized UTF-8 reason', response: { status: 'REVIEW_REQUIRED', reason: 'é'.repeat(257) } },
+    { name: 'extra property', response: { status: 'REVIEW_REQUIRED', reason: 'Review is pending.', approved: true } },
+    { name: 'symbol property', response: symbolResponse },
+    { name: 'missing reason', response: { status: 'REVIEW_REQUIRED' } },
+    { name: 'array response', response: ['REVIEW_REQUIRED', 'Review is pending.'] },
+    { name: 'proxy trap failure', response: proxyResponse },
+    { name: 'throwing verifier', throws: true }
+  ];
+  for (const item of invalidResponses) {
+    const model = Object.assign({}, DNA, {
+      noNoseStatus: function () {
+        if (item.throws) throw new Error('Verifier unavailable.');
+        return item.response;
+      }
+    });
+    const controller = Preview.createController({ model: model });
+    const result = controller.setCandidate(candidate());
+    assert.equal(result.ok, false, item.name);
+    assert.equal(result.code, 'NO_NOSE_REVIEW_REQUIRED', item.name);
+    assert.equal(result.state.identity, null, item.name);
+    assert.equal(result.state.tileCount, 0, item.name);
+    assert.equal(result.state.noNoseStatus, 'REVIEW_REQUIRED', item.name);
+    controller.close();
+  }
+
+  let reasonReads = 0;
+  const accessorResponse = { status: 'REVIEW_REQUIRED' };
+  Object.defineProperty(accessorResponse, 'reason', {
+    enumerable: true,
+    get: function () {
+      reasonReads++;
+      return 'Review remains pending.';
+    }
+  });
+  const accessorModel = Object.assign({}, DNA, {
+    noNoseStatus: function () { return accessorResponse; }
+  });
+  const accessorController = Preview.createController({ model: accessorModel });
+  const accessorResult = accessorController.setCandidate(candidate());
+  assert.equal(accessorResult.ok, false);
+  assert.equal(accessorResult.code, 'NO_NOSE_REVIEW_REQUIRED');
+  assert.equal(reasonReads, 0);
+  assert.equal(accessorResult.state.identity, null);
+  accessorController.close();
+
+  const boundaryModel = Object.assign({}, DNA, {
+    noNoseStatus: function () {
+      return { status: 'REVIEW_REQUIRED', reason: 'é'.repeat(256) };
+    }
+  });
+  const boundaryController = Preview.createController({ model: boundaryModel });
+  assert.equal(boundaryController.setCandidate(candidate()).ok, true);
+  boundaryController.close();
+});
+
+test('M22 applies strict NO NOSE evidence to exact saved-version intake', function () {
+  const value = DNA.parse(JSON.stringify(asset()));
+  const reference = DNA.createProjectReference(value);
+  const model = Object.assign({}, DNA, {
+    resolveProjectReference: function () {
+      return { status: 'available', assetJSON: JSON.stringify(asset()) };
+    },
+    authorize: function () {
+      return { allowed: true, status: 'allowed', reason: 'Read fixture only.' };
+    },
+    noNoseStatus: function () {
+      return { status: 'PASS', reason: 'Visual pass is not authorized.' };
+    }
+  });
+  const controller = Preview.createController({ model: model });
+  const result = controller.setSavedVersion(JSON.stringify(reference));
+  assert.equal(result.ok, false);
+  assert.equal(result.code, 'NO_NOSE_REVIEW_REQUIRED');
+  assert.equal(result.state.identity, null);
+  assert.equal(result.state.tileCount, 0);
+  assert.equal(result.state.noNoseStatus, 'REVIEW_REQUIRED');
+  controller.close();
+});
+
+test('M22 revalidates strict NO NOSE evidence immediately before metadata planning', async function () {
+  let noNoseStatus = 'REVIEW_REQUIRED';
+  const model = Object.assign({}, DNA, {
+    noNoseStatus: function () {
+      return { status: noNoseStatus, reason: 'Visual review remains pending.' };
+    }
+  });
+  const controller = Preview.createController({ model: model });
+  assert.equal(controller.setCandidate(candidate()).ok, true);
+  noNoseStatus = 'PASS';
+  const result = await controller.preview();
+  assert.equal(result.ok, false);
+  assert.equal(result.code, 'NO_NOSE_REVIEW_REQUIRED');
+  assert.equal(result.renderInvoked, false);
+  assert.equal(result.state.status, Preview.statuses.DEPENDENCY_UNAVAILABLE);
+  assert.equal(result.state.renderStatus, 'BLOCKED_DEPENDENCY');
+  assert.equal(result.state.noNoseStatus, 'REVIEW_REQUIRED');
+  assert.equal(result.state.tileCount, 0);
+  assert.deepEqual(result.state.tiles, []);
+  controller.close();
+});
+
 test('M22 contains no dynamic execution, network, storage, upload, or public runtime-adapter registration', function () {
   const source = fs.readFileSync(path.join(__dirname, '../../../js/character-preview.js'), 'utf8');
   assert.doesNotMatch(source, /\beval\s*\(|new Function|fetch\s*\(|XMLHttpRequest|WebSocket|localStorage|indexedDB|sendBeacon|upload|configureRuntime/);

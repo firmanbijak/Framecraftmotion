@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v55)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v56)."""
 import argparse
 from pathlib import Path
 
@@ -8,6 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # v33: SS4 mutation-removal history, section ownership and pre-handoff context validation.
 
 # v53: require explicit M20 limits status and invalidate candidates on contract failure.
+# v56: validate strict bounded plain-data NO NOSE evidence at M22 intake and matrix planning.
 # v55: make M22 cancellation inert without an active matrix and idempotent after cancellation.\n# v54: append V7-3 M22 read-only preview after the merged M21 source; keep the handoff fail-closed.
 # v52: invalidate prior candidates after failed revalidation.
 # v51: pre-insertion UTF-8 admission and bounded input residency.
@@ -120,7 +121,7 @@ ORDER = (
     # SS1 foundation: append declarations in dependency order before closing script.
     ("js/project-model.js", 9209),
     ("js/storage.js", 12095),
-    ("js/character-preview.js", 33347),
+    ("js/character-preview.js", 34430),
     ("src/index.html", 130),
 )
 
