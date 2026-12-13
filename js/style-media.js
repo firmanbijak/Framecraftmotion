@@ -190,48 +190,34 @@ const cinematicCover="data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAU
 
 // SS5: host owns the master bus. No registered SFX, decoder or media input.
 function createDemoAudio(report){
- let context=null,master=null,muted=false,epoch=0;
+ let c=null,g=null,m=false,e=0,r=null,busy=false,n=0;
+ const closed=x=>{try{return x.state==='closed'}catch{return false}};
+ function clear(x){if(r===x){r=null;busy=false;n=0}}
+ function close(x){
+  if(r!==x||closed(x)){clear(x);return}
+  if(busy||n===2||document.hidden)return;
+  n++;busy=true;
+  let p;try{p=x.close()}catch{busy=false;return}
+  Promise.resolve(p).then(()=>{if(r===x){busy=false;if(closed(x))clear(x)}},()=>{if(r===x){busy=false;if(closed(x))clear(x)}})
+ }
  function stopAll(){
-  ++epoch;
-  const old=context;
-  if(master){
-   try{master.gain.value=0;master.disconnect();}catch{}
-  }
-  context=master=null;
-  if(old){
-   old.onstatechange=null;
-   try{if(old.state!=='closed')old.close().catch(()=>{});}catch{}
-  }
+  ++e;const x=c,y=g;c=g=null;
+  if(y)try{y.gain.value=0;y.disconnect()}catch{}
+  if(x){x.onstatechange=null;if(!closed(x)){r=x;busy=false;n=0;close(x)}}
  }
- function toggleMute(){
-  muted=!muted;
-  if(master)master.gain.value=muted?0:1;
-  return muted;
- }
- function play(event){
-  if(!event.isTrusted||event.type!=='click')return;
-  const session=++epoch;
-  function failed(){
-   if(session!==epoch)return;
-   stopAll();
-   report('Audio tidak tersedia. Visual tetap berjalan.');
-  }
+ function toggleMute(){m=!m;if(g)g.gain.value=m?0:1;return m}
+ function play(v){
+  if(!v.isTrusted||v.type!=='click')return;
+  const id=++e;
+  if(r){if(closed(r))clear(r);else{close(r);report('Audio sesi sebelumnya belum terlepas. Visual tetap berjalan.');return}}
+  function fail(){if(id!==e)return;stopAll();report('Audio tidak tersedia. Visual tetap berjalan.')}
   try{
-   const AudioAPI=window.AudioContext||window.webkitAudioContext;
-   if(!AudioAPI)return failed();
-   context=new AudioAPI();
-   master=context.createGain();
-   master.gain.value=muted?0:1;
-   master.connect(context.destination);
-   const update=()=>{
-    if(session!==epoch)return;
-    if(context.state==='closed')return failed();
-    report(context.state==='running'?'Tanpa trek audio.':'Audio tertunda. Visual tetap berjalan.');
-   };
-   context.onstatechange=update;
-   update();
-   if(context&&context.state==='suspended')context.resume().then(update,failed);
-  }catch{failed();}
+   const A=window.AudioContext||window.webkitAudioContext;
+   if(!A)return fail();
+   const x=c=new A(),y=g=x.createGain();y.gain.value=m?0:1;y.connect(x.destination);
+   const update=()=>{if(id!==e||c!==x)return;if(x.state==='closed')return fail();report(x.state==='running'?'Tanpa trek audio.':'Audio tertunda. Visual tetap berjalan.')};
+   x.onstatechange=update;update();if(x.state==='suspended')x.resume().then(update,fail)
+  }catch{fail()}
  }
- return Object.freeze({play,toggleMute,stopAll,dispose:stopAll});
+ return Object.freeze({play,toggleMute,stopAll,dispose:stopAll})
 }
