@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v115)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v116)."""
 import argparse
 from pathlib import Path
 
@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # v113: reject pre-initialization Web Crypto prototype poisoning and borrowed constructors.
 # v114: validate browser-native or pinned Node Web Crypto implementation signatures.
 # v115: recognize the browser-native Crypto.subtle accessor source grammar.
+# v116: accept native built-in getter function source grammar across browser engines.
 
 # v65: cap diagnostic input scans and check M20 reason byte bounds before trim.
 # v87: bound canonical M20 export serialization before JSON parsing.
@@ -169,7 +170,7 @@ ORDER = (
     # SS1 foundation: append declarations in dependency order before closing script.
     ("js/project-model.js", 9209),
     ("js/storage.js", 12095),
-    ("js/character-portability.js", 51776),
+    ("js/character-portability.js", 52165),
     ("src/index.html", 130),
 )
 
