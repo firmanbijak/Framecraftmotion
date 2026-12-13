@@ -6,6 +6,12 @@ on:
     paths:
       - 'qa/v7-7/**'
       - '.github/workflows/v7-7-integration-preflight.yml'
+      - 'IDENTITY.txt'
+      - 'dist/index.html'
+      - 'src/**'
+      - 'css/**'
+      - 'js/**'
+      - 'tools/assemble-v6-s1.py'
 
 permissions:
   contents: read

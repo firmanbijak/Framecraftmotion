@@ -9,6 +9,10 @@ const preflight = require('./integration-preflight');
 const report = preflight.createReport(preflight.ROOT);
 const DNA = require('../../js/character-model.js');
 
+function matchesWorkflowPathFilter(filter, target) {
+  return filter.endsWith('/**') ? target.startsWith(filter.slice(0, -2)) : target === filter;
+}
+
 test('official Python assembler ORDER assignment is parsed', () => {
   const source = fs.readFileSync(path.join(preflight.ROOT, 'tools/assemble-v6-s1.py'), 'utf8');
   const entries = preflight.parseAssemblerOrder(source);
@@ -509,6 +513,42 @@ test('M20 project references preserve exact versions and reject silent version s
   assert.equal(DNA.normalizeProjectContract('{}'), null);
 });
 
+test('workflow path filters cover every assembler source and preflight input', () => {
+  const expectedFilters = [
+    'qa/v7-7/**',
+    '.github/workflows/v7-7-integration-preflight.yml',
+    'IDENTITY.txt',
+    'dist/index.html',
+    'src/**',
+    'css/**',
+    'js/**',
+    'tools/assemble-v6-s1.py'
+  ];
+  assert.deepEqual(preflight.WORKFLOW_PATH_FILTERS, expectedFilters);
+  const workflow = fs.readFileSync(path.join(preflight.ROOT, preflight.WORKFLOW_PATH), 'utf8');
+  const actualFilters = workflow.split(/\r?\n/)
+    .map(line => line.match(/^      - '(.+)'$/))
+    .filter(Boolean)
+    .map(match => match[1]);
+  assert.deepEqual(actualFilters, expectedFilters);
+  const assembler = fs.readFileSync(path.join(preflight.ROOT, 'tools/assemble-v6-s1.py'), 'utf8');
+  const sourcePaths = preflight.parseAssemblerOrder(assembler).map(entry => entry.path);
+  const requiredInputs = new Set([
+    ...sourcePaths,
+    ...preflight.MODULES.map(module => module.path),
+    'IDENTITY.txt',
+    'dist/index.html',
+    'tools/assemble-v6-s1.py'
+  ]);
+  for (const target of requiredInputs) {
+    assert.equal(
+      expectedFilters.some(filter => matchesWorkflowPathFilter(filter, target)),
+      true,
+      'workflow path filters omit preflight input: ' + target
+    );
+  }
+});
+
 test('V7-7 workflow is SHA-pinned, least-privilege and exact-head only', () => {
   assert.equal(report.workflow.ok, true, JSON.stringify(report.workflow, null, 2));
   assert.equal(report.workflow.status, 'SAFE');
@@ -625,7 +665,11 @@ test('workflow inspector rejects inline extra jobs, trigger events and paths', (
         "      - '.github/workflows/v7-7-integration-preflight.yml'",
         "      - '.github/workflows/v7-7-integration-preflight.yml'\n      - '**'"
       ),
-      expected: 'only the two reviewed V7-7 paths'
+      expected: 'preflight inputs'
+    },
+    {
+      source: original.replace("      - 'js/**'\n", ''),
+      expected: 'preflight inputs'
     },
     {
       source: original.replace('  group: v7-7-preflight-${{ github.event.pull_request.number }}', '  group: shared'),

@@ -57,6 +57,16 @@ const API_CONTRACT_STATUS = Object.freeze({
 });
 
 const WORKFLOW_PATH = '.github/workflows/v7-7-integration-preflight.yml';
+const WORKFLOW_PATH_FILTERS = Object.freeze([
+  'qa/v7-7/**',
+  WORKFLOW_PATH,
+  'IDENTITY.txt',
+  'dist/index.html',
+  'src/**',
+  'css/**',
+  'js/**',
+  'tools/assemble-v6-s1.py'
+]);
 const WORKFLOW_ACTION_PINS = Object.freeze([
   Object.freeze({ name: 'actions/checkout', sha: '11bd71901bbe5b1630ceea73d27597364c9af683' }),
   Object.freeze({ name: 'actions/setup-node', sha: '49933ea5288caeca8642d1e84afbd3f7d6820020' }),
@@ -1050,9 +1060,9 @@ function inspectWorkflow(root = ROOT) {
     .filter(Boolean)
     .map(match => match[1].trim());
   const quote = String.fromCharCode(39);
-  const reviewedPaths = [quote + 'qa/v7-7/**' + quote, quote + '.github/workflows/v7-7-integration-preflight.yml' + quote];
+  const reviewedPaths = WORKFLOW_PATH_FILTERS.map(filter => quote + filter + quote);
   if (!sameStringSet(pathEntries, reviewedPaths)) {
-    errors.push('Workflow path filters must contain only the two reviewed V7-7 paths.');
+    errors.push('Workflow path filters must include exactly every source, identity and distribution input consumed by V7-7 preflight.');
   }
   const triggerNames = (triggerBlock || [])
     .map(line => line.match(/^ {2}([A-Za-z_][A-Za-z0-9_-]*):/))
@@ -1064,11 +1074,6 @@ function inspectWorkflow(root = ROOT) {
   if (!(triggerBlock || []).some(line => /^\s+branches:\s*\[develop\]\s*$/.test(line))) {
     errors.push('Workflow must limit the pull_request base branch to develop.');
   }
-  if (!configSource.includes("'qa/v7-7/**'") ||
-      !configSource.includes("'.github/workflows/v7-7-integration-preflight.yml'")) {
-    errors.push('Workflow path filters must stay inside the V7-7 preflight envelope.');
-  }
-
   const checkout = namedWorkflowStep(configSource, 'Checkout exact PR head') || '';
   const checkoutLines = checkout.split(/\r?\n/);
   if (!checkoutLines.includes('        uses: ' + expectedActions[0]) ||
@@ -1259,6 +1264,7 @@ module.exports = Object.freeze({
   inspectDependencyOrder,
   inspectWorkflow,
   WORKFLOW_PATH,
+  WORKFLOW_PATH_FILTERS,
   inspectM20,
   API_CONTRACTS,
   rebuildDistribution,
