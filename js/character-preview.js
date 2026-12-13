@@ -271,6 +271,8 @@
         if (!adapter || typeof adapter !== 'object' ||
             adapter.source !== 'M11' ||
             typeof adapter.runtimeVersion !== 'string' || !adapter.runtimeVersion ||
+            typeof adapter.rigId !== 'string' || !adapter.rigId ||
+            !Number.isSafeInteger(adapter.rigVersion) || adapter.rigVersion < 1 ||
             typeof adapter.rigType !== 'string' || !adapter.rigType ||
             typeof adapter.contractVersion !== 'string' || !adapter.contractVersion ||
             adapter.compatibilityStatus !== 'SUPPORTED' ||
@@ -278,7 +280,11 @@
             typeof adapter.renderTile !== 'function') {
           throw error('RUNTIME_ADAPTER_INVALID', 'Adapter M11 harus menyatakan source/version/rig contract dan compatibilityStatus SUPPORTED.');
         }
+        abortActive();
+        revokeTiles();
         runtime = adapter;
+        status = candidate || savedVersion ? STATUS.CANDIDATE_READY : STATUS.EMPTY;
+        message = 'Adapter M11 terpasang; preview tetap menunggu kandidat dan exact rig contract.';
         return { ok: true, state: emit() };
       } catch (cause) {
         runtime = null;
@@ -407,7 +413,8 @@
             'DEPENDENCY_UNAVAILABLE: M11 source tersedia, tetapi adapter DNA→rig yang ditinjau belum terpasang. M20.compatibility=' +
             String(model.compatibility || 'unavailable') + '. Tidak ada gambar pengganti yang dibuat.');
         }
-        if (runtime.rigType !== asset.rig.type ||
+        if (runtime.rigId !== asset.rig.id || runtime.rigVersion !== asset.rig.version ||
+            runtime.rigType !== asset.rig.type ||
             runtime.contractVersion !== asset.rig.contractVersion) {
           return unsupportedPlan(plan, 'DEPENDENCY_UNAVAILABLE: rig type/contract tidak cocok dengan adapter M11 yang aktif.');
         }
@@ -434,6 +441,14 @@
               pose: tile.pose,
               expression: tile.expression,
               requestId: requestId,
+              candidateId: candidate ? candidate.candidateId : null,
+              sessionId: candidate ? candidate.sessionId : null,
+              assetId: asset.id,
+              assetVersion: asset.assetVersion,
+              schemaVersion: asset.schemaVersion,
+              rigId: asset.rig.id,
+              rigVersion: asset.rig.version,
+              runtimeVersion: runtime.runtimeVersion,
               signal: aborter.signal
             });
             result = await waitFor(pending, aborter.signal, disposeLate);
@@ -462,7 +477,15 @@
             continue;
           }
           const BlobType = root.Blob;
-          if (!result || result.status !== 'RENDERED' || !BlobType ||
+          const expectedCandidateId = candidate ? candidate.candidateId : null;
+          const expectedSessionId = candidate ? candidate.sessionId : null;
+          const metadataMatches = result && result.candidateId === expectedCandidateId &&
+            result.sessionId === expectedSessionId && result.assetId === asset.id &&
+            result.assetVersion === asset.assetVersion && result.schemaVersion === asset.schemaVersion &&
+            result.rigId === asset.rig.id && result.rigVersion === asset.rig.version &&
+            result.runtimeVersion === runtime.runtimeVersion && result.pose === tile.pose &&
+            result.expression === tile.expression && result.requestId === requestId;
+          if (!result || result.status !== 'RENDERED' || !metadataMatches || !BlobType ||
               !(result.blob instanceof BlobType) ||
               !ALLOWED_IMAGE_TYPES.has(result.blob.type) ||
               result.blob.size < 1 || result.blob.size > MAX_TILE_BYTES) {
@@ -500,9 +523,6 @@
         } else if (failed > 0) {
           status = STATUS.RENDER_FAILED;
           message = 'Tidak ada tile berhasil dirender; ' + failed + ' gagal dan ' + unsupported + ' unsupported.';
-        } else if (rendered > 0 || failed > 0) {
-          status = STATUS.PARTIAL;
-          message = 'Sheet parsial: ' + rendered + ' rendered, ' + failed + ' failed, ' + unsupported + ' unsupported. Tile tidak diganti dengan fallback.';
         } else {
           status = STATUS.UNSUPPORTED;
           message = 'Tidak ada tile yang berhasil dirender oleh adapter yang aktif.';
