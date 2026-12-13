@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v84)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v85)."""
 import argparse
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
+# v85: suppress stale M22 state notifications and block recursive M20 authority diagnostics.
 # v84: return the latest controller snapshot when M22 subscribers re-enter during state emission.
 # v83: guard M22 candidate intake, exact-version resolution, and metadata planning against reentrant state changes.
 # v82: re-check M21 panel identity and lifecycle revision after M20 candidate validation.
@@ -148,7 +149,7 @@ ORDER = (
     # SS1 foundation: append declarations in dependency order before closing script.
     ("js/project-model.js", 9209),
     ("js/storage.js", 12095),
-    ("js/character-preview.js", 58675),
+    ("js/character-preview.js", 59907),
     ("src/index.html", 130),
 )
 
