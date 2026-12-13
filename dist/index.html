@@ -3321,6 +3321,12 @@ function mountStyleStudioPersistenceQA(run) {
   const REFLECT_OWN_KEYS = ownDataValue(REFLECT_OBJECT, 'ownKeys');
   const UINT8_ARRAY = ownDataValue(root, 'Uint8Array');
   const UINT8_ARRAY_PROTOTYPE = ownDataValue(UINT8_ARRAY, 'prototype');
+  // M25 v60: admit only the native digest-byte decoder captured at initialization.
+  const FUNCTION_OBJECT = ownDataValue(root, 'Function');
+  const FUNCTION_PROTOTYPE = ownDataValue(FUNCTION_OBJECT, 'prototype');
+  const FUNCTION_TO_STRING = ownDataValue(FUNCTION_PROTOTYPE, 'toString');
+  const UINT8_ARRAY_NATIVE = nativeFunction(FUNCTION_TO_STRING, 'toString', 0) &&
+    nativeFunction(UINT8_ARRAY, 'Uint8Array', 3);
   // M25 v57: pin TextEncoder.encode and typed-array brand getters at module initialization.
   const TEXT_ENCODER = ownDataValue(root, 'TextEncoder');
   const TEXT_ENCODER_PROTOTYPE = ownDataValue(TEXT_ENCODER, 'prototype');
@@ -3430,6 +3436,15 @@ function mountStyleStudioPersistenceQA(run) {
     return REFLECT_APPLY(REGEXP_TEST, expression, [value]);
   }
   function ownDescriptor(value, key) {
+  function nativeFunction(value, expectedName, expectedLength) {
+    if (typeof value !== 'function' || typeof FUNCTION_TO_STRING !== 'function' ||
+        typeof REFLECT_APPLY !== 'function' || ownDataValue(value, 'name') !== expectedName ||
+        ownDataValue(value, 'length') !== expectedLength) return false;
+    let source;
+    try { source = REFLECT_APPLY(FUNCTION_TO_STRING, value, []); }
+    catch (_) { return false; }
+    return typeof source === 'string' && regexTest(/^function\b[\s\S]*\{\s*\[native code\]\s*\}$/, source);
+  }
     if (typeof OBJECT_GET_OWN_PROPERTY_DESCRIPTOR !== 'function') return null;
     return OBJECT_GET_OWN_PROPERTY_DESCRIPTOR(value, key);
   }
@@ -3789,7 +3804,7 @@ function mountStyleStudioPersistenceQA(run) {
   async function sha256(value) {
     const subtle = WEB_CRYPTO_PROVIDER.subtle;
     const digestMethod = WEB_CRYPTO_PROVIDER.digestMethod;
-    if (!subtle || typeof digestMethod !== 'function' ||
+    if (!subtle || typeof digestMethod !== 'function' || !UINT8_ARRAY_NATIVE ||
         typeof REFLECT_APPLY !== 'function' || typeof UINT8_ARRAY !== 'function' ||
         typeof ARRAY_BUFFER_BYTE_LENGTH_GETTER !== 'function') {
       fail('INTEGRITY_UNAVAILABLE', 'Web Crypto SHA-256 is unavailable; package inspection is blocked.');

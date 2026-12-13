@@ -1,6 +1,6 @@
 # V7-6 M25 Character Portability — bounded implementation slice
 
-Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v59 pins rejection codes as own data properties).
+Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v60 admits only the native digest-byte decoder).
 
 ## Baseline and implementation
 
@@ -498,3 +498,11 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - If the captured Error constructor or property-definition primitive is unavailable, M25 throws a small own-data rejection record rather than falling back to mutable globals or inherited assignment.
 - Regression coverage replaces the global Error slot with a throwing accessor, installs a throwing inherited Error code setter, and replaces `Object.defineProperty` after initialization. None are invoked; malformed package JSON retains the exact `PACKAGE_JSON_INVALID` code/reason and no-write result.
 - The v58 Math-independent 262,144-byte defensive ceiling remains intact. No owner/license authority or lifecycle capability is granted. NO NOSE remains `REVIEW_REQUIRED`; paid/provider/backend/payment remain OFF.
+
+
+## M25 v60 native digest-byte decoder admission
+
+- M25 now captures `Function.prototype.toString` and admits the captured `Uint8Array` constructor only when its own name/arity and native-function source match the expected platform intrinsic. The native `toString` primitive is itself required; missing or replaced admission primitives fail closed.
+- SHA-256 digest decoding is blocked with `INTEGRITY_UNAVAILABLE` before constructing a byte view when the captured decoder is not native. A same-name/same-arity JavaScript replacement can no longer return attacker-chosen digest bytes and make a forged package hash appear verified.
+- Regression supplies a pre-initialization fake `Uint8Array` that returns a 32-byte zero array and a package claiming an all-zero digest. M25 rejects before calling the fake decoder; `writesPerformed` remains false. Existing genuine cross-realm typed-array coverage remains in place.
+- This hardens integrity inspection only. It does not grant owner/license authority or enable export, import commit, dependency resolution, persistence or lifecycle writes. NO NOSE remains `REVIEW_REQUIRED`; paid/provider/backend/payment remain OFF.

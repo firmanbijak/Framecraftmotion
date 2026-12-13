@@ -1,4 +1,5 @@
 'use strict';
+// M25 QA v69: reject a pre-initialization forged Uint8Array digest decoder.
 // M25 QA v68: reject safely when Error.prototype.code and Object.defineProperty are poisoned.
 // M25 QA v67: capture Error and bound package bytes without mutable Math.min.
 // M25 QA v64: install Node Web Crypto constructors and assert inspection rejections.
@@ -2276,4 +2277,39 @@ test('defines rejection codes as own data and ignores post-init Error/Object.def
   assert.equal(result.reason, 'Package is not valid JSON.');
   assert.equal(result.writesPerformed, false);
   assert.deepEqual(calls, { errorGlobal: 0, inheritedCodeSetter: 0, defineProperty: 0 });
+});
+
+
+test('rejects a pre-initialization forged Uint8Array digest decoder', async () => {
+  const envelope = JSON.parse(validPackage());
+  envelope.integrity.digest = '0'.repeat(64);
+  const NativeUint8Array = globalThis.Uint8Array;
+  let decoderCalls = 0;
+  function ForgedUint8Array() {
+    decoderCalls += 1;
+    return new NativeUint8Array(32);
+  }
+  Object.defineProperty(ForgedUint8Array, 'name', { configurable: true, value: 'Uint8Array' });
+  Object.defineProperty(ForgedUint8Array, 'length', { configurable: true, value: 3 });
+  ForgedUint8Array.prototype = NativeUint8Array.prototype;
+  const sandbox = vm.createContext({
+    module: { exports: {} },
+    TextEncoder: globalThis.TextEncoder,
+    Uint8Array: ForgedUint8Array,
+    ArrayBuffer: globalThis.ArrayBuffer,
+    crypto: globalThis.crypto,
+    Crypto: globalThis.Crypto,
+    SubtleCrypto: globalThis.SubtleCrypto,
+    FramecraftCharacterDNA: Object.freeze({
+      ...dna,
+      noNoseStatus: isolatedNoNoseStatus,
+      authorize: isolatedAuthorize
+    })
+  });
+  vm.runInContext(portabilitySource, sandbox, { filename: 'js/character-portability.js' });
+  const result = await sandbox.module.exports.preflightImport(JSON.stringify(envelope));
+  assert.equal(result.status, 'REJECTED');
+  assert.equal(result.code, 'INTEGRITY_UNAVAILABLE');
+  assert.equal(result.writesPerformed, false);
+  assert.equal(decoderCalls, 0);
 });

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v101)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v102)."""
 import argparse
 from pathlib import Path
 
@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # v93: pin Reflect invocation and own-key enumeration across M25 runtime paths.
 # v96: pin String/RegExp validation and indexed UTF-8/diagnostic scans in M25.
 # v101: define M25 rejection codes as own data without mutable prototype setters.
+# v102: admit only the native Uint8Array constructor for digest-byte decoding.
 # v100: capture Error construction and remove mutable Math.min from the M25 byte ceiling.
 # v99: pin TextEncoder.encode and typed-array brand getters at module initialization.
 # v98: capture the TextEncoder constructor as an own data primitive.
@@ -154,7 +155,7 @@ ORDER = (
     # SS1 foundation: append declarations in dependency order before closing script.
     ("js/project-model.js", 9209),
     ("js/storage.js", 12095),
-    ("js/character-portability.js", 39433),
+    ("js/character-portability.js", 40420),
     ("src/index.html", 130),
 )
 
