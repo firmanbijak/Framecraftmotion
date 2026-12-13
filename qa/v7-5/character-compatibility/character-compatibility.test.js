@@ -364,6 +364,14 @@ test('engine/runtime labels reject markup, control characters and executable URL
   assert.equal(result.status, 'unknown');
   assert.equal(result.engine, null);
   assert.match(result.reasons.join(' '), /bounded engine\/runtime target was not supplied/i);
+
+  const bidi = api.assess(
+    JSON.stringify(reference()),
+    'livingtoon-classic@2',
+    'HTML5\\u202e Canvas 2D'
+  );
+  assert.equal(bidi.engine, null);
+  assert.match(bidi.reasons.join(' '), /bounded engine\/runtime target was not supplied/i);
 });
 
 test('M24 state keeps NO NOSE REVIEW_REQUIRED and all unavailable boundaries explicit', () => {
@@ -425,6 +433,15 @@ test('M24 bounds M23 diagnostics before panel formatting and preserves the fail-
   const availability = api.selectionAvailability();
   assert.ok(availability.reason.length <= 600);
   assert.ok(availability.reason.endsWith('…'));
+
+  const bidiApi = load(model, {
+    catalog() {
+      return { reason: 'Catalog status\\u202e approved' };
+    }
+  }).api;
+  const bidi = bidiApi.selectionAvailability();
+  assert.match(bidi.reason, /M23 has no trusted catalog\/selection source/i);
+  assert.doesNotMatch(bidi.reason, /\\u202e/);
 
   const host = {
     children: [],

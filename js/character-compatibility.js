@@ -84,9 +84,13 @@
       : 'unavailable';
   }
 
+  const UNSAFE_DISPLAY_CHARACTERS =
+    /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028\u2029\u202a-\u202e\u2060-\u206f\ufeff]/u;
+
   function boundedDiagnosticText(value, limit = 512) {
     if (typeof value !== 'string' || !value) return null;
     let result = value.slice(0, limit);
+    if (UNSAFE_DISPLAY_CHARACTERS.test(result) || boundedUtf8Bytes(result, 2048) < 0) return null;
     let truncated = result.length < value.length;
     if (/[\uD800-\uDBFF]$/.test(result)) {
       result = result.slice(0, -1);
@@ -141,10 +145,11 @@
   }
 
   function engineLabel(value) {
-    if (typeof value !== 'string' || !value.trim() || value.length > 96) return null;
+    if (typeof value !== 'string' || value.length > 96 ||
+        UNSAFE_DISPLAY_CHARACTERS.test(value) || /[<>]/.test(value) ||
+        boundedUtf8Bytes(value, 384) < 0) return null;
     const label = value.trim();
-    if (/[\u0000-\u001f\u007f<>]/.test(label) ||
-        /(?:https?:|javascript:|data:|file:|blob:)/i.test(label)) return null;
+    if (!label || /(?:https?:|javascript:|data:|file:|blob:)/i.test(label)) return null;
     return label;
   }
 
@@ -683,7 +688,7 @@
 
   function getState() {
     return freeze({
-      version: 13,
+      version: 14,
       status: 'READ_ONLY_FAIL_CLOSED',
       compatibility: 'unknown',
       selection: selectionAvailability(),
@@ -725,7 +730,7 @@
   }
 
   const api = Object.freeze({
-    version: 13,
+    version: 14,
     status: 'READ_ONLY_FAIL_CLOSED',
     assess,
     assessProject,
