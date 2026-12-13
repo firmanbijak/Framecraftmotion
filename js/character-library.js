@@ -41,6 +41,27 @@
     return bytes;
   }
 
+  function noNoseReview(asset) {
+    let decision = null;
+    try {
+      if (model && typeof model.noNoseStatus === 'function') decision = model.noNoseStatus(asset);
+    } catch (_) {
+      decision = null;
+    }
+    if (decision && decision.status === 'PASS') {
+      return Object.freeze({
+        status: 'PASS',
+        reason: typeof decision.reason === 'string' ? decision.reason : 'M20 issued an explicit NO NOSE PASS.'
+      });
+    }
+    return Object.freeze({
+      status: 'REVIEW_REQUIRED',
+      reason: decision && typeof decision.reason === 'string'
+        ? decision.reason
+        : 'M20 NO NOSE verification is unavailable; visual and rig review is required.'
+    });
+  }
+
   function makeSnapshot(value) {
     const result = Object.freeze({
       sourceAvailable: value.sourceAvailable === true,
@@ -137,6 +158,8 @@
         useDecision = null;
       }
       const license = asset.license;
+      const noseReview = noNoseReview(asset);
+      const useAllowed = !!(useDecision && useDecision.allowed === true);
       const item = Object.freeze({
         key,
         asset,
@@ -151,8 +174,12 @@
         licenseId: license.id,
         licenseVersion: license.version,
         licenseReference: license.reference,
-        selectable: !!(useDecision && useDecision.allowed === true),
-        selectReason: useDecision && typeof useDecision.reason === 'string' ? useDecision.reason : '',
+        selectable: useAllowed && noseReview.status === 'PASS',
+        selectReason: !useAllowed
+          ? (useDecision && typeof useDecision.reason === 'string' ? useDecision.reason : 'M20 did not authorize use.')
+          : noseReview.status !== 'PASS' ? noseReview.reason : '',
+        noNoseStatus: noseReview.status,
+        noNoseReason: noseReview.reason,
         category: 'Not provided by M20',
         tags: Object.freeze([]),
         availabilityStatus: 'Unknown — M20 does not expose record/dependency availability',
@@ -203,6 +230,10 @@
     }
     if (!decision || decision.allowed !== true) {
       throw libraryError('M20 did not authorize use; no project or asset data was changed.', 'CHARACTER_LIBRARY_ACCESS_DENIED');
+    }
+    const noseReview = noNoseReview(item.asset);
+    if (noseReview.status !== 'PASS') {
+      throw libraryError('NO NOSE review remains REVIEW_REQUIRED; no project or asset data was changed.', 'CHARACTER_LIBRARY_NO_NOSE_REVIEW');
     }
     return model.createProjectReference(item.asset);
   }
@@ -280,7 +311,7 @@
     search.setAttribute('aria-label', 'Cari karakter');
     searchWrap.append(search);
     const metadataNote = element(doc, 'p', 'fc-library-note',
-      'Kategori/tag, status arsip, dependency, dan kompatibilitas tidak tersedia pada kontrak ini. License hanya metadata, bukan bukti hak. Preview M22 belum tersedia. Status yang tidak dapat diverifikasi tetap UNKNOWN / UNAVAILABLE.');
+      'Kategori/tag, status arsip, dependency, dan kompatibilitas tidak tersedia pada kontrak ini. License hanya metadata, bukan bukti hak. Preview M22 belum tersedia. NO NOSE tetap REVIEW_REQUIRED sampai M20 mengeluarkan PASS berdasarkan verifikasi visual dan rig.');
     shell.append(head, tabs, searchWrap, metadataNote, status, list);
     dialog.append(shell);
     doc.body.append(dialog);
@@ -319,6 +350,7 @@
       }
       const items = filter(snapshot, search.value, activeClass);
       list.replaceChildren();
+      status.textContent = items.length + ' aset dengan izin baca ditampilkan. NO NOSE: REVIEW_REQUIRED sampai M20 mengeluarkan PASS.';
       if (!items.length) {
         showEmpty();
         return;
@@ -335,6 +367,8 @@
           'License metadata: ' + item.licenseId + ' · ' + item.licenseVersion,
           'License rights: ' + item.licenseStatus,
           'Access: ' + item.permissionStatus,
+          'NO NOSE: ' + item.noNoseStatus,
+          'NO NOSE review: ' + item.noNoseReason,
           'Category/tags: Not provided by M20',
           'Availability: ' + item.availabilityStatus,
           'Archive: ' + item.archiveStatus,
@@ -383,7 +417,7 @@
   }
 
   const api = Object.freeze({
-    version: 1,
+    version: 2,
     status: 'READ_ONLY_FAIL_CLOSED',
     sourceClasses: SOURCE_CLASSES,
     catalog,

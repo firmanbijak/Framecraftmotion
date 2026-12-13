@@ -51,11 +51,17 @@ function validM20Fixture(sourceClass = 'official', id = 'char_official_1', owner
   };
 }
 
-function fakeModel({ read = true, use = true } = {}) {
+function fakeModel({ read = true, use = true, noNose = 'REVIEW_REQUIRED' } = {}) {
   return {
     parse(raw) { return Object.freeze(JSON.parse(raw)); },
     authorize(asset, action) {
       return { allowed: action === 'read' ? read : use, status: 'test-authority' };
+    },
+    noNoseStatus() {
+      return {
+        status: noNose,
+        reason: noNose === 'PASS' ? 'Test-only visual and rig verification passed.' : 'Visual and rig verification remains required.'
+      };
     },
     createProjectReference(asset) {
       return Object.freeze({
@@ -135,6 +141,7 @@ test('real M20 remains deny-all for read/use across the three canonical classes'
   const parsed = realModel.parse(JSON.stringify(assets[0]));
   assert.equal(realModel.authorize(parsed, 'read').allowed, false);
   assert.equal(realModel.authorize(parsed, 'use').allowed, false);
+  assert.equal(realModel.noNoseStatus(parsed).status, 'REVIEW_REQUIRED');
 });
 
 test('selection revalidates use authorization at the moment of selection', () => {
@@ -149,6 +156,34 @@ test('selection revalidates use authorization at the moment of selection', () =>
   assert.equal(result.items[0].selectable, true);
   useAllowed = false;
   assert.throws(() => library.select(result.items[0]), /did not authorize use/);
+});
+
+test('NO NOSE remains REVIEW_REQUIRED and blocks selection without an M20 PASS', () => {
+  const library = load(fakeModel({ read: true, use: true, noNose: 'REVIEW_REQUIRED' }));
+  const result = library.catalog(JSON.stringify([JSON.stringify(fixture())]));
+  const item = result.items[0];
+  assert.equal(item.noNoseStatus, 'REVIEW_REQUIRED');
+  assert.equal(item.selectable, false);
+  assert.throws(() => library.select(item), /NO NOSE review remains REVIEW_REQUIRED/);
+});
+
+test('NO NOSE PASS is revalidated at selection time', () => {
+  let noNose = 'PASS';
+  const model = {
+    parse(raw) { return Object.freeze(JSON.parse(raw)); },
+    authorize() { return { allowed: true }; },
+    noNoseStatus() {
+      return { status: noNose, reason: 'Visual and rig verification state.' };
+    },
+    createProjectReference(asset) {
+      return Object.freeze({ format: 'framecraft.character-ref', id: asset.id, assetVersion: asset.assetVersion });
+    }
+  };
+  const library = load(model);
+  const result = library.catalog(JSON.stringify([JSON.stringify(fixture())]));
+  assert.equal(result.items[0].selectable, true);
+  noNose = 'REVIEW_REQUIRED';
+  assert.throws(() => library.select(result.items[0]), /NO NOSE review remains REVIEW_REQUIRED/);
 });
 
 test('search and source-class filtering are local and only return issued items', () => {
@@ -172,7 +207,7 @@ test('selection requires use authorization and returns only a stable reference',
   const deniedResult = denied.catalog(JSON.stringify([JSON.stringify(fixture())]));
   assert.throws(() => denied.select(deniedResult.items[0]), /did not authorize use/);
 
-  const allowed = load(fakeModel({ read: true, use: true }));
+  const allowed = load(fakeModel({ read: true, use: true, noNose: 'PASS' }));
   const allowedResult = allowed.catalog(JSON.stringify([JSON.stringify(fixture())]));
   const reference = allowed.select(allowedResult.items[0]);
   assert.equal(reference.format, 'framecraft.character-ref');
