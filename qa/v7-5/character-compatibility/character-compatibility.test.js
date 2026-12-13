@@ -288,6 +288,24 @@ test('cross-realm consent requires the native Object intrinsic and rejects forge
   assert.equal(forgedResult.changed, false);
 });
 
+test('revoked and hostile consent proxies fail closed without throwing', () => {
+  const { api } = load();
+  const revoked = Proxy.revocable({ action: 'adapt-arm-v1', approved: true }, {});
+  revoked.revoke();
+
+  const revokedResult = api.requestAdaptation('adapt-arm-v1', revoked.proxy);
+  assert.equal(revokedResult.status, 'consent_required');
+  assert.equal(revokedResult.changed, false);
+
+  const hostile = new Proxy(
+    { action: 'adapt-arm-v1', approved: true },
+    { getPrototypeOf() { throw new Error('uninspectable consent prototype'); } }
+  );
+  const hostileResult = api.requestAdaptation('adapt-arm-v1', hostile);
+  assert.equal(hostileResult.status, 'consent_required');
+  assert.equal(hostileResult.changed, false);
+});
+
 test('engine/runtime labels reject markup, control characters and executable URLs', () => {
   const { api } = load();
   const result = api.assess(JSON.stringify(reference()), 'livingtoon-classic@2', 'javascript:alert(1)');
@@ -299,9 +317,9 @@ test('engine/runtime labels reject markup, control characters and executable URL
 test('M24 state keeps NO NOSE REVIEW_REQUIRED and all unavailable boundaries explicit', () => {
   const { api } = load();
   const state = api.getState();
-  assert.equal(api.version, 5);
+  assert.equal(api.version, 6);
 
-  assert.equal(state.version, 5);
+  assert.equal(state.version, 6);
   assert.equal(state.status, 'READ_ONLY_FAIL_CLOSED');
   assert.equal(state.compatibility, 'unknown');
   assert.equal(state.selection.status, 'blocked');

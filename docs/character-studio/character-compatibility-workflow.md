@@ -2,7 +2,7 @@
 
 ## Status
 
-**M24 v5 is a read-only, fail-closed assessment slice. Overall V7-5 remains HOLD / PARTIAL.** This PR is stacked on the V7-4 candidate branch and does not merge or modify PR #79.
+**M24 v6 is a read-only, fail-closed assessment slice. Overall V7-5 remains HOLD / PARTIAL.** This PR is stacked on the V7-4 candidate branch and does not merge or modify PR #79.
 
 ## Implemented
 
@@ -17,6 +17,7 @@
 - Keeps every result `UNKNOWN / NOT CHECKED` while M20 compatibility/exact-version resolution and M17/M11 capability mappings are unavailable; a valid ID is not treated as proof of compatibility.
 - Uses DOM `textContent` only for a small status panel; no metadata is executed or inserted as markup.
 - Requires action-specific consent as exactly two enumerable own data properties on an ordinary plain record, a cross-realm plain record whose prototype is tied to the native Object intrinsic, or a null-prototype record. Accessors, inherited/custom-prototype, forged Object-like prototypes, symbol-extended and uninspectable consent values fail closed. No adaptation runs because no approved adapter/derived-asset/storage contract exists.
+- Consent inspection keeps trap-capable operations inside the fail-closed boundary; revoked proxies and throwing proxy traps return `consent_required` without propagating inspection exceptions.
 
 ## Live dependency boundaries observed on the V7-4 candidate base
 

@@ -256,8 +256,9 @@
   }
 
   function hasSpecificConsent(actionId, consent) {
-    if (!consent || typeof consent !== 'object' || Array.isArray(consent)) return false;
+    if (!consent || typeof consent !== 'object') return false;
     try {
+      if (Array.isArray(consent)) return false;
       const prototype = Object.getPrototypeOf(consent);
       let plainPrototype = prototype === Object.prototype || prototype === null;
       if (!plainPrototype && prototype && typeof prototype === 'object') {
@@ -304,7 +305,7 @@
 
   function getState() {
     return freeze({
-      version: 5,
+      version: 6
       status: 'READ_ONLY_FAIL_CLOSED',
       compatibility: 'unknown',
       selection: selectionAvailability(),
@@ -342,7 +343,7 @@
   }
 
   const api = Object.freeze({
-    version: 5,
+    version: 6
     status: 'READ_ONLY_FAIL_CLOSED',
     assess,
     assessProject,
