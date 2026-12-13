@@ -312,10 +312,11 @@ test('M22 builds only a blocked pose/expression matrix and never invokes a rende
   });
   assert.equal(useAuthority.status, 'AUTHORIZED');
   assert.equal(useAuthority.blocking, false);
-  assert.ok(result.state.readiness.blockers.some(function (x) { return /M21 candidate\/session bridge/.test(x); }));
   const m21Bridge = result.state.readiness.diagnostics.find(function (x) { return x.label === 'M21 candidate/session bridge'; });
-  assert.match(m21Bridge.detail, /M21 Character Studio v7 sudah ada di develop/);
-  assert.match(m21Bridge.detail, /candidateSummary/);
+  assert.equal(m21Bridge.status, 'AVAILABLE_UNVERIFIED');
+  assert.equal(m21Bridge.blocking, false);
+  assert.match(m21Bridge.detail, /snapshot DNA kanonis immutable/);
+  assert.equal(result.state.readiness.blockers.some(function (x) { return /M21 candidate\/session bridge/.test(x); }), false);
   assert.doesNotMatch(m21Bridge.detail, /belum merged/);
   assert.ok(result.state.readiness.blockers.some(function (x) { return /DNA→M11 rig adapter/.test(x); }));
   controller.close();
@@ -900,6 +901,7 @@ test('M22 panel gates metadata planning on use authority, limits cancellation to
     }
   }
   const previousDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  const previousStudioPanel = Object.getOwnPropertyDescriptor(globalThis, 'FramecraftCharacterStudioPanel');
   Object.defineProperty(globalThis, 'document', {
     configurable: true,
     writable: true,
@@ -932,6 +934,11 @@ test('M22 panel gates metadata planning on use authority, limits cancellation to
     deniedPanel.destroy();
     deniedPanel = null;
 
+    Object.defineProperty(globalThis, 'FramecraftCharacterStudioPanel', {
+      configurable: true,
+      writable: true,
+      value: Object.freeze({ getPreviewCandidate: function () { return candidate(); } })
+    });
     const container = new FakeElement('main');
     panel = Preview.mount(container, { model: authorizedModel() });
     const buttons = [];
@@ -940,12 +947,14 @@ test('M22 panel gates metadata planning on use authority, limits cancellation to
       for (const child of node.children) visit(child);
     }
     visit(container);
+    const importButton = buttons.find(button => button.textContent === 'Ambil candidate M21');
     const planButton = buttons.find(button => button.textContent === 'Susun matriks pose / expression');
     const renderButton = buttons.find(button => button.textContent === 'Render actual rig');
     const cancelButton = buttons.find(button => button.textContent === 'Batalkan matriks');
-    assert.ok(planButton && renderButton && cancelButton);
+    assert.ok(importButton && planButton && renderButton && cancelButton);
     assert.equal(cancelButton.disabled, true);
-    panel.controller.setCandidate(candidate());
+    importButton.click();
+    assert.equal(panel.controller.getState().identity.identityTrust, 'UNVERIFIED');
     assert.equal(planButton.disabled, false);
     planButton.click();
     assert.equal(cancelButton.disabled, false);
@@ -962,6 +971,8 @@ test('M22 panel gates metadata planning on use authority, limits cancellation to
     if (panel && !destroyed) panel.destroy();
     if (previousDocument) Object.defineProperty(globalThis, 'document', previousDocument);
     else delete globalThis.document;
+    if (previousStudioPanel) Object.defineProperty(globalThis, 'FramecraftCharacterStudioPanel', previousStudioPanel);
+    else delete globalThis.FramecraftCharacterStudioPanel;
   }
 });
 
