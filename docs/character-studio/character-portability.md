@@ -151,5 +151,5 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 
 - The defensive package-byte counter stops at the first byte beyond the configured ceiling instead of scanning the remainder of an oversized input.
 - M20 NO NOSE and authorization denial reasons are checked with the bounded code-point counter before any encoder allocation; oversized reports remain rejected/unavailable.
-- Added a regression using 1 MiB M20 report reasons to prove the inspector/preflight allocate only the two UTF-8 buffers needed for the bounded package and SHA-256 payload.
+- Added a regression using 1 MiB M20 report reasons: NO NOSE rejection occurs before digesting and allocates only the bounded package buffer; the authorization-denial path allocates only the package and SHA-256 payload buffers.
 - The defensive M20 byte ceiling remains `PROPOSED_NOT_RATIFIED`; all export, import-commit, dependency-resolution, persistence and lifecycle-write capabilities remain disabled.

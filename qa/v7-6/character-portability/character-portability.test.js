@@ -590,7 +590,7 @@ test('bounds oversized M20 NO NOSE and authorization reasons without allocating 
     error => error
   );
   assert.equal(noNoseInspection.code, 'M20_NO_NOSE_INVALID');
-  assert.equal(encoderCalls, 2, 'only the bounded package and digest payload should be encoded');
+  assert.equal(encoderCalls, 1, 'NO NOSE rejection occurs before SHA-256 and encodes only the bounded package');
 
   encoderCalls = 0;
   const authorization = await withGlobal('TextEncoder', CountingTextEncoder, async () => {
