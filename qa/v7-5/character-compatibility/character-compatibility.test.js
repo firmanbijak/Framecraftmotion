@@ -410,9 +410,9 @@ test('engine/runtime labels reject markup, control characters and executable URL
 test('M24 state keeps NO NOSE REVIEW_REQUIRED and all unavailable boundaries explicit', () => {
   const { api } = load();
   const state = api.getState();
-  assert.equal(api.version, 27);
+  assert.equal(api.version, 28);
 
-  assert.equal(state.version, 27);
+  assert.equal(state.version, 28);
   assert.equal(state.status, 'READ_ONLY_FAIL_CLOSED');
   assert.equal(state.compatibility, 'unknown');
   assert.equal(state.selection.status, 'blocked');
@@ -776,7 +776,7 @@ test('M24 reads global M20/M23 dependencies as own data values and publishes wit
   assert.equal(libraryGetterCalls, 0);
   assert.equal(publicationSetterCalls, 0);
   assert.equal(typeof published.value, 'object');
-  assert.equal(published.value.version, 27);
+  assert.equal(published.value.version, 28);
   assert.equal(published.value.getState().selection.status, 'blocked');
 });
 
@@ -1277,14 +1277,17 @@ test('M24 project snapshots use captured Reflect.ownKeys after global replacemen
     ...model,
     normalizeProjectContract(raw) {
       const contract = model.normalizeProjectContract(raw);
-      if (contract) {
-        Object.defineProperty(contract.characterRefs, 'hidden', {
-          configurable: true,
-          enumerable: false,
-          value: 'untrusted'
-        });
-      }
-      return contract;
+      if (!contract) return contract;
+      const characterRefs = contract.characterRefs.slice();
+      Object.defineProperty(characterRefs, 'hidden', {
+        configurable: true,
+        enumerable: false,
+        value: 'untrusted'
+      });
+      return {
+        characterRefs,
+        characterStylePairs: contract.characterStylePairs.slice()
+      };
     }
   };
   const { api, context } = load(modelWithHiddenArrayField);
