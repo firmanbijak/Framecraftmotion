@@ -1,5 +1,5 @@
 'use strict';
-// V7-2 QA v66: correct bounded-scan fixture string escapes.
+// V7-2 QA v67: cover Reflect.apply-first invocation bootstrap.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -3150,4 +3150,35 @@ test('V72-89 M21 error construction pins native Error against post-load replacem
   assert.match(functionError.message, /Nama kerja melebihi batas skema M20/);
   assert.match(accessorError.message, /Nama kerja melebihi batas skema M20/);
   assert.equal(STUDIO_SOURCE.includes('new Error('), false, 'M21 does not dynamically construct the global Error');
+});
+
+test('V72-90 M21 prefers native Reflect.apply without reading accessor-backed Function call/bind', () => {
+  const model = Object.assign(Object.create(null), DNA, {
+    limits: Object.assign(Object.create(null), DNA.limits)
+  });
+  for (const method of ['call', 'bind']) {
+    const context = { module: { exports: {} }, poisonProbe: { calls: 0 } };
+    vm.createContext(context);
+    vm.runInContext(`
+      Object.defineProperty(Function.prototype, ${JSON.stringify(method)}, {
+        configurable: true,
+        enumerable: false,
+        get() {
+          globalThis.poisonProbe.calls++;
+          throw new Error('Function.prototype.${method} must not be read');
+        }
+      });
+    `, context);
+    vm.runInContext(STUDIO_SOURCE, context, { filename: 'character-studio.js' });
+    assert.equal(context.poisonProbe.calls, 0, 'module initialization does not read Function.prototype.' + method);
+    const api = context.module.exports;
+    assert.equal(typeof api.buildPrompt, 'function');
+    const input = Object.assign(Object.create(null), {
+      name: '  Pinned  ',
+      description: '  Native Reflect.apply keeps prompt generation available.  '
+    });
+    const prompt = api.buildPrompt(input, model);
+    assert.equal(context.poisonProbe.calls, 0, 'prompt generation does not read Function.prototype.' + method);
+    assert.match(prompt, /Nama kerja: "Pinned"/);
+  }
 });
