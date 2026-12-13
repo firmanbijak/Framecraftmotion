@@ -1,6 +1,6 @@
 # V7-6 M25 Character Portability — bounded implementation slice
 
-Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v24 fail-closed export error normalization).
+Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v29 truthful authorization disposition reporting).
 
 ## Baseline and implementation
 
@@ -221,3 +221,11 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - The M20 blocker now distinguishes an unavailable/malformed contract from the canonical deny-only authorization contract, avoiding a false claim that `authorize()` was available and denied the action.
 - Added a regression asserting unavailable capability flags and the truthful blocker reason for an accessor-backed M20 global.
 - This is status/reporting accuracy only. M20 remains deny-only when present; export creation, import commit, dependency resolution, persistence and lifecycle writes remain disabled. NO NOSE remains `REVIEW_REQUIRED`.
+
+
+## M25 v29 truthful preflight authorization disposition
+
+- Import preflight now reports `authorization: DENIED` only when M20 returns the exact canonical deny-only response.
+- Thrown, accessor-backed, proxy-backed, malformed, or allow-shaped M20 reports remain fail-closed and are reported as `authorization: UNAVAILABLE`, rather than being mislabeled as a confirmed denial.
+- The authorization decision is evaluated once and shared by the preflight summary and blocker list, preventing contradictory status fields.
+- Import preflight remains `BLOCKED` with `writesPerformed:false`; this reporting correction grants no owner/license authority and enables no import commit, dependency resolution, persistence or lifecycle write. NO NOSE remains `REVIEW_REQUIRED`.

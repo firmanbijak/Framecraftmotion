@@ -170,6 +170,7 @@
   function authorizationDecision(asset, action) {
     const unavailable = Object.freeze({
       allowed: false,
+      decision: 'UNAVAILABLE',
       reason: 'M20 authorization report is unavailable or malformed.'
     });
     let result;
@@ -192,7 +193,7 @@
       if (allowed.value !== false || status.value !== 'authority-unavailable' ||
           typeof reason.value !== 'string' || utf8ByteLength(reason.value, 512) > 512 ||
           !reason.value.trim()) return unavailable;
-      return Object.freeze({ allowed: false, reason: reason.value });
+      return Object.freeze({ allowed: false, decision: 'DENIED', reason: reason.value });
     } catch (_) {
       return unavailable;
     }
@@ -295,9 +296,8 @@
   }
   function blocker(code, module, reason) { return Object.freeze({ code, module, reason }); }
   function immutableBlockers(items) { return Object.freeze(items.slice()); }
-  function importBlockers(asset) {
+  function importBlockers(authorization) {
     const blockers = [];
-    const authorization = authorizationDecision(asset, 'modify');
     if (!authorization.allowed) {
       blockers.push(blocker('M20_AUTHORITY_UNAVAILABLE', 'M20', authorization.reason));
     }
@@ -313,10 +313,11 @@
     let parsed;
     try { parsed = await inspectInternal(raw); }
     catch (error) { return rejection(error); }
+    const authorization = authorizationDecision(parsed.asset, 'modify');
     return Object.freeze({
       status: 'BLOCKED', code: 'IMPORT_AUTHORITY_UNAVAILABLE', summary: parsed.summary,
-      integrity: 'VERIFIED', authorization: 'DENIED', dependencyResolution: 'NOT_RUN',
-      blockers: immutableBlockers(importBlockers(parsed.asset)), writesPerformed: false
+      integrity: 'VERIFIED', authorization: authorization.decision, dependencyResolution: 'NOT_RUN',
+      blockers: immutableBlockers(importBlockers(authorization)), writesPerformed: false
     });
   }
   function exportPackage(assetJson) {

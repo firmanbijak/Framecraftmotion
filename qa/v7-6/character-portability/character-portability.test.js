@@ -358,6 +358,7 @@ test('fails closed when M20 authorization throws a non-Error value', async () =>
   const isolated = isolatedPortability(isolatedNoNoseStatus, () => { throw null; });
   const preflight = await isolated.preflightImport(validPackage());
   assert.equal(preflight.status, 'BLOCKED');
+  assert.equal(preflight.authorization, 'UNAVAILABLE');
   assert.ok(preflight.blockers.some(item => item.code === 'M20_AUTHORITY_UNAVAILABLE'));
   assert.equal(preflight.writesPerformed, false);
 
@@ -380,6 +381,7 @@ test('fails closed on accessor and proxy M20 authorization reports', async () =>
   });
   const accessorResult = await accessor.preflightImport(validPackage());
   assert.equal(accessorResult.status, 'BLOCKED');
+  assert.equal(accessorResult.authorization, 'UNAVAILABLE');
   assert.ok(accessorResult.blockers.some(item => item.code === 'M20_AUTHORITY_UNAVAILABLE'));
   assert.equal(accessorResult.writesPerformed, false);
 
@@ -390,6 +392,7 @@ test('fails closed on accessor and proxy M20 authorization reports', async () =>
   }));
   const proxyResult = await proxy.preflightImport(validPackage());
   assert.equal(proxyResult.status, 'BLOCKED');
+  assert.equal(proxyResult.authorization, 'UNAVAILABLE');
   assert.ok(proxyResult.blockers.some(item => item.code === 'M20_AUTHORITY_UNAVAILABLE'));
   assert.equal(proxyResult.writesPerformed, false);
 });
@@ -401,6 +404,7 @@ test('rejects oversized M20 authorization status values', async () => {
   const isolated = isolatedPortability(isolatedNoNoseStatus, authorize);
   const result = await isolated.preflightImport(validPackage());
   assert.equal(result.status, 'BLOCKED');
+  assert.equal(result.authorization, 'UNAVAILABLE');
   assert.ok(result.blockers.some(item => item.code === 'M20_AUTHORITY_UNAVAILABLE'));
   assert.equal(result.writesPerformed, false);
 });
@@ -487,6 +491,7 @@ test('accepts only the current M20 deny-only authorization contract', async () =
   const isolated = isolatedPortability();
   const preflight = await isolated.preflightImport(validPackage());
   assert.equal(preflight.status, 'BLOCKED');
+  assert.equal(preflight.authorization, 'DENIED');
   const authority = preflight.blockers.find(item => item.code === 'M20_AUTHORITY_UNAVAILABLE');
   assert.equal(
     authority.reason,
@@ -506,6 +511,7 @@ test('accepts only the current M20 deny-only authorization contract', async () =
     );
     const result = await guarded.preflightImport(validPackage());
     assert.equal(result.status, 'BLOCKED');
+    assert.equal(result.authorization, 'UNAVAILABLE');
     const denied = result.blockers.find(item => item.code === 'M20_AUTHORITY_UNAVAILABLE');
     assert.equal(denied.reason, 'M20 authorization report is unavailable or malformed.');
     assert.equal(result.writesPerformed, false);
