@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v105)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v106)."""
 import argparse
 from pathlib import Path
 
@@ -9,6 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # v103: isolate M25 QA v70 typed-array getter poisoning from native TextEncoder internals.
 # v104: resolve native digest-decoder admission from the constructor's own function realm.
 # v105: walk the complete %TypedArray% constructor chain to its realm's Function.prototype.
+# v106: reject Proxy-wrapped native digest decoders by exact intrinsic source name.
 
 # v65: cap diagnostic input scans and check M20 reason byte bounds before trim.
 # v87: bound canonical M20 export serialization before JSON parsing.
@@ -159,7 +160,7 @@ ORDER = (
     # SS1 foundation: append declarations in dependency order before closing script.
     ("js/project-model.js", 9209),
     ("js/storage.js", 12095),
-    ("js/character-portability.js", 41321),
+    ("js/character-portability.js", 41832),
     ("src/index.html", 130),
 )
 

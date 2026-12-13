@@ -3448,6 +3448,9 @@ function mountStyleStudioPersistenceQA(run) {
     }
     return REFLECT_APPLY(REGEXP_TEST, expression, [value]);
   }
+  // M25 v64: reject Proxy-wrapped native constructors whose descriptors mimic the intrinsic.
+  // Function.prototype.toString reports an anonymous native wrapper for a Proxy, even when
+  // name, length and the non-configurable prototype descriptor are forwarded from its target.
   function nativeFunction(value, expectedName, expectedLength) {
     if (typeof value !== 'function' || typeof FUNCTION_TO_STRING !== 'function' ||
         typeof REFLECT_APPLY !== 'function' || ownDataValue(value, 'name') !== expectedName ||
@@ -3455,7 +3458,12 @@ function mountStyleStudioPersistenceQA(run) {
     let source;
     try { source = REFLECT_APPLY(FUNCTION_TO_STRING, value, []); }
     catch (_) { return false; }
-    return typeof source === 'string' && regexTest(/^function\b[\s\S]*\{\s*\[native code\]\s*\}$/, source);
+    const prefix = 'function ' + expectedName + '(';
+    if (typeof source !== 'string' || source.length < prefix.length) return false;
+    for (let index = 0; index < prefix.length; index += 1) {
+      if (source[index] !== prefix[index]) return false;
+    }
+    return regexTest(/^function\b[\s\S]*\{\s*\[native code\]\s*\}$/, source);
   }
   function ownDescriptor(value, key) {
     if (typeof OBJECT_GET_OWN_PROPERTY_DESCRIPTOR !== 'function') return null;

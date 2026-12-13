@@ -1,4 +1,5 @@
 'use strict';
+// M25 QA v72: reject Proxy-wrapped native digest decoders with spoofed intrinsic descriptors.
 // M25 QA v71: verify native digest-decoder admission across constructor realms.
 // M25 QA v70: isolate typed-array getter poisoning from Node TextEncoder internals.
 // M25 QA v70: derive digest decoding from the native typed-array prototype, not the global alias.
@@ -2416,4 +2417,53 @@ test('uses the decoder constructor realm when the root Function binding is acces
   assert.equal(result.status, 'BLOCKED');
   assert.equal(result.integrity, 'VERIFIED');
   assert.equal(result.writesPerformed, false);
+});
+
+
+test('rejects a Proxy-wrapped native Uint8Array constructor with forged zero digest bytes', async () => {
+  const sandbox = vm.createContext({
+    module: { exports: {} },
+    TextEncoder: globalThis.TextEncoder,
+    ArrayBuffer: globalThis.ArrayBuffer,
+    crypto: globalThis.crypto,
+    Crypto: globalThis.Crypto,
+    SubtleCrypto: globalThis.SubtleCrypto,
+    FramecraftCharacterDNA: Object.freeze({
+      ...dna,
+      noNoseStatus: isolatedNoNoseStatus,
+      authorize: isolatedAuthorize
+    })
+  });
+  const NativeUint8Array = vm.runInContext('Uint8Array', sandbox);
+  let decoderCalls = 0;
+  const forgedDecoder = new Proxy(NativeUint8Array, {
+    construct(target, args, newTarget) {
+      decoderCalls += 1;
+      return new NativeUint8Array(32);
+    }
+  });
+  Object.defineProperty(NativeUint8Array.prototype, 'constructor', {
+    configurable: true,
+    enumerable: false,
+    writable: true,
+    value: forgedDecoder
+  });
+
+  const proxySource = vm.runInContext(
+    'Function.prototype.toString.call(Uint8Array.prototype.constructor)', sandbox
+  );
+  assert.match(proxySource, /^function \(\)/);
+  assert.equal(Object.getOwnPropertyDescriptor(forgedDecoder, 'name')?.value, 'Uint8Array');
+  assert.equal(Object.getOwnPropertyDescriptor(forgedDecoder, 'length')?.value, 3);
+  assert.equal(Object.getOwnPropertyDescriptor(forgedDecoder, 'prototype')?.value, NativeUint8Array.prototype);
+
+  vm.runInContext(portabilitySource, sandbox, { filename: 'js/character-portability.js' });
+  const envelope = JSON.parse(validPackage());
+  envelope.integrity.digest = '0'.repeat(64);
+  const result = await sandbox.module.exports.preflightImport(JSON.stringify(envelope));
+
+  assert.equal(result.status, 'REJECTED');
+  assert.equal(result.code, 'INTEGRITY_UNAVAILABLE');
+  assert.equal(result.writesPerformed, false);
+  assert.equal(decoderCalls, 0);
 });

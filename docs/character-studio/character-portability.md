@@ -1,6 +1,6 @@
 # V7-6 M25 Character Portability — bounded implementation slice
 
-Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v63 resolves the constructor-realm Function.prototype.toString through the full typed-array constructor chain; lifecycle writes remain disabled).
+Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v64 rejects Proxy-wrapped native digest decoders; lifecycle writes remain disabled).
 
 ## Baseline and implementation
 
@@ -538,3 +538,12 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - M25 captures the own data-property `toString` from the actual constructor-realm `Function.prototype`. The root `Function` global remains unused, so cross-realm host constructors are admitted without touching root accessors.
 - QA v71 covers genuine cross-realm typed-array operation, a hostile root `Function` accessor, a forged global alias, and custom/accessor-backed prototype constructors. Non-native decoder paths remain `INTEGRITY_UNAVAILABLE`.
 - No authority or lifecycle capability changes. Inspection-only, no-write preflight, NO NOSE `REVIEW_REQUIRED`, and paid/provider/backend/payment OFF are preserved.
+
+
+## M25 v64 — reject Proxy-wrapped native digest decoders
+
+- Native-function admission now requires the captured native source text to begin with the exact expected intrinsic function name, as well as matching the own name, arity and native-code body.
+- A Proxy around the genuine Uint8Array constructor can forward its name, length and non-configurable prototype descriptors. Function.prototype.toString nevertheless reports an anonymous native wrapper, which the earlier generic native-code check accepted.
+- M25 now rejects that wrapper before digest decoding. SHA-256 inspection fails closed with INTEGRITY_UNAVAILABLE, so a forged all-zero digest cannot be reported as verified.
+- QA v72 installs a Proxy-wrapped native constructor on the captured typed-array prototype, supplies an all-zero digest, and asserts that the constructor trap is never called, the result is REJECTED, and writesPerformed remains false.
+- This changes inspection-integrity admission only. M20 owner/license/entitlement authority remains deny-only; export, import commit, dependency resolution, persistence and lifecycle writes remain disabled. NO NOSE remains REVIEW_REQUIRED; paid/provider/backend/payment remain OFF.
