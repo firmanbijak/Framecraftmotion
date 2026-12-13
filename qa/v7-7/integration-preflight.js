@@ -127,11 +127,13 @@ function tokenizeJavaScript(source) {
   const tokens = [];
   let index = 0;
   let braceDepth = 0;
+  const controlParens = [];
   const regexMayStart = previous => !previous ||
     (previous.type === 'identifier' && ['return', 'case', 'throw'].includes(previous.value)) ||
-    (previous.type === 'punctuator' && [
-      '(', '{', '[', '=', ';', ':', ',', '!', '?', '=>', '&&', '||', '??'
-    ].includes(previous.value));
+    (previous.type === 'punctuator' && (
+      ['(', '{', '[', '=', ';', ':', ',', '!', '?', '=>', '&&', '||', '??'].includes(previous.value) ||
+      (previous.value === ')' && previous.regexMayStart === true)
+    ));
 
   while (index < source.length) {
     const character = source[index];
@@ -219,7 +221,17 @@ function tokenizeJavaScript(source) {
       continue;
     }
     if (character === '}') braceDepth = Math.max(0, braceDepth - 1);
-    tokens.push({ type: 'punctuator', value: character, braceDepth });
+    const punctuator = { type: 'punctuator', value: character, braceDepth };
+    if (character === '(') {
+      const previous = tokens[tokens.length - 1];
+      controlParens.push(previous?.type === 'identifier' &&
+        ['if', 'while', 'for', 'with', 'switch', 'catch'].includes(previous.value));
+    } else if (character === ')') {
+      // A regular-expression statement may legally follow a control-condition close.
+      // Preserve that lexical context so regex contents cannot masquerade as API tokens.
+      punctuator.regexMayStart = controlParens.pop() === true;
+    }
+    tokens.push(punctuator);
     if (character === '{') braceDepth += 1;
     index += 1;
   }
@@ -683,6 +695,30 @@ function namedWorkflowStep(source, name) {
   return block.join('\n');
 }
 
+function stripYamlBlockScalars(source) {
+  const lines = source.split(/\r?\n/);
+  const visible = [];
+  let blockIndent = null;
+
+  for (const line of lines) {
+    if (blockIndent !== null) {
+      const indent = (line.match(/^ */) || [''])[0].length;
+      if (!line.trim() || indent > blockIndent) {
+        // Preserve line numbering while making literal payload opaque to YAML inspection.
+        visible.push('');
+        continue;
+      }
+      blockIndent = null;
+    }
+
+    visible.push(line);
+    const scalarHeader = line.match(/^( *)(?:-[ \t]+)?[A-Za-z0-9_-]+:\s*[|>](?:[+-][1-9]?|[1-9][+-]?)?\s*(?:#.*)?$/);
+    if (scalarHeader) blockIndent = scalarHeader[1].length;
+  }
+
+  return visible.join('\n');
+}
+
 function inspectWorkflow(root = ROOT) {
   const errors = [];
   const file = path.join(root, WORKFLOW_PATH);
@@ -697,7 +733,8 @@ function inspectWorkflow(root = ROOT) {
   }
 
   const source = fs.readFileSync(file, 'utf8');
-  const actions = Array.from(source.matchAll(/^\s*uses:\s*([^\s#]+)/gm), match => match[1]);
+  const configSource = stripYamlBlockScalars(source);
+  const actions = Array.from(configSource.matchAll(/^\s*uses:\s*([^\s#]+)/gm), match => match[1]);
   const expectedActions = WORKFLOW_ACTION_PINS.map(item => item.name + '@' + item.sha);
   if (actions.length !== expectedActions.length ||
       expectedActions.some(expected => !actions.includes(expected))) {
@@ -709,7 +746,7 @@ function inspectWorkflow(root = ROOT) {
     }
   }
 
-  const workflowLines = source.split(/\r?\n/);
+  const workflowLines = configSource.split(/\r?\n/);
   const permissionDeclarations = workflowLines.filter(line => /^\s*permissions\s*:/.test(line));
   const topLevelPermissionDeclarations = permissionDeclarations.filter(line => /^permissions\s*:/.test(line));
   const nestedPermissionDeclarations = permissionDeclarations.filter(line => /^\s+permissions\s*:/.test(line));
@@ -717,7 +754,7 @@ function inspectWorkflow(root = ROOT) {
     errors.push('Workflow must declare one top-level permissions block and forbid per-job permission overrides.');
   }
 
-  const permissionBlock = indentedYamlBlock(source, 'permissions');
+  const permissionBlock = indentedYamlBlock(configSource, 'permissions');
   const permissions = (permissionBlock || []).map(line => line.trim()).filter(Boolean);
   if (permissions.length !== 1 || permissions[0] !== 'contents: read') {
     errors.push('Workflow permissions must be exactly contents: read.');
@@ -727,7 +764,7 @@ function inspectWorkflow(root = ROOT) {
   if (topLevelTriggerDeclarations.length !== 1) {
     errors.push('Workflow must declare exactly one top-level on: block.');
   }
-  const triggerBlock = indentedYamlBlock(source, 'on');
+  const triggerBlock = indentedYamlBlock(configSource, 'on');
   const triggerNames = (triggerBlock || [])
     .map(line => line.match(/^ {2}([A-Za-z_][A-Za-z0-9_-]*):\s*$/))
     .filter(Boolean)
@@ -738,25 +775,25 @@ function inspectWorkflow(root = ROOT) {
   if (!(triggerBlock || []).some(line => /^\s+branches:\s*\[develop\]\s*$/.test(line))) {
     errors.push('Workflow must limit the pull_request base branch to develop.');
   }
-  if (!source.includes("'qa/v7-7/**'") ||
-      !source.includes("'.github/workflows/v7-7-integration-preflight.yml'")) {
+  if (!configSource.includes("'qa/v7-7/**'") ||
+      !configSource.includes("'.github/workflows/v7-7-integration-preflight.yml'")) {
     errors.push('Workflow path filters must stay inside the V7-7 preflight envelope.');
   }
 
-  const checkout = namedWorkflowStep(source, 'Checkout exact PR head') || '';
+  const checkout = namedWorkflowStep(configSource, 'Checkout exact PR head') || '';
   if (!checkout.includes('ref: ${{ github.event.pull_request.head.sha }}') ||
       !checkout.includes('fetch-depth: 0') ||
       !checkout.includes('persist-credentials: false')) {
     errors.push('Checkout must pin the exact PR head, fetch the base history, and disable credential persistence.');
   }
-  if (!source.includes("node-version: '22'") || !source.includes("python-version: '3.12'")) {
+  if (!configSource.includes("node-version: '22'") || !configSource.includes("python-version: '3.12'")) {
     errors.push('Workflow runtimes must remain pinned to Node 22 and Python 3.12.');
   }
-  if (!/timeout-minutes:\s*5\b/.test(source)) {
+  if (!/timeout-minutes:\s*5\b/.test(configSource)) {
     errors.push('Workflow job must have a five-minute timeout.');
   }
-  if (!source.includes('github.event.pull_request.number') ||
-      !source.includes('cancel-in-progress: true')) {
+  if (!configSource.includes('github.event.pull_request.number') ||
+      !configSource.includes('cancel-in-progress: true')) {
     errors.push('Workflow concurrency must be scoped to the PR and cancel superseded runs.');
   }
   if (!source.includes('git diff --check "${{ github.event.pull_request.base.sha }}...HEAD"')) {
