@@ -399,3 +399,39 @@ test('workflow inspector fails closed on mutable actions, write permissions, cre
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+
+test('workflow inspector rejects job-level permission overrides', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'framecraft-v7-7-job-permissions-'));
+  try {
+    const workflowPath = path.join(root, preflight.WORKFLOW_PATH);
+    fs.mkdirSync(path.dirname(workflowPath), { recursive: true });
+    const original = fs.readFileSync(path.join(preflight.ROOT, preflight.WORKFLOW_PATH), 'utf8');
+    const source = original.replace(
+      '  integration-preflight:\n    name:',
+      '  integration-preflight:\n    permissions:\n      contents: write\n    name:'
+    );
+    assert.notEqual(source, original, 'test fixture must inject a job-level permission override');
+    fs.writeFileSync(workflowPath, source);
+    const result = preflight.inspectWorkflow(root);
+    assert.equal(result.ok, false);
+    assert.ok(result.errors.some(error => error.includes('per-job permission overrides')));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('workflow inspector rejects duplicate top-level trigger declarations', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'framecraft-v7-7-duplicate-triggers-'));
+  try {
+    const workflowPath = path.join(root, preflight.WORKFLOW_PATH);
+    fs.mkdirSync(path.dirname(workflowPath), { recursive: true });
+    const original = fs.readFileSync(path.join(preflight.ROOT, preflight.WORKFLOW_PATH), 'utf8');
+    fs.writeFileSync(workflowPath, original + '\non:\n  push:\n    branches: [main]\n');
+    const result = preflight.inspectWorkflow(root);
+    assert.equal(result.ok, false);
+    assert.ok(result.errors.some(error => error.includes('exactly one top-level on: block')));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

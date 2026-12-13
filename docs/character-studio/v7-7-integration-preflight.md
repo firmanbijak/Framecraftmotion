@@ -27,7 +27,7 @@ This is an isolated V7-7 coding increment on the existing PR branch. It advances
 
 ## Workflow security gate
 
-The preflight report includes a static inspection of its own GitHub Actions workflow. It fails closed if an action is not one of the three reviewed full-SHA references, permissions exceed `contents: read`, the trigger is not exclusively `pull_request` against `develop`, checkout does not use the exact event PR-head SHA, checkout credentials are persisted, runtime versions/timeout/concurrency drift, or the exact base-to-head diff check is missing. This is configuration validation only; it does not claim that a workflow run has passed.
+The preflight report includes a static inspection of its own GitHub Actions workflow. It fails closed unless there is exactly one top-level `permissions:` block containing only `contents: read` (per-job permission overrides are forbidden), exactly one top-level `on:` block with only the `pull_request` trigger against `develop`, the three reviewed full-SHA action references, exact event PR-head checkout, disabled checkout credential persistence, the pinned runtime versions, timeout and PR-scoped concurrency, and the exact base-to-head diff check. This is configuration validation only; it does not claim that a workflow run has passed.
 
 ## Current integration boundary
 

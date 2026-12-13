@@ -638,19 +638,30 @@ function inspectWorkflow(root = ROOT) {
     }
   }
 
+  const workflowLines = source.split(/\r?\n/);
+  const permissionDeclarations = workflowLines.filter(line => /^\s*permissions\s*:/.test(line));
+  const topLevelPermissionDeclarations = permissionDeclarations.filter(line => /^permissions\s*:/.test(line));
+  const nestedPermissionDeclarations = permissionDeclarations.filter(line => /^\s+permissions\s*:/.test(line));
+  if (topLevelPermissionDeclarations.length !== 1 || nestedPermissionDeclarations.length !== 0) {
+    errors.push('Workflow must declare one top-level permissions block and forbid per-job permission overrides.');
+  }
+
   const permissionBlock = indentedYamlBlock(source, 'permissions');
   const permissions = (permissionBlock || []).map(line => line.trim()).filter(Boolean);
   if (permissions.length !== 1 || permissions[0] !== 'contents: read') {
     errors.push('Workflow permissions must be exactly contents: read.');
   }
 
+  const topLevelTriggerDeclarations = workflowLines.filter(line => /^on\s*:/.test(line));
+  if (topLevelTriggerDeclarations.length !== 1) {
+    errors.push('Workflow must declare exactly one top-level on: block.');
+  }
   const triggerBlock = indentedYamlBlock(source, 'on');
   const triggerNames = (triggerBlock || [])
     .map(line => line.match(/^ {2}([A-Za-z_][A-Za-z0-9_-]*):\s*$/))
     .filter(Boolean)
     .map(match => match[1]);
-  if (triggerNames.length !== 1 || triggerNames[0] !== 'pull_request' ||
-      !/pull_request_target/.test(source) === false) {
+  if (triggerNames.length !== 1 || triggerNames[0] !== 'pull_request') {
     errors.push('Workflow must trigger only on pull_request.');
   }
   if (!(triggerBlock || []).some(line => /^\s+branches:\s*\[develop\]\s*$/.test(line))) {
