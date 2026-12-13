@@ -94,17 +94,20 @@
         throw new Error('Field prompt harus berupa properti data sendiri.');
       }
       if (typeof descriptor.value !== 'string') throw new Error('Field prompt harus berupa teks.');
-      return descriptor.value.trim();
+      return descriptor.value;
     }
-    const description = readTextField('description');
-    const name = readTextField('name');
+    // Apply the canonical M20 byte ceilings to the raw values before trim can scan them.
+    const rawDescription = readTextField('description');
+    const rawName = readTextField('name');
     const limits = resourceLimits(model);
-    const nameBytes = utf8ByteLength(name, 'Nama kerja', 120);
+    const nameBytes = utf8ByteLength(rawName, 'Nama kerja', 120);
     if (nameBytes > 120) throw new Error('Nama kerja melebihi batas skema M20 120 UTF-8 bytes.');
     const descriptionBudget = Math.min(limits.stringBytes, Math.max(0, limits.aggregateStringBytes - nameBytes));
-    const descriptionBytes = utf8ByteLength(description, 'Deskripsi', descriptionBudget);
+    const descriptionBytes = utf8ByteLength(rawDescription, 'Deskripsi', descriptionBudget);
     if (descriptionBytes > limits.stringBytes) throw new Error('Deskripsi melebihi batas string teknis M20 (' + limits.stringBytes + ' UTF-8 bytes).');
     if (nameBytes + descriptionBytes > limits.aggregateStringBytes) throw new Error('Gabungan nama/deskripsi melebihi batas agregat teknis M20.');
+    const name = rawName.trim();
+    const description = rawDescription.trim();
     return { name, description, limits };
   }
   function buildPrompt(input, model) {

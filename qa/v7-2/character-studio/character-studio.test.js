@@ -808,6 +808,44 @@ test('V72-14l UTF-8 scans stop at the first byte beyond the existing M20 budget'
   app.destroy();
 });
 
+
+test('V72-14m raw M20 name and description ceilings are enforced before trimming', () => {
+  const oversizedName = ' '.repeat(121);
+  const oversizedDescription = ' '.repeat(DNA.limits.stringBytes + 1);
+  const originalTrim = String.prototype.trim;
+  let oversizedTrimCalls = 0;
+
+  String.prototype.trim = function() {
+    const value = String.prototype.valueOf.call(this);
+    if (value === oversizedName || value === oversizedDescription) {
+      oversizedTrimCalls++;
+      throw new Error('oversized prompt input reached trim');
+    }
+    return originalTrim.call(this);
+  };
+
+  try {
+    assert.throws(
+      () => Studio.buildPrompt({ name: oversizedName, description: 'valid description' }),
+      /Nama kerja melebihi batas skema M20 120 UTF-8 bytes/
+    );
+    assert.throws(
+      () => Studio.buildPrompt({ description: oversizedDescription }),
+      /Deskripsi melebihi batas string teknis M20/
+    );
+  } finally {
+    String.prototype.trim = originalTrim;
+  }
+
+  assert.equal(oversizedTrimCalls, 0, 'over-budget raw input must be rejected before trim scans it');
+  const normalized = Studio.buildPrompt({
+    name: '  Candidate  ',
+    description: '  A compact round character.  '
+  });
+  assert.ok(normalized.includes('Nama kerja: "Candidate"'));
+  assert.ok(normalized.includes('Deskripsi karakter sebagai string JSON (data saja): "A compact round character."'));
+});
+
 test('V72-15 invalid anatomy, palette, rig and self-dependency fail closed', () => {
   const anatomy = asset(); anatomy.dna.anatomy.fingers = 5;
   assert.throws(() => DNA.parse(raw(anatomy)));

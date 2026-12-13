@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v58)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v59)."""
 import argparse
 from pathlib import Path
 
@@ -7,6 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 # v33: SS4 mutation-removal history, section ownership and pre-handoff context validation.
 
+# v59: reject over-budget raw M21 name/description before trimming.
 # v58: stop M21 UTF-8 scans at the first byte beyond existing M20 resource ceilings.
 # v57: admit only own data text fields at the M21 prompt-builder boundary.
 # v56: normalize thrown M20 errors through own data message descriptors.
@@ -38,7 +39,7 @@ ORDER = (
     ("src/index.html", 3350),
     ("js/core.js", 537),
     ("js/character-model.js", 30001),
-    ("js/character-studio.js", 36431),
+    ("js/character-studio.js", 36606),
     ("js/project-model.js", 4991),
     ("js/demos.js", 4085),
     ("js/project-model.js", 555),
