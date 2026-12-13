@@ -1489,6 +1489,18 @@ server
           allowDeletion = true;
           return;
         }
+        if (inputType === 'insertFromPaste' && pending && pendingText !== null) {
+          let observed = null;
+          if (event && typeof event.data === 'string' && event.data.length) observed = event.data;
+          else if (event) observed = readPlainText(event.dataTransfer);
+          if (typeof observed === 'string' && observed.length && observed !== pendingText) {
+            reject(event, false);
+            return;
+          }
+          // The paste event already inspected and admitted this exact payload; do not predict it twice.
+          allowDeletion = false;
+          return;
+        }
         allowDeletion = false;
         if (inputType === 'insertFromDrop') {
           reject(event, false);
