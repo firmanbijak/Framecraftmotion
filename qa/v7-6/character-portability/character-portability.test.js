@@ -892,3 +892,46 @@ test('requires own data-property M20 methods without invoking accessors or proxy
   assert.equal(proxyImport.writesPerformed, false);
   assert.equal(descriptorTrapCalls, 5);
 });
+
+
+test('reads the global M20 contract only as own data and publishes without invoking host setters', async () => {
+  let contractGetterCalls = 0;
+  let publicationSetterCalls = 0;
+  const sandbox = vm.createContext({
+    module: { exports: {} },
+    TextEncoder: globalThis.TextEncoder,
+    Uint8Array: globalThis.Uint8Array,
+    ArrayBuffer: globalThis.ArrayBuffer,
+    crypto: globalThis.crypto
+  });
+  Object.defineProperty(sandbox, 'FramecraftCharacterDNA', {
+    configurable: true,
+    get() {
+      contractGetterCalls += 1;
+      return dna;
+    }
+  });
+  Object.defineProperty(sandbox, 'FramecraftCharacterPortability', {
+    configurable: true,
+    set() {
+      publicationSetterCalls += 1;
+    }
+  });
+
+  vm.runInContext(portabilitySource, sandbox, { filename: 'js/character-portability.js' });
+  const api = sandbox.module.exports;
+  assert.equal(contractGetterCalls, 0);
+  assert.equal(publicationSetterCalls, 0);
+  assert.equal(api.status().integrations.M20, 'unavailable');
+
+  const result = await api.preflightImport(validPackage());
+  assert.equal(result.status, 'REJECTED');
+  assert.equal(result.code, 'M20_UNAVAILABLE');
+  assert.equal(result.writesPerformed, false);
+  const published = vm.runInContext(
+    'Object.getOwnPropertyDescriptor(globalThis, "FramecraftCharacterPortability")',
+    sandbox
+  );
+  assert.ok(published && Object.hasOwn(published, 'value'));
+  assert.equal(published.value, api);
+});

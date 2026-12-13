@@ -3230,9 +3230,34 @@ function mountStyleStudioPersistenceQA(run) {
   loadBtn.click();
 }
 (function (root, factory) {
-  const api = factory(root, root.FramecraftCharacterDNA);
+  // Resolve the optional M20 global only from an own data descriptor. A host getter
+  // is not a trusted dependency provider and must not execute during module loading.
+  let dna = null;
+  try {
+    const descriptor = Object.getOwnPropertyDescriptor(root, 'FramecraftCharacterDNA');
+    if (descriptor && Object.hasOwn(descriptor, 'value')) dna = descriptor.value;
+  } catch (_) {
+    // Treat a hostile global descriptor trap as an unavailable M20 contract.
+  }
+  const api = factory(root, dna);
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
-  root.FramecraftCharacterPortability = api;
+  // Publish without invoking a pre-existing host setter. A non-configurable,
+  // non-writable or accessor slot is left untouched; CommonJS export still works.
+  try {
+    const existing = Object.getOwnPropertyDescriptor(root, 'FramecraftCharacterPortability');
+    if (!existing || existing.configurable) {
+      Object.defineProperty(root, 'FramecraftCharacterPortability', {
+        configurable: true,
+        enumerable: existing ? existing.enumerable : true,
+        writable: true,
+        value: api
+      });
+    } else if (Object.hasOwn(existing, 'value') && existing.writable) {
+      Object.defineProperty(root, 'FramecraftCharacterPortability', { value: api });
+    }
+  } catch (_) {
+    // Optional browser-global publication must never invoke host accessors or escape.
+  }
 })(globalThis, function (root, dna) {
   'use strict';
   const PACKAGE_FORMAT = 'framecraft.character-package';

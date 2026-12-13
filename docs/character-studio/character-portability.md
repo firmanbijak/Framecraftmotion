@@ -205,3 +205,11 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - All later M20 method calls use the captured function references rather than dynamically reading `dna.*` properties. A missing or malformed contract returns a bounded `M20_UNAVAILABLE` rejection for import/export and performs no writes.
 - `status().integrations.M20` now reports `unavailable` when the required contract is incomplete; `limitsStatus` becomes `UNKNOWN` and the parser uses its defensive fallback ceiling.
 - This is dependency-boundary hardening only. M20 authority remains deny-only; export, import commit, dependency resolution, persistence and lifecycle writes remain disabled. NO NOSE remains `REVIEW_REQUIRED`.
+
+
+## M25 v27 global dependency-injection boundary
+
+- The optional global `FramecraftCharacterDNA` contract is resolved only from an own data-property descriptor. A host accessor is never invoked; descriptor-trap failures make M20 unavailable and preserve the existing fail-closed fallback.
+- The optional `FramecraftCharacterPortability` browser global is published with `Object.defineProperty` rather than assignment, so an existing host setter is not executed. A non-configurable slot that cannot be safely replaced is left untouched; CommonJS export remains available.
+- Added an isolated-runtime regression proving that neither the M20 global getter nor a pre-existing publication setter executes, and that import remains `REJECTED` with `M20_UNAVAILABLE` and `writesPerformed:false`.
+- This hardens only module bootstrap/publication. It does not grant authority, generate packages, enable import commit, dependency resolution, persistence or lifecycle writes. NO NOSE remains `REVIEW_REQUIRED`.
