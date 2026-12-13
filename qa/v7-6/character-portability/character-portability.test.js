@@ -1,4 +1,5 @@
 'use strict';
+// M25 QA v82: retain browser accessor-source grammar and Node platform admission.
 // M25 QA v81: preserve genuine Node Web Crypto admission while rejecting forged providers.
 // M25 QA v80: use valid named-function fixtures to exercise native-source admission.
 // M25 QA v79: reject pre-initialization Web Crypto prototype poisoning and borrowed-prototype constructors.
