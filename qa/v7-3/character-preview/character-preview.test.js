@@ -2430,4 +2430,3 @@ test('M22 stops stale outer subscriber fan-out when a subscriber closes the cont
   unsubscribeFirst();
   unsubscribeSecond();
 });
-
