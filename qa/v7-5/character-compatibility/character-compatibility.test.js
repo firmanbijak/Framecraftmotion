@@ -1,6 +1,6 @@
 'use strict';
 
-// QA v50 — complete pre-load native-helper admission coverage for the M24 slice.
+// QA v51 — same-name validator spoofing and native Proxy rejection.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -2156,3 +2156,56 @@ test('M24 rejects remaining pre-load native helper replacements without invoking
   }), /Native Object[.]freeze is unavailable/);
   assert.equal(vm.runInContext('replacementCalls', freezeContext), 0);
 });
+
+test('M24 rejects same-name/same-arity pre-load JavaScript validator replacements without invoking them', () => {
+  const projectJSON = JSON.stringify({
+    characterRefs: [reference()],
+    characterStylePairs: []
+  });
+  const cases = [
+    ['Object.hasOwn', 'Object.hasOwn = function hasOwn(value, key) { replacementCalls++; return true; };'],
+    ['JSON.stringify', 'JSON.stringify = function stringify(value, replacer, space) { replacementCalls++; return "{}"; };'],
+    ['Array.isArray', 'Array.isArray = function isArray(value) { replacementCalls++; return false; };'],
+    ['Number.isFinite', 'Number.isFinite = function isFinite(value) { replacementCalls++; return true; };'],
+    ['String.prototype.charCodeAt', 'String.prototype.charCodeAt = function charCodeAt(index) { replacementCalls++; return 65; };'],
+    ['RegExp.prototype.exec', 'RegExp.prototype.exec = function exec(value) { replacementCalls++; return null; };']
+  ];
+
+  for (const [label, assignment] of cases) {
+    const { api, context } = load(model, null, context => {
+      context.replacementCalls = 0;
+      vm.runInNewContext(assignment, context);
+    });
+    const result = api.assessProject(projectJSON, 'livingtoon-classic@2', 'HTML5 Canvas 2D');
+    assert.equal(result.status, 'unknown', label);
+    assert.equal(result.characterCount, 0, label);
+    assert.equal(vm.runInContext('replacementCalls', context), 0, label);
+  }
+});
+
+test('M24 rejects Proxy-wrapped native validators before invoking their apply traps', () => {
+  const projectJSON = JSON.stringify({
+    characterRefs: [reference()],
+    characterStylePairs: []
+  });
+  const cases = [
+    ['Object.hasOwn', 'Object.hasOwn = new Proxy(Object.hasOwn, { apply(target, receiver, args) { replacementCalls++; return Reflect.apply(target, receiver, args); } });'],
+    ['JSON.stringify', 'JSON.stringify = new Proxy(JSON.stringify, { apply(target, receiver, args) { replacementCalls++; return Reflect.apply(target, receiver, args); } });'],
+    ['Array.isArray', 'Array.isArray = new Proxy(Array.isArray, { apply(target, receiver, args) { replacementCalls++; return Reflect.apply(target, receiver, args); } });'],
+    ['Number.isFinite', 'Number.isFinite = new Proxy(Number.isFinite, { apply(target, receiver, args) { replacementCalls++; return Reflect.apply(target, receiver, args); } });'],
+    ['String.prototype.charCodeAt', 'String.prototype.charCodeAt = new Proxy(String.prototype.charCodeAt, { apply(target, receiver, args) { replacementCalls++; return Reflect.apply(target, receiver, args); } });'],
+    ['RegExp.prototype.exec', 'RegExp.prototype.exec = new Proxy(RegExp.prototype.exec, { apply(target, receiver, args) { replacementCalls++; return Reflect.apply(target, receiver, args); } });']
+  ];
+
+  for (const [label, assignment] of cases) {
+    const { api, context } = load(model, null, context => {
+      context.replacementCalls = 0;
+      vm.runInNewContext(assignment, context);
+    });
+    const result = api.assessProject(projectJSON, 'livingtoon-classic@2', 'HTML5 Canvas 2D');
+    assert.equal(result.status, 'unknown', label);
+    assert.equal(result.characterCount, 0, label);
+    assert.equal(vm.runInContext('replacementCalls', context), 0, label);
+  }
+});
+
