@@ -406,6 +406,8 @@ test('V72-18 M21 delegates parse and visual status to M20 without a parallel val
   const model = {
     parse(value) { calls.push('parse'); return DNA.parse(value); },
     noNoseStatus(value) { calls.push('noNoseStatus'); return DNA.noNoseStatus(value); },
+    limits: DNA.limits,
+    limitsStatus: DNA.limitsStatus,
     validate() { throw new Error('parallel validator used'); },
     serialize() { throw new Error('serializer not expected'); },
     server: { save() { throw new Error('backend must not be called'); } }
@@ -417,13 +419,14 @@ test('V72-18 M21 delegates parse and visual status to M20 without a parallel val
 });
 
 test('V72-18b NO NOSE status API is mandatory and every unavailable or malformed result fails closed', () => {
+  const limits = { limits: DNA.limits, limitsStatus: DNA.limitsStatus };
   const models = [
-    { parse: DNA.parse },
-    { parse: DNA.parse, noNoseStatus() { throw new Error('M20 status unavailable'); } },
-    { parse: DNA.parse, noNoseStatus() { return null; } },
-    { parse: DNA.parse, noNoseStatus() { return {}; } },
-    { parse: DNA.parse, noNoseStatus() { return { status: 'PASS' }; } },
-    { parse: DNA.parse, noNoseStatus() { return { status: 'review_required' }; } }
+    Object.assign({ parse: DNA.parse }, limits),
+    Object.assign({ parse: DNA.parse, noNoseStatus() { throw new Error('M20 status unavailable'); } }, limits),
+    Object.assign({ parse: DNA.parse, noNoseStatus() { return null; } }, limits),
+    Object.assign({ parse: DNA.parse, noNoseStatus() { return {}; } }, limits),
+    Object.assign({ parse: DNA.parse, noNoseStatus() { return { status: 'PASS' }; } }, limits),
+    Object.assign({ parse: DNA.parse, noNoseStatus() { return { status: 'review_required' }; } }, limits)
   ];
   for (const model of models) {
     const s = session(model);
@@ -437,7 +440,7 @@ test('V72-18b NO NOSE status API is mandatory and every unavailable or malformed
 });
 
 test('V72-19 parser errors are bounded before display and do not expose a raw payload', () => {
-  const model = { parse() { throw new Error('x'.repeat(600)); }, noNoseStatus() {} };
+  const model = { parse() { throw new Error('x'.repeat(600)); }, noNoseStatus() {}, limits: DNA.limits, limitsStatus: DNA.limitsStatus };
   const s = session(model);
   s.setRawResponse('untrusted');
   assert.throws(() => s.validate());
@@ -464,6 +467,8 @@ test('V72-21 no foreign access or authorization call is made', () => {
   const model = {
     parse: DNA.parse,
     noNoseStatus: DNA.noNoseStatus,
+    limits: DNA.limits,
+    limitsStatus: DNA.limitsStatus,
     authorize() { throw new Error('authority call is forbidden'); }
   };
   const s = session(model);
