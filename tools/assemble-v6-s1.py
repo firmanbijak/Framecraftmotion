@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v80)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v81)."""
 import argparse
 from pathlib import Path
 
@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # v77: require exact M17 style-catalog membership and strict M20 project/status envelopes.
 # v78: read M02 project/selected globals only through accessor-safe binding checks.
 # v80: wrap M02 lifecycle hooks only through own data descriptors and safe publication.
+# v81: preserve safe lexical/global M02 hook bindings while rejecting accessors.
 # v79: dispatch M02 lifecycle hooks via Reflect.apply without reading host-function apply accessors.
 # v75: revalidate complete canonical M20 character-reference and style-pair envelopes.
 # v70: reject invisible/bidirectional display controls in diagnostics and engine labels.
@@ -140,7 +141,7 @@ ORDER = (
     ("js/project-model.js", 9209),
     ("js/storage.js", 12095),
     ("js/character-library.js", 23844),
-    ("js/character-compatibility.js", 37444),
+    ("js/character-compatibility.js", 39366),
     ("src/index.html", 130),
 )
 

@@ -410,9 +410,9 @@ test('engine/runtime labels reject markup, control characters and executable URL
 test('M24 state keeps NO NOSE REVIEW_REQUIRED and all unavailable boundaries explicit', () => {
   const { api } = load();
   const state = api.getState();
-  assert.equal(api.version, 24);
+  assert.equal(api.version, 25);
 
-  assert.equal(state.version, 24);
+  assert.equal(state.version, 25);
   assert.equal(state.status, 'READ_ONLY_FAIL_CLOSED');
   assert.equal(state.compatibility, 'unknown');
   assert.equal(state.selection.status, 'blocked');
@@ -776,7 +776,7 @@ test('M24 reads global M20/M23 dependencies as own data values and publishes wit
   assert.equal(libraryGetterCalls, 0);
   assert.equal(publicationSetterCalls, 0);
   assert.equal(typeof published.value, 'object');
-  assert.equal(published.value.version, 24);
+  assert.equal(published.value.version, 25);
   assert.equal(published.value.getState().selection.status, 'blocked');
 });
 

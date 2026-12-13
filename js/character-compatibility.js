@@ -759,14 +759,77 @@
     return assessment;
   }
 
+  function projectHookBindingIsSafe(name) {
+    try {
+      const own = Object.getOwnPropertyDescriptor(root, name);
+      if (own && !Object.hasOwn(own, 'value')) return false;
+      let prototype = Object.getPrototypeOf(root);
+      let depth = 0;
+      while (prototype && depth++ < 32) {
+        if (Object.getOwnPropertyDescriptor(prototype, name)) return false;
+        prototype = Object.getPrototypeOf(prototype);
+      }
+      return !prototype;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function readProjectHook(name) {
+    if (!projectHookBindingIsSafe(name)) return undefined;
+    try {
+      switch (name) {
+        case 'scheduleSave':
+          return typeof scheduleSave === 'function' ? scheduleSave : undefined;
+        case 'replace':
+          return typeof replace === 'function' ? replace : undefined;
+        case 'selectScene':
+          return typeof selectScene === 'function' ? selectScene : undefined;
+        default:
+          return undefined;
+      }
+    } catch (_) {
+      return undefined;
+    }
+  }
+
+  function publishProjectHook(name, value) {
+    if (!projectHookBindingIsSafe(name)) return false;
+    try {
+      switch (name) {
+        case 'scheduleSave':
+          scheduleSave = value;
+          return true;
+        case 'replace':
+          replace = value;
+          return true;
+        case 'selectScene':
+          selectScene = value;
+          return true;
+        default:
+          return false;
+      }
+    } catch (_) {
+      // A configurable own data property can still be safely replaced without
+      // invoking an accessor; never fall back to an unguarded assignment.
+      try {
+        const descriptor = Object.getOwnPropertyDescriptor(root, name);
+        return !!(descriptor && Object.hasOwn(descriptor, 'value') &&
+          descriptor.configurable && publishOwnGlobalData(name, value));
+      } catch (_) {
+        return false;
+      }
+    }
+  }
+
   function wrapProjectHook(name) {
-    const previous = readOwnGlobalData(name);
+    const previous = readProjectHook(name);
     if (typeof previous !== 'function') return;
     const wrapped = function (...args) {
       try { return Reflect.apply(previous, this, args); }
       finally { refreshProjectPanel(); }
     };
-    publishOwnGlobalData(name, wrapped);
+    publishProjectHook(name, wrapped);
   }
 
   function wrapProjectHooks() {
@@ -864,7 +927,7 @@
 
   function getState() {
     return freeze({
-      version: 24,
+      version: 25,
       status: 'READ_ONLY_FAIL_CLOSED',
       compatibility: 'unknown',
       selection: selectionAvailability(),
@@ -906,7 +969,7 @@
   }
 
   const api = Object.freeze({
-    version: 24,
+    version: 25,
     status: 'READ_ONLY_FAIL_CLOSED',
     assess,
     assessProject,
