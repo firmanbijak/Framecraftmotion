@@ -1,3 +1,23 @@
+/* V7-1 M02 v4 project reference bridge START */
+(function(){
+const model=globalThis.FramecraftCharacterDNA;
+if(!model)throw new Error('M20 Character DNA model must load before M02.');
+const originalNormalize=normalize;
+normalize=function(input){
+const normalized=originalNormalize(input);
+const contract=model.normalizeProjectContract(input);
+if(contract){normalized.characterRefs=contract.characterRefs;normalized.characterStylePairs=contract.characterStylePairs;}
+return normalized;
+};
+const originalPack=packLocalProject;
+packLocalProject=function(input){
+const contract=model.normalizeProjectContract(input);
+const packed=originalPack(input);
+if(contract)return {...packed,characterRefs:contract.characterRefs,characterStylePairs:contract.characterStylePairs};
+return packed;
+};
+})();
+/* V7-1 M02 v4 project reference bridge END */
 function makeScene(n=1){return {id:uid(),role:'',startState:'',endState:'',camera:'',name:'Scene '+String(n).padStart(2,'0'),duration:6,tempo:'Normal / balanced',transition:'Hard cut',engine:engines[0],description:'',narration:'',motion:'',prompt:'',code:''};}
 function blank(){return {version:4,storyMode:'off',storyText:'',storyBible:{},storyboardImported:false,batchSize:3,name:'Untitled animation',contentType:'Short film / storytelling',palette:'Auto / sesuai gaya',customPalette:'',ratio:'16:9',style:'Cinematic',global:'',scenes:[makeScene(1)]};}
 function normalizeLegacy(p){if(!p||!Array.isArray(p.scenes)||!p.scenes.length)throw Error('JSON tidak memiliki scene yang valid.');if(p.scenes.length>200)throw Error('Maksimal 200 scene.');return {version:4,storyMode:['off','story','scene'].includes(p.storyMode)?p.storyMode:'off',storyText:str(p.storyText),storyBible:normalizeBible(p.storyBible),storyboardImported:!!p.storyboardImported,batchSize:clamp(Math.round(Number(p.batchSize)||3),1,10),name:str(p.name,'Untitled animation'),contentType:pick('contentType',p.contentType),palette:pick('palette',p.palette),customPalette:str(p.customPalette),ratio:ratios.includes(p.ratio)?p.ratio:'16:9',style:styles.includes(p.style)?p.style:styles[0],global:str(p.global),scenes:p.scenes.map((s,i)=>({id:typeof s?.id==='string'?s.id:uid(),role:str(s?.role),startState:str(s?.startState),endState:str(s?.endState),camera:str(s?.camera),name:str(s?.name,'Scene '+(i+1)),duration:clamp(Number(s?.duration)||6,1,120),tempo:pick('tempo',s?.tempo),transition:pick('transition',s?.transition),engine:engines.includes(s?.engine)?s.engine:engines[0],description:str(s?.description),narration:str(s?.narration),motion:str(s?.motion),prompt:str(s?.prompt),code:str(s?.code)}))};}

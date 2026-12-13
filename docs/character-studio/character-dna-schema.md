@@ -1,35 +1,44 @@
 # Character DNA Foundation — framecraft.character v1
 
-Status: V7-1 foundation only. This contract defines M20 js/character-model.js v1. It adds no Character Studio UI, renderer, rig engine, AI/provider, marketplace, billing, or server service.
+Status: V7-1 foundation candidate. M20 is js/character-model.js v1. This contract adds no Character Studio UI, renderer, rig engine, AI/provider, marketplace, billing, or server service. Numeric resource limits below are Robert's proposal only; they are not ratified product quotas and remain an OPEN acceptance item until Scans audits them and Jarit/Firman approves them.
 
 ## Identity and versioning
 
 - format is framecraft.character; schemaVersion is exactly 1.
-- id is stable and independent of name. newAssetId() reuses the existing M01 uid() output and the existing lowercase ASCII ID shape. A supplied ID is not proof of ownership.
+- id is stable and independent of name. newAssetId() reuses M01 uid() only; if that helper is unavailable, ID generation throws. No Math.random/timestamp fallback.
 - assetVersion is a positive safe integer for immutable content revisions; schemaVersion versions the envelope. A revision never mutates an earlier pinned version. Revision writes remain unavailable without an authoritative backend.
-- Unknown schema versions and unknown/missing fields are rejected. No implicit migration or silent defaulting occurs.
+- sourceClass is exactly official, personal, or owned_marketplace.
+- owner and namespace are separate opaque identifiers. Payload claims do not prove identity, ownership, namespace, license, or entitlement.
 
 ## Canonical envelope
 
 Exact root fields: format, schemaVersion, id, assetVersion, name, sourceClass, owner, namespace, license, dna, rig, dependencies.
 
-- id: lowercase ASCII [a-z0-9][a-z0-9_-]{0,63}.
+- id: lowercase ASCII [a-z0-9][a-z0-9_-]{0,63}, matching the existing M01-generated identity shape.
 - name: non-empty, at most 120 UTF-8 bytes.
-- sourceClass: official, personal, or owned_marketplace.
-- owner and namespace: separate non-empty opaque identifiers. Their claims and relationship are verified by trusted authority, not inferred from untrusted JSON.
-- license: exact {id,version,reference}; all are required and bounded by the existing parser envelope. No rights are inferred from these fields.
-- dependencies: up to 128 pinned references with exact {id,version,kind,namespace}; kind is an opaque descriptor, not a newly invented enum.
+- owner and namespace: non-empty opaque identifiers. URL, path, data URI, file/blob URI, and executable references are rejected. The trusted account/catalog/marketplace layer must supply and verify the real scope.
+- license: exact {id,version,reference}; these are opaque identifier/version/reference metadata only. They do not grant use, modify, duplicate/fork, or redistribute rights. No license-scope authority is wired in V7-1; access remains denied.
+- dependencies: up to 128 pinned references with exact {id,version,kind,namespace}; kind is an opaque descriptor, not a newly invented enum. Duplicate and self references are rejected.
 
-DNA has exact fields silhouette, proportions, anatomy, face, clothingAccessories, palette, personality, actingStyle, poses, expressions, references. Descriptors are bounded non-empty strings. proportions has exact headToBody, torsoToLegs, shoulderToHip, armToTorso fields; each is finite and positive, with no unratified numeric range. anatomy has hands, fingers, wrists as descriptive strings. Clothing/accessory, palette, poses, expressions, and references arrays use the existing M02 limit of 128 items. Palette requires at least one #RRGGBB value and canonical output uppercases hex. Each reference has exact kind, id, mimeType, sha256 fields; MIME must be syntactically type/subtype and SHA-256 is 64 lowercase hex. No raw media, executable content, or arbitrary URL fetch is part of DNA.
+DNA has exact fields silhouette, proportions, anatomy, face, clothingAccessories, palette, personality, actingStyle, poses, expressions, references. Descriptors are bounded non-empty strings and reject URL/path/executable references. proportions has exact headToBody, torsoToLegs, shoulderToHip, armToTorso fields; each is finite and positive. anatomy has hands, fingers, wrists as descriptive strings. clothingAccessories, palette, poses, expressions, and references arrays use the proposed 128-item cap. palette requires at least one #RRGGBB value and canonical output uppercases hex. Each reference has exact kind, id, mimeType, sha256 fields; kind is descriptive, MIME is limited to inert raster image/video types, and SHA-256 is 64 lowercase hex. No raw media, font, executable content, arbitrary URL/path, remote fetch, or file reference is part of DNA.
 
-rig has exact id, version, type, contractVersion, parameters fields. type and contractVersion remain opaque descriptors until a production rig enum/compatibility registry is ratified. version is a positive safe integer. parameters is a flat object of at most 128 safe keys with finite number, boolean, or bounded string values. This is metadata only; it does not instantiate a rig or renderer. Dependency kind is also an opaque descriptor. validateDependencyGraph(nodes) requires a complete caller-supplied graph and rejects duplicate nodes/edges, missing dependencies, self edges, and cycles. A single valid asset does not prove an external dependency exists.
+### NO NOSE invariant
 
-## Strict parsing and deterministic validation
+The face object has exactly eyes, eyebrows, mouth, and expressionNotes. There is no nose field; unknown face keys are rejected. Explicit nose/nostril/nasal/snout/muzzle/beak descriptors and nose-like rig parameter keys are rejected. This structural/textual guard is not visual proof: noNoseStatus returns REVIEW_REQUIRED for every accepted asset. Visual/rig verification remains a later QA gate; V7-1 does not claim visual NO NOSE PASS.
+
+### Rig and dependency descriptors
+
+rig has exact id, version, type, contractVersion, parameters fields. type and contractVersion are opaque descriptors because no production rig enum/compatibility registry is ratified. version is a positive safe integer. parameters is a flat object with at most 128 safe keys and finite number, boolean, or bounded string values. This is metadata only; it does not instantiate a rig or renderer. Supported rig compatibility remains unverified until a trusted registry/actual rig exists.
+
+validateDependencyGraph(nodes) requires a complete caller-supplied graph and rejects duplicate nodes/edges, missing dependencies, self edges, cycles, and the proposed aggregate edge cap. A structurally valid single asset does not prove that an external dependency exists.
+
+## Strict parsing and proposed resource envelope
 
 M20 exposes parse(raw), validate(value), and serialize(value).
 - parse rejects BOM, malformed/trailing JSON, duplicate keys (including escaped-equivalent keys), __proto__, prototype, constructor, invalid Unicode, non-finite/non-canonical numbers, unsupported schema, unknown/missing fields, and complexity violations.
-- validate rejects non-plain objects, accessors, symbol properties, sparse/extended arrays, cyclic values, non-JSON values, unsafe keys, and bounds violations.
-- Resource limits deliberately reuse the existing M02/Style Studio parser envelope: 327,680 UTF-8 bytes raw; depth 8; 2,048 nodes; 327,680 UTF-8 bytes per string (also bounded by raw size); 128 items per array; 128 rig parameter keys; 128 project character refs; 128 character/style pairs; 128 dependency graph nodes. These are parser/resource bounds, not product quotas.
+- validate rejects non-plain objects, accessors, symbol properties, sparse/extended arrays, cyclic values, non-JSON values, unsafe keys, URL/path/executable references, and bounds violations.
+- Robert's proposal (OPEN / NOT RATIFIED): raw JSON 262,144 UTF-8 bytes; depth 8; 2,048 value nodes; 16,384 UTF-8 bytes per string; 131,072 aggregate UTF-8 bytes across strings/keys; 128 members per object; 128 items per array; 128 rig parameters; 128 direct dependencies; 128 project character refs; 128 character/style pairs; 128 dependency graph nodes; 512 aggregate dependency edges.
+- Rationale: DNA contains descriptors and opaque references only, never binary media; raw and aggregate text budgets cap memory; depth/node/member/array/edge budgets bound parser and graph work. These are proposed safety bounds, not quotas and not approved until Scans/Jarit/Firman ratify. The tests exercise N-1/N/N+1 for raw bytes, depth, nodes, string, aggregate string, object members, arrays, graph vertices and graph edges.
 - Canonical output uses fixed field order, sorted dependency references and rig parameter keys, and immutable normalized asset data. Invalid input is rejected, never silently repaired.
 
 ## Style separation and composition
@@ -38,24 +47,25 @@ Character DNA has no style/styleProfile field or embedded Style DNA. Existing St
 
 Official style IDs already encode catalog revisions (for example livingtoon-classic@2). Personal Style Studio IDs remain opaque; V7-1 does not invent custom-style revision semantics or change the SS1 schema. Multiple pair records represent many-to-many composition: one character may use multiple styles and one style may be referenced by multiple characters.
 
-## Project pinning
+## Project pinning and M02 v4
 
-When V7 data is present, a project carries both characterRefs and characterStylePairs.
-- characterRefs are immutable framecraft.character-ref records pinning id, assetVersion, schemaVersion, sourceClass, owner/namespace scope, rig version/contract, and dependency references. DNA payload/media is not duplicated in the project.
+M20 is loaded after M01 and before M02/M03. M02 is explicitly bumped to v4 and owns the project round-trip bridge: normalize preserves characterRefs/characterStylePairs, and packLocalProject preserves the same canonical fields. serializeProject uses packLocalProject. Legacy projects with neither Character DNA field remain unchanged; if either V7 array is present, both must be present and valid. M03 is not modified.
+
+- characterRefs are immutable framecraft.character-ref records pinning id, assetVersion, schemaVersion, sourceClass, owner/namespace claims, rig version/contract, and dependency references. DNA payload/media is not duplicated in the project.
 - characterStylePairs reference an exact character ID/version and a separate style reference.
-- addCharacterReference and addStylePair are pure copy-on-write helpers. Validation rejects duplicate character IDs/pairs, dangling refs, and version mismatches. resolveProjectReference never silently substitutes a newer version; it reports unavailable, missing, or version-mismatch unless the exact pinned version is supplied.
-- M20 wraps existing M02 normalize, packLocalProject, and serializeProject boundaries. Legacy projects with neither Character DNA field remain unchanged. If either V7 array is present, both must be present and valid. Existing M03 project autosave/backup is local project data only, not Character DNA account storage or a server save.
+- addCharacterReference and addStylePair are pure copy-on-write helpers. Validation rejects duplicate character IDs/pairs, dangling refs, and version mismatches. resolveProjectReference never silently substitutes a newer version; it reports unavailable, missing, version-mismatch, or resolved-unverified. Resolved-unverified is not permission to use.
+- Existing M03 project autosave/backup is local project data only, not Character DNA account storage or a server save.
 
 ## Source class, authority, and backend
 
-- official assets are read/use-only; mutation is denied. Official owner/namespace must be verified by the trusted catalog.
-- personal assets require an authoritative owner and namespace match for read/use/write. A payload claim is not proof of ownership.
-- owned_marketplace assets require authoritative owner, entitlement, and permitted license-action verification. V7-1 has no marketplace, purchase, entitlement, or license service.
-- authorize is a pure policy helper and denies by default without a verified trusted context. It is not authentication or a server substitute; no Character DNA authority is wired in this release.
-- server.status is "belum tersedia". server.save/load/upload/generate/enqueue/revise/remove throw CHARACTER_BACKEND_UNAVAILABLE. No Character DNA record is written to localStorage, IndexedDB, network, or simulated service. Only pinned project-reference metadata may pass through the existing local project path. No UI is added in V7-1.
+- official assets are intended read/use-only; mutation is denied. The official catalog must verify owner/namespace.
+- personal assets require authoritative owner and namespace match for read/use/write.
+- owned_marketplace assets require authoritative owner, entitlement, and permitted license-action verification.
+- No trusted account/catalog/marketplace authority exists in V7-1. authorize therefore denies every action, including read/use, regardless of caller-supplied context. This is deliberately fail-closed.
+- server.status is "belum tersedia". server.save/load/upload/generate/enqueue/revise/remove throw CHARACTER_BACKEND_UNAVAILABLE. No Character DNA record is written to localStorage, IndexedDB, network, or a simulated service. Only pinned project-reference metadata may pass through the existing M03 local project path.
 
 ## Tests and non-goals
 
-node --test tests/v7_1_character_model.test.js covers canonical parse/serialize, style separation, a 2×3 composition matrix without mutation, strict invalid-input rejection, dependency graph failures, project pinning/legacy compatibility, exact-version resolution, owner/official/marketplace gates, backend fail-closed actions, and project-boundary wrappers. These are model/unit tests, not browser acceptance, visual NO NOSE, production ownership/entitlement, rig rendering, or backend transaction evidence.
+qa/v7-1/character-dna/character-model.test.js covers canonical parse/serialize, style separation, a 2×3 composition matrix without mutation, strict invalid-input rejection, NO NOSE structural guard and REVIEW_REQUIRED status, proposed resource-boundary N-1/N/N+1, dependency graph failures, project pinning/legacy compatibility, exact-version resolution, default-deny authority, backend fail-closed actions, and M02 v4 project-boundary integration. Passing these unit tests does not ratify the proposed limits or prove browser UI, visual NO NOSE, production ownership/entitlement, rig rendering, or backend transactions.
 
 Out of scope: Character Studio UI, prompt generation, AI/provider, preview/render/rig engine, multi-character picker/scene assignment, compatibility adaptation, upload/library UI, marketplace, billing, payment, 3D, and V7-2 through V7-7.

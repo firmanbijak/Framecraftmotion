@@ -2,28 +2,6 @@
 const api = factory();
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 root.FramecraftCharacterDNA = api;
-if (typeof normalize === 'function' && typeof packLocalProject === 'function' && typeof serializeProject === 'function') {
-const originalNormalize = normalize;
-normalize = function (input) {
-const project = originalNormalize(input);
-const contract = api.normalizeProjectContract(input);
-if (contract) {
-project.characterRefs = contract.characterRefs;
-project.characterStylePairs = contract.characterStylePairs;
-}
-return project;
-};
-const originalPack = packLocalProject;
-packLocalProject = function (input) {
-api.validateProjectContract(input);
-return originalPack(input);
-};
-const originalSerialize = serializeProject;
-serializeProject = function (input) {
-api.validateProjectContract(input);
-return originalSerialize(input);
-};
-}
 })(globalThis, function () {
 'use strict';
 const FORMAT = 'framecraft.character';
@@ -32,20 +10,26 @@ const REF_FORMAT = 'framecraft.character-ref';
 const STYLE_REF_FORMAT = 'framecraft.style-ref';
 const PAIR_FORMAT = 'framecraft.character-style-pair';
 const LIMITS = Object.freeze({
-rawBytes: 327680,
+status: 'PROPOSED_NOT_RATIFIED',
+rawBytes: 262144,
 depth: 8,
 nodes: 2048,
-stringBytes: 327680,
+stringBytes: 16384,
+aggregateStringBytes: 131072,
+objectMembers: 128,
 arrayItems: 128,
+rigParameters: 128,
 dependencies: 128,
 projectCharacters: 128,
 projectPairs: 128,
-graphNodes: 128
+graphNodes: 128,
+graphEdges: 512
 });
 const BAD_KEYS = new Set(['__proto__', 'prototype', 'constructor']);
 const ASSET_ID = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 const STYLE_ID = /^[a-z0-9][a-z0-9_-]{0,63}(?:@[1-9][0-9]*)?$/;
 const HEX = /^#[0-9a-fA-F]{6}$/;
+const NOSE_TERMS = /\b(?:nose|nostril|nasal|snout|muzzle|beak)\b/i;
 function fail(message, code = 'CHARACTER_DNA_INVALID') {
 const error = new Error('Character DNA: ' + message);
 error.code = code;
@@ -69,6 +53,7 @@ if (raw.charCodeAt(0) === 0xfeff) fail('UTF-8 BOM is not accepted');
 let source = raw;
 let index = 0;
 let nodes = 0;
+let aggregateStringBytes = 0;
 const stringToken = /"(?:[^"\\\u0000-\u001f]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*"/y;
 const numberToken = /-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/y;
 function whitespace() {
@@ -80,7 +65,10 @@ const match = stringToken.exec(source);
 if (!match) fail('malformed JSON string');
 index = stringToken.lastIndex;
 const value = JSON.parse(match[0]);
-if (utf8Bytes(value) > LIMITS.stringBytes) fail('string limit exceeded');
+const size = utf8Bytes(value);
+if (size > LIMITS.stringBytes) fail('string limit exceeded');
+aggregateStringBytes += size;
+if (aggregateStringBytes > LIMITS.aggregateStringBytes) fail('aggregate string limit exceeded');
 return value;
 }
 function readValue(depth) {
@@ -92,10 +80,12 @@ index++;
 whitespace();
 const object = Object.create(null);
 const seen = new Set();
+let members = 0;
 if (source[index] === '}') { index++; return object; }
 for (;;) {
 whitespace();
 const key = readString();
+if (++members > LIMITS.objectMembers) fail('object member limit exceeded');
 if (BAD_KEYS.has(key) || seen.has(key)) fail('duplicate or unsafe object key');
 seen.add(key);
 whitespace();
@@ -138,11 +128,14 @@ whitespace();
 if (index !== source.length) fail('trailing JSON content');
 return result;
 }
-function cloneJSON(value, state = { nodes: 0, seen: new WeakSet() }, depth = 1) {
+function cloneJSON(value, state = { nodes: 0, stringBytes: 0, seen: new WeakSet() }, depth = 1) {
 if (depth > LIMITS.depth || ++state.nodes > LIMITS.nodes) fail('object complexity limit exceeded');
 if (value === null || typeof value === 'boolean') return value;
 if (typeof value === 'string') {
-if (utf8Bytes(value) > LIMITS.stringBytes) fail('string limit exceeded');
+const size = utf8Bytes(value);
+if (size > LIMITS.stringBytes) fail('string limit exceeded');
+state.stringBytes += size;
+if (state.stringBytes > LIMITS.aggregateStringBytes) fail('aggregate string limit exceeded');
 return value;
 }
 if (typeof value === 'number') {
@@ -162,8 +155,13 @@ output = value.map(item => cloneJSON(item, state, depth + 1));
 const prototype = Object.getPrototypeOf(value);
 if (prototype !== Object.prototype && prototype !== null) fail('non-plain object rejected');
 if (Object.getOwnPropertySymbols(value).length) fail('symbol property rejected');
+const objectKeys = Object.keys(value);
+if (objectKeys.length > LIMITS.objectMembers) fail('object member limit exceeded');
 output = Object.create(null);
-for (const key of Object.keys(value)) {
+for (const key of objectKeys) {
+const keySize = utf8Bytes(key);
+state.stringBytes += keySize;
+if (keySize > LIMITS.stringBytes || state.stringBytes > LIMITS.aggregateStringBytes) fail('aggregate string limit exceeded');
 if (BAD_KEYS.has(key)) fail('unsafe object key rejected');
 const descriptor = Object.getOwnPropertyDescriptor(value, key);
 if (!descriptor || !descriptor.enumerable || !Object.hasOwn(descriptor, 'value')) fail('accessor or hidden property rejected');
@@ -187,6 +185,11 @@ fail(label + ' is invalid');
 }
 return value;
 }
+function descriptor(value, label, allowEmpty = false) {
+const result = text(value, LIMITS.stringBytes, label, allowEmpty);
+if (/(?:https?:|javascript:|data:|file:|blob:|\\|\/\/|<\/?[a-z][^>]*>|(?:^|\s)on[a-z]+\s*=)/i.test(result)) fail(label + ' must not contain URL/path, markup, or executable references');
+return result;
+}
 function id(value, label = 'id') {
 if (typeof value !== 'string' || !ASSET_ID.test(value) || BAD_KEYS.has(value)) fail(label + ' is invalid');
 return value;
@@ -195,7 +198,12 @@ function version(value, label = 'version') {
 if (!Number.isSafeInteger(value) || value < 1) fail(label + ' must be a positive safe integer');
 return value;
 }
-function namespace(value) { return text(value, LIMITS.rawBytes, 'namespace'); }
+function opaqueReference(value, label) {
+const result = text(value, LIMITS.stringBytes, label);
+if (!/^[a-z0-9][a-z0-9._:-]*$/i.test(result) || /(?:https?:|javascript:|data:|file:|blob:|\\|\/\/)/i.test(result)) fail(label + ' must be an opaque identifier, not a URL or path');
+return result;
+}
+function namespace(value) { return opaqueReference(value, 'namespace'); }
 function list(value, max, label, mapper) {
 if (!Array.isArray(value) || value.length > max) fail(label + ' must be an array within its limit');
 return value.map(mapper);
@@ -207,13 +215,13 @@ Object.freeze(value);
 }
 return value;
 }
-function normalizeOwner(value) { return text(value, LIMITS.rawBytes, 'owner'); }
+function normalizeOwner(value) { return opaqueReference(value, 'owner'); }
 function normalizeLicense(value) {
 shape(value, ['id', 'version', 'reference'], 'license');
 return {
-id: text(value.id, LIMITS.rawBytes, 'license id'),
-version: text(value.version, LIMITS.rawBytes, 'license version'),
-reference: text(value.reference, LIMITS.rawBytes, 'license reference')
+id: opaqueReference(value.id, 'license id'),
+version: opaqueReference(value.version, 'license version'),
+reference: opaqueReference(value.reference, 'license reference')
 };
 }
 function normalizeProportions(value) {
@@ -227,19 +235,32 @@ result[key] = number;
 }
 return result;
 }
+function noNoseText(value, label) {
+if (NOSE_TERMS.test(value)) fail('NO NOSE invariant: forbidden face feature descriptor in ' + label, 'CHARACTER_DNA_NO_NOSE');
+return value;
+}
+function normalizeFace(value) {
+shape(value, ['eyes', 'eyebrows', 'mouth', 'expressionNotes'], 'DNA face');
+return {
+eyes: noNoseText(descriptor(value.eyes, 'face eyes'), 'face.eyes'),
+eyebrows: noNoseText(descriptor(value.eyebrows, 'face eyebrows'), 'face.eyebrows'),
+mouth: noNoseText(descriptor(value.mouth, 'face mouth'), 'face.mouth'),
+expressionNotes: noNoseText(descriptor(value.expressionNotes, 'face expression notes', true), 'face.expressionNotes')
+};
+}
 function normalizeAnatomy(value) {
 shape(value, ['hands', 'fingers', 'wrists'], 'DNA anatomy');
 return {
-hands: text(value.hands, LIMITS.rawBytes, 'hands descriptor'),
-fingers: text(value.fingers, LIMITS.rawBytes, 'fingers descriptor'),
-wrists: text(value.wrists, LIMITS.rawBytes, 'wrists descriptor')
+hands: noNoseText(descriptor(value.hands, 'hands descriptor'), 'anatomy.hands'),
+fingers: noNoseText(descriptor(value.fingers, 'fingers descriptor'), 'anatomy.fingers'),
+wrists: noNoseText(descriptor(value.wrists, 'wrists descriptor'), 'anatomy.wrists')
 };
 }
 function normalizeReference(value) {
 shape(value, ['kind', 'id', 'mimeType', 'sha256'], 'DNA reference metadata');
-const kind = text(value.kind, LIMITS.rawBytes, 'reference kind');
+const kind = noNoseText(descriptor(value.kind, 'reference kind'), 'reference.kind');
 const refId = id(value.id, 'reference id');
-if (typeof value.mimeType !== 'string' || !/^[a-z0-9.+-]+\/[a-z0-9.+-]+$/i.test(value.mimeType)) fail('reference MIME type is invalid');
+if (typeof value.mimeType !== 'string' || !/^(?:image\/(?:jpeg|png|webp)|video\/(?:mp4|webm))$/i.test(value.mimeType)) fail('reference MIME type is not an approved inert media type');
 if (typeof value.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(value.sha256)) fail('reference SHA-256 is invalid');
 return { kind, id: refId, mimeType: value.mimeType.toLowerCase(), sha256: value.sha256 };
 }
@@ -251,40 +272,40 @@ return color.toUpperCase();
 });
 if (palette.length < 1) fail('palette must contain at least one color');
 return {
-silhouette: text(value.silhouette, LIMITS.rawBytes, 'silhouette'),
+silhouette: noNoseText(descriptor(value.silhouette, 'silhouette'), 'silhouette'),
 proportions: normalizeProportions(value.proportions),
 anatomy: normalizeAnatomy(value.anatomy),
-face: text(value.face, LIMITS.rawBytes, 'face descriptor'),
-clothingAccessories: list(value.clothingAccessories, LIMITS.arrayItems, 'clothingAccessories', item => text(item, LIMITS.rawBytes, 'clothing/accessory')),
+face: normalizeFace(value.face),
+clothingAccessories: list(value.clothingAccessories, LIMITS.arrayItems, 'clothingAccessories', item => noNoseText(descriptor(item, 'clothing/accessory'), 'clothingAccessories')),
 palette,
-personality: text(value.personality, LIMITS.rawBytes, 'personality'),
-actingStyle: text(value.actingStyle, LIMITS.rawBytes, 'actingStyle'),
-poses: list(value.poses, LIMITS.arrayItems, 'poses', item => text(item, LIMITS.rawBytes, 'pose descriptor')),
-expressions: list(value.expressions, LIMITS.arrayItems, 'expressions', item => text(item, LIMITS.rawBytes, 'expression descriptor')),
+personality: noNoseText(descriptor(value.personality, 'personality'), 'personality'),
+actingStyle: noNoseText(descriptor(value.actingStyle, 'actingStyle'), 'actingStyle'),
+poses: list(value.poses, LIMITS.arrayItems, 'poses', item => noNoseText(descriptor(item, 'pose descriptor'), 'poses')),
+expressions: list(value.expressions, LIMITS.arrayItems, 'expressions', item => noNoseText(descriptor(item, 'expression descriptor'), 'expressions')),
 references: list(value.references, LIMITS.arrayItems, 'references', normalizeReference)
 };
 }
 function normalizeRig(value) {
 shape(value, ['id', 'version', 'type', 'contractVersion', 'parameters'], 'rig');
 const parameters = value.parameters;
-if (!parameters || typeof parameters !== 'object' || Array.isArray(parameters) || Object.keys(parameters).length > LIMITS.arrayItems) fail('rig parameters must be a bounded object');
+if (!parameters || typeof parameters !== 'object' || Array.isArray(parameters) || Object.keys(parameters).length > LIMITS.rigParameters) fail('rig parameters must be a bounded object');
 const normalized = Object.create(null);
 for (const key of Object.keys(parameters).sort()) {
-if (BAD_KEYS.has(key) || utf8Bytes(key) > LIMITS.stringBytes || !key.trim()) fail('rig parameter key is invalid');
+if (BAD_KEYS.has(key) || utf8Bytes(key) > LIMITS.stringBytes || !key.trim() || /(?:^|[_-])(?:nose|nostril|nasal|snout|muzzle|beak)(?:$|[_-])/i.test(key)) fail('rig parameter key is invalid');
 const item = parameters[key];
-if (typeof item === 'string') normalized[key] = text(item, LIMITS.rawBytes, 'rig parameter', true);
+if (typeof item === 'string') normalized[key] = noNoseText(descriptor(item, 'rig parameter', true), 'rig.parameters');
 else if (typeof item === 'boolean') normalized[key] = item;
 else if (typeof item === 'number' && Number.isFinite(item) && !Object.is(item, -0)) normalized[key] = item;
 else fail('rig parameter value is invalid');
 }
-return { id: id(value.id, 'rig id'), version: version(value.version, 'rig version'), type: text(value.type, LIMITS.rawBytes, 'rig type'), contractVersion: text(value.contractVersion, LIMITS.rawBytes, 'rig contractVersion'), parameters: normalized };
+return { id: id(value.id, 'rig id'), version: version(value.version, 'rig version'), type: noNoseText(descriptor(value.type, 'rig type'), 'rig.type'), contractVersion: noNoseText(descriptor(value.contractVersion, 'rig contractVersion'), 'rig.contractVersion'), parameters: normalized };
 }
 function normalizeDependency(value, self) {
 shape(value, ['id', 'version', 'kind', 'namespace'], 'dependency');
 const result = {
 id: id(value.id, 'dependency id'),
 version: version(value.version, 'dependency version'),
-kind: text(value.kind, LIMITS.rawBytes, 'dependency kind'),
+kind: noNoseText(descriptor(value.kind, 'dependency kind'), 'dependency.kind'),
 namespace: namespace(value.namespace)
 };
 if (self && result.id === self.id && result.version === self.version && result.namespace === self.namespace) fail('self dependency is not allowed');
@@ -315,7 +336,7 @@ format: FORMAT,
 schemaVersion: SCHEMA_VERSION,
 id: assetId,
 assetVersion,
-name: text(value.name, 120, 'name'),
+name: (function(){const v=text(value.name,120,'name');if(/(?:https?:|javascript:|data:|file:|blob:|\\|\/\/|<\/?[a-z][^>]*>)/i.test(v))fail('name contains URL/path/markup');return v;})(),
 sourceClass,
 owner,
 namespace: ns,
@@ -439,10 +460,13 @@ return { ...project, characterRefs: current.characterRefs.slice(), characterStyl
 function validateDependencyGraph(nodes) {
 if (!Array.isArray(nodes) || nodes.length > LIMITS.graphNodes) fail('dependency graph node limit exceeded');
 const map = new Map();
+let totalEdges = 0;
 const normalized = nodes.map(node => {
 const copy = cloneJSON(node);
 shape(copy, ['id', 'version', 'namespace', 'dependencies'], 'dependency graph node');
 const entry = { id: id(copy.id), version: version(copy.version), namespace: namespace(copy.namespace), dependencies: list(copy.dependencies, LIMITS.dependencies, 'graph dependencies', dep => normalizeDependency(dep)) };
+totalEdges += entry.dependencies.length;
+if (totalEdges > LIMITS.graphEdges) fail('dependency graph edge limit exceeded');
 const key = dependencyKey({ id: entry.id, version: entry.version, namespace: entry.namespace });
 if (map.has(key)) fail('duplicate dependency graph node');
 const seenDependencies = new Set();
@@ -472,26 +496,14 @@ state.set(key, 2);
 for (const node of normalized) visit(node);
 return deepFreeze(normalized);
 }
-function authorize(asset, action, trustedContext = null) {
-const normalized = normalizeAsset(asset);
+function authorize(asset, action) {
+normalizeAsset(asset);
 if (!['read', 'use', 'modify', 'revise', 'delete'].includes(action)) fail('authorization action is invalid');
-if (!trustedContext || trustedContext.verified !== true) {
-return { allowed: false, status: 'authority-unavailable', reason: 'Owner/entitlement authority belum tersedia.' };
+return { allowed: false, status: 'authority-unavailable', reason: 'V7-1 tidak memiliki trusted owner/catalog/entitlement authority; semua akses aset ditahan.' };
 }
-if (normalized.sourceClass === 'official') {
-const allowed = trustedContext.officialCatalogVerified === true && trustedContext.ownerId === normalized.owner && trustedContext.namespace === normalized.namespace && (action === 'read' || action === 'use');
-return { allowed, status: allowed ? 'authorized-read-use-only' : 'denied', reason: allowed ? 'Official asset read/use only.' : 'Official asset immutable; mutation denied.' };
-}
-if (trustedContext.ownerId !== normalized.owner || trustedContext.namespace !== normalized.namespace) {
-return { allowed: false, status: 'owner-mismatch', reason: 'Owner context tidak cocok.' };
-}
-if (normalized.sourceClass === 'personal') {
-const allowed = action === 'read' || action === 'use' || Array.isArray(trustedContext.permissions) && trustedContext.permissions.includes(action);
-return { allowed, status: allowed ? 'authorized-owner' : 'denied', reason: allowed ? 'Owner-scoped action.' : 'Permission tidak diberikan oleh authority.' };
-}
-const entitlement = trustedContext.entitlementVerified === true;
-const allowed = entitlement && (action === 'read' || action === 'use' || Array.isArray(trustedContext.licenseActions) && trustedContext.licenseActions.includes(action));
-return { allowed, status: allowed ? 'authorized-entitlement' : 'entitlement-unverified', reason: allowed ? 'Entitlement dan tindakan diotorisasi.' : 'Entitlement/license action belum dapat diverifikasi.' };
+function noNoseStatus(asset) {
+normalizeAsset(asset);
+return { status: 'REVIEW_REQUIRED', reason: 'Field face tidak menyediakan nose; descriptor eksplisit nose ditolak. Verifikasi visual/rig belum tersedia pada V7-1.' };
 }
 function resolveProjectReference(reference, resolver) {
 const ref = normalizeCharacterReference(reference);
@@ -502,11 +514,11 @@ const asset = normalizeAsset(raw);
 if (asset.id !== ref.id || asset.assetVersion !== ref.assetVersion || asset.namespace !== ref.namespace) {
 return { status: 'version-mismatch', reason: 'Pinned Character DNA version tidak cocok; tidak ada penggantian otomatis.' };
 }
-return { status: 'resolved', asset };
+return { status: 'resolved-unverified', asset, reason: 'Pinned version ditemukan oleh resolver; owner/entitlement authority belum diverifikasi.' };
 }
 function newAssetId() {
-const generated = typeof uid === 'function' ? uid() : (globalThis.crypto && typeof globalThis.crypto.randomUUID === 'function' ? globalThis.crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now());
-const value = String(generated).toLowerCase();
+if (typeof uid !== 'function') fail('M01 uid helper unavailable; no weak fallback is permitted', 'CHARACTER_ID_UNAVAILABLE');
+const value = String(uid()).toLowerCase();
 if (!ASSET_ID.test(value)) fail('application ID generator returned an unsupported identity', 'CHARACTER_ID_UNAVAILABLE');
 return value;
 }
@@ -529,6 +541,7 @@ return Object.freeze({
 format: FORMAT,
 schemaVersion: SCHEMA_VERSION,
 limits: LIMITS,
+limitsStatus: LIMITS.status,
 parse(raw) { return normalizeAsset(strictJSON(raw)); },
 validate(value) { return normalizeAsset(value); },
 serialize(value) { return JSON.stringify(normalizeAsset(value)); },
@@ -543,6 +556,7 @@ addCharacterReference,
 addStylePair,
 validateDependencyGraph,
 authorize,
+noNoseStatus,
 resolveProjectReference,
 server
 });
