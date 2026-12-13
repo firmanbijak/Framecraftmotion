@@ -762,6 +762,33 @@ test('V72-18c failed revalidation leaves a previously accepted candidate stale',
   assert.equal(rejected.visualStatus, 'REVIEW_REQUIRED');
 });
 
+test('V72-18d a throwing NO NOSE verifier during revalidation leaves the prior candidate stale', () => {
+  let visualChecks = 0;
+  const model = Object.assign({}, DNA, {
+    noNoseStatus() {
+      visualChecks++;
+      if (visualChecks === 1) return { status: 'REVIEW_REQUIRED' };
+      throw new Error('M20 status unavailable');
+    }
+  });
+  const s = session(model);
+  s.setRawResponse(raw(asset('char_throwing_visual_status')));
+
+  const accepted = s.validate();
+  assert.equal(accepted.candidateCurrent, true);
+  assert.ok(accepted.candidateSummary);
+
+  assert.throws(() => s.validate(), /M20 status unavailable/);
+  const rejected = s.getState();
+  assert.equal(visualChecks, 2);
+  assert.equal(rejected.status, 'INVALID');
+  assert.ok(rejected.candidateSummary, 'retain the accepted candidate only as stale context');
+  assert.equal(rejected.candidateCurrent, false, 'a thrown NO NOSE check must revoke current status');
+  assert.equal(rejected.canCommit, false);
+  assert.equal(rejected.visualStatus, 'REVIEW_REQUIRED');
+  assert.ok(rejected.error.length <= 240);
+});
+
 test('V72-19 parser errors are bounded before display and do not expose a raw payload', () => {
   const model = { parse() { throw new Error('x'.repeat(600)); }, noNoseStatus() {}, limits: DNA.limits, limitsStatus: DNA.limitsStatus };
   const s = session(model);
