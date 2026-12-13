@@ -381,7 +381,7 @@
   }
   function m20AuthorityDiagnostic() {
     return M20_AVAILABLE
-      ? 'Current M20 authorize() denies read/use/modify/revise/delete.'
+      ? 'M20 contract is present; status() and commitImport() do not evaluate per-asset authorization; trusted owner/license authority remains unestablished.'
       : 'M20 Character DNA contract is unavailable or malformed; no asset authority can be established.';
   }
   function commitImport() {

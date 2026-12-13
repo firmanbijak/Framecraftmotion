@@ -562,7 +562,7 @@ test('shares truthful M20 authority diagnostics between status and disabled comm
     presentCommit.blockers.find(item => item.code === 'M20_AUTHORITY_UNAVAILABLE').reason,
     presentReason
   );
-  assert.equal(presentReason, 'Current M20 authorize() denies read/use/modify/revise/delete.');
+  assert.equal(presentReason, 'M20 contract is present; status() and commitImport() do not evaluate per-asset authorization; trusted owner/license authority remains unestablished.');
   assert.equal(presentCommit.status, 'BLOCKED');
   assert.equal(presentCommit.writesPerformed, false);
 
@@ -594,6 +594,37 @@ test('shares truthful M20 authority diagnostics between status and disabled comm
   assert.equal(unavailableStatus.capabilities.inspectPackage, false);
   assert.equal(unavailableCommit.status, 'BLOCKED');
   assert.equal(unavailableCommit.writesPerformed, false);
+});
+
+test('does not infer per-asset denial from M20 contract presence alone', async () => {
+  let authorizeCalls = 0;
+  const presentButUnverified = isolatedPortability(
+    isolatedNoNoseStatus,
+    () => {
+      authorizeCalls += 1;
+      return Object.assign(Object.create(null), {
+        allowed: true, status: 'allowed', reason: 'test-only optimistic response'
+      });
+    }
+  );
+  const status = presentButUnverified.status();
+  const commit = presentButUnverified.commitImport({ status: 'READY' }, true);
+  const expectedReason = 'M20 contract is present; status() and commitImport() do not evaluate per-asset authorization; trusted owner/license authority remains unestablished.';
+  const statusReason = status.blockers.find(item => item.code === 'M20_AUTHORITY_UNAVAILABLE').reason;
+  const commitReason = commit.blockers.find(item => item.code === 'M20_AUTHORITY_UNAVAILABLE').reason;
+
+  assert.equal(statusReason, expectedReason);
+  assert.equal(commitReason, expectedReason);
+  assert.equal(authorizeCalls, 0);
+  assert.equal(status.capabilities.commitImport, false);
+  assert.equal(commit.status, 'BLOCKED');
+  assert.equal(commit.writesPerformed, false);
+
+  const preflight = await presentButUnverified.preflightImport(validPackage());
+  assert.equal(preflight.status, 'BLOCKED');
+  assert.equal(preflight.authorization, 'UNAVAILABLE');
+  assert.equal(preflight.writesPerformed, false);
+  assert.equal(authorizeCalls, 1);
 });
 
 test('rejects oversized packages before invoking or allocating through TextEncoder', async () => {

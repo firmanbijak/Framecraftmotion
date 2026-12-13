@@ -1,6 +1,6 @@
 # V7-6 M25 Character Portability — bounded implementation slice
 
-Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v30 shared truthful M20 authority diagnostics).
+Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v31 contract-presence versus per-asset authorization boundary).
 
 ## Baseline and implementation
 
@@ -237,3 +237,11 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - When the canonical M20 contract is present, the blocker describes its current deny-only authority state. When M20 is missing or malformed, both reports identify the contract as unavailable instead of claiming that M20 denied an action.
 - Regression coverage compares both reports for present and unavailable M20 states, including a no-write assertion for the blocked commit API.
 - Import commit remains unconditionally `BLOCKED`; this reporting correction grants no owner/license authority and enables no export, dependency resolution, persistence or lifecycle writes. NO NOSE remains `REVIEW_REQUIRED`.
+
+
+## M25 v31 contract-presence versus per-asset authorization boundary
+
+- A structurally present M20 contract is not, by itself, evidence that a particular asset/action was denied or authorized.
+- `status()` and disabled `commitImport()` have no trusted per-asset authorization context; their shared diagnostic now states that authorization is not evaluated on those paths and that owner/license authority remains unestablished.
+- Only import preflight evaluates the canonical M20 authorization tuple for the parsed asset. Allow-shaped, malformed, accessor-backed, proxy-backed or thrown reports remain `UNAVAILABLE` and fail closed.
+- `commitImport()` remains unconditionally `BLOCKED` with `writesPerformed:false`. No authority, export, persistence or lifecycle write capability is added; NO NOSE remains `REVIEW_REQUIRED`.
