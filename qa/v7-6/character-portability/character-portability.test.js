@@ -1,4 +1,5 @@
 'use strict';
+// M25 QA v63: capture TextEncoder without invoking mutable host accessors.
 // M25 QA v62: wrapper-scope M20 data-contract regression.
 // M25 QA v59: post-init reflection and collection intrinsic poisoning regressions.
 const test = require('node:test');
@@ -29,10 +30,10 @@ if (!trustedCryptoDescriptor || !Object.hasOwn(trustedCryptoDescriptor, 'value')
 const dna = require('../../../js/character-model.js');
 const portability = require('../../../js/character-portability.js');
 const portabilitySource = fs.readFileSync(require.resolve('../../../js/character-portability.js'), 'utf8');
-function isolatedPortability(noNoseStatus = isolatedNoNoseStatus, authorize = isolatedAuthorize, overrides = {}, cryptoObject = globalThis.crypto) {
+function isolatedPortability(noNoseStatus = isolatedNoNoseStatus, authorize = isolatedAuthorize, overrides = {}, cryptoObject = globalThis.crypto, textEncoder = globalThis.TextEncoder) {
   const sandbox = vm.createContext({
     module: { exports: {} },
-    TextEncoder: globalThis.TextEncoder,
+    TextEncoder: textEncoder,
     Uint8Array: globalThis.Uint8Array,
     ArrayBuffer: globalThis.ArrayBuffer,
     crypto: cryptoObject,
@@ -324,9 +325,10 @@ test('rejects non-string input without side effects', async () => {
 });
 
 
-test('fails closed when the UTF-8 encoder is unavailable', async () => {
+test('fails closed when the UTF-8 encoder is unavailable at initialization', async () => {
   const raw = validPackage();
-  const result = await withoutGlobal('TextEncoder', () => portability.preflightImport(raw));
+  const isolated = isolatedPortability(isolatedNoNoseStatus, isolatedAuthorize, {}, globalThis.crypto, null);
+  const result = await isolated.preflightImport(raw);
   assert.equal(result.status, 'REJECTED');
   assert.equal(result.code, 'UTF8_ENCODER_UNAVAILABLE');
   assert.equal(result.writesPerformed, false);
@@ -517,7 +519,8 @@ test('fails closed when TextEncoder construction, encoding, or output is invalid
     class { encode() { return new Uint8Array(0); } }
   ];
   for (const Encoder of encoders) {
-    const result = await withGlobal('TextEncoder', Encoder, () => portability.preflightImport(raw));
+    const isolated = isolatedPortability(isolatedNoNoseStatus, isolatedAuthorize, {}, globalThis.crypto, Encoder);
+    const result = await isolated.preflightImport(raw);
     assert.equal(result.status, 'REJECTED');
     assert.equal(result.code, 'UTF8_ENCODER_UNAVAILABLE');
     assert.equal(result.writesPerformed, false);
@@ -543,9 +546,8 @@ test('rejects same-length forged UTF-8 encoder bytes before integrity verificati
     }
   }
 
-  const result = await withGlobal('TextEncoder', SameLengthForgedEncoder, () =>
-    portability.preflightImport(JSON.stringify(envelope))
-  );
+  const isolated = isolatedPortability(isolatedNoNoseStatus, isolatedAuthorize, {}, globalThis.crypto, SameLengthForgedEncoder);
+  const result = await isolated.preflightImport(JSON.stringify(envelope));
   assert.equal(result.status, 'REJECTED');
   assert.equal(result.code, 'UTF8_ENCODER_UNAVAILABLE');
   assert.equal(result.writesPerformed, false);
@@ -822,7 +824,8 @@ test('rejects oversized packages before invoking or allocating through TextEncod
     constructor() { encoderCalls += 1; throw new Error('encoder must not be constructed for oversized input'); }
   }
   const oversized = 'x'.repeat(dna.limits.rawBytes + 1);
-  const result = await withGlobal('TextEncoder', UnavailableEncoder, () => portability.preflightImport(oversized));
+  const isolated = isolatedPortability(isolatedNoNoseStatus, isolatedAuthorize, {}, globalThis.crypto, UnavailableEncoder);
+  const result = await isolated.preflightImport(oversized);
   assert.equal(result.status, 'REJECTED');
   assert.equal(result.code, 'PACKAGE_TOO_LARGE');
   assert.equal(result.writesPerformed, false);
@@ -851,10 +854,10 @@ test('bounds oversized M20 NO NOSE and authorization reasons without allocating 
     }
   }
 
-  const noNoseInspection = await withGlobal('TextEncoder', CountingTextEncoder, async () => {
-    const isolated = isolatedPortability(() => noNoseResult('REVIEW_REQUIRED', hugeReason));
-    return isolated.inspectPackage(validPackage());
-  }).then(
+  const noNoseIsolated = isolatedPortability(
+    () => noNoseResult('REVIEW_REQUIRED', hugeReason), isolatedAuthorize, {}, globalThis.crypto, CountingTextEncoder
+  );
+  const noNoseInspection = await noNoseIsolated.inspectPackage(validPackage()).then(
     () => null,
     error => error
   );
@@ -862,15 +865,14 @@ test('bounds oversized M20 NO NOSE and authorization reasons without allocating 
   assert.equal(encoderCalls, 1, 'NO NOSE rejection occurs before SHA-256 and encodes only the bounded package');
 
   encoderCalls = 0;
-  const authorization = await withGlobal('TextEncoder', CountingTextEncoder, async () => {
-    const isolated = isolatedPortability(
-      isolatedNoNoseStatus,
-      () => Object.assign(Object.create(null), {
-        allowed: false, status: 'authority-unavailable', reason: hugeReason
-      })
-    );
-    return isolated.preflightImport(validPackage());
-  });
+  const authorizationIsolated = isolatedPortability(
+    isolatedNoNoseStatus,
+    () => Object.assign(Object.create(null), {
+      allowed: false, status: 'authority-unavailable', reason: hugeReason
+    }),
+    {}, globalThis.crypto, CountingTextEncoder
+  );
+  const authorization = await authorizationIsolated.preflightImport(validPackage());
   assert.equal(authorization.status, 'BLOCKED');
   assert.ok(authorization.blockers.some(item =>
     item.code === 'M20_AUTHORITY_UNAVAILABLE' &&
@@ -2002,4 +2004,66 @@ test('pins RegExp validation and String code-point reads against post-init poiso
   assert.equal(result.writesPerformed, false);
   assert.equal(result.blockers[0].reason, 'M20 authority unavailable');
   assert.deepEqual(calls, { charCodeAt: 0, codePointAt: 0, iterator: 0, regexpTest: 0 });
+});
+
+
+test('captures TextEncoder as an own data primitive and ignores later host replacement', async () => {
+  const raw = validPackage();
+  const sandbox = vm.createContext({
+    module: { exports: {} },
+    TextEncoder: globalThis.TextEncoder,
+    Uint8Array: globalThis.Uint8Array,
+    ArrayBuffer: globalThis.ArrayBuffer,
+    crypto: globalThis.crypto,
+    Crypto: globalThis.Crypto,
+    SubtleCrypto: globalThis.SubtleCrypto,
+    FramecraftCharacterDNA: Object.freeze({
+      ...dna,
+      noNoseStatus: isolatedNoNoseStatus,
+      authorize: isolatedAuthorize
+    })
+  });
+  vm.runInContext(portabilitySource, sandbox, { filename: 'js/character-portability.js' });
+  let getterCalls = 0;
+  Object.defineProperty(sandbox, 'TextEncoder', {
+    configurable: true,
+    get() {
+      getterCalls += 1;
+      throw new Error('post-init TextEncoder getter must not execute');
+    }
+  });
+  const result = await sandbox.module.exports.preflightImport(raw);
+  assert.equal(getterCalls, 0);
+  assert.equal(result.status, 'BLOCKED');
+  assert.equal(result.integrity, 'VERIFIED');
+  assert.equal(result.writesPerformed, false);
+
+  let initialGetterCalls = 0;
+  const accessorSeed = {
+    module: { exports: {} },
+    Uint8Array: globalThis.Uint8Array,
+    ArrayBuffer: globalThis.ArrayBuffer,
+    crypto: globalThis.crypto,
+    Crypto: globalThis.Crypto,
+    SubtleCrypto: globalThis.SubtleCrypto,
+    FramecraftCharacterDNA: Object.freeze({
+      ...dna,
+      noNoseStatus: isolatedNoNoseStatus,
+      authorize: isolatedAuthorize
+    })
+  };
+  Object.defineProperty(accessorSeed, 'TextEncoder', {
+    configurable: true,
+    get() {
+      initialGetterCalls += 1;
+      throw new Error('initial TextEncoder getter must not execute');
+    }
+  });
+  const accessorSandbox = vm.createContext(accessorSeed);
+  vm.runInContext(portabilitySource, accessorSandbox, { filename: 'js/character-portability.js' });
+  const unavailable = await accessorSandbox.module.exports.preflightImport(raw);
+  assert.equal(initialGetterCalls, 0);
+  assert.equal(unavailable.status, 'REJECTED');
+  assert.equal(unavailable.code, 'UTF8_ENCODER_UNAVAILABLE');
+  assert.equal(unavailable.writesPerformed, false);
 });

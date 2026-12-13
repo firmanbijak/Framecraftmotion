@@ -1,6 +1,6 @@
 # V7-6 M25 Character Portability — bounded implementation slice
 
-Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v55 fixes wrapper-scope M20 contract resolution).
+Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v56 captures the UTF-8 encoder without host accessors).
 
 ## Baseline and implementation
 
@@ -451,3 +451,11 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 
 - The Node test harness uses the trusted `node:crypto.webcrypto` data-property fixture from QA v61, and the package schema regression expects the existing `PACKAGE_FIELDS_INVALID` token.
 - Adds a positive regression for wrapper-local descriptor capture while preserving the negative accessor and setter non-invocation coverage.
+
+
+## M25 v56 captured UTF-8 encoder
+
+- M25 captures the global `TextEncoder` only as an own data-property function at module initialization; a host accessor is never invoked.
+- Later replacement of the global `TextEncoder` slot cannot substitute an encoder during package inspection. Missing or accessor-backed initial encoders remain unavailable and reject before package parsing.
+- Regression coverage replaces the global slot with a throwing getter after initialization and supplies an accessor-backed initial slot; neither getter runs. Separate fixtures cover missing, throwing, malformed and same-length forged encoder output.
+- This prevents mutable host-global resolution from entering the UTF-8 integrity boundary. It does not establish owner/license authority or enable export, import commit, dependency resolution, persistence or lifecycle writes. NO NOSE remains `REVIEW_REQUIRED`; paid/provider/backend/payment remain OFF.

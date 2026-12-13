@@ -3318,6 +3318,7 @@ function mountStyleStudioPersistenceQA(run) {
   const REFLECT_APPLY = ownDataValue(REFLECT_OBJECT, 'apply');
   const REFLECT_OWN_KEYS = ownDataValue(REFLECT_OBJECT, 'ownKeys');
   const UINT8_ARRAY = ownDataValue(root, 'Uint8Array');
+  const TEXT_ENCODER = ownDataValue(root, 'TextEncoder');
   const ARRAY_BUFFER_BYTE_LENGTH_GETTER = (() => {
     try {
       const prototype = ownDataValue(ARRAY_BUFFER_OBJECT, 'prototype');
@@ -3447,7 +3448,7 @@ function mountStyleStudioPersistenceQA(run) {
   function utf8(value) {
     try {
       const expectedByteLength = utf8ByteLength(value);
-      const Encoder = root.TextEncoder;
+      const Encoder = TEXT_ENCODER;
       if (typeof Encoder !== 'function') fail('UTF8_ENCODER_UNAVAILABLE', 'UTF-8 byte counting is unavailable.');
       const bytes = new Encoder().encode(value);
       const typedArrayPrototype = getPrototypeOf(Uint8Array.prototype);
