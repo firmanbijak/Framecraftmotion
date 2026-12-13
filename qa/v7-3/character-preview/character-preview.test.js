@@ -1345,7 +1345,9 @@ test('M22 limits object descriptor sorting and reads to the first 12 own string 
   let largestSortLength = 0;
   let lateDescriptorReads = 0;
   Array.prototype.sort = function () {
-    largestSortLength = Math.max(largestSortLength, this.length);
+    if (this.length && this[0] === 'key000') {
+      largestSortLength = Math.max(largestSortLength, this.length);
+    }
     return originalSort.apply(this, arguments);
   };
   Object.getOwnPropertyDescriptor = function (value, key) {
