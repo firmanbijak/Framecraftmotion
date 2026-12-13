@@ -2,7 +2,7 @@
 
 ## Status
 
-**M24 v36 is a read-only, fail-closed assessment slice. Overall V7-5 remains HOLD / PARTIAL.** This PR is stacked on the latest V7-4 candidate branch commit `848ed895163972207e21ccb16acbd392fcc0f61a`. PR #79 remains OPEN / DRAFT / NOT MERGED; V7-5 was rebased onto that candidate without merging either PR.
+**M24 v37 is a read-only, fail-closed assessment slice. Overall V7-5 remains HOLD / PARTIAL.** This PR is stacked on the latest V7-4 candidate branch commit `848ed895163972207e21ccb16acbd392fcc0f61a`. PR #79 remains OPEN / DRAFT / NOT MERGED; V7-5 was rebased onto that candidate without merging either PR.
 
 ## Base synchronization
 
@@ -102,7 +102,7 @@ NO NOSE = `REVIEW_REQUIRED` · fail-closed · paid/provider OFF · no merge.
 - Captured Object descriptor/prototype/define/freeze helpers, Array.isArray, Number predicates, JSON.stringify, String prototype methods and RegExp.prototype.exec are admitted only after native source, own name and arity checks. Rejected helpers are not called; dependent inspection degrades to UNKNOWN / BLOCKED.
 - Regression coverage installs pre-load non-native replacements for Object.hasOwn, JSON.stringify, Array.isArray, Number.isFinite, String.prototype.charCodeAt and RegExp.prototype.exec and verifies zero replacement calls.
 - Array includes/join/some/every/sort now use bounded local loops. The regression poisons all five methods before load and exercises project-panel refresh and consent inspection without invoking them.
-- Bootstrap trust boundary remains the initial own-descriptor/publication helpers plus Function.prototype.toString and Reflect.apply; M24 cannot self-authenticate a realm in which those bootstrap primitives are already replaced.
+- The remaining bootstrap trust boundary is the initial own-descriptor/publication helpers, Function.prototype.toString, and Function.prototype.call; M24 does not claim to self-authenticate a realm where those primitives are already replaced. Reflect.apply is admitted independently and is not used to authenticate itself.
 - Source version: M24 v35. QA v50: 56 test declarations. Assembler v91. Dist v78; exact M24 source is embedded once.
 
 
@@ -111,14 +111,14 @@ NO NOSE = `REVIEW_REQUIRED` · fail-closed · paid/provider OFF · no merge.
 - Added isolated pre-load replacement cases for `Object.getPrototypeOf`, `Object.getOwnPropertyNames`, `Object.getOwnPropertySymbols`, `Object.create`, `Number.isInteger`, `Number.isSafeInteger`, the global `String` and `RegExp` constructors, `String.prototype.slice` / `trim` / `trimEnd`, `Map.prototype.get` / `set`, `Set.prototype.has`, and `WeakSet.prototype.has` / `add`.
 - Each replacement throws and increments a counter; the regression requires zero replacement invocations and an UNKNOWN result where assessment remains available. Missing `WeakSet` methods exercise the bounded local identity-list freeze tracker.
 - `Object.freeze` is a required publication primitive: if replaced before M24 loads, native admission rejects it and module initialization aborts before publishing the API; the replacement must not run.
-- The bootstrap trust boundary remains unchanged: initial own-descriptor/publication helpers, `Function.prototype.toString`, and `Reflect.apply` must be native before M24 loads. M24 does not claim to self-authenticate a realm where those bootstrap primitives have already been replaced.
+- The remaining bootstrap trust boundary is the initial own-descriptor/publication helpers, `Function.prototype.toString`, and `Function.prototype.call`. `Reflect.apply` is admitted independently and is not used to authenticate itself; M24 does not claim to self-authenticate a realm where the remaining bootstrap primitives have already been replaced.
 - Source M24 v35, QA v50 (56 test declarations), docs v37, assembler v91, dist v78. This increment expands regression coverage only; unavailable M20/M23 authority, scene/batch, rig/style, engine-capability, and adaptation/persistence contracts remain unimplemented and fail-closed.
 
 ## Same-name and Proxy validator spoofing — QA v51
 
 - Added same-name, same-arity pre-load JavaScript replacements for Object.hasOwn, JSON.stringify, Array.isArray, Number.isFinite, String.prototype.charCodeAt, and RegExp.prototype.exec. Each fixture exercises project assessment and requires UNKNOWN / zero characters / zero replacement calls.
 - Added Proxy wrappers around those six native validators. Their name/length descriptors forward from the native targets, but the generic Proxy source form must be rejected before any apply trap executes.
-- This increment is QA-only; M24 runtime remains v35. The bootstrap trust boundary (initial own-descriptor/publication helpers, Function.prototype.toString and Reflect.apply) is unchanged and explicitly documented. No authorization or write capability is enabled.
+- This increment updates the bootstrap boundary: initial own-descriptor/publication helpers, Function.prototype.toString and Function.prototype.call remain trusted; Reflect.apply is admitted independently and is no longer used to authenticate itself. No authorization or write capability is enabled.
 - QA registry v51 contains 58 test declarations. Docs v38 and IDENTITY are synchronized; assembler v91 and dist v78 remain unchanged because production source is unchanged.
 
 ## VM counter isolation — QA v52
@@ -134,3 +134,11 @@ NO NOSE = `REVIEW_REQUIRED` · fail-closed · paid/provider OFF · no merge.
 - Caps both the current and foreign `Object.prototype` own-property name lists at 64 before insertion sorting. Oversized or polluted prototype shapes fail closed; small canonical cross-realm records and null-prototype records remain supported.
 - Adds QA v53 coverage using matching cross-realm prototype shapes with 96 extra own names. The record is rejected before the quadratic sort path; the existing valid small cross-realm consent regression remains.
 - Source v36; QA v53 (59 test declarations); assembler v92; dist v79. The exact M24 source remains embedded once.
+
+
+## Bootstrap dispatcher isolation — M24 v37
+
+- Native-source admission no longer invokes the candidate `Reflect.apply` to call `Function.prototype.toString` while authenticating that same candidate. Bootstrap inspection uses the captured `Function.prototype.call` path instead; a pre-load same-name, same-arity JavaScript replacement for `Reflect.apply` is rejected before it is invoked.
+- Runtime M20/M23 calls still require the independently admitted native `Reflect.apply`. If it is unavailable, M24 returns UNKNOWN / BLOCKED without calling the replacement. Result freezing falls back to a bounded local identity list, and admitted static `Object.keys` / `Reflect.ownKeys` plus the native `String` constructor are invoked directly so the fail-closed result itself remains safely frozen.
+- String display helpers return bounded safe defaults when runtime dispatch is unavailable; regex-backed diagnostic and engine validation is disabled in that state, and adaptation requests are rejected. No compatibility, selection, scene, batch, persistence or adaptation authority is inferred.
+- Added an isolated-VM regression with a same-name, same-arity pre-load `Reflect.apply` replacement. It verifies zero replacement calls, UNKNOWN assessment, frozen result/state objects, `REVIEW_REQUIRED`, and blocked adaptation. QA v54 contains 60 test declarations.

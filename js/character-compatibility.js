@@ -156,16 +156,12 @@
   const capturedWeakSetHas = captureOwnDataFunction(weakSetPrototype, 'has');
   const capturedWeakSetAdd = captureOwnDataFunction(weakSetPrototype, 'add');
 
-  // The initial dispatcher/source pair is the bootstrap trust boundary. Runtime
-  // dispatches below use only the copies admitted by native source/name/arity.
-  function bootstrapApplyCaptured(target, receiver, args) {
-    if (!capturedReflectApply) throw new Error('Native Reflect.apply is unavailable.');
-    return capturedReflectApply(target, receiver, args);
-  }
-
+  // Bootstrap source inspection through Function.prototype.call, not the
+  // candidate Reflect.apply being authenticated. Runtime dispatch still uses
+  // only the independently admitted native Reflect.apply reference.
   function bootstrapFunctionToString(value) {
     if (!capturedFunctionToString) throw new Error('Native Function.prototype.toString is unavailable.');
-    return bootstrapApplyCaptured(capturedFunctionToString, value, []);
+    return capturedFunctionToString.call(value);
   }
 
   function nativeFunctionSourceMatches(value, expectedName) {
@@ -479,32 +475,34 @@
   }
 
   function stringSlice(value, start, end) {
-    if (!nativeStringSlice) return '';
+    if (!nativeReflectApply || !nativeStringSlice) return '';
     return invokeCaptured(nativeStringSlice, value, [start, end], 'String.prototype.slice');
   }
 
   function stringTrim(value) {
-    if (!nativeStringTrim) return '';
+    if (!nativeReflectApply || !nativeStringTrim) return '';
     return invokeCaptured(nativeStringTrim, value, [], 'String.prototype.trim');
   }
 
   function stringTrimEnd(value) {
-    if (!nativeStringTrimEnd) return '';
+    if (!nativeReflectApply || !nativeStringTrimEnd) return '';
     return invokeCaptured(nativeStringTrimEnd, value, [], 'String.prototype.trimEnd');
   }
 
   function stringCharCodeAt(value, index) {
-    if (!nativeStringCharCodeAt) return -1;
+    if (!nativeReflectApply || !nativeStringCharCodeAt) return -1;
     return invokeCaptured(nativeStringCharCodeAt, value, [index], 'String.prototype.charCodeAt');
   }
 
   function stringFrom(value) {
     if (!nativeStringConstructor) throw new Error('Native String is unavailable.');
-    return invokeCaptured(nativeStringConstructor, undefined, [value], 'String');
+    return nativeStringConstructor(value);
   }
 
   function regexpTest(expression, value) {
-    if (!nativeRegExpExec) return false;
+    if (!nativeReflectApply || !nativeRegExpExec) {
+      throw new Error('Native RegExp dispatch is unavailable or untrusted.');
+    }
     return invokeCaptured(nativeRegExpExec, expression, [value], 'RegExp.prototype.exec') !== null;
   }
 
@@ -563,9 +561,15 @@
   }
 
   function objectKeys(value) {
-    if (nativeObjectKeys) return applyCaptured(nativeObjectKeys, objectConstructor, [value]);
+    if (nativeObjectKeys) {
+      return nativeReflectApply
+        ? applyCaptured(nativeObjectKeys, objectConstructor, [value])
+        : nativeObjectKeys(value);
+    }
     if (!nativeReflectOwnKeys) throw new Error('Native Object.keys and Reflect.ownKeys are unavailable.');
-    const keys = applyCaptured(nativeReflectOwnKeys, reflectObject, [value]);
+    const keys = nativeReflectApply
+      ? applyCaptured(nativeReflectOwnKeys, reflectObject, [value])
+      : nativeReflectOwnKeys(value);
     const result = [];
     for (let index = 0; index < keys.length; index++) {
       const key = keys[index];
@@ -578,7 +582,9 @@
 
   function reflectOwnKeys(value) {
     if (!nativeReflectOwnKeys) throw new Error('Native Reflect.ownKeys is unavailable or untrusted.');
-    return applyCaptured(nativeReflectOwnKeys, reflectObject, [value]);
+    return nativeReflectApply
+      ? applyCaptured(nativeReflectOwnKeys, reflectObject, [value])
+      : nativeReflectOwnKeys(value);
   }
 
   let mounted = false;
@@ -586,6 +592,7 @@
   let panelDetail = null;
 
   function createFreezeTracker() {
+    if (!nativeReflectApply) return { weak: null, list: [] };
     try {
       return { weak: createWeakSet(), list: null };
     } catch (_) {
@@ -643,7 +650,7 @@
     /[\p{Cf}\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028\u2029\u202a-\u202e\u2060-\u206f\ufeff]/u;
 
   function boundedDiagnosticText(value, limit = 512) {
-    if (!nativeRegExpExec || typeof value !== 'string' || !value) return null;
+    if (!nativeReflectApply || !nativeRegExpExec || typeof value !== 'string' || !value) return null;
     let result = stringSlice(value, 0, limit);
     if (regexpTest(UNSAFE_DISPLAY_CHARACTERS, result) || boundedUtf8Bytes(result, 2048) < 0) return null;
     let truncated = result.length < value.length;
@@ -802,7 +809,7 @@
   }
 
   function engineLabel(value) {
-    if (!nativeRegExpExec || typeof value !== 'string' || value.length > 96 ||
+    if (!nativeReflectApply || !nativeRegExpExec || typeof value !== 'string' || value.length > 96 ||
         regexpTest(UNSAFE_DISPLAY_CHARACTERS, value) || regexpTest(/[<>]/, value) ||
         boundedUtf8Bytes(value, 384) < 0) return null;
     const label = stringTrim(value);
@@ -1494,8 +1501,15 @@
   }
 
   function requestAdaptation(actionId, consent) {
-    if (typeof actionId !== 'string' || !regexpTest(/^[a-z0-9][a-z0-9._-]{0,63}$/i, actionId)) {
-      return blocked('M24_ADAPTATION_INVALID', 'A specific bounded adaptation action ID is required.');
+    let validActionId = false;
+    try {
+      validActionId = typeof actionId === 'string' &&
+        regexpTest(/^[a-z0-9][a-z0-9._-]{0,63}$/i, actionId);
+    } catch (_) {
+      return blocked('M24_ADAPTATION_INVALID', 'A bounded action ID cannot be validated because native dispatch is unavailable.');
+    }
+    if (!validActionId) {
+      return blocked('M24_ADAPTATION_INVALID', 'A specific bounded action ID is required.');
     }
     if (!hasSpecificConsent(actionId, consent)) {
       return freeze({
@@ -1513,7 +1527,7 @@
 
   function getState() {
     return freeze({
-      version: 36,
+      version: 37,
       status: 'READ_ONLY_FAIL_CLOSED',
       compatibility: 'unknown',
       selection: selectionAvailability(),
@@ -1555,7 +1569,7 @@
   }
 
   const api = freezeObject({
-    version: 36,
+    version: 37,
     status: 'READ_ONLY_FAIL_CLOSED',
     assess,
     assessProject,

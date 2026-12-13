@@ -1,6 +1,6 @@
 'use strict';
 
-// QA v53 — bounded cross-realm Object.prototype validation; prior spoof/Proxy cases retained.
+// QA v54 — bootstrap Reflect.apply isolation and fail-closed result freezing.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -413,9 +413,9 @@ test('engine/runtime labels reject markup, control characters and executable URL
 test('M24 state keeps NO NOSE REVIEW_REQUIRED and all unavailable boundaries explicit', () => {
   const { api } = load();
   const state = api.getState();
-  assert.equal(api.version, 36);
+  assert.equal(api.version, 37);
 
-  assert.equal(state.version, 36);
+  assert.equal(state.version, 37);
   assert.equal(state.status, 'READ_ONLY_FAIL_CLOSED');
   assert.equal(state.compatibility, 'unknown');
   assert.equal(state.selection.status, 'blocked');
@@ -779,7 +779,7 @@ test('M24 reads global M20/M23 dependencies as own data values and publishes wit
   assert.equal(libraryGetterCalls, 0);
   assert.equal(publicationSetterCalls, 0);
   assert.equal(typeof published.value, 'object');
-  assert.equal(published.value.version, 36);
+  assert.equal(published.value.version, 37);
   assert.equal(published.value.getState().selection.status, 'blocked');
 });
 
@@ -2251,4 +2251,51 @@ test('M24 bounds cross-realm Object.prototype shape validation before sorting', 
   const result = api.requestAdaptation('m24.test', consent);
   assert.equal(result.code, 'M24_ADAPTATION_CONSENT_REQUIRED');
   assert.equal(result.changed, false);
+});
+
+test('M24 rejects a pre-load Reflect.apply replacement without self-authentication or unsafe result freezing', () => {
+  let replacementCalls = 0;
+  let originalDescriptor = null;
+  const { api, context } = load(model, null, context => {
+    const reflectObject = vm.runInContext('Reflect', context);
+    originalDescriptor = Object.getOwnPropertyDescriptor(reflectObject, 'apply');
+    Object.defineProperty(reflectObject, 'apply', {
+      ...originalDescriptor,
+      value: function apply(target, thisArg, args) {
+        replacementCalls++;
+        throw new Error('pre-load Reflect.apply must not authenticate itself or receive M24 calls');
+      }
+    });
+  });
+
+  try {
+    const result = api.assess(
+      JSON.stringify(reference()),
+      'livingtoon-classic@2',
+      'HTML5 Canvas 2D'
+    );
+    assert.equal(api.version, 37);
+    assert.equal(result.status, 'unknown');
+    assert.equal(result.identity, null);
+    assert.equal(result.evidence.referenceResolution, 'not-attempted');
+    assert.equal(Object.isFrozen(result), true);
+    assert.equal(Object.isFrozen(result.evidence), true);
+
+    const state = api.getState();
+    assert.equal(state.status, 'READ_ONLY_FAIL_CLOSED');
+    assert.equal(state.noNoseStatus, 'REVIEW_REQUIRED');
+    assert.equal(Object.isFrozen(state), true);
+
+    const adaptation = api.requestAdaptation(
+      'm24.test',
+      { action: 'm24.test', approved: true }
+    );
+    assert.equal(adaptation.status, 'blocked');
+    assert.equal(adaptation.code, 'M24_ADAPTATION_INVALID');
+    assert.equal(Object.isFrozen(adaptation), true);
+    assert.equal(replacementCalls, 0);
+  } finally {
+    const reflectObject = vm.runInContext('Reflect', context);
+    Object.defineProperty(reflectObject, 'apply', originalDescriptor);
+  }
 });
