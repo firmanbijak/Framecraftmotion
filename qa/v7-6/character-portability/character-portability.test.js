@@ -8,10 +8,12 @@ if (!globalThis.crypto) globalThis.crypto = webcrypto;
 const dna = require('../../../js/character-model.js');
 const portability = require('../../../js/character-portability.js');
 const portabilitySource = fs.readFileSync(require.resolve('../../../js/character-portability.js'), 'utf8');
-function isolatedPortability(noNoseStatus = dna.noNoseStatus, authorize = dna.authorize, overrides = {}) {
+function isolatedPortability(noNoseStatus = isolatedNoNoseStatus, authorize = isolatedAuthorize, overrides = {}) {
   const sandbox = vm.createContext({
     module: { exports: {} },
     TextEncoder: globalThis.TextEncoder,
+    Uint8Array: globalThis.Uint8Array,
+    ArrayBuffer: globalThis.ArrayBuffer,
     crypto: globalThis.crypto,
     FramecraftCharacterDNA: Object.freeze({ ...dna, ...overrides, noNoseStatus, authorize })
   });
@@ -20,6 +22,9 @@ function isolatedPortability(noNoseStatus = dna.noNoseStatus, authorize = dna.au
 }
 function isolatedNoNoseStatus(asset) {
   return Object.assign(Object.create(null), dna.noNoseStatus(asset));
+}
+function isolatedAuthorize(asset, action) {
+  return Object.assign(Object.create(null), dna.authorize(asset, action));
 }
 function noNoseResult(status, reason = 'Visual/rig review remains pending.') {
   const result = Object.create(null);
@@ -458,6 +463,35 @@ test('fails closed when Web Crypto accessors or digest buffers are invalid', asy
     const result = await withGlobal('crypto', cryptoObject, () => portability.preflightImport(raw));
     assert.equal(result.status, 'REJECTED');
     assert.equal(result.code, 'INTEGRITY_UNAVAILABLE');
+    assert.equal(result.writesPerformed, false);
+  }
+});
+
+test('accepts only the current M20 deny-only authorization contract', async () => {
+  const isolated = isolatedPortability();
+  const preflight = await isolated.preflightImport(validPackage());
+  assert.equal(preflight.status, 'BLOCKED');
+  const authority = preflight.blockers.find(item => item.code === 'M20_AUTHORITY_UNAVAILABLE');
+  assert.equal(
+    authority.reason,
+    'V7-1 tidak memiliki trusted owner/catalog/entitlement authority; semua akses aset ditahan.'
+  );
+  assert.equal(preflight.writesPerformed, false);
+
+  const inconsistentReports = [
+    { allowed: true, status: 'authority-unavailable', reason: 'unexpected allow' },
+    { allowed: false, status: 'allowed', reason: 'inconsistent status' },
+    { allowed: true, status: 'allowed', reason: 'unexpected authority' }
+  ];
+  for (const report of inconsistentReports) {
+    const guarded = isolatedPortability(
+      isolatedNoNoseStatus,
+      () => Object.assign(Object.create(null), report)
+    );
+    const result = await guarded.preflightImport(validPackage());
+    assert.equal(result.status, 'BLOCKED');
+    const denied = result.blockers.find(item => item.code === 'M20_AUTHORITY_UNAVAILABLE');
+    assert.equal(denied.reason, 'M20 authorization report is unavailable or malformed.');
     assert.equal(result.writesPerformed, false);
   }
 });

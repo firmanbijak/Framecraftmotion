@@ -1,6 +1,6 @@
 # V7-6 M25 Character Portability — bounded implementation slice
 
-Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v11 bounded parser and authorization reports).
+Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v13 deny-only authorization and runtime fixture hardening).
 
 ## Baseline and implementation
 
@@ -111,3 +111,10 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - Web Crypto property-access failures, digest-call failures, and non-32-byte or non-ArrayBuffer digest outputs fail as `INTEGRITY_UNAVAILABLE`.
 - SHA-256 is accepted only when the platform returns a genuine 32-byte ArrayBuffer. A malformed digest cannot be reinterpreted as a package-integrity mismatch or successful verification.
 - These checks are inspection/preflight error handling only. They do not add an alternate crypto provider, export, import commit, lifecycle write, or authority grant.
+
+## M25 v13 deny-only authorization and runtime fixture hardening
+
+- M25 accepts only the current canonical M20 denial tuple: `allowed: false` and `status: authority-unavailable`. An optimistic allow or status drift is treated as malformed/unavailable; no authority is inferred.
+- The isolated test runtime now supplies matching `TextEncoder`, `Uint8Array`, and `ArrayBuffer` intrinsics so valid cross-context fixtures are not rejected by realm-specific `instanceof` checks.
+- Default M20 authorization and NO NOSE reports are adapted as null-prototype data records, allowing tests to exercise the actual canonical deny result as well as malformed-report paths.
+- No export, import commit, dependency resolution, persistence or lifecycle-write capability is added.

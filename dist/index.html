@@ -3347,11 +3347,12 @@ function mountStyleStudioPersistenceQA(run) {
       if (!allowed || !Object.hasOwn(allowed, 'value') ||
           !status || !Object.hasOwn(status, 'value') ||
           !reason || !Object.hasOwn(reason, 'value')) return unavailable;
-      if (typeof allowed.value !== 'boolean' ||
-          typeof status.value !== 'string' || !status.value.trim() || utf8(status.value).byteLength > 64 ||
+      // Current M20 denies every action until trusted owner/catalog/entitlement authority exists.
+      // A future allow or status change requires explicit contract integration; never infer it here.
+      if (allowed.value !== false || status.value !== 'authority-unavailable' ||
           typeof reason.value !== 'string' || !reason.value.trim() ||
           utf8(reason.value).byteLength > 512) return unavailable;
-      return Object.freeze({ allowed: allowed.value, reason: reason.value });
+      return Object.freeze({ allowed: false, reason: reason.value });
     } catch (_) {
       return unavailable;
     }
