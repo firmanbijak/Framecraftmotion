@@ -49,7 +49,11 @@
   'use strict';
 
   // Snapshot the native dispatcher before host code can replace the global Reflect.apply slot.
-  const reflectObject = readOwnGlobalData('Reflect');
+  const reflectGlobalDescriptor = Object.getOwnPropertyDescriptor(root, 'Reflect');
+  const reflectObject = reflectGlobalDescriptor && reflectGlobalDescriptor.value &&
+    typeof reflectGlobalDescriptor.value === 'object'
+    ? reflectGlobalDescriptor.value
+    : null;
   const reflectApplyDescriptor = reflectObject && Object.getOwnPropertyDescriptor(reflectObject, 'apply');
   const capturedReflectApply = reflectApplyDescriptor &&
     typeof reflectApplyDescriptor.value === 'function'
@@ -940,7 +944,7 @@
 
   function getState() {
     return freeze({
-      version: 26,
+      version: 27,
       status: 'READ_ONLY_FAIL_CLOSED',
       compatibility: 'unknown',
       selection: selectionAvailability(),
@@ -982,7 +986,7 @@
   }
 
   const api = Object.freeze({
-    version: 26,
+    version: 27,
     status: 'READ_ONLY_FAIL_CLOSED',
     assess,
     assessProject,
