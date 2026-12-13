@@ -2,7 +2,7 @@
 
 ## Status
 
-**M24 v43 is a read-only, fail-closed assessment slice. Overall V7-5 remains HOLD / PARTIAL.** This PR is stacked on the latest V7-4 candidate branch commit `848ed895163972207e21ccb16acbd392fcc0f61a`. PR #79 remains OPEN / DRAFT / NOT MERGED; V7-5 was rebased onto that candidate without merging either PR.
+**M24 v45 is a read-only, fail-closed assessment slice. Overall V7-5 remains HOLD / PARTIAL.** This PR is stacked on the latest V7-4 candidate branch commit `848ed895163972207e21ccb16acbd392fcc0f61a`. PR #79 remains OPEN / DRAFT / NOT MERGED; V7-5 was rebased onto that candidate without merging either PR.
 
 ## Base synchronization
 
@@ -215,3 +215,11 @@ NO NOSE = `REVIEW_REQUIRED` · fail-closed · paid/provider OFF · no merge.
 - `querySelector`, `getElementById`, `createElement`, `addEventListener`, `setAttribute`, `append`, `createTextNode` and `replaceChildren` are resolved through own/inherited data descriptors and invoked with the captured native dispatcher. Accessor-backed host methods are never evaluated.
 - Panel text uses writable own data slots in simple adapters or native text nodes plus `replaceChildren`; M24 no longer reads or assigns DOM `textContent` accessors. A blocked/partial mount only suppresses this observational panel and cannot interrupt project actions.
 - QA v64 adds global-document, DOM-method and inherited-textContent accessor regressions; the suite contains 68 declarations. M24 remains read-only and fail-closed.
+
+## Inherited JSON conversion isolation — M24 v45
+
+- Canonical snapshot serialization now uses a bounded descriptor-only traversal for sanitized M20 records and arrays. Captured native `JSON.stringify` is used only to escape primitive strings and encode finite numeric tokens.
+- This prevents host-added `Array.prototype.toJSON` and `Object.prototype.toJSON` accessors/functions from being looked up or invoked while M24 revalidates canonical references, styles, and project snapshots.
+- The serializer preserves JSON property ordering and primitive escaping, rejects sparse/extended arrays, non-data descriptors, non-null object prototypes, symbols, and values outside the existing depth/node bounds.
+- QA v65 adds isolated-VM regressions for accessor-backed inherited `toJSON` on both prototypes and asserts zero getter/function calls while a valid reference remains structurally inspectable.
+- Production M24 v45; QA v65 (**69 test declarations**); assembler v101; dist v88.

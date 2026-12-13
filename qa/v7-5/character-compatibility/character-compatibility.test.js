@@ -1,6 +1,6 @@
 'use strict';
 
-// QA v64 — M24 resolves the document and status-panel DOM through fail-closed descriptors.
+// QA v65 — cover inherited toJSON isolation in M24 v45.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -413,9 +413,9 @@ test('engine/runtime labels reject markup, control characters and executable URL
 test('M24 state keeps NO NOSE REVIEW_REQUIRED and all unavailable boundaries explicit', () => {
   const { api } = load();
   const state = api.getState();
-  assert.equal(api.version, 44);
+  assert.equal(api.version, 45);
 
-  assert.equal(state.version, 44);
+  assert.equal(state.version, 45);
   assert.equal(state.status, 'READ_ONLY_FAIL_CLOSED');
   assert.equal(state.compatibility, 'unknown');
   assert.equal(state.selection.status, 'blocked');
@@ -861,7 +861,7 @@ test('M24 reads global M20/M23 dependencies as own data values and publishes wit
   assert.equal(libraryGetterCalls, 0);
   assert.equal(publicationSetterCalls, 0);
   assert.equal(typeof published.value, 'object');
-  assert.equal(published.value.version, 44);
+  assert.equal(published.value.version, 45);
   assert.equal(published.value.getState().selection.status, 'blocked');
 });
 
@@ -2356,7 +2356,7 @@ test('M24 rejects a pre-load Reflect.apply replacement without self-authenticati
       'livingtoon-classic@2',
       'HTML5 Canvas 2D'
     );
-    assert.equal(api.version, 44);
+    assert.equal(api.version, 45);
     assert.equal(result.status, 'unknown');
     assert.equal(result.identity, null);
     assert.equal(result.evidence.referenceResolution, 'not-attempted');
@@ -2548,6 +2548,47 @@ test('M24 skips M23 diagnostics without invoking accessor-backed live dependenci
       assert.equal(context.replacementCalls, 0, entry.label);
     } finally {
       Object.defineProperty(target, entry.key, original);
+    }
+  }
+});
+
+test('M24 canonical JSON snapshots never invoke inherited toJSON accessors', () => {
+  const cases = [
+    { label: 'Array.prototype', expression: 'Array.prototype' },
+    { label: 'Object.prototype', expression: 'Object.prototype' }
+  ];
+
+  for (const entry of cases) {
+    const { api, context } = load();
+    const target = vm.runInContext(entry.expression, context);
+    const original = Object.getOwnPropertyDescriptor(target, 'toJSON');
+    assert.equal(original, undefined, entry.label + ' starts without an own toJSON property');
+    context.toJSONGetterCalls = 0;
+    context.toJSONFunctionCalls = 0;
+    Object.defineProperty(target, 'toJSON', {
+      configurable: true,
+      get() {
+        context.toJSONGetterCalls++;
+        return function () {
+          context.toJSONFunctionCalls++;
+          return '{"spoofed":true}';
+        };
+      }
+    });
+
+    try {
+      const result = api.assess(
+        JSON.stringify(reference()),
+        'livingtoon-classic@2',
+        'HTML5 Canvas 2D'
+      );
+      assert.equal(result.status, 'unknown', entry.label);
+      assert.equal(result.identity.id, 'char_official_1', entry.label);
+      assert.equal(context.toJSONGetterCalls, 0, entry.label + ' getter must not run');
+      assert.equal(context.toJSONFunctionCalls, 0, entry.label + ' function must not run');
+    } finally {
+      if (original) Object.defineProperty(target, 'toJSON', original);
+      else delete target.toJSON;
     }
   }
 });

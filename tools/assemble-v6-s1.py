@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v100)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v101)."""
 import argparse
 from pathlib import Path
 
@@ -38,6 +38,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # v98: recheck live Object.freeze and WeakSet.add before M23 diagnostic catalog dispatch.
 # v99: bind Object.prototype native methods/accessors to canonical property-derived function names.
 # v100: M24 resolves document and status-panel DOM access through fail-closed descriptors.
+# v101: serialize bounded M24 snapshots without inherited Array/Object.prototype toJSON dispatch.
 # v79: dispatch M02 lifecycle hooks via Reflect.apply without reading host-function apply accessors.
 # v75: revalidate complete canonical M20 character-reference and style-pair envelopes.
 # v70: reject invisible/bidirectional display controls in diagnostics and engine labels.
@@ -160,7 +161,7 @@ ORDER = (
     ("js/project-model.js", 9209),
     ("js/storage.js", 12095),
     ("js/character-library.js", 23844),
-    ("js/character-compatibility.js", 75571),
+    ("js/character-compatibility.js", 78896),
     ("src/index.html", 130),
 )
 

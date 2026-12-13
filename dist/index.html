@@ -4133,9 +4133,82 @@ function mountStyleStudioPersistenceQA(run) {
     return nativeNumberIsSafeInteger(value);
   }
 
+  function encodeJSONPrimitive(value) {
+    const encoded = nativeJSONStringify(value);
+    if (typeof encoded !== 'string') {
+      throw new Error('A canonical JSON primitive could not be encoded.');
+    }
+    return encoded;
+  }
+
+  // Serialize only the bounded descriptor snapshots built by M24. Native
+  // JSON.stringify performs an inherited "toJSON" lookup on arrays, which
+  // would execute host-added accessors/functions even after the input has
+  // been copied into fresh arrays. This traversal reads own data descriptors
+  // only and uses native JSON.stringify solely for primitive token escaping.
+  function serializeJSONSnapshot(value, state, depth) {
+    if (depth > 8 || ++state.nodes > 2048) {
+      throw new Error('The canonical JSON snapshot exceeds M24 serialization bounds.');
+    }
+    if (value === null) return 'null';
+    if (typeof value === 'string') return encodeJSONPrimitive(value);
+    if (typeof value === 'boolean') return value ? 'true' : 'false';
+    if (typeof value === 'number') {
+      if (!isFiniteNumber(value)) throw new Error('A non-finite JSON number was rejected.');
+      return encodeJSONPrimitive(value);
+    }
+    if (!value || typeof value !== 'object') {
+      throw new Error('A non-JSON value was rejected during canonical serialization.');
+    }
+
+    if (isArray(value)) {
+      const lengthDescriptor = getOwnPropertyDescriptor(value, 'length');
+      if (!lengthDescriptor || !hasOwn(lengthDescriptor, 'value') ||
+          !isInteger(lengthDescriptor.value) || lengthDescriptor.value < 0 ||
+          lengthDescriptor.value > 2048) {
+        throw new Error('A non-canonical JSON array length was rejected.');
+      }
+      const length = lengthDescriptor.value;
+      const keys = reflectOwnKeys(value);
+      if (keys.length !== length + 1 || arraySome(keys, key => typeof key !== 'string')) {
+        throw new Error('A sparse or extended JSON array was rejected.');
+      }
+      let result = '[';
+      for (let index = 0; index < length; index++) {
+        const descriptor = getOwnPropertyDescriptor(value, stringFrom(index));
+        if (!descriptor || descriptor.enumerable !== true || !hasOwn(descriptor, 'value')) {
+          throw new Error('A non-data JSON array entry was rejected.');
+        }
+        if (index) result += ',';
+        result += serializeJSONSnapshot(descriptor.value, state, depth + 1);
+      }
+      return result + ']';
+    }
+
+    if (getPrototypeOf(value) !== null) {
+      throw new Error('A non-snapshot JSON object prototype was rejected.');
+    }
+    const keys = reflectOwnKeys(value);
+    if (keys.length > 128 || arraySome(keys, key => typeof key !== 'string')) {
+      throw new Error('A non-canonical JSON object key set was rejected.');
+    }
+    let result = '{';
+    for (let index = 0; index < keys.length; index++) {
+      const key = keys[index];
+      const descriptor = getOwnPropertyDescriptor(value, key);
+      if (!descriptor || descriptor.enumerable !== true || !hasOwn(descriptor, 'value')) {
+        throw new Error('A non-data JSON object property was rejected.');
+      }
+      const encodedKey = encodeJSONPrimitive(key);
+      if (index) result += ',';
+      result += encodedKey + ':' + serializeJSONSnapshot(descriptor.value, state, depth + 1);
+    }
+    return result + '}';
+  }
+
   function stringifyJSON(value) {
     if (!nativeJSONStringify) throw new Error('Native JSON.stringify is unavailable.');
-    return nativeJSONStringify(value);
+    return serializeJSONSnapshot(value, { nodes: 0 }, 0);
   }
 
   function functionToString(value) {
@@ -5528,7 +5601,7 @@ function mountStyleStudioPersistenceQA(run) {
 
   function getState() {
     return freeze({
-      version: 44,
+      version: 45
       status: 'READ_ONLY_FAIL_CLOSED',
       compatibility: 'unknown',
       selection: selectionAvailability(),
@@ -5589,7 +5662,7 @@ function mountStyleStudioPersistenceQA(run) {
   }
 
   const api = freezeObject({
-    version: 44,
+    version: 45
     status: 'READ_ONLY_FAIL_CLOSED',
     assess,
     assessProject,
