@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v107)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v108)."""
 import argparse
 from pathlib import Path
 
@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # v105: walk the complete %TypedArray% constructor chain to its realm's Function.prototype.
 # v106: reject Proxy-wrapped native digest decoders by exact intrinsic source name.
 # v107: report inspection capability only when captured integrity primitives are available.
+# v108: isolate QA v74 UTF-8 fixtures for both raw envelope and canonical digest payload.
 
 # v65: cap diagnostic input scans and check M20 reason byte bounds before trim.
 # v87: bound canonical M20 export serialization before JSON parsing.
