@@ -1,6 +1,6 @@
 # V7-6 M25 Character Portability — bounded implementation slice
 
-Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v7 exact NO NOSE response gate).
+Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v9 strict authorization-report gate).
 
 ## Baseline and implementation
 
@@ -84,3 +84,10 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - Added a negative-path fixture with multibyte UTF-8 input whose JavaScript string length remains within the defensive M20 raw-byte ceiling while its encoded UTF-8 byte length exceeds it.
 - The parser must reject the payload as `PACKAGE_TOO_LARGE` before JSON parsing and report `writesPerformed: false`.
 - The ceiling remains defensive only and `PROPOSED_NOT_RATIFIED`; this test does not approve a product quota or enable any lifecycle write operation.
+
+## M25 v9 authorization-report boundary
+
+- M20 authorization results are read through own data-property descriptors; accessors are never invoked.
+- Reports with missing/extra/symbol fields, proxy failures, invalid types, empty status/reason, or reasons over 512 UTF-8 bytes are treated as unavailable.
+- Thrown non-Error values are handled as denials rather than escaping the fail-closed preflight/export path.
+- Import/export remain blocked by missing trusted authority and Library/compatibility/transaction contracts. No authorization is inferred from a malformed report, and no writes are performed.

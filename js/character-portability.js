@@ -66,6 +66,35 @@
     }
     return 'REVIEW_REQUIRED';
   }
+  function authorizationDecision(asset, action) {
+    const unavailable = Object.freeze({
+      allowed: false,
+      reason: 'M20 authorization report is unavailable or malformed.'
+    });
+    let result;
+    try { result = dna.authorize(asset, action); }
+    catch (_) { return unavailable; }
+    try {
+      if (!isPlainObject(result)) return unavailable;
+      const keys = Reflect.ownKeys(result);
+      if (keys.length !== 3 || !keys.includes('allowed') || !keys.includes('status') || !keys.includes('reason')) {
+        return unavailable;
+      }
+      const allowed = Object.getOwnPropertyDescriptor(result, 'allowed');
+      const status = Object.getOwnPropertyDescriptor(result, 'status');
+      const reason = Object.getOwnPropertyDescriptor(result, 'reason');
+      if (!allowed || !Object.hasOwn(allowed, 'value') ||
+          !status || !Object.hasOwn(status, 'value') ||
+          !reason || !Object.hasOwn(reason, 'value')) return unavailable;
+      if (typeof allowed.value !== 'boolean' ||
+          typeof status.value !== 'string' || !status.value.trim() ||
+          typeof reason.value !== 'string' || !reason.value.trim() ||
+          utf8(reason.value).byteLength > 512) return unavailable;
+      return Object.freeze({ allowed: allowed.value, reason: reason.value });
+    } catch (_) {
+      return unavailable;
+    }
+  }
   function assetSummary(asset) {
     const visualStatus = noNoseReviewStatus(asset);
     return Object.freeze({
@@ -144,12 +173,9 @@
   function immutableBlockers(items) { return Object.freeze(items.slice()); }
   function importBlockers(asset) {
     const blockers = [];
-    let authorization;
-    try { authorization = dna.authorize(asset, 'modify'); }
-    catch (error) { authorization = { allowed: false, reason: error.message }; }
-    if (!authorization || authorization.allowed !== true) {
-      blockers.push(blocker('M20_AUTHORITY_UNAVAILABLE', 'M20',
-        authorization && authorization.reason ? authorization.reason : 'M20 did not grant trusted modify authority.'));
+    const authorization = authorizationDecision(asset, 'modify');
+    if (!authorization.allowed) {
+      blockers.push(blocker('M20_AUTHORITY_UNAVAILABLE', 'M20', authorization.reason));
     }
     blockers.push(blocker('M23_LIBRARY_UNAVAILABLE', 'M23',
       'The authoritative Character Library, owner scope and license-action policy are not present on this base.'));
@@ -174,13 +200,10 @@
     let asset;
     try { asset = dna.parse(assetJson); }
     catch (error) { return rejection(error); }
-    let authorization;
-    try { authorization = dna.authorize(asset, 'read'); }
-    catch (error) { authorization = { allowed: false, reason: error.message }; }
+    const authorization = authorizationDecision(asset, 'read');
     const blockers = [];
-    if (!authorization || authorization.allowed !== true) {
-      blockers.push(blocker('M20_AUTHORITY_UNAVAILABLE', 'M20',
-        authorization && authorization.reason ? authorization.reason : 'M20 did not grant trusted read authority.'));
+    if (!authorization.allowed) {
+      blockers.push(blocker('M20_AUTHORITY_UNAVAILABLE', 'M20', authorization.reason));
     }
     blockers.push(blocker('M23_EXPORT_POLICY_UNAVAILABLE', 'M23',
       'The Library export and license-distribution policy is not present on this base.'));

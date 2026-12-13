@@ -8,12 +8,12 @@ if (!globalThis.crypto) globalThis.crypto = webcrypto;
 const dna = require('../../../js/character-model.js');
 const portability = require('../../../js/character-portability.js');
 const portabilitySource = fs.readFileSync(require.resolve('../../../js/character-portability.js'), 'utf8');
-function isolatedPortability(noNoseStatus) {
+function isolatedPortability(noNoseStatus = dna.noNoseStatus, authorize = dna.authorize) {
   const sandbox = vm.createContext({
     module: { exports: {} },
     TextEncoder: globalThis.TextEncoder,
     crypto: globalThis.crypto,
-    FramecraftCharacterDNA: Object.freeze({ ...dna, noNoseStatus })
+    FramecraftCharacterDNA: Object.freeze({ ...dna, noNoseStatus, authorize })
   });
   vm.runInContext(portabilitySource, sandbox, { filename: 'js/character-portability.js' });
   return sandbox.module.exports;
@@ -329,4 +329,42 @@ test('returns immutable blocker collections for every blocked report', async () 
     assert.ok(result.blockers.every(Object.isFrozen));
     assert.throws(() => result.blockers.push({ code: 'MUTATED' }), TypeError);
   }
+});
+
+test('fails closed when M20 authorization throws a non-Error value', async () => {
+  const isolated = isolatedPortability(dna.noNoseStatus, () => { throw null; });
+  const preflight = await isolated.preflightImport(validPackage());
+  assert.equal(preflight.status, 'BLOCKED');
+  assert.ok(preflight.blockers.some(item => item.code === 'M20_AUTHORITY_UNAVAILABLE'));
+  assert.equal(preflight.writesPerformed, false);
+
+  const exported = isolated.exportPackage(dna.serialize(JSON.stringify(sampleAsset())));
+  assert.equal(exported.status, 'BLOCKED');
+  assert.ok(exported.blockers.some(item => item.code === 'M20_AUTHORITY_UNAVAILABLE'));
+  assert.equal(exported.writesPerformed, false);
+});
+
+test('fails closed on accessor and proxy M20 authorization reports', async () => {
+  const accessor = isolatedPortability(dna.noNoseStatus, () => {
+    const report = { status: 'authority-unavailable', reason: 'authority is unavailable' };
+    Object.defineProperty(report, 'allowed', {
+      enumerable: true,
+      get() { throw new Error('authorization getter must not execute'); }
+    });
+    return report;
+  });
+  const accessorResult = await accessor.preflightImport(validPackage());
+  assert.equal(accessorResult.status, 'BLOCKED');
+  assert.ok(accessorResult.blockers.some(item => item.code === 'M20_AUTHORITY_UNAVAILABLE'));
+  assert.equal(accessorResult.writesPerformed, false);
+
+  const proxy = isolatedPortability(dna.noNoseStatus, () => new Proxy({
+    allowed: false, status: 'authority-unavailable', reason: 'authority is unavailable'
+  }, {
+    ownKeys() { throw new Error('authorization proxy trap'); }
+  }));
+  const proxyResult = await proxy.preflightImport(validPackage());
+  assert.equal(proxyResult.status, 'BLOCKED');
+  assert.ok(proxyResult.blockers.some(item => item.code === 'M20_AUTHORITY_UNAVAILABLE'));
+  assert.equal(proxyResult.writesPerformed, false);
 });
