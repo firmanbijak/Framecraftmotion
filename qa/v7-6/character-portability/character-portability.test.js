@@ -113,6 +113,22 @@ test('commit and lifecycle operations never mutate without trusted contracts', (
     assert.equal(result.writesPerformed, false);
   }
 });
+test('rejects unsupported package versions without treating them as compatible', async () => {
+  const envelope = JSON.parse(validPackage());
+  envelope.packageVersion = 2;
+  await assert.rejects(
+    portability.inspectPackage(JSON.stringify(envelope)),
+    error => error.code === 'PACKAGE_VERSION_UNSUPPORTED'
+  );
+});
+test('rejects payloads above the defensive M20 raw-byte ceiling before parsing', async () => {
+  const limit = dna.limits.rawBytes;
+  assert.ok(Number.isSafeInteger(limit) && limit > 0);
+  const result = await portability.preflightImport(' '.repeat(limit + 1));
+  assert.equal(result.status, 'REJECTED');
+  assert.equal(result.code, 'PACKAGE_TOO_LARGE');
+  assert.equal(result.writesPerformed, false);
+});
 test('rejects non-string input without side effects', async () => {
   const result = await portability.preflightImport({ format: 'framecraft.character-package' });
   assert.equal(result.status, 'REJECTED');
