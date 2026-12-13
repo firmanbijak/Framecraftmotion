@@ -905,17 +905,23 @@ server
     } catch (_) {
       throw new Error('Batas resource M20 tidak tersedia atau tidak dapat diperiksa secara aman; prompt dan respons ditolak.');
     }
-    if (typeof status !== 'string' || !status.trim() ||
-        typeof limitsStatus !== 'string' || limitsStatus !== status ||
+    if (typeof status !== 'string' || typeof limitsStatus !== 'string' ||
         !Number.isSafeInteger(rawBytes) || rawBytes <= 0 ||
         !Number.isSafeInteger(stringBytes) || stringBytes <= 0 ||
         !Number.isSafeInteger(aggregateStringBytes) || aggregateStringBytes <= 0) {
       throw new Error('Batas resource M20 tidak tersedia; prompt dan respons ditolak.');
     }
+    // Bound M20-supplied status text before equality or trim can scan it.
+    if (utf8ByteLength(status, 'Status batas resource M20', stringBytes) > stringBytes ||
+        utf8ByteLength(limitsStatus, 'Status resource M20', stringBytes) > stringBytes ||
+        limitsStatus !== status || !status.trim()) {
+      throw new Error('Batas resource M20 tidak tersedia; prompt dan respons ditolak.');
+    }
     return Object.freeze({ status, rawBytes, stringBytes, aggregateStringBytes });
   }
-  function isCanonicalReviewRequired(value) {
+  function isCanonicalReviewRequired(value, maxReasonBytes) {
     try {
+      if (!Number.isSafeInteger(maxReasonBytes) || maxReasonBytes <= 0) return false;
       if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
       const prototype = Object.getPrototypeOf(value);
       if (prototype !== Object.prototype && prototype !== null) return false;
@@ -925,7 +931,9 @@ server
       const reason = Object.getOwnPropertyDescriptor(value, 'reason');
       if (!status || !Object.prototype.hasOwnProperty.call(status, 'value') || status.enumerable !== true) return false;
       if (!reason || !Object.prototype.hasOwnProperty.call(reason, 'value') || reason.enumerable !== true) return false;
-      return status.value === 'REVIEW_REQUIRED' && typeof reason.value === 'string' && !!reason.value.trim();
+      if (status.value !== 'REVIEW_REQUIRED' || typeof reason.value !== 'string') return false;
+      if (utf8ByteLength(reason.value, 'Status visual M20', maxReasonBytes) > maxReasonBytes) return false;
+      return !!reason.value.trim();
     } catch (_) {
       return false;
     }
@@ -1188,7 +1196,7 @@ server
         if (token !== state.revision) throw new Error('Respons sudah stale; validasi ulang respons terbaru.');
         const noNoseStatus = modelFunction(model, 'noNoseStatus', 'Pemeriksaan NO NOSE M20');
         const visual = Reflect.apply(noNoseStatus, model, [candidate]);
-        if (!isCanonicalReviewRequired(visual)) {
+        if (!isCanonicalReviewRequired(visual, checked.limits.stringBytes)) {
           throw new Error('Status visual M20 tidak valid atau tidak lengkap; review visual tetap wajib.');
         }
         if (token !== state.revision) throw new Error('Respons berubah selama pemeriksaan; validasi ulang respons terbaru.');

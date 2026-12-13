@@ -1567,3 +1567,44 @@ test('V72-51 revoked M20 resource/review proxies and throwing inspection traps f
   assert.equal(second.getState().status, 'INVALID');
   assert.equal(second.getState().candidateCurrent, false);
 });
+
+
+test('V72-52 M20 resource status and NO NOSE reason are byte-bounded before trim', () => {
+  const oversizedStatus = ' '.repeat(DNA.limits.stringBytes + 1);
+  const statusLimits = Object.assign({}, DNA.limits, { status: oversizedStatus });
+  const statusModel = Object.assign({}, DNA, {
+    limits: statusLimits,
+    limitsStatus: oversizedStatus
+  });
+  const oversizedReason = ' '.repeat(DNA.limits.stringBytes + 1);
+  const reasonModel = Object.assign({}, DNA, {
+    noNoseStatus() {
+      return { status: 'REVIEW_REQUIRED', reason: oversizedReason };
+    }
+  });
+
+  const originalTrim = String.prototype.trim;
+  let oversizedStatusTrimCalls = 0;
+  let oversizedReasonTrimCalls = 0;
+  String.prototype.trim = function() {
+    if (this === oversizedStatus) oversizedStatusTrimCalls++;
+    if (this === oversizedReason) oversizedReasonTrimCalls++;
+    return originalTrim.call(this);
+  };
+  try {
+    assert.throws(
+      () => Studio.buildPrompt({ description: 'A safe character.' }, statusModel),
+      /Batas resource M20/
+    );
+    assert.equal(oversizedStatusTrimCalls, 0, 'oversized M20 status must be rejected before trim');
+
+    const s = session(reasonModel);
+    s.setRawResponse(raw(asset('char_no_nose_oversized_reason')));
+    assert.throws(() => s.validate(), /Status visual M20/);
+    assert.equal(s.getState().status, 'INVALID');
+    assert.equal(s.getState().candidateCurrent, false);
+    assert.equal(oversizedReasonTrimCalls, 0, 'oversized NO NOSE reason must be rejected before trim');
+  } finally {
+    String.prototype.trim = originalTrim;
+  }
+});
