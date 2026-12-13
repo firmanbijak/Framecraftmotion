@@ -1,5 +1,5 @@
 'use strict';
-// V7-2 QA v55: cover post-load M21 numeric, freeze/create and allowlist primitive substitution.
+// V7-2 QA v57: correct native-intrinsic rejection matchers for V72-78 and V72-80.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -2810,7 +2810,7 @@ test('V72-78 M21 rejects Proxy-synthesized and Proxy-wrapped Reflect.apply calla
   assert.equal(synthesized.parserCalls, 0, 'M20 parsing is blocked without native Reflect.apply');
   assert.equal(synthesized.state.status, 'INVALID');
   assert.equal(synthesized.state.candidateCurrent, false);
-  assert.match(synthesized.state.error, /Native Reflect\\.apply is unavailable/);
+  assert.match(synthesized.state.error, /Native Reflect\.apply is unavailable/);
   assert.ok(synthesized.validationError);
 
   const wrappedReflect = { apply: new Proxy(Reflect.apply, {}), ownKeys: Reflect.ownKeys };
@@ -2821,7 +2821,7 @@ test('V72-78 M21 rejects Proxy-synthesized and Proxy-wrapped Reflect.apply calla
   assert.equal(wrapped.parserCalls, 0, 'a Proxy-wrapped native apply is rejected before parsing');
   assert.equal(wrapped.state.status, 'INVALID');
   assert.equal(wrapped.state.candidateCurrent, false);
-  assert.match(wrapped.state.error, /Native Reflect\\.apply is unavailable/);
+  assert.match(wrapped.state.error, /Native Reflect\.apply is unavailable/);
   assert.ok(wrapped.validationError);
 });
 
@@ -2901,9 +2901,9 @@ test('V72-80 M21 rejects descriptor-supplied non-native Object.getPrototypeOf an
     assert.match(candidateSession.getState().error, expectedError);
   }
   runWithFakeIntrinsic('Object', 'getPrototypeOf', 'getPrototypeOf', 'Object.getPrototypeOf',
-    /Native Object\\.getPrototypeOf is unavailable/);
+    /Native Object\.getPrototypeOf is unavailable/);
   runWithFakeIntrinsic('Array', 'isArray', 'isArray', 'Array.isArray',
-    /Native Array\\.isArray is unavailable/);
+    /Native Array\.isArray is unavailable/);
 });
 
 test('V72-81 M21 rejects non-native Number.isSafeInteger before resource admission', () => {
