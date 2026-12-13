@@ -2,7 +2,7 @@
 
 ## Status
 
-**M24 v1 is a read-only, fail-closed assessment slice. Overall V7-5 remains HOLD / PARTIAL.** This PR is stacked on the V7-4 candidate branch and does not merge or modify PR #79.
+**M24 v2 is a read-only, fail-closed assessment slice. Overall V7-5 remains HOLD / PARTIAL.** This PR is stacked on the V7-4 candidate branch and does not merge or modify PR #79.
 
 ## Implemented
 
@@ -12,8 +12,10 @@
 - Preserves the exact character ID, immutable asset version, source class, owner and namespace in assessment output.
 - Reports compatibility as `unknown` unless the actual M20 compatibility registry, exact-version resolver, M17 rig/style mapping and M11 engine capability contract are available.
 - Assesses existing project-level `characterRefs` through M20 `normalizeProjectContract()`; legacy projects without Character DNA remain `not_checked` and unchanged.
+- Reads each canonical M20 `characterStylePairs` entry by exact character ID + asset version and returns a separate assessment for every pinned style pair. An explicitly supplied active style is assessed alongside those pins; it does not overwrite them.
+- Keeps every result `UNKNOWN / NOT CHECKED` while M20 compatibility/exact-version resolution and M17/M11 capability mappings are unavailable; a valid ID is not treated as proof of compatibility.
 - Uses DOM `textContent` only for a small status panel; no metadata is executed or inserted as markup.
-- Requires action-specific consent before even considering adaptation; no adaptation runs because no approved adapter/derived-asset/storage contract exists.
+- Requires action-specific consent as exactly two enumerable own data properties on a plain or null-prototype record; accessors, inherited/custom-prototype, symbol-extended and uninspectable consent values fail closed. No adaptation runs because no approved adapter/derived-asset/storage contract exists.
 
 ## Live dependency boundaries observed on the V7-4 candidate base
 

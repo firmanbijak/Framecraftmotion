@@ -25,9 +25,16 @@
     } catch (_) {
       snapshot = null;
     }
-    const detail = snapshot && typeof snapshot.reason === 'string' && snapshot.reason
-      ? snapshot.reason
-      : 'M23 has no trusted catalog/selection source exposed to M24 on this candidate.';
+    let detail = 'M23 has no trusted catalog/selection source exposed to M24 on this candidate.';
+    try {
+      const reason = snapshot && Object.getOwnPropertyDescriptor(snapshot, 'reason');
+      if (reason && reason.enumerable && Object.hasOwn(reason, 'value') &&
+          typeof reason.value === 'string' && reason.value) {
+        detail = reason.value;
+      }
+    } catch (_) {
+      // An uninspectable M23 snapshot is not evidence of an available source.
+    }
     return freeze({
       status: 'blocked',
       available: false,
@@ -57,7 +64,10 @@
 
   function engineLabel(value) {
     if (typeof value !== 'string' || !value.trim() || value.length > 96) return null;
-    return value.trim();
+    const label = value.trim();
+    if (/[\u0000-\u001f\u007f<>]/.test(label) ||
+        /(?:https?:|javascript:|data:|file:|blob:)/i.test(label)) return null;
+    return label;
   }
 
   function assess(referenceJSON, styleId, engineId) {
@@ -166,9 +176,32 @@
       });
     }
 
-    const items = contract.characterRefs.map(reference =>
-      assess(JSON.stringify(reference), styleId, engineId)
-    );
+    const items = contract.characterRefs.map(reference => {
+      const pinnedPairs = contract.characterStylePairs.filter(pair =>
+        pair.characterId === reference.id && pair.assetVersion === reference.assetVersion
+      );
+      const pinnedStyleIds = [...new Set(pinnedPairs.map(pair => pair.styleRef.id))];
+      let activeStyleId = null;
+      try {
+        if (styleId) activeStyleId = normalizeStyle(styleId).id;
+      } catch (_) {
+        activeStyleId = null;
+      }
+      const stylesToAssess = [...new Set([
+        ...pinnedStyleIds,
+        ...(activeStyleId ? [activeStyleId] : [])
+      ])];
+      const primary = assess(JSON.stringify(reference), styleId, engineId);
+      const styleAssessments = stylesToAssess.map(id => {
+        const result = assess(JSON.stringify(reference), id, engineId);
+        return {
+          ...result,
+          pinned: pinnedStyleIds.includes(id),
+          active: activeStyleId === id
+        };
+      });
+      return freeze({ ...primary, styleAssessments });
+    });
     return freeze({
       status: items.length ? 'unknown' : 'not_checked',
       characterCount: items.length,
@@ -203,11 +236,14 @@
   function hasSpecificConsent(actionId, consent) {
     if (!consent || typeof consent !== 'object' || Array.isArray(consent)) return false;
     try {
+      const prototype = Object.getPrototypeOf(consent);
+      if (prototype !== Object.prototype && prototype !== null) return false;
+      const keys = Reflect.ownKeys(consent);
+      if (keys.length !== 2 || keys.some(key => typeof key !== 'string')) return false;
       const action = Object.getOwnPropertyDescriptor(consent, 'action');
       const approved = Object.getOwnPropertyDescriptor(consent, 'approved');
-      return Reflect.ownKeys(consent).length === 2 &&
-        action && Object.hasOwn(action, 'value') && action.value === actionId &&
-        approved && Object.hasOwn(approved, 'value') && approved.value === true;
+      return action && action.enumerable && Object.hasOwn(action, 'value') && action.value === actionId &&
+        approved && approved.enumerable && Object.hasOwn(approved, 'value') && approved.value === true;
     } catch (_) {
       return false;
     }
@@ -233,7 +269,7 @@
 
   function getState() {
     return freeze({
-      version: 1,
+      version: 2,
       status: 'READ_ONLY_FAIL_CLOSED',
       compatibility: 'unknown',
       selection: selectionAvailability(),
@@ -271,7 +307,7 @@
   }
 
   const api = Object.freeze({
-    version: 1,
+    version: 2,
     status: 'READ_ONLY_FAIL_CLOSED',
     assess,
     assessProject,

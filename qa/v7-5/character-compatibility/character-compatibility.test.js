@@ -48,8 +48,8 @@ function validAsset(overrides = {}) {
   };
 }
 
-function reference() {
-  return model.createProjectReference(JSON.stringify(validAsset()));
+function reference(asset = validAsset()) {
+  return model.createProjectReference(JSON.stringify(asset));
 }
 
 test('M24 reports UNKNOWN rather than inferring compatibility from labels', () => {
@@ -124,6 +124,44 @@ test('M23 catalog and selection remain blocked without an authorized source', ()
   assert.match(selected.reason, /does not accept caller-supplied references/i);
 });
 
+test('M24 assesses every exact project-pinned style pair without collapsing per-character styles', () => {
+  const { api } = load();
+  const firstAsset = validAsset();
+  const secondAsset = validAsset({ id: 'char_official_2', assetVersion: 3 });
+  const project = {
+    version: 4,
+    characterRefs: [reference(firstAsset), reference(secondAsset)],
+    characterStylePairs: [
+      model.createComposition(JSON.stringify(firstAsset), 'livingtoon-classic@2'),
+      model.createComposition(JSON.stringify(secondAsset), 'livingtoon-cinematic@2'),
+      model.createComposition(JSON.stringify(secondAsset), 'livingtoon-classic@2')
+    ],
+    scenes: [{ id: 'scene-1', name: 'Scene 1' }]
+  };
+
+  const result = api.assessProject(JSON.stringify(project), null, 'HTML5 Canvas 2D');
+  assert.equal(result.status, 'unknown');
+  assert.equal(result.characterCount, 2);
+  assert.equal(result.items[0].identity.id, 'char_official_1');
+  assert.equal(result.items[0].style, null);
+  assert.equal(result.items[0].styleAssessments.length, 1);
+  assert.equal(result.items[0].styleAssessments[0].style, 'livingtoon-classic@2');
+  assert.equal(result.items[0].styleAssessments[0].pinned, true);
+  assert.equal(result.items[1].identity.assetVersion, 3);
+  assert.equal(result.items[1].styleAssessments.length, 2);
+  assert.equal(result.items[1].styleAssessments[0].style, 'livingtoon-cinematic@2');
+  assert.equal(result.items[1].styleAssessments[1].style, 'livingtoon-classic@2');
+  assert.ok(result.items.every(item => item.styleAssessments.every(assessment =>
+    assessment.status === 'unknown' && assessment.pinned === true
+  )));
+
+  const active = api.assessProject(JSON.stringify(project), 'livingtoon-classic@2', 'HTML5 Canvas 2D');
+  assert.equal(active.items[0].style, 'livingtoon-classic@2');
+  assert.equal(active.items[1].styleAssessments.length, 2);
+  assert.equal(active.items[1].styleAssessments.find(item => item.style === 'livingtoon-classic@2').active, true);
+  assert.equal(active.items[1].styleAssessments.find(item => item.style === 'livingtoon-cinematic@2').active, false);
+});
+
 test('scene assignment and batch snapshots are blocked instead of inventing parallel schemas', () => {
   const { api } = load();
   const scene = api.assignToScene();
@@ -149,10 +187,62 @@ test('adaptation requires action-specific consent and remains unavailable withou
   assert.equal(consented.code, 'M24_ADAPTATION_UNAVAILABLE');
 });
 
+test('adaptation consent requires a plain enumerable data record and rejects accessors safely', () => {
+  const { api } = load();
+  let getterCalled = false;
+  const accessor = {};
+  Object.defineProperty(accessor, 'action', {
+    enumerable: true,
+    get() {
+      getterCalled = true;
+      return 'adapt-arm-v1';
+    }
+  });
+  Object.defineProperty(accessor, 'approved', { enumerable: true, value: true });
+  assert.equal(api.requestAdaptation('adapt-arm-v1', accessor).status, 'consent_required');
+  assert.equal(getterCalled, false);
+
+  const hidden = {};
+  Object.defineProperty(hidden, 'action', { enumerable: false, value: 'adapt-arm-v1' });
+  Object.defineProperty(hidden, 'approved', { enumerable: true, value: true });
+  assert.equal(api.requestAdaptation('adapt-arm-v1', hidden).status, 'consent_required');
+
+  const inherited = Object.assign(Object.create({ trusted: true }), {
+    action: 'adapt-arm-v1',
+    approved: true
+  });
+  assert.equal(api.requestAdaptation('adapt-arm-v1', inherited).status, 'consent_required');
+
+  const symbolExtended = { action: 'adapt-arm-v1', approved: true };
+  symbolExtended[Symbol('extra')] = true;
+  assert.equal(api.requestAdaptation('adapt-arm-v1', symbolExtended).status, 'consent_required');
+
+  const throwingProxy = new Proxy(
+    { action: 'adapt-arm-v1', approved: true },
+    { ownKeys() { throw new Error('uninspectable consent'); } }
+  );
+  assert.equal(api.requestAdaptation('adapt-arm-v1', throwingProxy).status, 'consent_required');
+
+  const nullPrototype = Object.assign(Object.create(null), {
+    action: 'adapt-arm-v1',
+    approved: true
+  });
+  assert.equal(api.requestAdaptation('adapt-arm-v1', nullPrototype).code, 'M24_ADAPTATION_UNAVAILABLE');
+});
+
+test('engine/runtime labels reject markup, control characters and executable URLs', () => {
+  const { api } = load();
+  const result = api.assess(JSON.stringify(reference()), 'livingtoon-classic@2', 'javascript:alert(1)');
+  assert.equal(result.status, 'unknown');
+  assert.equal(result.engine, null);
+  assert.match(result.reasons.join(' '), /bounded engine\/runtime target was not supplied/i);
+});
+
 test('M24 state keeps NO NOSE REVIEW_REQUIRED and all unavailable boundaries explicit', () => {
   const { api } = load();
   const state = api.getState();
 
+  assert.equal(state.version, 2);
   assert.equal(state.status, 'READ_ONLY_FAIL_CLOSED');
   assert.equal(state.compatibility, 'unknown');
   assert.equal(state.selection.status, 'blocked');
