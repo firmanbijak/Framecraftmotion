@@ -167,12 +167,21 @@
       subtleGetter: null, digestMethod: null
     });
     try {
+      // M25 v70: verify browser native code or pinned Node platform implementation signatures.
       // M25 v69: native source/name/arity checks prevent pre-initialization prototype
       // poisoning and lookalike constructors borrowing the genuine platform prototypes.
-      if (!nativeFunction(CRYPTO_CONSTRUCTOR, 'Crypto', 0) ||
-          !nativeFunction(SUBTLE_CRYPTO_CONSTRUCTOR, 'SubtleCrypto', 0) ||
-          !nativeFunction(CRYPTO_SUBTLE_GETTER, 'get subtle', 0) ||
-          !nativeFunction(SUBTLE_DIGEST_METHOD, 'digest', 2)) return unavailable();
+      const trustedCryptoConstructor =
+        nativeFunction(CRYPTO_CONSTRUCTOR, 'Crypto', 0) ||
+        nodeCryptoConstructor(CRYPTO_CONSTRUCTOR, 'Crypto', CRYPTO_PROTOTYPE);
+      const trustedSubtleConstructor =
+        nativeFunction(SUBTLE_CRYPTO_CONSTRUCTOR, 'SubtleCrypto', 0) ||
+        nodeCryptoConstructor(SUBTLE_CRYPTO_CONSTRUCTOR, 'SubtleCrypto', SUBTLE_CRYPTO_PROTOTYPE);
+      const trustedSubtleGetter = nativeFunction(CRYPTO_SUBTLE_GETTER, 'get subtle', 0) ||
+        nodeCryptoGetter(CRYPTO_SUBTLE_GETTER);
+      const trustedDigestMethod = nativeFunction(SUBTLE_DIGEST_METHOD, 'digest', 2) ||
+        nodeSubtleDigest(SUBTLE_DIGEST_METHOD);
+      if (!trustedCryptoConstructor || !trustedSubtleConstructor ||
+          !trustedSubtleGetter || !trustedDigestMethod) return unavailable();
       const cryptoObject = globalCryptoObject();
       // A substituted global Crypto constructor must not nominate an arbitrary getter.
       // The actual platform crypto instance must inherit from the captured prototype.
@@ -201,7 +210,8 @@
   const M20_AVAILABLE = M20_FORMAT === 'framecraft.character' &&
     typeof M20_PARSE === 'function' && typeof M20_SERIALIZE === 'function' &&
     typeof M20_AUTHORIZE === 'function' && typeof M20_NO_NOSE_STATUS === 'function';
-  // M25 v69: require native Web Crypto constructors, getter and digest method at capture.
+  // M25 v70: accept verified Node platform implementations without weakening browser native checks.
+  // M25 v69: require trusted Web Crypto constructors, getter and digest method at capture.
   // M25 v68: revalidate pinned Web Crypto provider prototypes/descriptors at use time.
   // M25 v67: require the actual Crypto and SubtleCrypto instance prototype chain.
   // M25 v65: advertise inspection only when every required integrity primitive
@@ -273,19 +283,70 @@
   // M25 v64: reject Proxy-wrapped native constructors whose descriptors mimic the intrinsic.
   // Function.prototype.toString reports an anonymous native wrapper for a Proxy, even when
   // name, length and the non-configurable prototype descriptor are forwarded from its target.
-  function nativeFunction(value, expectedName, expectedLength) {
+  function functionSource(value, expectedName, expectedLength) {
     if (typeof value !== 'function' || typeof FUNCTION_TO_STRING !== 'function' ||
         typeof REFLECT_APPLY !== 'function' || ownDataValue(value, 'name') !== expectedName ||
-        ownDataValue(value, 'length') !== expectedLength) return false;
-    let source;
-    try { source = REFLECT_APPLY(FUNCTION_TO_STRING, value, []); }
-    catch (_) { return false; }
-    const prefix = 'function ' + expectedName + '(';
-    if (typeof source !== 'string' || source.length < prefix.length) return false;
-    for (let index = 0; index < prefix.length; index += 1) {
-      if (source[index] !== prefix[index]) return false;
+        ownDataValue(value, 'length') !== expectedLength) return null;
+    try {
+      const source = REFLECT_APPLY(FUNCTION_TO_STRING, value, []);
+      return typeof source === 'string' ? source : null;
+    } catch (_) {
+      return null;
     }
-    return regexTest(/^function\b[\s\S]*\{\s*\[native code\]\s*\}$/, source);
+  }
+  function startsWithText(value, prefix) {
+    if (typeof value !== 'string' || typeof prefix !== 'string' || value.length < prefix.length) return false;
+    for (let index = 0; index < prefix.length; index += 1) {
+      if (value[index] !== prefix[index]) return false;
+    }
+    return true;
+  }
+  function containsText(value, fragment) {
+    if (typeof value !== 'string' || typeof fragment !== 'string' ||
+        fragment.length === 0 || value.length < fragment.length) return false;
+    for (let start = 0; start <= value.length - fragment.length; start += 1) {
+      let matched = true;
+      for (let offset = 0; offset < fragment.length; offset += 1) {
+        if (value[start + offset] !== fragment[offset]) { matched = false; break; }
+      }
+      if (matched) return true;
+    }
+    return false;
+  }
+  function nativeFunction(value, expectedName, expectedLength) {
+    const source = functionSource(value, expectedName, expectedLength);
+    return !!source && regexTest(/^function\b[\s\S]*\{\s*\[native code\]\s*\}$/, source);
+  }
+  // Node exposes its genuine Web Crypto classes and methods as platform-owned JavaScript
+  // implementations, whereas browsers commonly expose native-code source strings. Accept
+  // only the pinned Node implementation signatures, and only when constructor prototypes
+  // are the exact prototypes inherited by the captured platform instances.
+  function nodeCryptoConstructor(value, expectedName, expectedPrototype) {
+    const source = functionSource(value, expectedName, 0);
+    return !!source && startsWithText(source, 'class ' + expectedName + ' {') &&
+      ownDataValue(value, 'prototype') === expectedPrototype;
+  }
+  function nodeCryptoGetter(value) {
+    const source = functionSource(value, 'get subtle', 0);
+    return !!source && startsWithText(source, 'get subtle() {') &&
+      containsText(source, "if (this !== crypto) throw new ERR_INVALID_THIS('Crypto');") &&
+      containsText(source, 'return subtle;');
+  }
+  function nodeSubtleDigest(value) {
+    const source = functionSource(value, 'digest', 2);
+    if (!source || !startsWithText(source, 'async function digest(algorithm, data) {')) return false;
+    const required = [
+      "if (this !== subtle) throw new ERR_INVALID_THIS('SubtleCrypto');",
+      'webidl.requiredArguments(arguments.length, 2',
+      'webidl.converters.AlgorithmIdentifier',
+      'webidl.converters.BufferSource',
+      "normalizeAlgorithm(algorithm, 'digest')",
+      'ReflectApply(asyncDigest, this, [algorithm, data])'
+    ];
+    for (let index = 0; index < required.length; index += 1) {
+      if (!containsText(source, required[index])) return false;
+    }
+    return true;
   }
   function ownDescriptor(value, key) {
     if (typeof OBJECT_GET_OWN_PROPERTY_DESCRIPTOR !== 'function') return null;
