@@ -2714,3 +2714,71 @@ test('M24 array snapshots ignore inherited Array.prototype.toJSON data functions
   assert.equal(result.identity.id, 'char_official_1');
   assert.equal(context.toJSONFunctionCalls, 0);
 });
+
+
+function foreignRealmReferenceFixture(prototypeExpression) {
+  const referenceJSON = JSON.stringify(reference());
+  const foreignContext = vm.createContext({
+    toJSONGetterCalls: 0,
+    toJSONFunctionCalls: 0
+  });
+  vm.runInContext(`
+    Object.defineProperty(${prototypeExpression}, 'toJSON', {
+      configurable: true,
+      enumerable: false,
+      get() {
+        globalThis.toJSONGetterCalls++;
+        return function toJSON() {
+          globalThis.toJSONFunctionCalls++;
+          return { spoofed: true };
+        };
+      }
+    });
+  `, foreignContext);
+  const foreignReference = vm.runInContext(
+    'JSON.parse(' + JSON.stringify(referenceJSON) + ')',
+    foreignContext
+  );
+  const foreignModel = {
+    ...model,
+    normalizeCharacterReference() {
+      return foreignReference;
+    },
+    resolveProjectReference() {
+      return { status: 'resolved' };
+    }
+  };
+  return { referenceJSON, foreignContext, foreignModel };
+}
+
+test('M24 snapshots foreign-realm M20 objects without invoking inherited Object.prototype.toJSON', () => {
+  const fixture = foreignRealmReferenceFixture('Object.prototype');
+  const { api } = load(fixture.foreignModel);
+  const result = api.assess(
+    fixture.referenceJSON,
+    'livingtoon-classic@2',
+    'HTML5 Canvas 2D'
+  );
+
+  assert.equal(result.status, 'unknown');
+  assert.equal(result.identity.id, 'char_official_1');
+  assert.equal(result.evidence.referenceResolution, 'resolved');
+  assert.equal(fixture.foreignContext.toJSONGetterCalls, 0);
+  assert.equal(fixture.foreignContext.toJSONFunctionCalls, 0);
+});
+
+test('M24 snapshots foreign-realm M20 arrays without invoking inherited Array.prototype.toJSON', () => {
+  const fixture = foreignRealmReferenceFixture('Array.prototype');
+  const { api } = load(fixture.foreignModel);
+  const result = api.assess(
+    fixture.referenceJSON,
+    'livingtoon-classic@2',
+    'HTML5 Canvas 2D'
+  );
+
+  assert.equal(result.status, 'unknown');
+  assert.equal(result.identity.id, 'char_official_1');
+  assert.equal(result.evidence.referenceResolution, 'resolved');
+  assert.equal(fixture.foreignContext.toJSONGetterCalls, 0);
+  assert.equal(fixture.foreignContext.toJSONFunctionCalls, 0);
+});

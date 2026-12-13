@@ -35,12 +35,12 @@ docs/style-studio/ss1-policy.md — v3
 docs/character-studio/character-dna-schema.md — v3
 docs/character-studio/character-studio-workflow.md — v8
 docs/character-studio/character-preview-workflow.md — v48
-docs/character-studio/character-compatibility-workflow.md — v54
+docs/character-studio/character-compatibility-workflow.md — v55
 qa/v7-1/character-dna/character-model.test.js — v5
 qa/v7-2/character-studio/character-studio.test.js — v13
 qa/v7-3/character-preview/character-preview.test.js — v54
 qa/v7-4/character-library/character-library.test.js — v2
-qa/v7-5/character-compatibility/character-compatibility.test.js — v67
+qa/v7-5/character-compatibility/character-compatibility.test.js — v68
 tests/rc66_compact_guard.js — v2
 tests/rc66_compact_qa.py — v2
 

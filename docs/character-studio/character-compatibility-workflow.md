@@ -238,3 +238,10 @@ NO NOSE = `REVIEW_REQUIRED` · fail-closed · paid/provider OFF · no merge.
 - Added a negative descriptor matrix for `Object.prototype.toJSON`: data-valued function, enumerable getter, non-configurable getter, getter/setter pair, and setter-only accessor. Each case must fail closed before invoking a getter, setter, or returned conversion function.
 - Added a positive `Array.prototype.toJSON` data-function regression. M24's array snapshot path must continue reading own descriptors only and must not dispatch inherited conversion hooks.
 - Production remains M24 v46; QA v67 (**71 test declarations**); documentation v54. Assembler v102 and distribution v89 remain unchanged because no production source changed.
+
+
+## QA v68 — foreign-realm inherited JSON conversion isolation
+
+- Added two isolated-VM regressions that return canonical M20-shaped reference snapshots from a separate JavaScript realm, matching the cross-realm object boundary M24 must inspect.
+- A getter-only inherited `Object.prototype.toJSON` accessor and an inherited `Array.prototype.toJSON` accessor must both remain completely uninvoked. The exact pinned identity and M20 resolution evidence must remain inspectable.
+- Production remains M24 v46; QA v68 (**73 test declarations**); documentation v55. Assembler v102 and distribution v89 remain unchanged because no production source changed.
