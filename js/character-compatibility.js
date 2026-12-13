@@ -237,7 +237,21 @@
     if (!consent || typeof consent !== 'object' || Array.isArray(consent)) return false;
     try {
       const prototype = Object.getPrototypeOf(consent);
-      if (prototype !== Object.prototype && prototype !== null) return false;
+      let plainPrototype = prototype === Object.prototype || prototype === null;
+      if (!plainPrototype && prototype && typeof prototype === 'object') {
+        const parent = Object.getPrototypeOf(prototype);
+        const actualNames = Object.getOwnPropertyNames(prototype).sort();
+        const expectedNames = Object.getOwnPropertyNames(Object.prototype).sort();
+        const constructor = Object.getOwnPropertyDescriptor(prototype, 'constructor');
+        plainPrototype = parent === null &&
+          Object.getOwnPropertySymbols(prototype).length === 0 &&
+          actualNames.length === expectedNames.length &&
+          actualNames.every((name, index) => name === expectedNames[index]) &&
+          constructor && !constructor.enumerable && Object.hasOwn(constructor, 'value') &&
+          typeof constructor.value === 'function' && constructor.value.name === 'Object' &&
+          constructor.value.prototype === prototype;
+      }
+      if (!plainPrototype) return false;
       const keys = Reflect.ownKeys(consent);
       if (keys.length !== 2 || keys.some(key => typeof key !== 'string')) return false;
       const action = Object.getOwnPropertyDescriptor(consent, 'action');
@@ -269,7 +283,7 @@
 
   function getState() {
     return freeze({
-      version: 2,
+      version: 3,
       status: 'READ_ONLY_FAIL_CLOSED',
       compatibility: 'unknown',
       selection: selectionAvailability(),
@@ -307,7 +321,7 @@
   }
 
   const api = Object.freeze({
-    version: 2,
+    version: 3,
     status: 'READ_ONLY_FAIL_CLOSED',
     assess,
     assessProject,

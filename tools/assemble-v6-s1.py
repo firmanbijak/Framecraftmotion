@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v56)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v57)."""
 import argparse
 from pathlib import Path
 
@@ -7,6 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 # v33: SS4 mutation-removal history, section ownership and pre-handoff context validation.
 
+# v57: M24 accepts verified cross-realm plain consent records without weakening data-property checks.
 # v56: M24 evaluates exact project-pinned style pairs and hardens explicit-consent data boundaries.
 # v55: M24 read-only, fail-closed compatibility assessment follows M23.
 # v54: M23 empty-state messaging is scoped to the active source class.
@@ -122,7 +123,7 @@ ORDER = (
     ("js/project-model.js", 9209),
     ("js/storage.js", 12095),
     ("js/character-library.js", 20838),
-    ("js/character-compatibility.js", 11963),
+    ("js/character-compatibility.js", 12873),
     ("src/index.html", 130),
 )
 
