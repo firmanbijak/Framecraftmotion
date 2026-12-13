@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v71)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v72)."""
 import argparse
 from pathlib import Path
 
@@ -7,6 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 # v33: SS4 mutation-removal history, section ownership and pre-handoff context validation.
 
+# v72: bound M21 insertion normalization before scanning beyond existing M20 budgets.
 # v71: normalize textarea line endings and reject line breaks in single-line M21 controls.
 # v70: confirm M21 event cancellation and gate Generate/Validate on last-admitted input.
 # v69: reject unknown M21 insertion input types even when data is present.
@@ -51,7 +52,7 @@ ORDER = (
     ("src/index.html", 3350),
     ("js/core.js", 537),
     ("js/character-model.js", 30001),
-    ("js/character-studio.js", 45276),
+    ("js/character-studio.js", 46740),
     ("js/project-model.js", 4991),
     ("js/demos.js", 4085),
     ("js/project-model.js", 555),

@@ -1948,3 +1948,68 @@ test('V72-59 textarea paste normalizes CRLF/CR while single-line controls reject
 
   app.destroy();
 });
+
+
+test('V72-60 bounds insertion normalization before scanning oversized paste payloads', () => {
+  const smallLimits = Object.assign({}, DNA.limits, {
+    stringBytes: 20,
+    aggregateStringBytes: 130,
+    rawBytes: 12
+  });
+  const smallModel = Object.assign({}, DNA, {
+    limits: smallLimits,
+    limitsStatus: smallLimits.status
+  });
+  const { app, elements } = mounted({}, smallModel);
+  const originalCharCodeAt = String.prototype.charCodeAt;
+  const originalIncludes = String.prototype.includes;
+  const originalReplace = String.prototype.replace;
+  let payloadReads = 0;
+  let readLimit = 121;
+
+  String.prototype.charCodeAt = function(index) {
+    if (this.length > 1000) {
+      payloadReads++;
+      if (payloadReads > readLimit) throw new Error('oversized insertion scanned beyond its byte budget');
+    }
+    return Reflect.apply(originalCharCodeAt, this, [index]);
+  };
+  String.prototype.includes = function(...args) {
+    if (this.length > 1000) throw new Error('unbounded includes scan on oversized insertion');
+    return Reflect.apply(originalIncludes, this, args);
+  };
+  String.prototype.replace = function(...args) {
+    if (this.length > 1000) throw new Error('unbounded replace scan on oversized insertion');
+    return Reflect.apply(originalReplace, this, args);
+  };
+
+  try {
+    const oversizedName = 'x'.repeat(1000000);
+    const namePaste = elements.nameInput.dispatch('paste', {
+      clipboardData: { getData() { return oversizedName; } }
+    });
+    assert.equal(namePaste.defaultPrevented, true);
+    assert.equal(payloadReads, 121, 'single-line insertion stops at the first byte beyond 120');
+
+    payloadReads = 0;
+    readLimit = 42;
+    const oversizedTextarea = '\\r\\n'.repeat(1000000);
+    const descriptionPaste = elements.descriptionInput.dispatch('paste', {
+      clipboardData: { getData() { return oversizedTextarea; } }
+    });
+    assert.equal(descriptionPaste.defaultPrevented, true);
+    assert.equal(payloadReads, 42, 'textarea CRLF normalization stops at the first byte beyond 20');
+    assert.equal(elements.nameInput.value, '');
+    assert.equal(elements.descriptionInput.value, '');
+  } finally {
+    String.prototype.charCodeAt = originalCharCodeAt;
+    String.prototype.includes = originalIncludes;
+    String.prototype.replace = originalReplace;
+    app.destroy();
+  }
+
+  const workflowDoc = fs.readFileSync(path.join(ROOT, 'docs/character-studio/character-studio-workflow.md'), 'utf8');
+  assert.equal(workflowDoc.indexOf('\\n- Prompt-builder'), -1, 'contract bullets must be separate Markdown lines');
+  assert.equal((workflowDoc.match(/V72-54 verifies/g) || []).length, 1, 'teardown coverage is documented once');
+  assert.match(workflowDoc, /V72-60 verifies oversized single-line and textarea paste normalization/);
+});

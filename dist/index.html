@@ -1400,7 +1400,7 @@ server
       }
     }
 
-    // M21 v25: normalize textarea line endings and reject line breaks in single-line controls.
+    // M21 v26: normalize insertions only within the remaining M20 UTF-8 budget.
     function createInputAdmission(control, maxBytes, label, additionalBytes) {
       let safeValue = control.value || '';
       let safeBytes = utf8ByteLength(
@@ -1440,7 +1440,7 @@ server
         if (event && !prevented) restoreNextInput = true;
         if (!afterInput) render();
       }
-      // M21 v25: clipboard admission predicts the textarea's normalized newline value.
+      // M21 v26: clipboard admission compares bounded normalized payloads.
       function readPlainText(transfer) {
         try {
           if (!transfer) return null;
@@ -1476,14 +1476,45 @@ server
         admissionNotice = label + ' ditolak: nilai kontrol tidak cocok dengan input yang telah diterima.';
         return false;
       }
-      function normalizeInserted(inserted) {
-        if (typeof inserted !== 'string') return null;
-        if (control.tagName === 'TEXTAREA') return inserted.replace(/\r\n?/g, '\n');
-        if (inserted.includes('\r') || inserted.includes('\n')) return null;
-        return inserted;
+      // Normalize only while the resulting insertion remains inside the existing M20 byte budget.
+      function normalizeInserted(inserted, maxBytes) {
+        if (typeof inserted !== 'string' || !Number.isSafeInteger(maxBytes) || maxBytes < 0) return null;
+        const multiline = control.tagName === 'TEXTAREA';
+        const parts = [];
+        let bytes = 0;
+        for (let index = 0; index < inserted.length;) {
+          const first = inserted.charCodeAt(index);
+          let point = first;
+          let width = 1;
+          if (first >= 0xd800 && first <= 0xdbff) {
+            if (index + 1 >= inserted.length) return null;
+            const second = inserted.charCodeAt(index + 1);
+            if (second < 0xdc00 || second > 0xdfff) return null;
+            point = 0x10000 + ((first - 0xd800) << 10) + (second - 0xdc00);
+            width = 2;
+          } else if (first >= 0xdc00 && first <= 0xdfff) {
+            return null;
+          }
+          let character;
+          if (point === 13) {
+            if (!multiline) return null;
+            if (index + 1 < inserted.length && inserted.charCodeAt(index + 1) === 10) width = 2;
+            character = '\n';
+            point = 10;
+          } else if (point === 10) {
+            if (!multiline) return null;
+            character = '\n';
+          } else {
+            character = inserted.slice(index, index + width);
+          }
+          bytes += point <= 0x7f ? 1 : point <= 0x7ff ? 2 : point <= 0xffff ? 3 : 4;
+          if (bytes > maxBytes) return null;
+          parts.push(character);
+          index += width;
+        }
+        return { value: parts.join(''), bytes };
       }
       function predict(inserted) {
-        inserted = normalizeInserted(inserted);
         if (typeof inserted !== 'string' || !synchronize()) return null;
         const current = control.value;
         const startValue = Number.isInteger(control.selectionStart) ? control.selectionStart : current.length;
@@ -1491,23 +1522,25 @@ server
         const start = Math.max(0, Math.min(current.length, startValue));
         const end = Math.max(start, Math.min(current.length, endValue));
         let removedBytes;
-        let insertedBytes;
         try {
           removedBytes = utf8ByteLength(current.slice(start, end), label, safeBytes);
-          const insertionBudget = Math.min(
-            Math.max(0, maxBytes - safeBytes + removedBytes),
-            Math.max(0, limits.aggregateStringBytes - otherBytes() - safeBytes + removedBytes)
-          );
-          insertedBytes = utf8ByteLength(inserted, label, insertionBudget);
         } catch (_) {
           return null;
         }
-        const nextBytes = safeBytes - removedBytes + insertedBytes;
-        if (nextBytes < 0 || nextBytes > maxBytes || nextBytes + otherBytes() > limits.aggregateStringBytes) return null;
+        const availableOtherBytes = otherBytes();
+        const insertionBudget = Math.min(
+          Math.max(0, maxBytes - safeBytes + removedBytes),
+          Math.max(0, limits.aggregateStringBytes - availableOtherBytes - safeBytes + removedBytes)
+        );
+        const normalized = normalizeInserted(inserted, insertionBudget);
+        if (!normalized) return null;
+        const nextBytes = safeBytes - removedBytes + normalized.bytes;
+        if (nextBytes < 0 || nextBytes > maxBytes || nextBytes + availableOtherBytes > limits.aggregateStringBytes) return null;
         return {
-          value: current.slice(0, start) + inserted + current.slice(end),
+          value: current.slice(0, start) + normalized.value + current.slice(end),
           bytes: nextBytes,
-          inserted
+          inserted: normalized.value,
+          insertedBytes: normalized.bytes
         };
       }
       function isDeletionOnly(previous, next) {
@@ -1561,9 +1594,9 @@ server
             return;
           }
           if (typeof observed === 'string') {
-            const normalizedObserved = normalizeInserted(observed);
+            const normalizedObserved = normalizeInserted(observed, pending.insertedBytes);
             if (normalizedObserved === null ||
-                (normalizedObserved.length && normalizedObserved !== pendingText)) {
+                (normalizedObserved.value.length && normalizedObserved.value !== pendingText)) {
               reject(event, false);
               return;
             }
