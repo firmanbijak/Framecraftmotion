@@ -17,7 +17,8 @@
   function fail(code, message) { const error = new Error(message); error.code = code; throw error; }
   function requireM20() {
     if (!dna || dna.format !== 'framecraft.character' || typeof dna.parse !== 'function' ||
-        typeof dna.serialize !== 'function' || typeof dna.authorize !== 'function') {
+        typeof dna.serialize !== 'function' || typeof dna.authorize !== 'function' ||
+        typeof dna.noNoseStatus !== 'function') {
       fail('M20_UNAVAILABLE', 'Canonical M20 Character DNA contract is unavailable.');
     }
   }

@@ -37,6 +37,20 @@ function validPackage() {
     integrity: { algorithm: 'SHA-256', digest }
   });
 }
+async function withoutGlobal(name, callback) {
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, name);
+  try {
+    Object.defineProperty(globalThis, name, {
+      configurable: true, enumerable: descriptor ? descriptor.enumerable : false,
+      writable: true, value: undefined
+    });
+    return await callback();
+  } finally {
+    if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+    else delete globalThis[name];
+  }
+}
+
 test('reports inspection-only capability and explicit upstream blockers', () => {
   const result = portability.status();
   assert.equal(result.status, 'INSPECTION_ONLY');
@@ -133,5 +147,22 @@ test('rejects non-string input without side effects', async () => {
   const result = await portability.preflightImport({ format: 'framecraft.character-package' });
   assert.equal(result.status, 'REJECTED');
   assert.equal(result.code, 'PACKAGE_INPUT_REQUIRED');
+  assert.equal(result.writesPerformed, false);
+});
+
+
+test('fails closed when the UTF-8 encoder is unavailable', async () => {
+  const raw = validPackage();
+  const result = await withoutGlobal('TextEncoder', () => portability.preflightImport(raw));
+  assert.equal(result.status, 'REJECTED');
+  assert.equal(result.code, 'UTF8_ENCODER_UNAVAILABLE');
+  assert.equal(result.writesPerformed, false);
+});
+
+test('fails closed when Web Crypto SHA-256 is unavailable', async () => {
+  const raw = validPackage();
+  const result = await withoutGlobal('crypto', () => portability.preflightImport(raw));
+  assert.equal(result.status, 'REJECTED');
+  assert.equal(result.code, 'INTEGRITY_UNAVAILABLE');
   assert.equal(result.writesPerformed, false);
 });

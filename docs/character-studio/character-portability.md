@@ -1,6 +1,6 @@
 # V7-6 M25 Character Portability — bounded implementation slice
 
-Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v3 negative-path test coverage).
+Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v4 fail-closed runtime capability coverage).
 
 ## Baseline and implementation
 
@@ -48,7 +48,12 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - This correction does not enable export creation, import commit, revision, duplication, archive or restore. All remain blocked until the actual upstream authority, compatibility and transaction contracts are available.
 
 
-## M25 v3 negative-path coverage
+## M25 v4 negative-path coverage
 
 - Adds assertions for unsupported package versions and payloads exceeding the current defensive M20 raw-byte ceiling.
 - The ceiling remains `PROPOSED_NOT_RATIFIED`; the test enforces fail-closed parsing and does not approve a product quota.
+
+
+- The runtime contract guard now requires M20's canonical `noNoseStatus()` API before producing an asset summary; a missing method is reported as `M20_UNAVAILABLE` instead of surfacing as an unclassified runtime error.
+- Added negative-path tests proving that missing `TextEncoder` or Web Crypto SHA-256 returns a rejected, no-write preflight result.
+- These checks do not relax the `PROPOSED_NOT_RATIFIED` parser ceiling or change the `REVIEW_REQUIRED` NO NOSE disposition.
