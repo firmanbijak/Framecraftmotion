@@ -786,7 +786,7 @@ test('M22 refresh invalidates the old generation and clears the stale metadata m
   controller.close();
 });
 
-test('M22 panel enables matrix cancellation only while metadata tiles exist and never enables rig rendering', function () {
+test('M22 panel gates metadata planning on use authority, limits cancellation to active tiles, and never enables rig rendering', function () {
   class FakeElement {
     constructor(tagName) {
       this.tagName = tagName;
@@ -835,8 +835,32 @@ test('M22 panel enables matrix cancellation only while metadata tiles exist and 
     value: { createElement: tagName => new FakeElement(tagName) }
   });
   let panel;
+  let deniedPanel;
   let destroyed = false;
   try {
+    const deniedContainer = new FakeElement('main');
+    deniedPanel = Preview.mount(deniedContainer, { model: DNA });
+    const deniedButtons = [];
+    function visitDenied(node) {
+      if (node.tagName === 'button') deniedButtons.push(node);
+      for (const child of node.children) visitDenied(child);
+    }
+    visitDenied(deniedContainer);
+    const deniedPlanButton = deniedButtons.find(button =>
+      button.textContent === 'Susun matriks pose / expression');
+    assert.ok(deniedPlanButton);
+    const deniedCandidate = deniedPanel.controller.setCandidate(candidate());
+    assert.equal(deniedCandidate.ok, true);
+    const deniedAuthority = deniedCandidate.state.readiness.diagnostics.find(function (item) {
+      return item.label === 'M20 read/use authority';
+    });
+    assert.equal(deniedAuthority.blocking, true);
+    assert.equal(deniedPlanButton.disabled, true);
+    deniedPlanButton.click();
+    assert.equal(deniedPanel.controller.getState().tileCount, 0);
+    deniedPanel.destroy();
+    deniedPanel = null;
+
     const container = new FakeElement('main');
     panel = Preview.mount(container, { model: authorizedModel() });
     const buttons = [];
@@ -863,6 +887,7 @@ test('M22 panel enables matrix cancellation only while metadata tiles exist and 
     destroyed = true;
     assert.equal(container.children.length, 0);
   } finally {
+    if (deniedPanel) deniedPanel.destroy();
     if (panel && !destroyed) panel.destroy();
     if (previousDocument) Object.defineProperty(globalThis, 'document', previousDocument);
     else delete globalThis.document;

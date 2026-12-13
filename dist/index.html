@@ -3996,7 +3996,7 @@ function mountStyleStudioPersistenceQA(run) {
 })(globalThis, function (root) {
   'use strict';
 
-  const VERSION = '1.18.0';
+  const VERSION = '1.19.0';
   const MAX_POSES = 4;
   const MAX_EXPRESSIONS = 6;
   const MAX_TILES = 24;
@@ -4919,7 +4919,9 @@ function mountStyleStudioPersistenceQA(run) {
         line.append(label, detail);
         coverage.append(line);
       }
-      planButton.disabled = !current.identity;
+      planButton.disabled = !current.identity || current.readiness.diagnostics.some(function (item) {
+        return item.label === 'M20 read/use authority' && item.blocking;
+      });
       renderButton.disabled = true;
       cancelButton.disabled = current.tileCount === 0 ||
         current.status === STATUS.CANCELLED || current.status === STATUS.CLOSED;

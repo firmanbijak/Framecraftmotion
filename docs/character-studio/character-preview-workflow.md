@@ -184,3 +184,10 @@ An explicit allow still does not authorize rendering: every prepared tile remain
 For nested plain-object DNA descriptors, M22 now selects at most the first 12 own string keys before sorting and reading property descriptors. The remaining keys are represented by an ellipsis; accessors beyond the selected window are not inspected or invoked. This avoids sorting the entire attacker-controlled key list before applying the existing per-collection display cap.
 
 This is read-only diagnostic hardening. It does not change M20 authority, candidate/session trust, pose/expression planning, renderer availability, or NO NOSE `REVIEW_REQUIRED`. Actual-rig acceptance remains HOLD; paid/provider/backend/payment remain OFF.
+
+
+## M22 metadata-planning control follows current use authority (v1.19.0)
+
+The panel disables **Susun matriks pose / expression** when there is no selected identity or the current M20 read/use authority diagnostic is blocking. A refresh or controller state update re-evaluates the control against the latest authority result. The controller still independently rechecks M20 `use` authority immediately before preparing metadata tiles; the disabled control is a usability safeguard, not an authorization boundary.
+
+An authorized metadata plan remains metadata-only: every tile is BLOCKED, has a null URL, and reports no renderer invocation. The actual-rig render control remains disabled. M20/M21/M11/M12 acceptance blockers and NO NOSE `REVIEW_REQUIRED` are unchanged. Paid/provider/backend/payment remain OFF.
