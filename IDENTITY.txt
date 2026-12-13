@@ -38,6 +38,6 @@ qa/ss1/qa.html — v3
 qa/ss1/candidate.html — v7
 qa/ss1/README.md — v3
 
-qa/v7-6/character-portability/character-portability.test.js — v86
-docs/character-studio/character-portability.md — v83
+qa/v7-6/character-portability/character-portability.test.js — v87
+docs/character-studio/character-portability.md — v84
 .github/workflows/v7-6-character-portability-qa.yml — v1
