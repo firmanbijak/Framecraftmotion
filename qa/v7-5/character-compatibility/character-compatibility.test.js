@@ -242,7 +242,7 @@ test('M24 state keeps NO NOSE REVIEW_REQUIRED and all unavailable boundaries exp
   const { api } = load();
   const state = api.getState();
 
-  assert.equal(state.version, 2);
+  assert.equal(state.version, 3);
   assert.equal(state.status, 'READ_ONLY_FAIL_CLOSED');
   assert.equal(state.compatibility, 'unknown');
   assert.equal(state.selection.status, 'blocked');
