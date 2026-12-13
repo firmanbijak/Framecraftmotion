@@ -156,6 +156,35 @@ test('V72-02b prompt builder rejects inherited/accessor input without reading ge
   assert.equal(getterCalls, 0);
 });
 
+test('V72-02c prompt builder rejects non-enumerable fields and uninspectable proxy prototypes', () => {
+  for (const field of ['name', 'description']) {
+    const hiddenInput = {};
+    Object.defineProperty(hiddenInput, field, {
+      configurable: true,
+      enumerable: false,
+      value: 'hidden prompt field'
+    });
+    assert.throws(() => Studio.buildPrompt(hiddenInput), /properti data sendiri/);
+  }
+
+  const prototypeTrapInput = new Proxy({}, {
+    getPrototypeOf() {
+      throw new Error('prototype inspection blocked');
+    }
+  });
+  assert.throws(
+    () => Studio.buildPrompt(prototypeTrapInput),
+    /Input prompt tidak dapat diperiksa secara aman/
+  );
+
+  const revoked = Proxy.revocable({}, {});
+  revoked.revoke();
+  assert.throws(
+    () => Studio.buildPrompt(revoked.proxy),
+    /Input prompt tidak dapat diperiksa secara aman/
+  );
+});
+
 test('V72-03 prompt contract is checked against exact M20 source and assembled dist', () => {
   const prompt = Studio.buildPrompt({ description: 'Karakter sederhana.' });
   const candidate = DNA.parse(raw(asset()));
