@@ -1062,7 +1062,7 @@ function inspectWorkflow(root = ROOT) {
   const quote = String.fromCharCode(39);
   const reviewedPaths = WORKFLOW_PATH_FILTERS.map(filter => quote + filter + quote);
   if (!sameStringSet(pathEntries, reviewedPaths)) {
-    errors.push('Workflow path filters must include exactly every source, identity and distribution input consumed by V7-7 preflight.');
+    errors.push('Workflow path filters must include exactly all preflight inputs (source packs, module paths, IDENTITY and distribution artifacts).');
   }
   const triggerNames = (triggerBlock || [])
     .map(line => line.match(/^ {2}([A-Za-z_][A-Za-z0-9_-]*):/))
