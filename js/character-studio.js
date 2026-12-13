@@ -9,6 +9,16 @@
   }
 })(globalThis, function(root) {
   'use strict';
+  // Only insertion types with an explicit, bounded payload path are admitted.
+  const SUPPORTED_INSERTION_TYPES = Object.freeze([
+    'insertText',
+    'insertReplacementText',
+    'insertCompositionText',
+    'insertFromComposition',
+    'insertFromPaste',
+    'insertLineBreak',
+    'insertParagraph'
+  ]);
 
   function safeError(error) {
     let message = 'Respons tidak dapat divalidasi oleh M20.';
@@ -610,7 +620,7 @@
         if (event && !prevented) restoreNextInput = true;
         if (!afterInput) render();
       }
-      // M21 v22: property lookup and invocation are both inside the fail-closed boundary.
+      // M21 v23: clipboard lookup is guarded; insertion inputTypes use a finite allowlist.
       function readPlainText(transfer) {
         try {
           if (!transfer) return null;
@@ -691,6 +701,10 @@
           allowDeletion = true;
           return;
         }
+        if (!SUPPORTED_INSERTION_TYPES.includes(inputType)) {
+          reject(event, false);
+          return;
+        }
         let eventData = null;
         try {
           eventData = event ? event.data : null;
@@ -716,10 +730,6 @@
           return;
         }
         allowDeletion = false;
-        if (inputType === 'insertFromDrop') {
-          reject(event, false);
-          return;
-        }
         let inserted = null;
         if (inputType === 'insertLineBreak' || inputType === 'insertParagraph') inserted = '\n';
         else if (typeof eventData === 'string') inserted = eventData;
