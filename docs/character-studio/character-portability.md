@@ -659,3 +659,11 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - Each fixture must close inspection and preflight capabilities at initialization, reject preflight as INTEGRITY_UNAVAILABLE, and perform no writes.
 - Construct/apply traps are counted and must remain at zero, proving the rejected wrappers are not invoked.
 - No production provider behavior or authority boundary is changed by this QA-only increment.
+
+
+## M25 v74 — pin complete Node Web Crypto source signatures
+
+- Replaced Node provider substring checks with exact Function#toString source equality for the Node 20 `Crypto` and `SubtleCrypto` constructors, `Crypto.prototype.subtle` getter and `SubtleCrypto.prototype.digest` method. The constructor prototype must still be the exact prototype of the captured platform instance.
+- This rejects poisoned methods that append attacker-controlled code while preserving the required brand-check, WebIDL and digest-call fragments. Any Node runtime source drift is unavailable until an explicitly reviewed signature is added; no permissive fallback is used.
+- QA v88 creates getter and digest lookalikes that satisfy every previous substring check, return the genuine platform subtle/digest result, and add a side effect. M25 must now disable inspection/preflight and leave both invocation counters at zero.
+- Browser-native source checks and per-use descriptor/prototype revalidation remain unchanged. M20 authority remains deny-only; NO NOSE remains `REVIEW_REQUIRED`; export, import commit, dependency resolution, persistence and lifecycle writes remain disabled. Paid/add-on/provider/backend remain OFF.
