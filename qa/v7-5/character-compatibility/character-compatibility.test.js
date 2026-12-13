@@ -410,9 +410,9 @@ test('engine/runtime labels reject markup, control characters and executable URL
 test('M24 state keeps NO NOSE REVIEW_REQUIRED and all unavailable boundaries explicit', () => {
   const { api } = load();
   const state = api.getState();
-  assert.equal(api.version, 25);
+  assert.equal(api.version, 26);
 
-  assert.equal(state.version, 25);
+  assert.equal(state.version, 26);
   assert.equal(state.status, 'READ_ONLY_FAIL_CLOSED');
   assert.equal(state.compatibility, 'unknown');
   assert.equal(state.selection.status, 'blocked');
@@ -776,7 +776,7 @@ test('M24 reads global M20/M23 dependencies as own data values and publishes wit
   assert.equal(libraryGetterCalls, 0);
   assert.equal(publicationSetterCalls, 0);
   assert.equal(typeof published.value, 'object');
-  assert.equal(published.value.version, 25);
+  assert.equal(published.value.version, 26);
   assert.equal(published.value.getState().selection.status, 'blocked');
 });
 
@@ -1322,5 +1322,49 @@ test('M24 leaves accessor-backed M02 project hooks untouched', () => {
   assert.deepEqual(setterCalls, { scheduleSave: 0, replace: 0, selectScene: 0 });
   for (const name of Object.keys(getterCalls)) {
     assert.equal(typeof Object.getOwnPropertyDescriptor(context, name).get, 'function');
+  }
+});
+
+
+test('M24 dispatch uses the captured native Reflect.apply after the global slot is replaced', () => {
+  const { api, context } = load();
+  const originalApply = context.Reflect.apply;
+  let replacementCalls = 0;
+  context.scheduleSave = function (token) {
+    this.savedToken = token;
+    return 'saved:' + token;
+  };
+  const host = { append() {} };
+  context.document = {
+    readyState: 'complete',
+    querySelector() { return host; },
+    getElementById() { return null; },
+    createElement() {
+      return { setAttribute() {}, append() {}, textContent: '' };
+    }
+  };
+
+  assert.equal(api.mount(), true);
+  const wrappedSave = context.scheduleSave;
+  context.Reflect.apply = function () {
+    replacementCalls++;
+    throw new Error('mutable Reflect.apply must not intercept M24 dispatch');
+  };
+  try {
+    const result = api.assess(
+      JSON.stringify(reference()),
+      'livingtoon-classic@2',
+      'HTML5 Canvas 2D'
+    );
+    assert.equal(result.status, 'unknown');
+    assert.equal(result.identity.id, 'char_official_1');
+    assert.equal(result.style, 'livingtoon-classic@2');
+
+    const receiver = {};
+    assert.equal(wrappedSave.call(receiver, 'snapshot'), 'saved:snapshot');
+    assert.equal(receiver.savedToken, 'snapshot');
+    assert.equal(replacementCalls, 0);
+  } finally {
+    context.Reflect.apply = originalApply;
   }
 });

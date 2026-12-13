@@ -48,6 +48,19 @@
 })(globalThis, function (model, library, root) {
   'use strict';
 
+  // Snapshot the native dispatcher before host code can replace the global Reflect.apply slot.
+  const reflectObject = readOwnGlobalData('Reflect');
+  const reflectApplyDescriptor = reflectObject && Object.getOwnPropertyDescriptor(reflectObject, 'apply');
+  const capturedReflectApply = reflectApplyDescriptor &&
+    typeof reflectApplyDescriptor.value === 'function'
+    ? reflectApplyDescriptor.value
+    : null;
+
+  function applyCaptured(target, receiver, args) {
+    if (!capturedReflectApply) throw new Error('Native Reflect.apply is unavailable.');
+    return capturedReflectApply(target, receiver, args);
+  }
+
   let mounted = false;
   let panelStatus = null;
   let panelDetail = null;
@@ -104,7 +117,7 @@
     let snapshot = null;
     try {
       const catalog = ownEnumerableDataValue(library, 'catalog');
-      if (typeof catalog === 'function') snapshot = Reflect.apply(catalog, library, [null]);
+      if (typeof catalog === 'function') snapshot = applyCaptured(catalog, library, [null]);
     } catch (_) {
       snapshot = null;
     }
@@ -178,7 +191,7 @@
       const normalize = ownEnumerableDataValue(model, 'normalizeStyleReference');
       if (typeof normalize !== 'function') throw new Error('M20 StyleRef validator is unavailable.');
       const canonical = snapshotCanonicalRecord(
-        Reflect.apply(normalize, model, [snapshot.id]),
+        applyCaptured(normalize, model, [snapshot.id]),
         label
       );
       if (JSON.stringify(canonical) !== JSON.stringify(snapshot)) {
@@ -202,7 +215,7 @@
         boundedUtf8Bytes(raw, 131072) < 0) {
       throw new Error('A bounded canonical M20 character-reference JSON string is required.');
     }
-    return Reflect.apply(normalize, model, [raw]);
+    return applyCaptured(normalize, model, [raw]);
   }
 
   function normalizeStyle(styleId) {
@@ -214,7 +227,7 @@
         boundedUtf8Bytes(styleId, 64) < 0) {
       throw new Error('A canonical versioned Style ID is required.');
     }
-    const normalized = Reflect.apply(normalize, model, [styleId]);
+    const normalized = applyCaptured(normalize, model, [styleId]);
     return canonicalStyleSnapshot(normalized, 'style reference');
   }
 
@@ -265,7 +278,7 @@
     try {
       const resolveProjectReference = ownEnumerableDataValue(model, 'resolveProjectReference');
       if (typeof resolveProjectReference === 'function') {
-        resolution = Reflect.apply(resolveProjectReference, model, [reference]);
+        resolution = applyCaptured(resolveProjectReference, model, [reference]);
       }
     } catch (_) {
       resolution = null;
@@ -379,7 +392,7 @@
           boundedUtf8Bytes(projectJSON, 262144) < 0) {
         throw new Error('A bounded UTF-8 project JSON string is required.');
       }
-      contract = Reflect.apply(normalizeProjectContract, model, [projectJSON]);
+      contract = applyCaptured(normalizeProjectContract, model, [projectJSON]);
     } catch (_) {
       return freeze({
         status: 'unknown',
@@ -826,7 +839,7 @@
     const previous = readProjectHook(name);
     if (typeof previous !== 'function') return;
     const wrapped = function (...args) {
-      try { return Reflect.apply(previous, this, args); }
+      try { return applyCaptured(previous, this, args); }
       finally { refreshProjectPanel(); }
     };
     publishProjectHook(name, wrapped);
@@ -862,7 +875,7 @@
   function isNativeObjectConstructor(value, prototype) {
     if (typeof value !== 'function') return false;
     try {
-      const source = Reflect.apply(Function.prototype.toString, value, []);
+      const source = applyCaptured(Function.prototype.toString, value, []);
       const name = Object.getOwnPropertyDescriptor(value, 'name');
       const constructorPrototype = Object.getOwnPropertyDescriptor(value, 'prototype');
       return /^function Object\b[^{}]*\{\s*\[native code\]\s*\}$/.test(source) &&
@@ -927,7 +940,7 @@
 
   function getState() {
     return freeze({
-      version: 25,
+      version: 26,
       status: 'READ_ONLY_FAIL_CLOSED',
       compatibility: 'unknown',
       selection: selectionAvailability(),
@@ -969,7 +982,7 @@
   }
 
   const api = Object.freeze({
-    version: 25,
+    version: 26,
     status: 'READ_ONLY_FAIL_CLOSED',
     assess,
     assessProject,

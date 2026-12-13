@@ -2,7 +2,7 @@
 
 ## Status
 
-**M24 v25 is a read-only, fail-closed assessment slice. Overall V7-5 remains HOLD / PARTIAL.** This PR is stacked on the latest V7-4 candidate branch commit `848ed895163972207e21ccb16acbd392fcc0f61a`. PR #79 remains OPEN / DRAFT / NOT MERGED; V7-5 was rebased onto that candidate without merging either PR.
+**M24 v26 is a read-only, fail-closed assessment slice. Overall V7-5 remains HOLD / PARTIAL.** This PR is stacked on the latest V7-4 candidate branch commit `848ed895163972207e21ccb16acbd392fcc0f61a`. PR #79 remains OPEN / DRAFT / NOT MERGED; V7-5 was rebased onto that candidate without merging either PR.
 
 ## Base synchronization
 
@@ -31,8 +31,8 @@
 - Reads the global M02 project and selected-scene bindings only when no own or inherited accessor can intercept them; accessor-backed or uninspectable bindings fail closed without invoking getters, and an unavailable selected index does not silently inspect scene zero.
 - Captures global M20/M23 dependencies and their callable API members only through own data-property descriptors; accessor-backed dependencies fail closed without invoking getters. Publishes the M24 global API without invoking a pre-existing host setter.
 - Own-data reads of M20 resolver and M23 catalog result records also fail closed for revoked proxies; `Array.isArray()` is kept inside the exception boundary because it can throw on a revoked proxy.
-- Invokes captured M20/M23 functions with `Reflect.apply`, preserving the dependency receiver without reading method-owned `.call` accessors.
-- Invokes captured M02 project lifecycle hooks through `Reflect.apply`, preserving receiver/arguments without reading host-function `.apply` accessors; regression covers save, replacement, and scene-selection hooks. Hook discovery uses guarded global-binding reads, preserving lexical declarations while rejecting own/inherited accessors and prototype interceptors; replacement occurs only after the binding passes the same descriptor checks.
+- Captures native `Reflect.apply` from its own data descriptor during M24 initialization; all captured M20/M23 dependency calls use that immutable dispatch function, preserving the dependency receiver without consulting a mutable global `Reflect.apply` slot or method-owned `.call` accessors.
+- Invokes captured M02 project lifecycle hooks through the captured native dispatcher, preserving receiver/arguments without consulting a mutable global `Reflect.apply` slot or reading host-function `.apply` accessors; regression covers save, replacement, and scene-selection hooks. Hook discovery uses guarded global-binding reads, preserving lexical declarations while rejecting own/inherited accessors and prototype interceptors; replacement occurs only after the binding passes the same descriptor checks.
 - Snapshots M20-normalized character-reference, style-reference, and project-contract outputs through bounded own-data inspection before reading their fields. The original M20-issued character reference is retained for resolver handoff; proxy/accessor/malformed normalized outputs fail closed without invoking property getters.
 - Revalidates the complete normalized M20 character-reference envelope through M20 itself, including its exact format/schema, stable identity, owner/namespace, source class, rig and dependency contract; canonical JSON must round-trip unchanged. It also requires the exact M20 character/style-pair and StyleRef envelopes, revalidates each style ID through M20 and M17's own-data profile catalog, rejects extra/missing fields, duplicate references/pairs and any pair that does not point to the exact pinned character version. Malformed nested entries fail closed with no partial assessment.
 - Requires the normalized M20 project-contract envelope to contain exactly `characterRefs` and `characterStylePairs`; extra top-level fields fail closed.
