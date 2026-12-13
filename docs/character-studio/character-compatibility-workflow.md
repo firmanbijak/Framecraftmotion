@@ -193,3 +193,10 @@ NO NOSE = `REVIEW_REQUIRED` · fail-closed · paid/provider OFF · no merge.
 - Matching native source/name/arity across two realms is insufficient if both prototypes have been changed to the same different native method and its configurable own `name` is forged (for example, `toString` replaced with `hasOwnProperty`). The intrinsic source prefix must also match the canonical property-derived name.
 - QA v61 adds a paired current/foreign-realm regression for this symmetric native-method swap and forged-name case; consent remains rejected and adaptation remains unavailable.
 - Production M24 v43; QA v61 (65 test declarations); assembler v99; dist v86.
+
+
+## Accessor-backed M23 diagnostic dependency regressions — QA v62
+
+- Added an isolated-VM regression that replaces the live global `Object` binding, `Object.freeze`, and `WeakSet.prototype.add` with throwing accessors one at a time.
+- Each accessor must remain uninvoked; M24 keeps selection `blocked` with the explicit no-trusted-catalog reason. This verifies descriptor-only preflight, not merely data-property identity checks.
+- No runtime behavior changed: production M24 v43; assembler v99; dist v86. Docs v49; QA v62 (66 declarations).

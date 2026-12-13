@@ -1,6 +1,6 @@
 'use strict';
 
-// QA v61 — native Object.prototype methods are bound to canonical property names.
+// QA v62 — accessor-backed M23 diagnostic dependencies are not invoked.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -2433,4 +2433,39 @@ test('M24 rejects symmetric cross-realm native method swaps with forged function
   const result = api.requestAdaptation('m24.test', consent);
   assert.equal(result.code, 'M24_ADAPTATION_CONSENT_REQUIRED');
   assert.equal(result.changed, false);
+});
+
+
+test('M24 skips M23 diagnostics without invoking accessor-backed live dependencies', () => {
+  const cases = [
+    { label: 'global Object binding', expression: 'globalThis', key: 'Object' },
+    { label: 'Object.freeze', expression: 'Object', key: 'freeze' },
+    { label: 'WeakSet.prototype.add', expression: 'WeakSet.prototype', key: 'add' }
+  ];
+
+  for (const entry of cases) {
+    const { api, context } = load();
+    const target = vm.runInContext(entry.expression, context);
+    const original = Object.getOwnPropertyDescriptor(target, entry.key);
+    assert.ok(original && original.configurable, entry.label + ' must be safely restorable');
+    context.replacementCalls = 0;
+    Object.defineProperty(target, entry.key, {
+      configurable: true,
+      enumerable: original.enumerable,
+      get() {
+        context.replacementCalls++;
+        throw new Error('accessor-backed M23 dependency must not run');
+      }
+    });
+
+    try {
+      const availability = api.selectionAvailability();
+      assert.equal(availability.status, 'blocked', entry.label);
+      assert.equal(availability.available, false, entry.label);
+      assert.ok(availability.reason.includes('M23 has no trusted catalog/selection source'), entry.label);
+      assert.equal(context.replacementCalls, 0, entry.label);
+    } finally {
+      Object.defineProperty(target, entry.key, original);
+    }
+  }
 });
