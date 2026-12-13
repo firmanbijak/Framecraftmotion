@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
+const vm = require('node:vm');
 const { execFileSync } = require('node:child_process');
 const DNA = require('../../../js/character-model.js');
 const Studio = require('../../../js/character-studio.js');
@@ -2374,6 +2375,48 @@ test('V72-67 clipboard lookup rejects getData supplied only by Object.prototype'
   } finally {
     if (originalDescriptor) Object.defineProperty(Object.prototype, 'getData', originalDescriptor);
     else delete Object.prototype.getData;
+    app.destroy();
+  }
+});
+
+
+test('V72-68 clipboard lookup rejects cross-realm Object.prototype pollution and preserves custom data methods', () => {
+  const { app, elements } = mounted();
+  const pollutedRealm = { calls: 0 };
+  const pollutedTransfer = vm.runInNewContext(`
+    Object.prototype.getData = function() {
+      globalThis.calls += 1;
+      return 'must not be read from a foreign Object.prototype';
+    };
+    ({})
+  `, pollutedRealm);
+
+  try {
+    const pollutedPaste = elements.descriptionInput.dispatch('paste', {
+      clipboardData: pollutedTransfer
+    });
+    assert.equal(pollutedPaste.defaultPrevented, true, 'a foreign Object.prototype method is rejected');
+    assert.equal(pollutedRealm.calls, 0, 'a polluted foreign Object.prototype method is never invoked');
+    assert.equal(elements.descriptionInput.value, '', 'foreign prototype pollution cannot enter the control');
+
+    const customRealm = { calls: 0 };
+    const customTransfer = vm.runInNewContext(`
+      const customPrototype = {
+        getData(type) {
+          globalThis.calls += 1;
+          if (type !== 'text/plain') throw new Error('unexpected clipboard type');
+          return 'Custom cross-realm data method payload.';
+        }
+      };
+      Object.create(customPrototype);
+    `, customRealm);
+    const customPaste = elements.descriptionInput.dispatch('paste', {
+      clipboardData: customTransfer
+    });
+    assert.equal(customPaste.defaultPrevented, false, 'a non-terminal cross-realm custom data method remains supported');
+    assert.equal(customRealm.calls, 1, 'the admitted custom method is invoked once');
+    assert.equal(elements.descriptionInput.value, '', 'paste admission does not mutate the control before beforeinput');
+  } finally {
     app.destroy();
   }
 });
