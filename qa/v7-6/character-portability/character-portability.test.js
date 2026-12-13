@@ -1,5 +1,5 @@
 'use strict';
-// M25 QA v61: trusted Node Web Crypto data fixture and package error-token alignment.
+// M25 QA v62: wrapper-scope M20 data-contract regression.
 // M25 QA v59: post-init reflection and collection intrinsic poisoning regressions.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -1216,6 +1216,20 @@ test('reads the global M20 contract only as own data and publishes without invok
   );
   assert.ok(published && Object.hasOwn(published, 'value'));
   assert.equal(published.value, api);
+
+  // An own data-property M20 contract must be read successfully by the outer wrapper.
+  const dataSandbox = vm.createContext({
+    module: { exports: {} },
+    TextEncoder: globalThis.TextEncoder,
+    Uint8Array: globalThis.Uint8Array,
+    ArrayBuffer: globalThis.ArrayBuffer,
+    crypto: globalThis.crypto,
+    Crypto: globalThis.Crypto,
+    SubtleCrypto: globalThis.SubtleCrypto,
+    FramecraftCharacterDNA: dna
+  });
+  vm.runInContext(portabilitySource, dataSandbox, { filename: 'js/character-portability.js' });
+  assert.equal(dataSandbox.module.exports.status().integrations.M20, 'present');
 });
 
 
