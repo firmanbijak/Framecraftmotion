@@ -148,3 +148,9 @@ This is error-boundary hardening only. It does not grant M20 authority, add a re
 Bounded error diagnostics now remove C0 control characters and DEL using the literal Unicode control-code range before the 220-character cap. The M22 regression suite covers thrown resolver errors carrying control characters and confirms that typed error codes are preserved while unsafe control characters do not reach user-visible state.
 
 This is diagnostic-output hardening only. It does not alter M20 authority, exact-version resolution, candidate/session trust, renderer availability, or actual-rig HOLD. NO NOSE remains \`REVIEW_REQUIRED\`; paid/provider/backend/payment remain OFF.
+
+## M22 bounded DNA descriptor inspection (v1.14.0)
+
+Character inspection summaries now read only own enumerable data properties; accessor-backed fields are omitted without invoking getters. Nested arrays and plain objects are traversed with a maximum depth of 4, 12 entries per collection, 64 inspected object/array nodes, and a 220-character summary. Cycles, hostile proxy inspection, and unsupported object prototypes produce bounded unavailable/depth diagnostics instead of escaping the inspection path. Unreadable top-level descriptors are reported as `UNAVAILABLE`, not as available visual evidence.
+
+This changes only read-only descriptor presentation. It does not grant M20 authority, establish a trusted M21 handoff, create a rig adapter, enable rendering, or promote visual review. NO NOSE remains `REVIEW_REQUIRED`; actual-rig acceptance remains HOLD; paid/provider/backend/payment remain OFF.

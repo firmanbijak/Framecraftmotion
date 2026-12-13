@@ -926,3 +926,89 @@ test('M22 strips C0 and DEL control characters from bounded diagnostics', functi
   assert.equal(/[\u0000-\u001f\u007f]/.test(result.state.message), false);
   controller.close();
 });
+
+test('M22 inspects hostile DNA descriptors without invoking accessors or unbounded traversal', function () {
+  const parsed = asset();
+  let faceReads = 0;
+  let handsReads = 0;
+  let accessoryReads = 0;
+  let proxyOwnKeys = 0;
+
+  Object.defineProperty(parsed.dna, 'face', {
+    enumerable: true,
+    configurable: true,
+    get: function () {
+      faceReads++;
+      return { eyes: 'must not be read' };
+    }
+  });
+  Object.defineProperty(parsed.dna.anatomy, 'hands', {
+    enumerable: true,
+    configurable: true,
+    get: function () {
+      handsReads++;
+      return 'must not be read';
+    }
+  });
+
+  const cycle = { label: 'cycle' };
+  cycle.self = cycle;
+  const deep = {};
+  let cursor = deep;
+  for (let index = 0; index < 8; index++) {
+    cursor.next = {};
+    cursor = cursor.next;
+  }
+  cursor.value = 'deep';
+  parsed.dna.proportions = { cycle: cycle, deep: deep };
+
+  const accessories = ['Shirt'];
+  Object.defineProperty(accessories, '1', {
+    enumerable: true,
+    configurable: true,
+    get: function () {
+      accessoryReads++;
+      return 'must not be read';
+    }
+  });
+  accessories.length = 2;
+  parsed.dna.clothingAccessories = accessories;
+  parsed.dna.palette = Array.from({ length: 14 }, function (_, index) {
+    return '#' + String(index).padStart(6, '0');
+  });
+  parsed.dna.silhouette = new Proxy({}, {
+    ownKeys: function () {
+      proxyOwnKeys++;
+      throw new Error('descriptor proxy must fail closed');
+    }
+  });
+
+  const model = Object.assign({}, DNA, {
+    parse: function () { return parsed; },
+    serialize: function () { return JSON.stringify(asset()); },
+    noNoseStatus: function () {
+      return { status: 'REVIEW_REQUIRED', reason: 'Fixture visual review remains required.' };
+    }
+  });
+  const controller = Preview.createController({ model: model });
+  const result = controller.setCandidate(candidate());
+  assert.equal(result.ok, true);
+
+  const byKey = new Map(result.state.inspectionCoverage.map(function (item) {
+    return [item.key, item];
+  }));
+  assert.equal(faceReads, 0);
+  assert.equal(handsReads, 0);
+  assert.equal(accessoryReads, 0);
+  assert.equal(proxyOwnKeys, 1);
+  assert.equal(byKey.get('face').descriptorStatus, 'MISSING');
+  assert.equal(byKey.get('silhouette').descriptorStatus, 'UNAVAILABLE');
+  assert.equal(byKey.get('silhouette').summary, '[unavailable]');
+  assert.match(byKey.get('proportions').summary, /\[circular\]/);
+  assert.match(byKey.get('proportions').summary, /\[depth limit\]/);
+  assert.equal(byKey.get('clothingAccessories').summary, 'Shirt');
+  assert.match(byKey.get('palette').summary, /…$/);
+  assert.equal(result.state.visualStatus, 'REVIEW_REQUIRED');
+  assert.equal(result.state.noNoseStatus, 'REVIEW_REQUIRED');
+  controller.close();
+});

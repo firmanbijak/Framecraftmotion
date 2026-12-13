@@ -3996,10 +3996,13 @@ function mountStyleStudioPersistenceQA(run) {
 })(globalThis, function (root) {
   'use strict';
 
-  const VERSION = '1.13.0';
+  const VERSION = '1.14.0';
   const MAX_POSES = 4;
   const MAX_EXPRESSIONS = 6;
   const MAX_TILES = 24;
+  const MAX_DESCRIPTOR_DEPTH = 4;
+  const MAX_DESCRIPTOR_ITEMS = 12;
+  const MAX_DESCRIPTOR_NODES = 64;
   const STATUS = Object.freeze({
     EMPTY: 'EMPTY',
     CANDIDATE_READY: 'CANDIDATE_READY',
@@ -4178,43 +4181,85 @@ function mountStyleStudioPersistenceQA(run) {
   }
 
 
-  function descriptorText(value) {
-    if (typeof value === 'string') return value.trim().slice(0, 220) || '—';
+  function descriptorText(value, depth, seen, budget) {
+    const level = Number.isInteger(depth) && depth > 0 ? depth : 0;
+    const visited = seen || new WeakSet();
+    const limits = budget || { remaining: MAX_DESCRIPTOR_NODES };
+    if (typeof value === 'string') {
+      return value.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 220) || '—';
+    }
     if (typeof value === 'number' && Number.isFinite(value)) return String(value);
-    if (Array.isArray(value)) {
-      const parts = value.map(descriptorText).filter(function (part) { return part !== '—'; });
-      return parts.join(', ').slice(0, 220) || '—';
-    }
-    if (value && typeof value === 'object') {
-      const parts = [];
-      for (const key of Object.keys(value).sort()) {
-        const part = descriptorText(value[key]);
-        if (part !== '—') parts.push(key + ': ' + part);
+    if (!value || typeof value !== 'object') return '—';
+    if (level >= MAX_DESCRIPTOR_DEPTH) return '[depth limit]';
+    try {
+      if (visited.has(value)) return '[circular]';
+      if (limits.remaining <= 0) return '[item limit]';
+      limits.remaining--;
+      visited.add(value);
+      try {
+        if (Array.isArray(value)) {
+          const length = readOwnDataField(value, 'length');
+          if (!Number.isSafeInteger(length) || length < 0) return '[unavailable]';
+          const parts = [];
+          const count = Math.min(length, MAX_DESCRIPTOR_ITEMS);
+          for (let index = 0; index < count; index++) {
+            const descriptor = Object.getOwnPropertyDescriptor(value, String(index));
+            if (!descriptor || !descriptor.enumerable || !Object.hasOwn(descriptor, 'value')) continue;
+            const part = descriptorText(descriptor.value, level + 1, visited, limits);
+            if (part !== '—') parts.push(part);
+          }
+          if (length > count) parts.push('…');
+          return parts.join(', ').slice(0, 220) || '—';
+        }
+        const prototype = Object.getPrototypeOf(value);
+        if (prototype !== Object.prototype && prototype !== null) return '—';
+        const keys = Reflect.ownKeys(value).filter(function (key) {
+          return typeof key === 'string';
+        }).sort();
+        const parts = [];
+        for (const key of keys.slice(0, MAX_DESCRIPTOR_ITEMS)) {
+          const descriptor = Object.getOwnPropertyDescriptor(value, key);
+          if (!descriptor || !descriptor.enumerable || !Object.hasOwn(descriptor, 'value')) continue;
+          const part = descriptorText(descriptor.value, level + 1, visited, limits);
+          if (part !== '—') {
+            const safeKey = key.replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 64);
+            parts.push(safeKey + ': ' + part);
+          }
+        }
+        if (keys.length > MAX_DESCRIPTOR_ITEMS) parts.push('…');
+        return parts.join('; ').slice(0, 220) || '—';
+      } finally {
+        visited.delete(value);
       }
-      return parts.join('; ').slice(0, 220) || '—';
+    } catch (_) {
+      return '[unavailable]';
     }
-    return '—';
   }
 
   function buildInspection(asset) {
-    const dna = asset && asset.dna && typeof asset.dna === 'object' ? asset.dna : {};
-    const anatomy = dna.anatomy && typeof dna.anatomy === 'object' ? dna.anatomy : {};
+    const dnaValue = readOwnDataField(asset, 'dna');
+    const dna = dnaValue && typeof dnaValue === 'object' ? dnaValue : null;
+    const anatomyValue = readOwnDataField(dna, 'anatomy');
+    const anatomy = anatomyValue && typeof anatomyValue === 'object' ? anatomyValue : null;
     const fields = [
-      { key: 'silhouette', label: 'Siluet', value: dna.silhouette },
-      { key: 'proportions', label: 'Proporsi', value: dna.proportions },
-      { key: 'face', label: 'Wajah', value: dna.face },
-      { key: 'clothingAccessories', label: 'Pakaian & aksesori', value: dna.clothingAccessories },
+      { key: 'silhouette', label: 'Siluet', value: readOwnDataField(dna, 'silhouette') },
+      { key: 'proportions', label: 'Proporsi', value: readOwnDataField(dna, 'proportions') },
+      { key: 'face', label: 'Wajah', value: readOwnDataField(dna, 'face') },
+      { key: 'clothingAccessories', label: 'Pakaian & aksesori', value: readOwnDataField(dna, 'clothingAccessories') },
       { key: 'hands', label: 'Tangan, jari & pergelangan', value: {
-        hands: anatomy.hands, fingers: anatomy.fingers, wrists: anatomy.wrists
+        hands: readOwnDataField(anatomy, 'hands'),
+        fingers: readOwnDataField(anatomy, 'fingers'),
+        wrists: readOwnDataField(anatomy, 'wrists')
       } },
-      { key: 'palette', label: 'Palet warna', value: dna.palette }
+      { key: 'palette', label: 'Palet warna', value: readOwnDataField(dna, 'palette') }
     ];
     return fields.map(function (field) {
       const summary = descriptorText(field.value);
       return Object.freeze({
         key: field.key,
         label: field.label,
-        descriptorStatus: summary === '—' ? 'MISSING' : 'AVAILABLE',
+        descriptorStatus: summary === '—' ? 'MISSING' :
+          summary === '[unavailable]' ? 'UNAVAILABLE' : 'AVAILABLE',
         summary: summary,
         renderStatus: 'NOT_RENDERED',
         visualReviewStatus: 'REVIEW_REQUIRED'
