@@ -7,7 +7,7 @@ css/host.css — v2
 js/runtime-sources.js — v1
 js/style-media.js — v8
 src/legacy.js — v9
-tools/assemble-v6-s1.py — v95
+tools/assemble-v6-s1.py — v119
 js/core.js — v1
 js/character-model.js — v3
 js/character-portability.js — v70
@@ -29,7 +29,7 @@ js/storage.js — v7
 js/narration.js — v1
 js/demos.js — v1
 js/environment.js — v1
-dist/index.html — v86
+dist/index.html — v107
 docs/style-studio/ss1-policy.md — v3
 docs/character-studio/character-dna-schema.md — v3
 docs/character-studio/character-studio-workflow.md — v8
@@ -43,7 +43,7 @@ tests/rc66_compact_guard.js — v2
 tests/rc66_compact_qa.py — v2
 
 .github/workflows/v7-2-character-studio-qa.yml — v2
-.github/workflows/v7-6-character-portability-qa.yml — v1
+.github/workflows/v7-6-character-portability-qa.yml — v2
 
 qa/ss1/qa.html — v3
 qa/ss1/candidate.html — v7
