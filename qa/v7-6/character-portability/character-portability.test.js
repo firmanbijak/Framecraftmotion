@@ -15,7 +15,7 @@ function sampleAsset() {
       silhouette: 'Round',
       proportions: { headToBody: 1, torsoToLegs: 1, shoulderToHip: 1, armToTorso: 1 },
       anatomy: { hands: 'Open hands', fingers: 'Five fingers per hand', wrists: 'Rounded wrists' },
-      face: { eyes: 'Large expressive eyes', eyebrows: 'Soft curved brows', mouth: 'Small expressive mouth', expressionNotes: [] },
+      face: { eyes: 'Large expressive eyes', eyebrows: 'Soft curved brows', mouth: 'Small expressive mouth', expressionNotes: '' },
       clothingAccessories: ['Shirt'], palette: ['#FFFFFF'], personality: 'Friendly',
       actingStyle: 'Calm', poses: ['Neutral standing'], expressions: ['Calm', 'Happy'], references: []
     },
