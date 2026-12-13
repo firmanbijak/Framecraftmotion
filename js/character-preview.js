@@ -5,7 +5,7 @@
 })(globalThis, function (root) {
   'use strict';
 
-  const VERSION = '1.22.0';
+  const VERSION = '1.23.0';
   const functionToString = Function.prototype.toString;
   const nativeObjectConstructorSource = /^function Object\(\)\s*\{\s*\[native code\]\s*\}$/;
   const MAX_POSES = 4;
@@ -390,8 +390,14 @@
         typeof model.parse === 'function' &&
         typeof model.serialize === 'function' &&
         typeof model.noNoseStatus === 'function');
-      const compatibility = model && typeof model.compatibility === 'string'
-        ? model.compatibility : 'unavailable';
+      const compatibilityValue = readOwnDataField(model, 'compatibility');
+      const compatibility = typeof compatibilityValue === 'string' &&
+        /^[A-Za-z][A-Za-z0-9_.:-]{0,63}$/.test(compatibilityValue)
+        ? compatibilityValue : 'unavailable';
+      const limitsStatusValue = readOwnDataField(model, 'limitsStatus');
+      const limitsStatus = typeof limitsStatusValue === 'string' &&
+        /^[A-Z][A-Z0-9_]{0,63}$/.test(limitsStatusValue)
+        ? limitsStatusValue : 'UNKNOWN';
       const facts = runtimeFacts();
       const auth = authorizationOverride || authorization();
       const diagnostics = [
@@ -457,8 +463,8 @@
         },
         {
           label: 'M20 resource limits',
-          status: model && model.limitsStatus ? String(model.limitsStatus) : 'UNKNOWN',
-          detail: 'Batas M20 berstatus PROPOSED_NOT_RATIFIED; bukan kuota produk yang disahkan.',
+          status: limitsStatus,
+          detail: 'Batas M20 berstatus ' + limitsStatus + '; bukan kuota produk yang disahkan.',
           blocking: false
         }
       ];
