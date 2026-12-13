@@ -356,3 +356,14 @@ M22 now snapshots Object descriptor/prototype inspection, own-key enumeration, o
 An isolated-realm regression replaces these methods after initialization, then exercises exact-version intake, descriptor inspection, state snapshots, metadata-only planning, cancellation, and close. The replacements must remain unused; state snapshots remain frozen, planned tiles remain BLOCKED with null URLs, and the renderer is not invoked.
 
 This protects against post-initialization replacement of the covered slots only. It does not attest to pristine intrinsics before M22 initializes, grant M20 authority, ratify compatibility/resource limits or DNA-to-M11 mapping, enable actual-rig rendering, or change NO NOSE REVIEW_REQUIRED and actual-rig HOLD. Paid/provider/backend/payment, upload, and persistent writes remain OFF.
+
+
+## M22 rejects pre-initialization Array helper substitution (v1.41.0)
+
+M22 no longer delegates allow-list membership and any-of checks to captured `Array.prototype.includes` or `Array.prototype.some`. Those checks use bounded indexed loops, so a helper replaced before M22 initialization cannot silently admit an unknown M20 authorization field or suppress a blocking predicate.
+
+The Array type guard is admitted only when both the captured Array constructor and its own-data `isArray` function match the expected native source, name, and arity. If the type guard is missing, accessor-backed, or substituted before initialization, M22 fails closed at candidate/resolver record intake rather than trusting a false-negative array check.
+
+A pre-initialization isolated-realm regression replaces Array membership helpers and the array iterator with hostile implementations. An M20 authorization envelope containing an unknown field remains `MALFORMED` and blocking, and none of the replacements run. A separate pre-initialization fake `Array.isArray` is rejected without invocation. This closes only the specified Array bootstrap gap; it does not attest every captured host intrinsic before initialization.
+
+M20 authority, exact-version resolver, compatibility registry, DNA→M11 mapping, character-rig lifecycle, and independent visual acceptance remain external blockers. Actual-rig rendering remains disabled; NO NOSE remains `REVIEW_REQUIRED`; paid/provider/backend/payment, upload, and persistent writes remain OFF.

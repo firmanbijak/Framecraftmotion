@@ -2759,3 +2759,78 @@ test('M22 keeps captured object, collection, string, and serialization intrinsic
   vm.runInContext('globalThis.__m22Controller.close()', context);
   assert.equal(vm.runInContext('globalThis.__m22PoisonCount', context), 0);
 });
+
+
+test('M22 rejects pre-initialization Array membership and type-check replacements', function () {
+  const source = fs.readFileSync(path.join(__dirname, '../../../js/character-preview.js'), 'utf8');
+  const candidateJSON = JSON.stringify(candidate());
+
+  const membershipContext = vm.createContext({ __m22CandidateJSON: candidateJSON });
+  vm.runInContext([
+    "globalThis.__m22PoisonCount = 0;",
+    "Array.prototype.includes = function () { globalThis.__m22PoisonCount++; return true; };",
+    "Array.prototype.some = function () { globalThis.__m22PoisonCount++; return false; };",
+    "Array.prototype[Symbol.iterator] = function () {",
+    "  globalThis.__m22PoisonCount++;",
+    "  const values = this;",
+    "  let index = 0;",
+    "  return { next: function () {",
+    "    if (index >= values.length || index > 0) return { done: true };",
+    "    index++;",
+    "    return { done: false, value: values[0] };",
+    "  }};",
+    "};"
+  ].join('\n'), membershipContext);
+  vm.runInContext(source, membershipContext, { filename: 'character-preview.js' });
+  vm.runInContext([
+    "const model = {",
+    "  parse: function (raw) { return JSON.parse(raw); },",
+    "  serialize: function (value) { return JSON.stringify(value); },",
+    "  noNoseStatus: function () { return { status: 'REVIEW_REQUIRED', reason: 'Visual review pending.' }; },",
+    "  authorize: function () { return { allowed: true, unexpected: 'not-allowlisted' }; }",
+    "};",
+    "globalThis.__m22Controller = FramecraftCharacterPreview.createController({ model: model });"
+  ].join('\n'), membershipContext);
+  const membershipResult = vm.runInContext([
+    "(function () {",
+    "  const controller = globalThis.__m22Controller;",
+    "  const result = controller.setCandidate(JSON.parse(__m22CandidateJSON));",
+    "  const diagnostic = result.state.readiness.diagnostics[2];",
+    "  controller.close();",
+    "  return { ok: result.ok, status: diagnostic.status, blocking: diagnostic.blocking, poisonCount: globalThis.__m22PoisonCount };",
+    "})()"
+  ].join('\n'), membershipContext);
+
+  assert.equal(membershipResult.ok, true);
+  assert.equal(membershipResult.status, 'MALFORMED');
+  assert.equal(membershipResult.blocking, true);
+  assert.equal(membershipResult.poisonCount, 0);
+
+  const typeContext = vm.createContext({ __m22CandidateJSON: candidateJSON });
+  vm.runInContext([
+    "globalThis.__m22PoisonCount = 0;",
+    "Array.isArray = function () { globalThis.__m22PoisonCount++; return false; };"
+  ].join('\n'), typeContext);
+  vm.runInContext(source, typeContext, { filename: 'character-preview.js' });
+  vm.runInContext([
+    "const model = {",
+    "  parse: function (raw) { return JSON.parse(raw); },",
+    "  serialize: function (value) { return JSON.stringify(value); },",
+    "  noNoseStatus: function () { return { status: 'REVIEW_REQUIRED', reason: 'Visual review pending.' }; }",
+    "};",
+    "globalThis.__m22Controller = FramecraftCharacterPreview.createController({ model: model });"
+  ].join('\n'), typeContext);
+  const typeResult = vm.runInContext([
+    "(function () {",
+    "  const controller = globalThis.__m22Controller;",
+    "  const result = controller.setCandidate(JSON.parse(__m22CandidateJSON));",
+    "  const output = { ok: result.ok, code: result.code, poisonCount: globalThis.__m22PoisonCount };",
+    "  controller.close();",
+    "  return output;",
+    "})()"
+  ].join('\n'), typeContext);
+
+  assert.equal(typeResult.ok, false);
+  assert.equal(typeResult.code, 'INVALID_RECORD');
+  assert.equal(typeResult.poisonCount, 0);
+});

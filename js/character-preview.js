@@ -5,7 +5,7 @@
 })(globalThis, function (root) {
   'use strict';
 
-  const VERSION = '1.40.0';
+  const VERSION = '1.41.0';
   const NativeObject = Object;
   const NativeArray = Array;
   const NativeString = String;
@@ -24,9 +24,16 @@
   const objectGetPrototypeOfMethod = NativeObject.getPrototypeOf;
   const objectHasOwnMethod = NativeObject.hasOwn;
   const reflectOwnKeysMethod = NativeReflect.ownKeys;
-  const arrayIsArrayMethod = NativeArray.isArray;
-  const arrayIncludesMethod = NativeArray.prototype.includes;
-  const arraySomeMethod = NativeArray.prototype.some;
+  const arrayIsArrayDescriptor = (function () {
+    try {
+      return invoke(objectGetOwnPropertyDescriptorMethod, NativeObject, [NativeArray, 'isArray']);
+    } catch (_) {
+      return null;
+    }
+  })();
+  const arrayIsArrayMethod = arrayIsArrayDescriptor &&
+    typeof arrayIsArrayDescriptor.value === 'function'
+    ? arrayIsArrayDescriptor.value : null;
   const arrayMapMethod = NativeArray.prototype.map;
   const arrayFilterMethod = NativeArray.prototype.filter;
   const arraySliceMethod = NativeArray.prototype.slice;
@@ -40,6 +47,35 @@
   function invoke(method, receiver, args) {
     return reflectApply(method, receiver, args);
   }
+  const arrayConstructorFacts = (function () {
+    if (typeof NativeArray !== 'function') return null;
+    try {
+      return {
+        source: invoke(functionToString, NativeArray, []),
+        name: NativeArray.name,
+        length: NativeArray.length
+      };
+    } catch (_) {
+      return null;
+    }
+  })();
+  const arrayIsArrayFacts = (function () {
+    if (typeof arrayIsArrayMethod !== 'function') return null;
+    try {
+      return {
+        source: invoke(functionToString, arrayIsArrayMethod, []),
+        name: arrayIsArrayMethod.name,
+        length: arrayIsArrayMethod.length
+      };
+    } catch (_) {
+      return null;
+    }
+  })();
+  const arrayIsArrayReady = !!arrayConstructorFacts && !!arrayIsArrayFacts &&
+    arrayConstructorFacts.source === 'function Array() { [native code] }' &&
+    arrayConstructorFacts.name === 'Array' && arrayConstructorFacts.length === 1 &&
+    arrayIsArrayFacts.source === 'function isArray() { [native code] }' &&
+    arrayIsArrayFacts.name === 'isArray' && arrayIsArrayFacts.length === 1;
   const stringCharCodeAtDescriptor = (function () {
     try {
       return invoke(objectGetOwnPropertyDescriptorMethod, NativeObject, [NativeString.prototype, 'charCodeAt']);
@@ -94,13 +130,26 @@
     return invoke(objectAssignMethod, NativeObject, [target, source]);
   }
   function isArray(value) {
+    // If the pre-load Array constructor/type guard is not native, reject all
+    // record/array inputs rather than trusting a substituted type predicate.
+    if (!arrayIsArrayReady) return true;
     return invoke(arrayIsArrayMethod, NativeArray, [value]);
   }
   function arrayIncludes(value, item) {
-    return invoke(arrayIncludesMethod, value, [item]);
+    if (!value || typeof value.length !== 'number' || value.length < 0) return false;
+    for (let index = 0; index < value.length; index++) {
+      const current = value[index];
+      if (current === item || (current !== current && item !== item)) return true;
+    }
+    return false;
   }
   function arraySome(value, callback) {
-    return invoke(arraySomeMethod, value, [callback]);
+    if (!value || typeof value.length !== 'number' || value.length < 0 ||
+        typeof callback !== 'function') return false;
+    for (let index = 0; index < value.length; index++) {
+      if (hasOwn(value, index) && callback(value[index], index, value)) return true;
+    }
+    return false;
   }
   function arrayMap(value, callback) {
     return invoke(arrayMapMethod, value, [callback]);
