@@ -451,7 +451,8 @@ test('fails closed when TextEncoder construction, encoding, or output is invalid
   const encoders = [
     class { constructor() { throw new Error('encoder construction failed'); } },
     class { encode() { throw new Error('encoder operation failed'); } },
-    class { encode() { return {}; } }
+    class { encode() { return {}; } },
+    class { encode() { return new Uint8Array(0); } }
   ];
   for (const Encoder of encoders) {
     const result = await withGlobal('TextEncoder', Encoder, () => portability.preflightImport(raw));
@@ -543,4 +544,18 @@ test('commit remains blocked without inspecting caller-supplied preflight object
     assert.equal(result.writesPerformed, false);
   }
   assert.equal(getterCalls, 0);
+});
+
+
+test('rejects oversized packages before invoking or allocating through TextEncoder', async () => {
+  let encoderCalls = 0;
+  class UnavailableEncoder {
+    constructor() { encoderCalls += 1; throw new Error('encoder must not be constructed for oversized input'); }
+  }
+  const oversized = 'x'.repeat(dna.limits.rawBytes + 1);
+  const result = await withGlobal('TextEncoder', UnavailableEncoder, () => portability.preflightImport(oversized));
+  assert.equal(result.status, 'REJECTED');
+  assert.equal(result.code, 'PACKAGE_TOO_LARGE');
+  assert.equal(result.writesPerformed, false);
+  assert.equal(encoderCalls, 0);
 });

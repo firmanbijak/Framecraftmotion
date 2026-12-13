@@ -1,6 +1,6 @@
 # V7-6 M25 Character Portability — bounded implementation slice
 
-Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v15 deny-only authorization, cross-realm byte validation and blocked-commit input hardening).
+Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v16 bounded UTF-8 buffer validation).
 
 ## Baseline and implementation
 
@@ -133,3 +133,10 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - Accessor-backed and Proxy-backed preflight values cannot execute getters/traps through the blocked commit API.
 - The operation always returns the same explicit `BLOCKED` result with `writesPerformed: false`; caller approval or a forged `READY` report cannot enable import.
 - This is a defensive API-boundary correction only. M20 owner/license authority, M23 Library policy, M24 compatibility and M03 atomic transaction contracts remain unavailable; import commit remains disabled.
+
+
+## M25 v16 UTF-8 length and allocation boundary
+
+- Package size is counted from Unicode code points before invoking `TextEncoder`; oversized input is rejected before encoder allocation.
+- Encoded output must be a genuine `Uint8Array` whose intrinsic byte length matches the expected UTF-8 length. Detached, truncated, empty-for-nonempty-input, or otherwise inconsistent buffers fail as `UTF8_ENCODER_UNAVAILABLE`.
+- Cross-realm typed-array support remains intact. This does not alter the defensive, `PROPOSED_NOT_RATIFIED` M20 byte ceiling or enable any lifecycle writes.

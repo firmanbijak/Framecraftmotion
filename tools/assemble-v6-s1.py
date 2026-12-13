@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v58)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v59)."""
 import argparse
 from pathlib import Path
 
@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 # v33: SS4 mutation-removal history, section ownership and pre-handoff context validation.
 
-# v58: blocked import commit never inspects caller-supplied preflight objects.
+# v59: bound UTF-8 encoder allocation and verify intrinsic output byte length.
 # v57: validate genuine cross-realm UTF-8 byte buffers by internal-slot brand.
 # v50: freeze M25 blocker collections; preserve immutable fail-closed reports.
 # v49: require M20 visual-review contract; keep unavailable runtime primitives fail-closed.
@@ -116,7 +116,7 @@ ORDER = (
     # SS1 foundation: append declarations in dependency order before closing script.
     ("js/project-model.js", 9209),
     ("js/storage.js", 12095),
-    ("js/character-portability.js", 18118),
+    ("js/character-portability.js", 18732),
     ("src/index.html", 130),
 )
 
