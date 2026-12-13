@@ -5,7 +5,7 @@
 })(globalThis, function (root) {
   'use strict';
 
-  const VERSION = '1.30.0';
+  const VERSION = '1.31.0';
   const functionToString = Function.prototype.toString;
   const nativeObjectConstructorSource = /^function Object\(\)\s*\{\s*\[native code\]\s*\}$/;
   const MAX_POSES = 4;
@@ -1102,6 +1102,18 @@
       } catch (_) {
         controller.clearCandidate();
         statusNode.textContent = 'M21 candidate tidak dapat dibaca; snapshot lama dibersihkan.';
+        return false;
+      }
+      // The panel may be replaced while its handoff method is executing.
+      // Never accept an envelope unless its source is still the active panel.
+      if (readOwnDataField(root, 'FramecraftCharacterStudioPanel') !== studioPanel) {
+        if (typeof unsubscribeStudio === 'function') {
+          try { unsubscribeStudio(); } catch (_) {}
+        }
+        unsubscribeStudio = null;
+        observedStudioPanel = null;
+        controller.clearCandidate();
+        statusNode.textContent = 'M21 panel berubah selama handoff; candidate ditolak. Ulangi import dari panel aktif.';
         return false;
       }
       if (!envelope) {

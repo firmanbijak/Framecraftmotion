@@ -276,3 +276,10 @@ This protects the panel handoff lifecycle from stale notifications; it does not 
 M22 now accepts a candidate envelope only when the current M21 panel exposes a `subscribe(listener)` lifecycle API and returns a callable unsubscribe function. A missing subscription API, missing unsubscribe function, or subscription error clears any prior M22 candidate and prevents import. This keeps compatibility with older/partial M21 panels fail-closed rather than accepting a snapshot that cannot be invalidated when its source session changes.
 
 A successful subscription remains bound to the exact observed M21 panel; delayed notifications from replaced panels are ignored. Actual-rig rendering remains disabled, metadata tiles remain BLOCKED, NO NOSE remains `REVIEW_REQUIRED`, and paid/provider/backend/payment remain OFF.
+
+
+## M22 verifies active M21 panel identity after candidate handoff (M22 v1.31.0)
+
+M22 now re-reads the active `FramecraftCharacterStudioPanel` after invoking the subscribed panel's `getPreviewCandidate()` method. If the method synchronously replaces the global panel during handoff, M22 rejects the returned envelope, detaches the old subscription, clears candidate-derived state, and requires a fresh import from the currently mounted panel. This closes a time-of-check/time-of-use gap at the panel boundary.
+
+The candidate remains unverified and memory-only. Actual-rig rendering remains disabled; metadata tiles remain BLOCKED; NO NOSE remains `REVIEW_REQUIRED`; paid/provider/backend/payment, upload, and persistent writes remain OFF.

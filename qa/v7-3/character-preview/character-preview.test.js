@@ -1068,6 +1068,61 @@ test('M22 panel gates metadata planning on use authority, limits cancellation to
     assert.equal(panel.controller.getState().identity.candidateId, 'replacement-candidate');
     assert.equal(planButton.disabled, false);
 
+    // The handoff method itself can replace the globally mounted panel.
+    // Its returned envelope belongs to the old panel and must not be accepted.
+    const finalPanel = Object.freeze({
+      getPreviewCandidate: function () {
+        return Object.freeze({
+          candidateId: 'final-panel-candidate',
+          sessionId: 'final-panel-session',
+          assetJSON: JSON.stringify(asset({ name: 'Final active M21 candidate' }))
+        });
+      },
+      subscribe: function (listener) {
+        studioListeners.push(listener);
+        listener(Object.freeze({ status: 'CANDIDATE_READY', candidateCurrent: true }));
+        return function () {
+          studioListeners = studioListeners.filter(function (item) { return item !== listener; });
+        };
+      }
+    });
+    const swappingPanel = Object.freeze({
+      getPreviewCandidate: function () {
+        Object.defineProperty(globalThis, 'FramecraftCharacterStudioPanel', {
+          configurable: true,
+          writable: true,
+          value: finalPanel
+        });
+        return Object.freeze({
+          candidateId: 'stale-race-candidate',
+          sessionId: 'stale-race-session',
+          assetJSON: JSON.stringify(asset({ name: 'Must not be accepted' }))
+        });
+      },
+      subscribe: function (listener) {
+        studioListeners.push(listener);
+        listener(Object.freeze({ status: 'CANDIDATE_READY', candidateCurrent: true }));
+        return function () {
+          studioListeners = studioListeners.filter(function (item) { return item !== listener; });
+        };
+      }
+    });
+    Object.defineProperty(globalThis, 'FramecraftCharacterStudioPanel', {
+      configurable: true,
+      writable: true,
+      value: swappingPanel
+    });
+    importButton.click();
+    assert.equal(panel.controller.getState().identity, null);
+    assert.equal(panel.controller.getState().tileCount, 0);
+    assert.equal(planButton.disabled, true);
+    assert.equal(studioListeners.length, 0);
+
+    importButton.click();
+    assert.equal(panel.controller.getState().identity.candidateId, 'final-panel-candidate');
+    assert.equal(planButton.disabled, false);
+    assert.equal(studioListeners.length, 1);
+
     planButton.click();
     assert.equal(cancelButton.disabled, false);
     assert.equal(renderButton.disabled, true);

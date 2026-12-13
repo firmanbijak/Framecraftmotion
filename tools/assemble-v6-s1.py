@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v80)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v81)."""
 import argparse
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
+# v81: re-check active M21 panel identity after handoff to close panel-replacement race.
 # v80: require a working M21 lifecycle subscription before M22 accepts candidate handoff.
 # v79: ignore late M21 notifications after its panel has been replaced in M22.
 # v78: subscribe M22 to M21 session transitions and clear stale candidate snapshots immediately.
@@ -144,7 +145,7 @@ ORDER = (
     # SS1 foundation: append declarations in dependency order before closing script.
     ("js/project-model.js", 9209),
     ("js/storage.js", 12095),
-    ("js/character-preview.js", 52960),
+    ("js/character-preview.js", 53574),
     ("src/index.html", 130),
 )
 
