@@ -1,6 +1,6 @@
 # V7-6 M25 Character Portability — bounded implementation slice
 
-Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v56 captures the UTF-8 encoder without host accessors).
+Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v57 pins UTF-8 encoder methods and typed-array validation).
 
 ## Baseline and implementation
 
@@ -466,3 +466,11 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - The Node 20 QA bootstrap derives `Crypto` and `SubtleCrypto` constructors from the trusted `node:crypto.webcrypto` object's platform prototypes, then installs the provider and matching constructors as own data properties. This avoids optional Node global constructor exposure and does not weaken M25's rejection of arbitrary accessor-backed providers.
 - The exact-key and mutable-array regressions now capture the rejected `inspectPackage()` promise and assert `PACKAGE_FIELDS_INVALID`; invalid package inspection is a rejection contract, not a `REJECTED` result object.
 - Valid-package inspection and preflight remain integrity-verified but authority-blocked, with no writes. M20 remains deny-only; NO NOSE remains `REVIEW_REQUIRED`; paid/provider/payment/backend remain OFF.
+
+
+## M25 v57 pinned TextEncoder method and typed-array validation
+
+- M25 captures the own data-property `TextEncoder.prototype.encode` function at module initialization and invokes it through the pinned `Reflect.apply`. An accessor-backed or missing encode method is unavailable and fails closed without invoking a getter.
+- The intrinsic `%TypedArray%.prototype[Symbol.toStringTag]` and `byteLength` getters are also captured once. UTF-8 validation no longer re-reads mutable prototype methods or getters during package inspection.
+- Regression coverage replaces the native encode method and both typed-array getters after module initialization, and separately supplies an accessor-backed encode method before initialization. The replacements/getters are never invoked; valid inspection remains integrity-verified and blocked by existing authority policy.
+- This is inspection-integrity hardening only. It does not establish owner/license authority or enable export, import commit, dependency resolution, persistence or lifecycle writes. NO NOSE remains `REVIEW_REQUIRED`; paid/provider/backend/payment remain OFF.
