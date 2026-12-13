@@ -161,3 +161,12 @@ This changes only read-only descriptor presentation. It does not grant M20 autho
 M20 authorization status is sanitized before it is exposed in readiness diagnostics. If a present, otherwise bounded status consists only of C0/DEL control characters and becomes empty after sanitization, the complete decision is treated as malformed; a positive `allowed` value cannot pass with an empty diagnostic status. A control-only optional reason falls back to the existing neutral bounded diagnostic rather than exposing an empty reason.
 
 This hardens only the M20 response boundary. It does not grant read/use authority, change M20 policy, enable actual-rig rendering, or alter NO NOSE `REVIEW_REQUIRED`. Paid/provider/backend/payment remain OFF.
+
+
+## M22 bounded UTF-8 admission and text normalization (v1.16.0)
+
+Untrusted M20 authorization, exact-version resolver, and NO NOSE text fields are now measured with an early-exit UTF-8 counter. The counter stops on the first byte beyond each field ceiling (authorization status 128 bytes; authorization reason, resolver reason, and NO NOSE reason 512 bytes; exact-version resolver status 32 bytes). Oversized authorization status and resolver/NO NOSE fields remain fail-closed; an oversized optional authorization reason uses only the existing neutral diagnostic fallback.
+
+DNA descriptor summaries and thrown-error diagnostics now take their 220-code-unit prefix before control-character sanitization, so an oversized tail is not copied or scanned during presentation. UTF-8 accounting retains supplementary-code-point and replacement-equivalent surrogate handling.
+
+This is bounded-input hardening only. It does not grant M20 authority, add a candidate/session bridge or rig adapter, enable actual-rig rendering, or promote NO NOSE beyond `REVIEW_REQUIRED`. Paid/provider/backend/payment remain OFF.

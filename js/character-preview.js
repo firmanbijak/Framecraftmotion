@@ -5,7 +5,7 @@
 })(globalThis, function (root) {
   'use strict';
 
-  const VERSION = '1.15.0';
+  const VERSION = '1.16.0';
   const MAX_POSES = 4;
   const MAX_EXPRESSIONS = 6;
   const MAX_TILES = 24;
@@ -87,15 +87,17 @@
     const message = typeof candidate === 'string' && candidate.length
       ? candidate
       : 'Kegagalan preview.';
-    return message.replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 220);
+    return message.slice(0, 220).replace(/[\u0000-\u001f\u007f]/g, ' ');
   }
 
 
-  function utf8ByteLength(value) {
+  function utf8ByteLength(value, maxBytes) {
+    const limit = Number.isSafeInteger(maxBytes) && maxBytes >= 0 ? maxBytes : Infinity;
     let bytes = 0;
     for (const character of value) {
       const point = character.codePointAt(0);
       bytes += point <= 0x7f ? 1 : point <= 0x7ff ? 2 : point <= 0xffff ? 3 : 4;
+      if (bytes > limit) return limit + 1;
     }
     return bytes;
   }
@@ -139,7 +141,7 @@
       let status = record.allowed ? 'ALLOWED' : 'DENIED';
       if (Object.hasOwn(record, 'status')) {
         if (typeof record.status !== 'string') return rejected;
-        const statusBytes = utf8ByteLength(record.status);
+        const statusBytes = utf8ByteLength(record.status, 128);
         if (statusBytes < 1 || statusBytes > 128 || !record.status.trim()) return rejected;
         const normalizedStatus = safeMessage(record.status).trim().slice(0, 64);
         if (!normalizedStatus) return rejected;
@@ -148,10 +150,10 @@
       let reason = 'M20 tidak memberikan alasan otorisasi yang aman; akses tetap dibatasi.';
       if (Object.hasOwn(record, 'reason')) {
         if (typeof record.reason !== 'string') return rejected;
-        const reasonBytes = utf8ByteLength(record.reason);
-        const normalizedReason = safeMessage(record.reason).trim();
-        if (reasonBytes > 0 && reasonBytes <= 512 && record.reason.trim() && normalizedReason) {
-          reason = normalizedReason;
+        const reasonBytes = utf8ByteLength(record.reason, 512);
+        if (reasonBytes > 0 && reasonBytes <= 512 && record.reason.trim()) {
+          const normalizedReason = safeMessage(record.reason).trim();
+          if (normalizedReason) reason = normalizedReason;
         }
       }
       return { valid: true, allowed: record.allowed, status: status, reason: reason };
@@ -171,10 +173,9 @@
       const reason = Object.getOwnPropertyDescriptor(value, 'reason');
       if (!status || !status.enumerable || !Object.hasOwn(status, 'value') ||
           !reason || !reason.enumerable || !Object.hasOwn(reason, 'value')) return false;
-      return status.value === 'REVIEW_REQUIRED' &&
-        typeof reason.value === 'string' &&
-        reason.value.trim().length > 0 &&
-        utf8ByteLength(reason.value) <= 512;
+      if (status.value !== 'REVIEW_REQUIRED' || typeof reason.value !== 'string') return false;
+      const reasonBytes = utf8ByteLength(reason.value, 512);
+      return reasonBytes > 0 && reasonBytes <= 512 && reason.value.trim().length > 0;
     } catch (_) {
       return false;
     }
@@ -198,7 +199,7 @@
     const visited = seen || new WeakSet();
     const limits = budget || { remaining: MAX_DESCRIPTOR_NODES };
     if (typeof value === 'string') {
-      return value.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 220) || '—';
+      return value.slice(0, 220).replace(/[\u0000-\u001f\u007f]/g, ' ').trim() || '—';
     }
     if (typeof value === 'number' && Number.isFinite(value)) return String(value);
     if (!value || typeof value !== 'object') return '—';
@@ -234,7 +235,7 @@
           if (!descriptor || !descriptor.enumerable || !Object.hasOwn(descriptor, 'value')) continue;
           const part = descriptorText(descriptor.value, level + 1, visited, limits);
           if (part !== '—') {
-            const safeKey = key.replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 64);
+            const safeKey = key.slice(0, 64).replace(/[\u0000-\u001f\u007f]/g, ' ');
             parts.push(safeKey + ': ' + part);
           }
         }
@@ -576,16 +577,21 @@
           ['status', 'reason', 'assetJSON', 'assetJson', 'asset'],
           ['status']
         );
+        const resolverStatusBytes = typeof resolution.status === 'string'
+          ? utf8ByteLength(resolution.status, 32) : 0;
         if (typeof resolution.status !== 'string' ||
-            utf8ByteLength(resolution.status) < 1 ||
-            utf8ByteLength(resolution.status) > 32 ||
+            resolverStatusBytes < 1 ||
+            resolverStatusBytes > 32 ||
             !resolution.status.trim()) {
           throw error('EXACT_VERSION_UNAVAILABLE', 'Status M20 exact-version resolver harus berupa teks bounded 1–32 byte.');
         }
+        const resolverReasonBytes = typeof resolution.reason === 'string'
+          ? utf8ByteLength(resolution.reason, 512) : 0;
         if (Object.hasOwn(resolution, 'reason') &&
             (typeof resolution.reason !== 'string' ||
-             !resolution.reason.trim() ||
-             utf8ByteLength(resolution.reason) > 512)) {
+             resolverReasonBytes < 1 ||
+             resolverReasonBytes > 512 ||
+             !resolution.reason.trim())) {
           throw error('EXACT_VERSION_UNAVAILABLE', 'Alasan resolver M20 harus berupa teks non-kosong hingga 512 byte UTF-8.');
         }
         const payloadKeys = ['assetJSON', 'assetJson', 'asset'].filter(function (key) {

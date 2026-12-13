@@ -1046,3 +1046,169 @@ test('M22 rejects authorization status that sanitizes to empty and keeps control
   assert.equal(neutralDiagnostic.detail, 'M20 tidak memberikan alasan otorisasi yang aman; akses tetap dibatasi.');
   neutralController.close();
 });
+
+test('M22 stops untrusted UTF-8 scans at each field ceiling', function () {
+  const originalIterator = String.prototype[Symbol.iterator];
+  const probes = [
+    { prefix: 'M22-OVERSIZED-AUTH-STATUS:', ceiling: 128 },
+    { prefix: 'M22-OVERSIZED-AUTH-REASON:', ceiling: 512 },
+    { prefix: 'M22-OVERSIZED-RESOLVER-STATUS:', ceiling: 32 },
+    { prefix: 'M22-OVERSIZED-RESOLVER-REASON:', ceiling: 512 },
+    { prefix: 'M22-OVERSIZED-NO-NOSE-REASON:', ceiling: 512 }
+  ];
+  const scans = new Map(probes.map(function (probe) { return [probe.prefix, 0]; }));
+  String.prototype[Symbol.iterator] = function* () {
+    const value = String(this);
+    const probe = probes.find(function (item) { return value.startsWith(item.prefix); });
+    if (probe) {
+      for (let index = 0; index < value.length; index++) {
+        scans.set(probe.prefix, scans.get(probe.prefix) + 1);
+        yield value[index];
+      }
+      return;
+    }
+    yield* originalIterator.call(value);
+  };
+
+  function oversized(prefix) {
+    return prefix + 'x'.repeat(1024 * 1024);
+  }
+
+  try {
+    const statusPrefix = probes[0].prefix;
+    const statusController = Preview.createController({
+      model: Object.assign({}, DNA, {
+        authorize: function () {
+          return { allowed: true, status: oversized(statusPrefix), reason: 'Fixture reason.' };
+        }
+      })
+    });
+    const statusResult = statusController.setCandidate(candidate());
+    const statusDiagnostic = statusResult.state.readiness.diagnostics.find(function (item) {
+      return item.label === 'M20 read/use authority';
+    });
+    assert.equal(statusDiagnostic.status, 'MALFORMED');
+    assert.equal(statusDiagnostic.blocking, true);
+    statusController.close();
+    assert.equal(scans.get(statusPrefix), 129);
+
+    const reasonPrefix = probes[1].prefix;
+    const reasonController = Preview.createController({
+      model: Object.assign({}, DNA, {
+        authorize: function () {
+          return { allowed: true, status: 'AUTHORIZED', reason: oversized(reasonPrefix) };
+        }
+      })
+    });
+    const reasonResult = reasonController.setCandidate(candidate());
+    const reasonDiagnostic = reasonResult.state.readiness.diagnostics.find(function (item) {
+      return item.label === 'M20 read/use authority';
+    });
+    assert.equal(reasonDiagnostic.status, 'AUTHORIZED');
+    assert.equal(reasonDiagnostic.blocking, false);
+    assert.equal(reasonDiagnostic.detail, 'M20 tidak memberikan alasan otorisasi yang aman; akses tetap dibatasi.');
+    reasonController.close();
+    assert.equal(scans.get(reasonPrefix), 513);
+
+    const referenceJSON = JSON.stringify(DNA.createProjectReference(DNA.parse(JSON.stringify(asset()))));
+    const resolverStatusPrefix = probes[2].prefix;
+    const resolverStatusController = Preview.createController({
+      model: Object.assign({}, DNA, {
+        resolveProjectReference: function () {
+          return { status: oversized(resolverStatusPrefix) };
+        }
+      })
+    });
+    const resolverStatusResult = resolverStatusController.setSavedVersion(referenceJSON);
+    assert.equal(resolverStatusResult.ok, false);
+    assert.equal(resolverStatusResult.code, 'EXACT_VERSION_UNAVAILABLE');
+    resolverStatusController.close();
+    assert.equal(scans.get(resolverStatusPrefix), 33);
+
+    const resolverReasonPrefix = probes[3].prefix;
+    const resolverReasonController = Preview.createController({
+      model: Object.assign({}, DNA, {
+        resolveProjectReference: function () {
+          return {
+            status: 'available',
+            reason: oversized(resolverReasonPrefix),
+            assetJSON: JSON.stringify(asset())
+          };
+        }
+      })
+    });
+    const resolverReasonResult = resolverReasonController.setSavedVersion(referenceJSON);
+    assert.equal(resolverReasonResult.ok, false);
+    assert.equal(resolverReasonResult.code, 'EXACT_VERSION_UNAVAILABLE');
+    resolverReasonController.close();
+    assert.equal(scans.get(resolverReasonPrefix), 513);
+
+    const noNosePrefix = probes[4].prefix;
+    const noNoseController = Preview.createController({
+      model: Object.assign({}, DNA, {
+        noNoseStatus: function () {
+          return { status: 'REVIEW_REQUIRED', reason: oversized(noNosePrefix) };
+        }
+      })
+    });
+    const noNoseResult = noNoseController.setCandidate(candidate());
+    assert.equal(noNoseResult.ok, false);
+    assert.equal(noNoseResult.code, 'NO_NOSE_REVIEW_REQUIRED');
+    noNoseController.close();
+    assert.equal(scans.get(noNosePrefix), 513);
+  } finally {
+    String.prototype[Symbol.iterator] = originalIterator;
+  }
+});
+
+
+test('M22 bounds descriptor and thrown-error sanitization before replacement', function () {
+  const originalReplace = String.prototype.replace;
+  const descriptorPrefix = 'M22-LONG-DESCRIPTOR:';
+  const errorPrefix = 'M22-LONG-ERROR:';
+  const normalizedLengths = new Map();
+  String.prototype.replace = function () {
+    const value = String(this);
+    if (value.startsWith(descriptorPrefix)) normalizedLengths.set(descriptorPrefix, value.length);
+    if (value.startsWith(errorPrefix)) normalizedLengths.set(errorPrefix, value.length);
+    return originalReplace.apply(this, arguments);
+  };
+
+  try {
+    const longDescriptor = descriptorPrefix + 'x'.repeat(1024 * 1024);
+    const parsed = asset();
+    parsed.dna.silhouette = longDescriptor;
+    const descriptorController = Preview.createController({
+      model: Object.assign({}, DNA, {
+        parse: function () { return parsed; },
+        serialize: function () { return JSON.stringify(asset()); },
+        noNoseStatus: function () {
+          return { status: 'REVIEW_REQUIRED', reason: 'Fixture visual review remains required.' };
+        }
+      })
+    });
+    const descriptorResult = descriptorController.setCandidate(candidate());
+    assert.equal(descriptorResult.ok, true);
+    const silhouette = descriptorResult.state.inspectionCoverage.find(function (item) {
+      return item.key === 'silhouette';
+    });
+    assert.equal(silhouette.summary, longDescriptor.slice(0, 220));
+    assert.equal(normalizedLengths.get(descriptorPrefix), 220);
+    descriptorController.close();
+
+    const longError = errorPrefix + 'x'.repeat(1024 * 1024);
+    const referenceJSON = JSON.stringify(DNA.createProjectReference(DNA.parse(JSON.stringify(asset()))));
+    const errorController = Preview.createController({
+      model: Object.assign({}, DNA, {
+        resolveProjectReference: function () { throw new Error(longError); }
+      })
+    });
+    const errorResult = errorController.setSavedVersion(referenceJSON);
+    assert.equal(errorResult.ok, false);
+    assert.equal(errorResult.state.message, longError.slice(0, 220));
+    assert.equal(normalizedLengths.get(errorPrefix), 220);
+    errorController.close();
+  } finally {
+    String.prototype.replace = originalReplace;
+  }
+});
