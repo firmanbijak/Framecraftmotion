@@ -149,6 +149,7 @@ test('selection revalidates use authorization at the moment of selection', () =>
   const model = {
     parse(raw) { return Object.freeze(JSON.parse(raw)); },
     authorize(asset, action) { return { allowed: action === 'read' || useAllowed }; },
+    noNoseStatus() { return { status: 'PASS', reason: 'Test-only visual and rig verification passed.' }; },
     createProjectReference(asset) { return Object.freeze({ format: 'framecraft.character-ref', id: asset.id, assetVersion: asset.assetVersion }); }
   };
   const library = load(model);
