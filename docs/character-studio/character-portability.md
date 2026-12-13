@@ -481,3 +481,11 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - Node 20's global `TextEncoder` slot may be accessor-backed, while M25 v56/v57 intentionally accepts only an own data-property encoder at initialization. The QA harness now sources `TextEncoder` from the trusted `node:util` module and installs it as a data property before loading M25.
 - This preserves the runtime rule that arbitrary host accessors are not invoked. Existing tests continue to cover missing, accessor-backed, throwing, malformed and same-length forged encoders, as well as pinned `TextEncoder.prototype.encode` and typed-array brand getters.
 - Together with the existing trusted Node Web Crypto fixture, the focused QA exercises the real UTF-8/SHA-256 path while retaining no-write and authority-blocked behavior.
+
+
+## M25 v58 captured error construction and Math-independent package ceiling
+
+- M25 captures the global `Error` constructor as an own data property and uses it for bounded validation failures; later replacement of the global constructor cannot redirect rejection handling.
+- The defensive package ceiling uses a direct numeric comparison rather than mutable `Math.min`. Unratified M20 raw-byte metadata can tighten, but cannot expand, the fixed 262,144-byte ceiling.
+- Regression poisons `Math.min` before module initialization and replaces `Error` after initialization. Oversized input remains rejected, valid package integrity remains verified but authority-blocked, malformed JSON returns the expected bounded rejection, and writes remain false.
+- No owner/license authority or lifecycle capability is granted. NO NOSE remains `REVIEW_REQUIRED`; paid/provider/backend/payment remain OFF.

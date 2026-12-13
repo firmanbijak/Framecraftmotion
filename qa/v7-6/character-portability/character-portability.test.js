@@ -1,5 +1,5 @@
 'use strict';
-// M25 QA v66: pin node:util TextEncoder as a trusted data property.
+// M25 QA v67: capture Error and bound package bytes without mutable Math.min.
 // M25 QA v64: install Node Web Crypto constructors and assert inspection rejections.
 // M25 QA v62: wrapper-scope M20 data-contract regression.
 // M25 QA v59: post-init reflection and collection intrinsic poisoning regressions.
@@ -2166,4 +2166,59 @@ test('rejects accessor-backed TextEncoder.encode at module initialization withou
   assert.equal(result.status, 'REJECTED');
   assert.equal(result.code, 'UTF8_ENCODER_UNAVAILABLE');
   assert.equal(result.writesPerformed, false);
+});
+
+
+test('captures Error construction and bounds the package ceiling without mutable Math.min', async () => {
+  let mathMinCalls = 0;
+  const sandbox = vm.createContext({
+    module: { exports: {} },
+    TextEncoder: globalThis.TextEncoder,
+    Uint8Array: globalThis.Uint8Array,
+    ArrayBuffer: globalThis.ArrayBuffer,
+    crypto: globalThis.crypto,
+    Crypto: globalThis.Crypto,
+    SubtleCrypto: globalThis.SubtleCrypto,
+    FramecraftCharacterDNA: Object.freeze({
+      ...dna,
+      limits: Object.assign(Object.create(null), { rawBytes: Number.MAX_SAFE_INTEGER }),
+      noNoseStatus: isolatedNoNoseStatus,
+      authorize: isolatedAuthorize
+    })
+  });
+  const nativeMath = vm.runInContext('Math', sandbox);
+  const forgedMath = Object.create(nativeMath);
+  Object.defineProperty(forgedMath, 'min', {
+    configurable: true,
+    value() {
+      mathMinCalls += 1;
+      return Number.MAX_SAFE_INTEGER;
+    }
+  });
+  sandbox.Math = forgedMath;
+  vm.runInContext(portabilitySource, sandbox, { filename: 'js/character-portability.js' });
+  const api = sandbox.module.exports;
+
+  let errorConstructorCalls = 0;
+  sandbox.Error = function () {
+    errorConstructorCalls += 1;
+    throw new Error('post-init Error replacement must not be called');
+  };
+
+  const oversized = await api.preflightImport('x'.repeat(262145));
+  assert.equal(oversized.status, 'REJECTED');
+  assert.equal(oversized.code, 'PACKAGE_TOO_LARGE');
+  assert.equal(oversized.writesPerformed, false);
+
+  const valid = await api.preflightImport(validPackage());
+  assert.equal(valid.status, 'BLOCKED');
+  assert.equal(valid.integrity, 'VERIFIED');
+  assert.equal(valid.writesPerformed, false);
+
+  const invalid = await api.preflightImport('{');
+  assert.equal(invalid.status, 'REJECTED');
+  assert.equal(invalid.code, 'PACKAGE_JSON_INVALID');
+  assert.equal(invalid.writesPerformed, false);
+  assert.equal(mathMinCalls, 0);
+  assert.equal(errorConstructorCalls, 0);
 });
