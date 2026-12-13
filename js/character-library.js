@@ -1,4 +1,4 @@
-// M23 v40: resolve global document through data descriptors or a vetted native getter.
+// M23 v41: detect orphaned Library style nodes after failed rollback across module reloads.
 (function (root, factory) {
   // Bootstrap once from the realm's own built-in descriptors. All later calls use
   // these captured functions through the captured native Reflect.apply dispatcher.
@@ -1032,10 +1032,11 @@
 
     try {
       // Resolve only data methods; an accessor or missing lookup cannot safely establish
-      // whether a prior module instance already mounted this Library.
+      // whether a prior module instance or failed rollback left any Library node.
       const getElementById = safeDataMethod(doc, 'getElementById');
       if (!getElementById) return false;
-      if (applyMethod(getElementById, doc, ['fcCharacterLibraryOpen']) ||
+      if (applyMethod(getElementById, doc, ['fcCharacterLibraryStyle']) ||
+          applyMethod(getElementById, doc, ['fcCharacterLibraryOpen']) ||
           applyMethod(getElementById, doc, ['fcCharacterLibraryDialog'])) return false;
     } catch (_) {
       // Existing mount state cannot be inspected safely; do not create duplicate controls.
@@ -1078,6 +1079,7 @@
     try {
       // Preflight the factory before the first host DOM mutation.
       style = element(doc, 'style');
+      if (!setDomAttribute(style, 'id', 'fcCharacterLibraryStyle')) return false;
     } catch (_) {
       return false;
     }

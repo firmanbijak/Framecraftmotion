@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v92)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v93)."""
 import argparse
 from pathlib import Path
 
+# v93: detect orphaned style nodes to prevent duplicate mounts after cross-evaluation rollback failure.
 # v92: require complete rollback capability and block retries after incomplete rollback.
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -156,7 +157,7 @@ ORDER = (
     # SS1 foundation: append declarations in dependency order before closing script.
     ("js/project-model.js", 9209),
     ("js/storage.js", 12095),
-    ("js/character-library.js", 61544),
+    ("js/character-library.js", 61718),
     ("src/index.html", 130),
 )
 

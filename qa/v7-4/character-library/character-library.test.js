@@ -2807,3 +2807,94 @@ test('mount blocks retries after a host rollback operation fails', () => {
   assert.equal(library.mount(document), false, 'a partial host mount is never retried');
   assert.equal(appendCalls, callsAfterFailure, 'retry performs no further host mutation');
 });
+
+
+// M23 v41 — a leftover style node blocks remount after failed rollback across script evaluations.
+test('mount detects an orphaned style node after rollback failure across module re-evaluation', () => {
+  let appendCalls = 0;
+  let factoryCalls = 0;
+  class FakeNode {
+    constructor(tag) {
+      this.tagName = tag;
+      this.children = [];
+      this.listeners = Object.create(null);
+      this.attributes = Object.create(null);
+      this.textContent = '';
+      this.value = '';
+    }
+    append(...nodes) {
+      appendCalls += 1;
+      this.children.push(...nodes);
+      if (this.failAfterAppend) throw new Error('host append failed after mutation');
+    }
+    removeChild(node) {
+      if (this.failRemoval) throw new Error('host removal failed');
+      const index = this.children.indexOf(node);
+      if (index < 0) throw new Error('node is not attached to this container');
+      this.children.splice(index, 1);
+      return node;
+    }
+    replaceChildren(...nodes) { this.children = [...nodes]; }
+    setAttribute(name, value) { this.attributes[name] = String(value); }
+    removeAttribute(name) { delete this.attributes[name]; }
+    addEventListener(type, listener) {
+      if (!this.listeners[type]) this.listeners[type] = [];
+      this.listeners[type].push(listener);
+    }
+    showModal() { this.opened = true; }
+    close() { this.opened = false; }
+    focus() { this.focused = true; }
+  }
+  class FakeTextNode {
+    constructor(data) { this.nodeType = 3; this.data = data; }
+  }
+  const navSummary = new FakeNode('nav');
+  const head = new FakeNode('head');
+  const body = new FakeNode('body');
+  head.failRemoval = true;
+  body.failAfterAppend = true;
+  function findById(root, id) {
+    if (root.id === id) return root;
+    for (const child of root.children) {
+      const found = findById(child, id);
+      if (found) return found;
+    }
+    return null;
+  }
+  const document = {
+    head,
+    body,
+    createElement(tag) {
+      factoryCalls += 1;
+      return new FakeNode(tag);
+    },
+    createTextNode(data) { return new FakeTextNode(data); },
+    querySelector(selector) {
+      if (selector === '.nav-summary') return navSummary;
+      if (selector === 'head') return head;
+      if (selector === 'body') return body;
+      return null;
+    },
+    getElementById(id) {
+      return findById(head, id) || findById(navSummary, id) || findById(body, id);
+    }
+  };
+  const context = vm.createContext({ FramecraftCharacterDNA: fakeModel(), document });
+  vm.runInContext(source, context, { filename: 'character-library.js' });
+  const library = context.FramecraftCharacterLibrary;
+  assert.ok(library);
+  assert.equal(head.children.length, 1, 'failed rollback leaves the style node in head');
+  assert.equal(head.children[0].id, 'fcCharacterLibraryStyle');
+  assert.equal(navSummary.children.length, 0, 'navigation rollback succeeded');
+  assert.equal(body.children.length, 0, 'body rollback succeeded');
+  const appendCallsAfterFailure = appendCalls;
+  const factoryCallsAfterFailure = factoryCalls;
+
+  vm.runInContext(source, context, { filename: 'character-library-reload.js' });
+  assert.equal(appendCalls, appendCallsAfterFailure, 're-evaluation performs no host append');
+  assert.equal(factoryCalls, factoryCallsAfterFailure, 'orphan detection runs before new node creation');
+  assert.equal(head.children.length, 1, 'the orphaned style is not duplicated');
+  assert.equal(navSummary.children.length, 0);
+  assert.equal(body.children.length, 0);
+  assert.equal(library.mount(document), false, 'the original realm remains mount-blocked');
+});
