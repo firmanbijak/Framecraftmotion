@@ -441,7 +441,7 @@ test('M24 bounds M23 diagnostics before panel formatting and preserves the fail-
   }).api;
   const bidi = bidiApi.selectionAvailability();
   assert.match(bidi.reason, /M23 has no trusted catalog\/selection source/i);
-  assert.doesNotMatch(bidi.reason, /\\u202e/);
+  assert.doesNotMatch(bidi.reason, /\u202e/);
 
   const host = {
     children: [],
