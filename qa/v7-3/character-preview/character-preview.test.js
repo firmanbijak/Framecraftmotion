@@ -2430,3 +2430,87 @@ test('M22 stops stale outer subscriber fan-out when a subscriber closes the cont
   unsubscribeFirst();
   unsubscribeSecond();
 });
+
+test('M22 keeps collection and invocation dispatch stable after host prototype replacement', function () {
+  const nativeSet = globalThis.Set;
+  const nativeWeakSet = globalThis.WeakSet;
+  const setGlobal = Object.getOwnPropertyDescriptor(globalThis, 'Set');
+  const weakSetGlobal = Object.getOwnPropertyDescriptor(globalThis, 'WeakSet');
+  const setMethods = {};
+  const weakSetMethods = {};
+  for (const key of ['has', 'add', 'delete', 'clear', 'values']) {
+    setMethods[key] = Object.getOwnPropertyDescriptor(nativeSet.prototype, key);
+  }
+  for (const key of ['has', 'add', 'delete']) {
+    weakSetMethods[key] = Object.getOwnPropertyDescriptor(nativeWeakSet.prototype, key);
+  }
+  const arrayFrom = Object.getOwnPropertyDescriptor(Array, 'from');
+  const reflectApply = Object.getOwnPropertyDescriptor(Reflect, 'apply');
+  const calls = [];
+  const poison = function (name) {
+    return function () {
+      calls.push(name);
+      throw new Error(name + ' must not be called after M22 initialization');
+    };
+  };
+  let controller = null;
+  let result = null;
+  let notificationCount = 0;
+  let noNotificationAfterUnsubscribe = false;
+
+  try {
+    Object.defineProperty(globalThis, 'Set', {
+      configurable: true, writable: true, value: poison('Set constructor')
+    });
+    Object.defineProperty(globalThis, 'WeakSet', {
+      configurable: true, writable: true, value: poison('WeakSet constructor')
+    });
+    for (const key of ['has', 'add', 'delete', 'clear', 'values']) {
+      Object.defineProperty(nativeSet.prototype, key, {
+        ...setMethods[key], value: poison('Set.prototype.' + key)
+      });
+    }
+    for (const key of ['has', 'add', 'delete']) {
+      Object.defineProperty(nativeWeakSet.prototype, key, {
+        ...weakSetMethods[key], value: poison('WeakSet.prototype.' + key)
+      });
+    }
+    Object.defineProperty(Array, 'from', {
+      ...arrayFrom, value: poison('Array.from')
+    });
+    Object.defineProperty(Reflect, 'apply', {
+      ...reflectApply, value: poison('Reflect.apply')
+    });
+
+    controller = Preview.createController({ model: DNA });
+    const unsubscribe = controller.subscribe(function () {
+      notificationCount++;
+    });
+    result = controller.setCandidate(candidate());
+    unsubscribe();
+    const countAfterUnsubscribe = notificationCount;
+    controller.refresh();
+    noNotificationAfterUnsubscribe = notificationCount === countAfterUnsubscribe;
+    controller.close();
+    controller = null;
+  } finally {
+    if (controller) {
+      try { controller.close(); } catch (_) {}
+    }
+    for (const key of ['has', 'add', 'delete', 'clear', 'values']) {
+      Object.defineProperty(nativeSet.prototype, key, setMethods[key]);
+    }
+    for (const key of ['has', 'add', 'delete']) {
+      Object.defineProperty(nativeWeakSet.prototype, key, weakSetMethods[key]);
+    }
+    Object.defineProperty(globalThis, 'Set', setGlobal);
+    Object.defineProperty(globalThis, 'WeakSet', weakSetGlobal);
+    Object.defineProperty(Array, 'from', arrayFrom);
+    Object.defineProperty(Reflect, 'apply', reflectApply);
+  }
+
+  assert.equal(result.ok, true);
+  assert.ok(notificationCount >= 2);
+  assert.equal(noNotificationAfterUnsubscribe, true);
+  assert.deepEqual(calls, []);
+});
