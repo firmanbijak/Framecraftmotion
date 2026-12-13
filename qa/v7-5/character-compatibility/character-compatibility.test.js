@@ -12,7 +12,13 @@ const librarySource = fs.readFileSync(path.join(root, 'js/character-library.js')
 const source = fs.readFileSync(path.join(root, 'js/character-compatibility.js'), 'utf8');
 
 function load(modelOverride = model, libraryOverride = null) {
-  const context = { FramecraftCharacterDNA: modelOverride };
+  const context = {
+    FramecraftCharacterDNA: modelOverride,
+    STYLE_PROFILES: {
+      'livingtoon-classic@2': {},
+      'livingtoon-cinematic@2': {}
+    }
+  };
   vm.runInNewContext(librarySource, context, { filename: 'character-library.js' });
   if (libraryOverride) context.FramecraftCharacterLibrary = libraryOverride;
   vm.runInNewContext(source, context, { filename: 'character-compatibility.js' });
@@ -404,9 +410,9 @@ test('engine/runtime labels reject markup, control characters and executable URL
 test('M24 state keeps NO NOSE REVIEW_REQUIRED and all unavailable boundaries explicit', () => {
   const { api } = load();
   const state = api.getState();
-  assert.equal(api.version, 20);
+  assert.equal(api.version, 21);
 
-  assert.equal(state.version, 20);
+  assert.equal(state.version, 21);
   assert.equal(state.status, 'READ_ONLY_FAIL_CLOSED');
   assert.equal(state.compatibility, 'unknown');
   assert.equal(state.selection.status, 'blocked');
@@ -758,7 +764,7 @@ test('M24 reads global M20/M23 dependencies as own data values and publishes wit
   assert.equal(libraryGetterCalls, 0);
   assert.equal(publicationSetterCalls, 0);
   assert.equal(typeof published.value, 'object');
-  assert.equal(published.value.version, 20);
+  assert.equal(published.value.version, 21);
   assert.equal(published.value.getState().selection.status, 'blocked');
 });
 
@@ -1157,4 +1163,67 @@ test('M24 rejects project JSON that exceeds the M20 UTF-8 raw-byte budget before
   assert.equal(result.status, 'unknown');
   assert.equal(normalizerCalls, 0);
   assert.match(result.reason, /project character contract was rejected by M20/i);
+});
+
+
+test('M24 requires versioned style IDs to exist in the M17 data catalog', () => {
+  const { api, context } = load();
+  const unknown = api.assess(
+    JSON.stringify(reference()),
+    'unregistered-style@1',
+    'HTML5 Canvas 2D'
+  );
+  assert.equal(unknown.style, null);
+  assert.match(unknown.reasons[0], /canonical versioned M17 style reference/);
+
+  let getterCalls = 0;
+  context.STYLE_PROFILES = {};
+  Object.defineProperty(context.STYLE_PROFILES, 'livingtoon-classic@2', {
+    enumerable: true,
+    configurable: true,
+    get() {
+      getterCalls++;
+      return {};
+    }
+  });
+  const accessor = api.assess(
+    JSON.stringify(reference()),
+    'livingtoon-classic@2',
+    'HTML5 Canvas 2D'
+  );
+  assert.equal(accessor.style, null);
+  assert.equal(getterCalls, 0);
+});
+
+test('M24 exposes only the current M20 compatibility status token', () => {
+  const modelWithUnsupportedStatus = { ...model, compatibility: 'compatible' };
+  const result = load(modelWithUnsupportedStatus).api.assess(
+    JSON.stringify(reference()),
+    'livingtoon-classic@2',
+    'HTML5 Canvas 2D'
+  );
+  assert.equal(result.evidence.m20Compatibility, 'unavailable');
+});
+
+test('M24 rejects extra top-level fields in the canonical M20 project contract', () => {
+  const projectJSON = JSON.stringify({
+    characterRefs: [reference()],
+    characterStylePairs: []
+  });
+  const modelWithExtraContractField = {
+    ...model,
+    normalizeProjectContract(raw) {
+      const canonical = model.normalizeProjectContract(raw);
+      return canonical ? { ...canonical, metadata: { status: 'compatible' } } : canonical;
+    }
+  };
+  const result = load(modelWithExtraContractField).api.assessProject(
+    projectJSON,
+    'livingtoon-classic@2',
+    'HTML5 Canvas 2D'
+  );
+  assert.equal(result.status, 'unknown');
+  assert.equal(result.characterCount, 0);
+  assert.equal(result.items.length, 0);
+  assert.match(result.reason, /uninspectable or malformed contract/i);
 });

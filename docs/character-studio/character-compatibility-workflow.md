@@ -2,7 +2,7 @@
 
 ## Status
 
-**M24 v20 is a read-only, fail-closed assessment slice. Overall V7-5 remains HOLD / PARTIAL.** This PR is stacked on the latest V7-4 candidate branch commit `848ed895163972207e21ccb16acbd392fcc0f61a`. PR #79 remains OPEN / DRAFT / NOT MERGED; V7-5 was rebased onto that candidate without merging either PR.
+**M24 v21 is a read-only, fail-closed assessment slice. Overall V7-5 remains HOLD / PARTIAL.** This PR is stacked on the latest V7-4 candidate branch commit `848ed895163972207e21ccb16acbd392fcc0f61a`. PR #79 remains OPEN / DRAFT / NOT MERGED; V7-5 was rebased onto that candidate without merging either PR.
 
 ## Base synchronization
 
@@ -14,13 +14,13 @@
 
 - Adds `js/character-compatibility.js` as the M24 assessment boundary.
 - Validates a supplied character reference only through M20 `normalizeCharacterReference()`.
-- Validates versioned style IDs only through M20 `normalizeStyleReference()`.
+- Validates versioned style IDs through M20 `normalizeStyleReference()` and confirms exact membership in M17 `STYLE_PROFILES`; syntax alone is not catalog membership.
 - Preserves the exact character ID, immutable asset version, source class, owner and namespace in assessment output.
 - Preserves the complete canonical M20 project-reference identity in each assessment: reference format/schema version, stable ID and pinned asset version, source class, owner/namespace, rig contract, and exact dependency references. These fields are forwarded from M20 rather than reconstructed from labels.
 - Reports compatibility as `unknown` unless the actual M20 compatibility registry, exact-version resolver, M17 rig/style mapping and M11 engine capability contract are available.
 - Assesses existing project-level `characterRefs` through M20 `normalizeProjectContract()`; legacy projects without Character DNA remain `not_checked` and unchanged.
 - Reads each canonical M20 `characterStylePairs` entry by exact character ID + asset version and returns a separate assessment for every pinned style pair. An explicitly supplied active style is assessed alongside those pins; it does not overwrite them.
-- Keeps every result `UNKNOWN / NOT CHECKED` while M20 compatibility/exact-version resolution and M17/M11 capability mappings are unavailable; a valid ID is not treated as proof of compatibility.
+- Keeps every result `UNKNOWN / NOT CHECKED` while M20 compatibility/exact-version resolution and M17/M11 capability mappings are unavailable; a valid ID is not treated as proof of compatibility. Only the current M20 compatibility token `unavailable` is surfaced; unknown status strings fail closed.
 - Reads M20 exact-version resolver status only from an own enumerable data property. Accessors, inherited values, arrays and uninspectable proxies degrade to `unavailable`; valid `missing` and `restricted` results are preserved without changing the original pin. Even a `resolved` pin does not imply compatibility without the remaining M20/M17/M11 evidence.
 - The mounted panel reads active M02 project pins only through own data descriptors, displays exact ID/version/source/owner scope and validated pinned/active M17 profile IDs alongside the selected scene engine, and refreshes after project edits, replacement/import, and scene selection. This is observational only; it does not mutate project, scene, batch, or asset state.
 - The status panel summarizes pinned/active style assessments per character (up to three characters and three styles per character), instead of showing only the first character's styles; all results remain UNKNOWN / NOT CHECKED.
@@ -32,8 +32,9 @@
 - Own-data reads of M20 resolver and M23 catalog result records also fail closed for revoked proxies; `Array.isArray()` is kept inside the exception boundary because it can throw on a revoked proxy.
 - Invokes captured M20/M23 functions with `Reflect.apply`, preserving the dependency receiver without reading method-owned `.call` accessors.
 - Snapshots M20-normalized character-reference, style-reference, and project-contract outputs through bounded own-data inspection before reading their fields. The original M20-issued character reference is retained for resolver handoff; proxy/accessor/malformed normalized outputs fail closed without invoking property getters.
-- Revalidates the complete normalized M20 character-reference envelope through M20 itself, including its exact format/schema, stable identity, owner/namespace, source class, rig and dependency contract; canonical JSON must round-trip unchanged. It also requires the exact M20 character/style-pair and StyleRef envelopes, revalidates each style ID through M20, rejects extra/missing fields, duplicate references/pairs and any pair that does not point to the exact pinned character version. Malformed nested entries fail closed with no partial assessment.
-- The standalone assessment path applies the same complete canonical-reference checks before exact-version resolver handoff, and validates the complete versioned StyleRef envelope before accepting a style ID. Project JSON is rejected against M20's UTF-8 raw-byte budget before invoking the M20 normalizer.
+- Revalidates the complete normalized M20 character-reference envelope through M20 itself, including its exact format/schema, stable identity, owner/namespace, source class, rig and dependency contract; canonical JSON must round-trip unchanged. It also requires the exact M20 character/style-pair and StyleRef envelopes, revalidates each style ID through M20 and M17's own-data profile catalog, rejects extra/missing fields, duplicate references/pairs and any pair that does not point to the exact pinned character version. Malformed nested entries fail closed with no partial assessment.
+- Requires the normalized M20 project-contract envelope to contain exactly `characterRefs` and `characterStylePairs`; extra top-level fields fail closed.
+- The standalone assessment path applies the same complete canonical-reference checks before exact-version resolver handoff, and validates the complete versioned StyleRef envelope plus exact M17 catalog membership before accepting a style ID. Project JSON is rejected against M20's UTF-8 raw-byte budget before invoking the M20 normalizer.
 - Bounds M23 catalog diagnostics to 512 characters before exposing them and formats panel detail incrementally under the 1,200-character cap without joining potentially oversized strings. Rejects C0/C1 controls, every Unicode General_Category=Cf format control (including Egyptian Hieroglyph and tag-block controls), and malformed Unicode before exposing catalog diagnostics or engine labels.
 - Uses DOM `textContent` only for a small status panel; no metadata is executed or inserted as markup.
 - Requires action-specific consent as exactly two enumerable own data properties on an ordinary plain record, a cross-realm plain record whose prototype is tied to the native Object intrinsic, or a null-prototype record. Accessors, inherited/custom-prototype, forged Object-like prototypes, symbol-extended and uninspectable consent values fail closed. No adaptation runs because no approved adapter/derived-asset/storage contract exists.
@@ -46,7 +47,7 @@
 - M23 `catalog(null)` reports no trusted read-only catalog source. M23 selection is blocked by M20 authorization and NO NOSE review; M24 does not accept caller-supplied references as proof of Library issuance.
 - M02 preserves project-level `characterRefs` and `characterStylePairs`, but its current scene normalizer does not define a scene-level character assignment field. M24 does not add one.
 - M10 batch parsing/import has no canonical per-scene character-reference snapshot contract. M24 does not create a parallel batch snapshot format.
-- M17 exposes versioned style profiles and character-type labels, not a ratified M20 rig × style compatibility mapping.
+- M17 exposes versioned style profiles and character-type labels, not a ratified M20 rig × style compatibility mapping. M24 verifies exact profile-catalog membership but does not infer a rig/style compatibility result.
 - M11 exposes runtime source code, not a trusted engine-capability registry for M24.
 
 ## Explicitly blocked / not claimed

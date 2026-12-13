@@ -155,6 +155,17 @@
     return snapshot;
   }
 
+  function hasM17StyleProfile(styleId) {
+    try {
+      if (typeof STYLE_PROFILES === 'undefined' || !STYLE_PROFILES ||
+          typeof STYLE_PROFILES !== 'object') return false;
+      const profile = ownEnumerableDataValue(STYLE_PROFILES, styleId);
+      return !!profile && typeof profile === 'object' && !Array.isArray(profile);
+    } catch (_) {
+      return false;
+    }
+  }
+
   function canonicalStyleSnapshot(value, label) {
     const snapshot = snapshotCanonicalRecord(value, label);
     if (Object.keys(snapshot).length !== 3 ||
@@ -175,6 +186,9 @@
       }
     } catch (_) {
       throw new Error('M20 ' + label + ' failed canonical StyleRef revalidation.');
+    }
+    if (!hasM17StyleProfile(snapshot.id)) {
+      throw new Error('M17 ' + label + ' is not present in the versioned Style Studio catalog.');
     }
     return snapshot;
   }
@@ -206,7 +220,7 @@
 
   function m20Compatibility() {
     const value = ownEnumerableDataValue(model, 'compatibility');
-    return typeof value === 'string' && value ? value : 'unavailable';
+    return value === 'unavailable' ? value : 'unavailable';
   }
 
   function engineLabel(value) {
@@ -386,7 +400,11 @@
 
     try {
       contract = snapshotCanonicalRecord(contract, 'project character contract');
-      if (!Array.isArray(contract.characterRefs) ||
+      const contractKeys = Object.keys(contract);
+      if (contractKeys.length !== 2 ||
+          !Object.hasOwn(contract, 'characterRefs') ||
+          !Object.hasOwn(contract, 'characterStylePairs') ||
+          !Array.isArray(contract.characterRefs) ||
           !Array.isArray(contract.characterStylePairs)) {
         throw new Error('M20 project-character contract arrays are unavailable.');
       }
@@ -820,7 +838,7 @@
 
   function getState() {
     return freeze({
-      version: 20,
+      version: 21,
       status: 'READ_ONLY_FAIL_CLOSED',
       compatibility: 'unknown',
       selection: selectionAvailability(),
@@ -862,7 +880,7 @@
   }
 
   const api = Object.freeze({
-    version: 20,
+    version: 21,
     status: 'READ_ONLY_FAIL_CLOSED',
     assess,
     assessProject,
