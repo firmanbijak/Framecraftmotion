@@ -106,6 +106,173 @@ function inspectSourcePacks(root, entries) {
   });
 }
 
+function tokenizeJavaScript(source) {
+  const tokens = [];
+  let index = 0;
+  const regexMayStart = previous => !previous || [
+    '(', '{', '[', '=', ';', ':', ',', '!', '?', '=>',
+    'return', 'case', 'throw', '&&', '||', '??'
+  ].includes(previous.value);
+
+  while (index < source.length) {
+    const character = source[index];
+    if (/\s/.test(character)) {
+      index += 1;
+      continue;
+    }
+    if (character === '/' && source[index + 1] === '/') {
+      index += 2;
+      while (index < source.length && source[index] !== '\n' && source[index] !== '\r') index += 1;
+      continue;
+    }
+    if (character === '/' && source[index + 1] === '*') {
+      index += 2;
+      while (index < source.length && !(source[index] === '*' && source[index + 1] === '/')) index += 1;
+      index = Math.min(source.length, index + 2);
+      continue;
+    }
+    if (character === '/' && regexMayStart(tokens[tokens.length - 1])) {
+      index += 1;
+      let inCharacterClass = false;
+      while (index < source.length) {
+        if (source[index] === '\\') {
+          index += 2;
+          continue;
+        }
+        if (source[index] === '[') inCharacterClass = true;
+        else if (source[index] === ']') inCharacterClass = false;
+        else if (source[index] === '/' && !inCharacterClass) {
+          index += 1;
+          while (/[a-z]/i.test(source[index] || '')) index += 1;
+          break;
+        } else if (source[index] === '\n' || source[index] === '\r') {
+          break;
+        }
+        index += 1;
+      }
+      continue;
+    }
+    if (character === '"' || character === "'") {
+      const quote = character;
+      index += 1;
+      let value = '';
+      while (index < source.length && source[index] !== quote) {
+        if (source[index] === '\\' && index + 1 < source.length) {
+          value += source[index + 1];
+          index += 2;
+        } else {
+          value += source[index];
+          index += 1;
+        }
+      }
+      if (source[index] === quote) index += 1;
+      tokens.push({ type: 'string', value });
+      continue;
+    }
+    if (character === String.fromCharCode(96)) {
+      // Template literals are opaque here; their text is not an API object declaration.
+      index += 1;
+      while (index < source.length) {
+        if (source[index] === '\\') index += 2;
+        else if (source[index] === String.fromCharCode(96)) {
+          index += 1;
+          break;
+        } else index += 1;
+      }
+      continue;
+    }
+    if (/[A-Za-z_$]/.test(character)) {
+      const start = index;
+      index += 1;
+      while (/[A-Za-z0-9_$]/.test(source[index] || '')) index += 1;
+      tokens.push({ type: 'identifier', value: source.slice(start, index) });
+      continue;
+    }
+    if (source.startsWith('...', index)) {
+      tokens.push({ type: 'punctuator', value: '...' });
+      index += 3;
+      continue;
+    }
+    if (source.startsWith('=>', index) || source.startsWith('&&', index) ||
+        source.startsWith('||', index) || source.startsWith('??', index)) {
+      tokens.push({ type: 'punctuator', value: source.slice(index, index + 2) });
+      index += 2;
+      continue;
+    }
+    tokens.push({ type: 'punctuator', value: character });
+    index += 1;
+  }
+  return tokens;
+}
+
+function findFrozenApiObject(tokens) {
+  const starts = [];
+  const isFreezeObject = index =>
+    tokens[index]?.value === 'Object' &&
+    tokens[index + 1]?.value === '.' &&
+    tokens[index + 2]?.value === 'freeze' &&
+    tokens[index + 3]?.value === '(' &&
+    tokens[index + 4]?.value === '{';
+
+  for (let index = 0; index < tokens.length; index += 1) {
+    if (tokens[index].value === 'return' && isFreezeObject(index + 1)) {
+      starts.push(index + 5);
+    } else if (
+      ['const', 'let', 'var'].includes(tokens[index].value) &&
+      tokens[index + 1]?.value === 'api' &&
+      tokens[index + 2]?.value === '=' &&
+      isFreezeObject(index + 3)
+    ) {
+      starts.push(index + 8);
+    }
+  }
+  return starts.length ? starts[starts.length - 1] : -1;
+}
+
+function readTopLevelObjectKeys(tokens, openBraceIndex) {
+  const keys = new Set();
+  let braceDepth = 1;
+  let parenDepth = 0;
+  let bracketDepth = 0;
+  let propertyStart = true;
+
+  for (let index = openBraceIndex + 1; index < tokens.length; index += 1) {
+    const token = tokens[index];
+    const atTopLevel = braceDepth === 1 && parenDepth === 0 && bracketDepth === 0;
+
+    if (atTopLevel && propertyStart) {
+      let keyIndex = index;
+      if (
+        token.type === 'identifier' &&
+        ['get', 'set', 'async'].includes(token.value) &&
+        ['identifier', 'string'].includes(tokens[index + 1]?.type)
+      ) {
+        keyIndex += 1;
+      }
+      const key = tokens[keyIndex];
+      const following = tokens[keyIndex + 1];
+      if (
+        key && ['identifier', 'string'].includes(key.type) &&
+        following && [':', ',', '(', '}'].includes(following.value)
+      ) {
+        keys.add(key.value);
+      }
+      propertyStart = false;
+    }
+    if (atTopLevel && token.value === ',') propertyStart = true;
+
+    if (token.value === '{') braceDepth += 1;
+    else if (token.value === '}') {
+      braceDepth -= 1;
+      if (braceDepth === 0) break;
+    } else if (token.value === '(') parenDepth += 1;
+    else if (token.value === ')') parenDepth = Math.max(0, parenDepth - 1);
+    else if (token.value === '[') bracketDepth += 1;
+    else if (token.value === ']') bracketDepth = Math.max(0, bracketDepth - 1);
+  }
+  return keys;
+}
+
 function inspectModuleApis(root) {
   return Object.freeze(MODULES.map(module => {
     const absolute = path.join(root, module.path);
@@ -130,8 +297,9 @@ function inspectModuleApis(root) {
       });
     }
     const source = fs.readFileSync(absolute, 'utf8');
-    const markers = Array.from(source.matchAll(/return Object\.freeze\(\{|const\s+api\s*=\s*Object\.freeze\(\{/g));
-    if (!markers.length) {
+    const tokens = tokenizeJavaScript(source);
+    const objectStart = findFrozenApiObject(tokens);
+    if (objectStart < 0) {
       return Object.freeze({
         id: module.id,
         status: 'API_EXPORT_NOT_FOUND',
@@ -140,10 +308,8 @@ function inspectModuleApis(root) {
         missing: Object.freeze(required.slice())
       });
     }
-    const exportSource = source.slice(markers[markers.length - 1].index);
-    const missing = required.filter(name =>
-      !new RegExp('\\b' + name + '\\s*(?=:|,|\\(|})').test(exportSource)
-    );
+    const exportedKeys = readTopLevelObjectKeys(tokens, objectStart);
+    const missing = required.filter(name => !exportedKeys.has(name));
     return Object.freeze({
       id: module.id,
       status: missing.length ? 'API_INCOMPLETE' : 'API_SURFACE_PRESENT',

@@ -144,6 +144,63 @@ test('candidate API inspection reads source text without executing candidate cod
   }
 });
 
+
+test('static API probe ignores comments, strings and nested object properties', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'framecraft-v7-7-api-decoys-'));
+  try {
+    fs.mkdirSync(path.join(root, 'js'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'js/character-studio.js'), [
+      'const quoted = "return Object.freeze({ buildPrompt, createSession, mount })";',
+      '// return Object.freeze({ buildPrompt, createSession, mount });',
+      'const pattern = /Object\\.freeze\\(\\{ buildPrompt, createSession, mount \\}\\)/;',
+      'function makeApi() {',
+      '  return Object.freeze({',
+      '    nested: { buildPrompt },',
+      '    createSession,',
+      "    note: 'mount'",
+      '  });',
+      '}'
+    ].join('\n'));
+    const m21 = preflight.inspectModuleApis(root).find(item => item.id === 'M21');
+    assert.equal(m21.status, 'API_INCOMPLETE');
+    assert.deepEqual(m21.missing, ['buildPrompt', 'mount']);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('static API probe recognizes direct method, quoted and shorthand export keys', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'framecraft-v7-7-api-keys-'));
+  try {
+    fs.mkdirSync(path.join(root, 'js'), { recursive: true });
+    fs.writeFileSync(
+      path.join(root, 'js/character-studio.js'),
+      'function makeApi() { return Object.freeze({ buildPrompt() {}, "createSession": function () {}, mount }); }'
+    );
+    const m21 = preflight.inspectModuleApis(root).find(item => item.id === 'M21');
+    assert.equal(m21.status, 'API_SURFACE_PRESENT');
+    assert.deepEqual(m21.missing, []);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('static API probe ignores frozen-object lookalikes in comments, strings and regex literals', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'framecraft-v7-7-api-marker-decoys-'));
+  try {
+    fs.mkdirSync(path.join(root, 'js'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'js/character-studio.js'), [
+      '// return Object.freeze({ buildPrompt, createSession, mount });',
+      'const quoted = "return Object.freeze({ buildPrompt, createSession, mount })";',
+      'const pattern = /return Object\\\\.freeze\\\\(\\\\{ buildPrompt, createSession, mount \\\\}\\\\)/;'
+    ].join('\n'));
+    const m21 = preflight.inspectModuleApis(root).find(item => item.id === 'M21');
+    assert.equal(m21.status, 'API_EXPORT_NOT_FOUND');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('duplicate IDENTITY paths are rejected instead of silently overwritten', () => {
   assert.throws(
     () => preflight.parseIdentity('js/one.js — v1\njs/one.js — v2'),

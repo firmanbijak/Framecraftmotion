@@ -7,7 +7,7 @@ This is an isolated V7-7 coding increment on the existing PR branch. It advances
 - Parse the official Python assembler's actual `ORDER = (` declaration.
 - Check M20–M25 file presence, duplicate-free IDENTITY mapping and exactly one assembler ORDER registration.
 - Validate the merged M20 source global. M21–M25 registration globals remain deliberately unmapped until Scans remaps the exact merged source; candidate global observations are informational only.
-- The API probe is non-executing: it reads only the final exported object declaration and does not load candidate modules or run their code.
+- The API probe is non-executing and token-aware: it checks only direct top-level keys of the final frozen API object, ignoring comments, strings, regex literals and nested object properties; candidate modules are never loaded or run.
 - M21, M22, M23 and M25 API names are recorded only as observed candidate export surfaces from their separate PR source; they are not a merge, security or acceptance approval.
 - M24 has no reviewable source/API contract in the current repository baseline. Its method names and global registration are deliberately unspecified; no API is inferred from the V7-5 brief.
 - The dependency/classic-script order map is `NOT_MAPPED` until Scans publishes it against the post-merge baseline. Numeric module order and candidate branch order are not substitutes.
