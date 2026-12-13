@@ -615,3 +615,82 @@ test('M22 cancel is inert without an active matrix and idempotent after cancella
   assert.equal(cancelAfterRefresh.generation, refreshed.generation);
   controller.close();
 });
+
+
+test('M22 rejects accessor, proxy, and ambiguous exact-version resolver responses without invoking getters', function () {
+  const reference = DNA.createProjectReference(DNA.parse(JSON.stringify(asset())));
+  const referenceJSON = JSON.stringify(reference);
+
+  function rejectResolution(resolve) {
+    const model = Object.assign({}, DNA, { resolveProjectReference: resolve });
+    const controller = Preview.createController({ model: model });
+    const result = controller.setSavedVersion(referenceJSON);
+    assert.equal(result.ok, false);
+    assert.equal(result.state.identity, null);
+    assert.equal(result.state.tileCount, 0);
+    assert.equal(result.state.renderStatus, 'BLOCKED_DEPENDENCY');
+    controller.close();
+    return result;
+  }
+
+  let statusReads = 0;
+  const accessorStatus = {};
+  Object.defineProperty(accessorStatus, 'status', {
+    enumerable: true,
+    get: function () {
+      statusReads++;
+      return 'available';
+    }
+  });
+  const statusResult = rejectResolution(function () { return accessorStatus; });
+  assert.equal(statusResult.code, 'INVALID_RECORD');
+  assert.equal(statusReads, 0);
+
+  let payloadReads = 0;
+  const accessorPayload = { status: 'available' };
+  Object.defineProperty(accessorPayload, 'assetJSON', {
+    enumerable: true,
+    get: function () {
+      payloadReads++;
+      return JSON.stringify(asset());
+    }
+  });
+  const payloadResult = rejectResolution(function () { return accessorPayload; });
+  assert.equal(payloadResult.code, 'INVALID_RECORD');
+  assert.equal(payloadReads, 0);
+
+  let proxyReads = 0;
+  const proxyResolution = new Proxy(
+    { status: 'available', assetJSON: JSON.stringify(asset()) },
+    {
+      get: function () {
+        proxyReads++;
+        return 'available';
+      },
+      ownKeys: function () {
+        throw new Error('Resolver ownKeys trap failed.');
+      }
+    }
+  );
+  const proxyResult = rejectResolution(function () { return proxyResolution; });
+  assert.equal(proxyResult.code, 'INVALID_RECORD');
+  assert.equal(proxyReads, 0);
+
+  const duplicatedPayload = rejectResolution(function () {
+    return {
+      status: 'available',
+      assetJSON: JSON.stringify(asset()),
+      asset: JSON.parse(JSON.stringify(asset()))
+    };
+  });
+  assert.equal(duplicatedPayload.code, 'EXACT_VERSION_UNAVAILABLE');
+
+  const unexpectedField = rejectResolution(function () {
+    return {
+      status: 'available',
+      assetJSON: JSON.stringify(asset()),
+      approved: true
+    };
+  });
+  assert.equal(unexpectedField.code, 'INVALID_RECORD');
+});
