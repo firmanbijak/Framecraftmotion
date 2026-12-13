@@ -554,6 +554,48 @@ test('commit remains blocked without inspecting caller-supplied preflight object
 });
 
 
+test('shares truthful M20 authority diagnostics between status and disabled commit', () => {
+  const presentStatus = portability.status();
+  const presentCommit = portability.commitImport({ status: 'READY' }, true);
+  const presentReason = presentStatus.blockers.find(item => item.code === 'M20_AUTHORITY_UNAVAILABLE').reason;
+  assert.equal(
+    presentCommit.blockers.find(item => item.code === 'M20_AUTHORITY_UNAVAILABLE').reason,
+    presentReason
+  );
+  assert.equal(presentReason, 'Current M20 authorize() denies read/use/modify/revise/delete.');
+  assert.equal(presentCommit.status, 'BLOCKED');
+  assert.equal(presentCommit.writesPerformed, false);
+
+  const unavailableSandbox = vm.createContext({
+    module: { exports: {} },
+    TextEncoder: globalThis.TextEncoder,
+    Uint8Array: globalThis.Uint8Array,
+    ArrayBuffer: globalThis.ArrayBuffer,
+    crypto: globalThis.crypto,
+    FramecraftCharacterDNA: null
+  });
+  vm.runInContext(portabilitySource, unavailableSandbox, {
+    filename: 'js/character-portability.js'
+  });
+  const unavailableAPI = unavailableSandbox.module.exports;
+  const unavailableStatus = unavailableAPI.status();
+  const unavailableCommit = unavailableAPI.commitImport({ status: 'READY' }, true);
+  const unavailableReason = unavailableStatus.blockers.find(
+    item => item.code === 'M20_AUTHORITY_UNAVAILABLE'
+  ).reason;
+  assert.equal(
+    unavailableCommit.blockers.find(item => item.code === 'M20_AUTHORITY_UNAVAILABLE').reason,
+    unavailableReason
+  );
+  assert.equal(
+    unavailableReason,
+    'M20 Character DNA contract is unavailable or malformed; no asset authority can be established.'
+  );
+  assert.equal(unavailableStatus.capabilities.inspectPackage, false);
+  assert.equal(unavailableCommit.status, 'BLOCKED');
+  assert.equal(unavailableCommit.writesPerformed, false);
+});
+
 test('rejects oversized packages before invoking or allocating through TextEncoder', async () => {
   let encoderCalls = 0;
   class UnavailableEncoder {

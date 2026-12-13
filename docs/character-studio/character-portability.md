@@ -1,6 +1,6 @@
 # V7-6 M25 Character Portability — bounded implementation slice
 
-Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v29 truthful authorization disposition reporting).
+Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v30 shared truthful M20 authority diagnostics).
 
 ## Baseline and implementation
 
@@ -229,3 +229,11 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - Thrown, accessor-backed, proxy-backed, malformed, or allow-shaped M20 reports remain fail-closed and are reported as `authorization: UNAVAILABLE`, rather than being mislabeled as a confirmed denial.
 - The authorization decision is evaluated once and shared by the preflight summary and blocker list, preventing contradictory status fields.
 - Import preflight remains `BLOCKED` with `writesPerformed:false`; this reporting correction grants no owner/license authority and enables no import commit, dependency resolution, persistence or lifecycle write. NO NOSE remains `REVIEW_REQUIRED`.
+
+
+## M25 v30 shared truthful M20 authority diagnostics
+
+- `status()` and disabled `commitImport()` now use the same M20 authority diagnostic.
+- When the canonical M20 contract is present, the blocker describes its current deny-only authority state. When M20 is missing or malformed, both reports identify the contract as unavailable instead of claiming that M20 denied an action.
+- Regression coverage compares both reports for present and unavailable M20 states, including a no-write assertion for the blocked commit API.
+- Import commit remains unconditionally `BLOCKED`; this reporting correction grants no owner/license authority and enables no export, dependency resolution, persistence or lifecycle writes. NO NOSE remains `REVIEW_REQUIRED`.

@@ -379,12 +379,17 @@
       ['M03_CHARACTER_TRANSACTION_UNAVAILABLE', 'M03', 'No verified restore transaction exists.']
     ]);
   }
+  function m20AuthorityDiagnostic() {
+    return M20_AVAILABLE
+      ? 'Current M20 authorize() denies read/use/modify/revise/delete.'
+      : 'M20 Character DNA contract is unavailable or malformed; no asset authority can be established.';
+  }
   function commitImport() {
     return Object.freeze({
       status: 'BLOCKED', code: 'IMPORT_COMMIT_UNAVAILABLE',
       reason: 'Import commit is disabled until trusted M20 owner/license authority, M23 Library policy, M24 compatibility and M03 atomic transaction contracts are available.',
       blockers: immutableBlockers([
-        blocker('M20_AUTHORITY_UNAVAILABLE', 'M20', 'M20 currently denies all asset actions.'),
+        blocker('M20_AUTHORITY_UNAVAILABLE', 'M20', m20AuthorityDiagnostic()),
         blocker('M23_LIBRARY_UNAVAILABLE', 'M23', 'The authoritative Library is not present on this base.'),
         blocker('M24_COMPATIBILITY_UNAVAILABLE', 'M24', 'The compatibility resolver is not present on this base.'),
         blocker('M03_CHARACTER_TRANSACTION_UNAVAILABLE', 'M03', 'No verified atomic Character Library transaction is available.')
@@ -395,9 +400,7 @@
   function status() {
     const limitsStatus = M20_AVAILABLE && typeof M20_LIMITS_STATUS === 'string' && M20_LIMITS_STATUS
       ? M20_LIMITS_STATUS : 'UNKNOWN';
-    const m20AuthorityReason = M20_AVAILABLE
-      ? 'Current M20 authorize() denies read/use/modify/revise/delete.'
-      : 'M20 Character DNA contract is unavailable or malformed; no asset authority can be established.';
+    const m20AuthorityReason = m20AuthorityDiagnostic();
     return Object.freeze({
       status: 'INSPECTION_ONLY', packageFormat: PACKAGE_FORMAT, packageVersion: PACKAGE_VERSION,
       capabilities: Object.freeze({
