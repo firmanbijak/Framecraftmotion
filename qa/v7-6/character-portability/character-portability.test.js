@@ -1,4 +1,5 @@
 'use strict';
+// M25 QA v86: assert Proxy-wrapped native decoder fails admission before any decode call.
 // M25 QA v85: extract and execute the production native getter regex without escape-sensitive matching.
 // M25 QA v84: execute the production native getter regex against both engine spellings and a forged source.
 // M25 QA v83: pin the native browser Crypto.subtle getter source grammar.
@@ -2783,6 +2784,9 @@ test('rejects a Proxy-wrapped native Uint8Array constructor with forged zero dig
   assert.equal(Object.getOwnPropertyDescriptor(forgedDecoder, 'prototype')?.value, NativeUint8Array.prototype);
 
   vm.runInContext(portabilitySource, sandbox, { filename: 'js/character-portability.js' });
+  const isolated = sandbox.module.exports;
+  assert.equal(isolated.status().capabilities.inspectPackage, false);
+  assert.equal(isolated.status().capabilities.preflightImport, false);
   const envelope = JSON.parse(validPackage());
   envelope.integrity.digest = '0'.repeat(64);
   const result = await sandbox.module.exports.preflightImport(JSON.stringify(envelope));
