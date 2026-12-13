@@ -210,6 +210,7 @@
   const M20_AVAILABLE = M20_FORMAT === 'framecraft.character' &&
     typeof M20_PARSE === 'function' && typeof M20_SERIALIZE === 'function' &&
     typeof M20_AUTHORIZE === 'function' && typeof M20_NO_NOSE_STATUS === 'function';
+  // M25 v71: recognize the standard accessor source grammar used by browser-native Web Crypto getters.
   // M25 v70: accept verified Node platform implementations without weakening browser native checks.
   // M25 v69: require trusted Web Crypto constructors, getter and digest method at capture.
   // M25 v68: revalidate pinned Web Crypto provider prototypes/descriptors at use time.
@@ -315,7 +316,12 @@
   }
   function nativeFunction(value, expectedName, expectedLength) {
     const source = functionSource(value, expectedName, expectedLength);
-    return !!source && regexTest(/^function\b[\s\S]*\{\s*\[native code\]\s*\}$/, source);
+    if (!source) return false;
+    // Accessor Function#toString uses the accessor grammar, not "function get ...".
+    if (expectedName === 'get subtle') {
+      return regexTest(/^get subtle\(\)\s*\{\s*\[native code\]\s*\}$/, source);
+    }
+    return regexTest(/^function\b[\s\S]*\{\s*\[native code\]\s*\}$/, source);
   }
   // Node exposes its genuine Web Crypto classes and methods as platform-owned JavaScript
   // implementations, whereas browsers commonly expose native-code source strings. Accept
