@@ -81,3 +81,8 @@
 The dedicated workflow checks M24 syntax/tests, canonical assembler rebuild and byte-for-byte distribution parity on one exact branch HEAD. It is a technical slice check, not independent Jessica QA, Beaked security acceptance, Scans integration reconciliation, visual review, native persistence acceptance or merge approval.
 
 NO NOSE = `REVIEW_REQUIRED` · fail-closed · paid/provider OFF · no merge.
+## QA correction — M24 v32
+
+- The exact-HEAD workflow on `5b53982586280e2157da86034101c3d2439e547e` (run `49165662220`) passed M24 syntax but failed the focused suite at 47/49 because three QA expectations still asserted API/state version `31` after the M24 v32 increment. Two test cases reported failures; the state test stopped at its first stale assertion.
+- Updated all three version assertions to `32` without weakening or removing the checks. No M24 runtime behavior changed.
+- The follow-up exact-HEAD workflow is the authority for syntax, focused tests, canonical distribution rebuild/parity and whitespace. Until that run completes successfully, CI PASS is not claimed.
