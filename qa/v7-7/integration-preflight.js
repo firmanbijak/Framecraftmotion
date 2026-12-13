@@ -1046,7 +1046,7 @@ function inspectWorkflow(root = ROOT) {
     errors.push('pull_request must contain exactly the reviewed branches and paths filters.');
   }
   const pathEntries = pullRequestBlock
-    .map(line => line.match(/^ {6}-(.+?)\\s*$/))
+    .map(line => line.match(/^ {6}-(.+?)\s*$/))
     .filter(Boolean)
     .map(match => match[1].trim());
   const quote = String.fromCharCode(39);
