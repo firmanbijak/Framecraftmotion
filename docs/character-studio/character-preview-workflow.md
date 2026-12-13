@@ -141,3 +141,10 @@ This is a read-boundary consistency check only. It does not create a resolver, g
 M22 no longer reads `.code` or `.message` through ordinary property access on arbitrary thrown values from M20 or other injected model methods. Error codes and messages are accepted only from own data properties of the expected primitive type; accessor-backed fields are not invoked. Descriptor/proxy inspection failures and unsupported thrown values use bounded generic diagnostics, while M22's own typed errors retain their existing codes. Candidate intake, exact-version lookup, and metadata planning continue to fail closed without leaving a stale candidate or matrix.
 
 This is error-boundary hardening only. It does not grant M20 authority, add a resolver or latest-version fallback, activate actual-rig rendering, or change NO NOSE `REVIEW_REQUIRED`. Paid/provider/backend/payment remain OFF.
+
+
+## M22 bounded diagnostic control-character sanitization (v1.13.0)
+
+Bounded error diagnostics now remove C0 control characters and DEL using the literal Unicode control-code range before the 220-character cap. The M22 regression suite covers thrown resolver errors carrying control characters and confirms that typed error codes are preserved while unsafe control characters do not reach user-visible state.
+
+This is diagnostic-output hardening only. It does not alter M20 authority, exact-version resolution, candidate/session trust, renderer availability, or actual-rig HOLD. NO NOSE remains \`REVIEW_REQUIRED\`; paid/provider/backend/payment remain OFF.
