@@ -145,7 +145,7 @@ ORDER = (
     ("js/project-model.js", 9209),
     ("js/storage.js", 12095),
     ("js/character-library.js", 23844),
-    ("js/character-compatibility.js", 47268),
+    ("js/character-compatibility.js", 47249),
     ("src/index.html", 130),
 )
 

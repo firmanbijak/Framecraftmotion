@@ -1054,7 +1054,7 @@
   function isNativeObjectConstructor(value, prototype) {
     if (typeof value !== 'function') return false;
     try {
-      const source = applyCaptured(functionToString, value, []);
+      const source = functionToString(value);
       const name = getOwnPropertyDescriptor(value, 'name');
       const constructorPrototype = getOwnPropertyDescriptor(value, 'prototype');
       return /^function Object\b[^{}]*\{\s*\[native code\]\s*\}$/.test(source) &&
