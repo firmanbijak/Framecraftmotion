@@ -117,6 +117,7 @@ test('reports inspection-only capability and explicit upstream blockers', () => 
   assert.ok(result.blockers.some(item => item.code === 'M23_NOT_IN_BASE'));
   assert.ok(result.blockers.some(item => item.code === 'M24_NOT_IN_BASE'));
   assert.equal(result.integrations.M20, 'present');
+  assert.equal(result.limitsStatus, dna.limitsStatus);
 });
 test('inspects canonical package and verifies SHA-256 without claiming authority', async () => {
   const result = await portability.inspectPackage(validPackage());
@@ -774,4 +775,60 @@ test('export returns a bounded no-write rejection when M20 or NO NOSE reporting 
   assert.equal(missingContract.status, 'REJECTED');
   assert.equal(missingContract.code, 'M20_UNAVAILABLE');
   assert.equal(missingContract.writesPerformed, false);
+});
+
+test('reads optional M20 limit metadata without invoking accessors or proxy traps', async () => {
+  function load(contract) {
+    const sandbox = vm.createContext({
+      module: { exports: {} },
+      TextEncoder: globalThis.TextEncoder,
+      Uint8Array: globalThis.Uint8Array,
+      ArrayBuffer: globalThis.ArrayBuffer,
+      crypto: globalThis.crypto,
+      FramecraftCharacterDNA: contract
+    });
+    vm.runInContext(portabilitySource, sandbox, { filename: 'js/character-portability.js' });
+    return sandbox.module.exports;
+  }
+
+  let getterCalls = 0;
+  const accessorDNA = Object.assign(Object.create(null), dna);
+  Object.defineProperty(accessorDNA, 'limits', {
+    enumerable: true,
+    configurable: true,
+    get() {
+      getterCalls += 1;
+      throw new Error('M20 limits getter must not execute');
+    }
+  });
+  Object.defineProperty(accessorDNA, 'limitsStatus', {
+    enumerable: true,
+    configurable: true,
+    get() {
+      getterCalls += 1;
+      throw new Error('M20 limitsStatus getter must not execute');
+    }
+  });
+  const accessorAPI = load(accessorDNA);
+  assert.equal(accessorAPI.status().limitsStatus, 'UNKNOWN');
+  const oversized = await accessorAPI.preflightImport(' '.repeat(262145));
+  assert.equal(oversized.status, 'REJECTED');
+  assert.equal(oversized.code, 'PACKAGE_TOO_LARGE');
+  assert.equal(oversized.writesPerformed, false);
+  assert.equal(getterCalls, 0);
+
+  let descriptorTrapCalls = 0;
+  const proxyTarget = Object.assign(Object.create(null), dna);
+  const proxyDNA = new Proxy(proxyTarget, {
+    getOwnPropertyDescriptor(target, key) {
+      if (key === 'limits' || key === 'limitsStatus') {
+        descriptorTrapCalls += 1;
+        throw new Error('M20 metadata descriptor trap must not escape');
+      }
+      return Reflect.getOwnPropertyDescriptor(target, key);
+    }
+  });
+  const proxyAPI = load(proxyDNA);
+  assert.equal(proxyAPI.status().limitsStatus, 'UNKNOWN');
+  assert.equal(descriptorTrapCalls, 2);
 });

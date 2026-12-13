@@ -189,3 +189,11 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - The disabled export path now places contract validation, input admission, canonical parsing, authorization reporting, and summary construction inside one fail-closed result boundary.
 - If M20 is unavailable or its NO NOSE report fails/malforms during summary construction, export returns a bounded `REJECTED` result with `writesPerformed:false` instead of leaking an exception to the caller.
 - Valid export requests remain `BLOCKED`; no package generation, owner/license authority, dependency resolution, or lifecycle write capability is enabled.
+
+
+## M25 v25 M20 metadata descriptor boundary
+
+- The defensive package-byte ceiling now reads `M20.limits.rawBytes` only through own data-property descriptors. An accessor or failing proxy descriptor cannot execute while the portability module initializes; malformed/missing metadata uses the existing defensive 262,144-byte fallback.
+- `status()` reads `M20.limitsStatus` through the same data-only boundary and reports `UNKNOWN` when metadata is missing or hostile, instead of invoking an accessor or leaking a proxy exception.
+- Regression coverage proves accessor getters are not invoked, descriptor traps are contained, the fallback ceiling still rejects oversized input, and the canonical `PROPOSED_NOT_RATIFIED` status is preserved.
+- This is metadata-read hardening only. It does not ratify M20 limits, grant authority, enable package export/import, or change any lifecycle-write capability.

@@ -7,7 +7,10 @@
   const PACKAGE_FORMAT = 'framecraft.character-package';
   const PACKAGE_VERSION = 1;
   // Defensive parser ceiling only. M20 labels its numeric limits PROPOSED_NOT_RATIFIED.
-  const PACKAGE_MAX_BYTES = Number.isSafeInteger(dna?.limits?.rawBytes) && dna.limits.rawBytes > 0 ? dna.limits.rawBytes : 262144;
+  // Read optional metadata as own data only; accessors and proxy traps never run.
+  const M20_LIMITS = ownDataValue(dna, 'limits');
+  const M20_RAW_BYTES = ownDataValue(M20_LIMITS, 'rawBytes');
+  const PACKAGE_MAX_BYTES = Number.isSafeInteger(M20_RAW_BYTES) && M20_RAW_BYTES > 0 ? M20_RAW_BYTES : 262144;
   const BASELINE = Object.freeze({
     M20: 'present', M21: 'not-in-develop', M22: 'not-in-develop',
     M23: 'not-in-develop', M24: 'not-in-develop',
@@ -355,13 +358,14 @@
     });
   }
   function status() {
+    const limitsStatus = ownDataValue(dna, 'limitsStatus');
     return Object.freeze({
       status: 'INSPECTION_ONLY', packageFormat: PACKAGE_FORMAT, packageVersion: PACKAGE_VERSION,
       capabilities: Object.freeze({
         inspectPackage: true, preflightImport: true, exportPackage: false,
         commitImport: false, revise: false, duplicate: false, archive: false, restore: false
       }),
-      integrations: BASELINE, limitsStatus: dna && dna.limitsStatus ? dna.limitsStatus : 'UNKNOWN',
+      integrations: BASELINE, limitsStatus: typeof limitsStatus === 'string' && limitsStatus ? limitsStatus : 'UNKNOWN',
       blockers: Object.freeze([
         blocker('M20_AUTHORITY_UNAVAILABLE', 'M20', 'Current M20 authorize() denies read/use/modify/revise/delete.'),
         blocker('M21_NOT_IN_BASE', 'M21', 'Character Studio revision workflow is not merged into develop.'),

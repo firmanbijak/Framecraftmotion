@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v66)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v67)."""
 import argparse
 from pathlib import Path
 
@@ -8,6 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # v33: SS4 mutation-removal history, section ownership and pre-handoff context validation.
 
 # v65: cap diagnostic input scans and check M20 reason byte bounds before trim.
+# v67: read M20 limit metadata through own data descriptors; retain a defensive fallback.
 # v66: fail closed when disabled export contract or NO NOSE reporting fails.
 # v64: correct bounded parser-diagnostic regression coverage and assembler history formatting.
 # v63: bound rejection-message normalization and reject oversized export JSON before M20 parsing.
@@ -122,7 +123,7 @@ ORDER = (
     # SS1 foundation: append declarations in dependency order before closing script.
     ("js/project-model.js", 9209),
     ("js/storage.js", 12095),
-    ("js/character-portability.js", 20102),
+    ("js/character-portability.js", 20358),
     ("src/index.html", 130),
 )
 
