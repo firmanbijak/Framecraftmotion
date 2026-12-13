@@ -1,4 +1,5 @@
 'use strict';
+// M25 QA v74: cache UTF-8 bytes for both the raw envelope and canonical digest payload.
 // M25 QA v73: report inspection unavailable when integrity primitives are missing.
 // M25 QA v72: reject Proxy-wrapped native digest decoders with spoofed intrinsic descriptors.
 // M25 QA v71: verify native digest-decoder admission across constructor realms.
@@ -2117,15 +2118,22 @@ test('captures TextEncoder as an own data primitive and ignores later host repla
 
 test('pins TextEncoder.encode and typed-array brand getters after module initialization', async () => {
   const raw = validPackage();
-  // Precompute a genuine byte view before poisoning the shared typed-array prototype.
-  // Node's native TextEncoder may itself consult typed-array accessors while encoding;
-  // returning this stable view isolates the M25 captured-intrinsic path under test.
-  const stableBytes = new NodeTextEncoder().encode(raw);
+  const envelope = JSON.parse(raw);
+  const payload = JSON.stringify({
+    format: 'framecraft.character-package',
+    packageVersion: 1,
+    assetJson: envelope.assetJson,
+    dependencies: envelope.dependencies
+  });
+  // Precompute genuine byte views for both M25 encoder calls before poisoning the
+  // shared typed-array prototype. Node's TextEncoder may itself consult these getters.
+  const stableRawBytes = new NodeTextEncoder().encode(raw);
+  const stablePayloadBytes = new NodeTextEncoder().encode(payload);
   function CachedTextEncoder() {}
   Object.defineProperty(CachedTextEncoder.prototype, 'encode', {
     configurable: true,
     writable: true,
-    value() { return stableBytes; }
+    value(value) { return value === raw ? stableRawBytes : stablePayloadBytes; }
   });
   const isolated = isolatedPortability(
     isolatedNoNoseStatus, isolatedAuthorize, {}, globalThis.crypto, CachedTextEncoder
