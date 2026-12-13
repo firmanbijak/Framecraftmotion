@@ -250,6 +250,36 @@ test('rejects payloads above the defensive M20 raw-byte ceiling before parsing',
   assert.equal(result.writesPerformed, false);
 });
 
+test('caps unratified M20 raw-byte metadata at the fixed defensive ceiling', async () => {
+  let parseCalls = 0;
+  const expandedLimit = isolatedPortability(undefined, undefined, {
+    limits: Object.assign(Object.create(null), { rawBytes: Number.MAX_SAFE_INTEGER }),
+    parse(raw) {
+      parseCalls += 1;
+      return dna.parse(raw);
+    }
+  });
+  const oversized = 'x'.repeat(262145);
+  const preflight = await expandedLimit.preflightImport(oversized);
+  assert.equal(preflight.status, 'REJECTED');
+  assert.equal(preflight.code, 'PACKAGE_TOO_LARGE');
+  assert.equal(preflight.writesPerformed, false);
+
+  const exported = expandedLimit.exportPackage(oversized);
+  assert.equal(exported.status, 'REJECTED');
+  assert.equal(exported.code, 'PACKAGE_TOO_LARGE');
+  assert.equal(exported.writesPerformed, false);
+  assert.equal(parseCalls, 0);
+  assert.equal(expandedLimit.status().limitsStatus, 'PROPOSED_NOT_RATIFIED');
+
+  const tightenedLimit = isolatedPortability(undefined, undefined, {
+    limits: Object.assign(Object.create(null), { rawBytes: 1024 })
+  });
+  const tightened = await tightenedLimit.preflightImport('x'.repeat(1025));
+  assert.equal(tightened.status, 'REJECTED');
+  assert.equal(tightened.code, 'PACKAGE_TOO_LARGE');
+  assert.equal(tightened.writesPerformed, false);
+});
 test('enforces the defensive package ceiling using UTF-8 bytes for multibyte input', async () => {
   const limit = dna.limits.rawBytes;
   assert.ok(Number.isSafeInteger(limit) && limit > 0);

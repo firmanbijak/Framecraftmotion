@@ -3262,7 +3262,7 @@ function mountStyleStudioPersistenceQA(run) {
   'use strict';
   const PACKAGE_FORMAT = 'framecraft.character-package';
   const PACKAGE_VERSION = 1;
-  // M25 v34: strip invisible direction controls from bounded user-facing diagnostics.
+  // M25 v35: cap unratified M20 raw-byte metadata at a local 256 KiB ceiling.
   // Defensive parser ceiling only. M20 labels its numeric limits PROPOSED_NOT_RATIFIED.
   // Snapshot M20 members as own data; accessor getters are never invoked.
   // Proxy descriptor traps may run, but ownDataValue contains failures as unavailable.
@@ -3277,8 +3277,11 @@ function mountStyleStudioPersistenceQA(run) {
   const M20_AVAILABLE = M20_FORMAT === 'framecraft.character' &&
     typeof M20_PARSE === 'function' && typeof M20_SERIALIZE === 'function' &&
     typeof M20_AUTHORIZE === 'function' && typeof M20_NO_NOSE_STATUS === 'function';
+  // M20 numeric limits are PROPOSED_NOT_RATIFIED. They may tighten this local
+  // defensive ceiling, but can never increase it until product policy is ratified.
+  const DEFENSIVE_MAX_PACKAGE_BYTES = 262144;
   const PACKAGE_MAX_BYTES = M20_AVAILABLE && Number.isSafeInteger(M20_RAW_BYTES) && M20_RAW_BYTES > 0
-    ? M20_RAW_BYTES : 262144;
+    ? Math.min(M20_RAW_BYTES, DEFENSIVE_MAX_PACKAGE_BYTES) : DEFENSIVE_MAX_PACKAGE_BYTES;
   const BASELINE = Object.freeze({
     M20: M20_AVAILABLE ? 'present' : 'unavailable', M21: 'not-in-develop', M22: 'not-in-develop',
     M23: 'not-in-develop', M24: 'not-in-develop',

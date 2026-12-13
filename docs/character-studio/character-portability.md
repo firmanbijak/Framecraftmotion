@@ -1,6 +1,6 @@
 # V7-6 M25 Character Portability — bounded implementation slice
 
-Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v34 Unicode diagnostic direction-control sanitization).
+Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v35 fixed defensive package ceiling).
 
 ## Baseline and implementation
 
@@ -30,7 +30,7 @@ M21/M22 are also not present on this base; Studio/preview handoffs are not imple
 
 ## Limits and acceptance
 
-The package parser uses the current M20 raw-byte limit as a defensive parser ceiling. M20 labels its numeric limits \`PROPOSED_NOT_RATIFIED\`; this implementation does not convert them into approved product quotas.
+The package parser uses a fixed local 256 KiB defensive parser ceiling. M20 rawBytes metadata may tighten this ceiling but cannot raise it. M20 labels its numeric limits \`PROPOSED_NOT_RATIFIED\`; this implementation does not convert them into approved product quotas.
 
 NO NOSE remains \`REVIEW_REQUIRED\`. Dependency resolution, owner verification, license verification, actual import/export, immutable revision, duplication rights, archive/restore continuity, browser UI, visual/rig acceptance, physical-device behavior and storage transaction atomicity are **NOT RUN / BLOCKED**.
 
@@ -270,3 +270,11 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - These characters are treated as whitespace separators, not rendered as hidden control instructions; the existing 512-byte input-scan and output bounds remain in force.
 - Added a regression proving that a deny-only M20 reason containing bidi and invisible formatting controls is normalized to a readable diagnostic without changing its DENIED disposition or no-write result.
 - This is display-diagnostic hardening only. It grants no owner/license authority and enables no export, import commit, dependency resolution, persistence or lifecycle writes. NO NOSE remains REVIEW_REQUIRED.
+
+
+## M25 v35 fixed defensive package ceiling
+
+- The local package parser ceiling is capped at 256 KiB even if M20 exposes a larger rawBytes value. M20 numeric limits remain PROPOSED_NOT_RATIFIED and cannot expand a local security boundary.
+- A smaller positive M20 rawBytes value may tighten the defensive ceiling; missing, malformed, or non-positive metadata retains the 256 KiB fallback.
+- Regression coverage verifies oversized import preflight and disabled export are rejected before M20 parsing when metadata advertises Number.MAX_SAFE_INTEGER, while a smaller limit is still enforced.
+- No product quota is ratified and no export, import commit, authority, dependency resolution, persistence, or lifecycle-write capability is enabled. NO NOSE remains REVIEW_REQUIRED.
