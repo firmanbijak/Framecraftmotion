@@ -3394,13 +3394,22 @@ function mountStyleStudioPersistenceQA(run) {
   const WEB_CRYPTO_PROVIDER = (() => {
     try {
       const cryptoObject = globalCryptoObject();
-      const subtle = cryptoObject && typeof CRYPTO_SUBTLE_GETTER === 'function'
+      // A substituted global Crypto constructor must not nominate an arbitrary getter.
+      // The actual platform crypto instance must inherit from the captured prototype.
+      if (!cryptoObject || !CRYPTO_PROTOTYPE ||
+          getPrototypeOf(cryptoObject) !== CRYPTO_PROTOTYPE) {
+        return freezeObject({ subtle: null, digestMethod: null });
+      }
+      const subtle = typeof CRYPTO_SUBTLE_GETTER === 'function'
         ? REFLECT_APPLY(CRYPTO_SUBTLE_GETTER, cryptoObject, []) : null;
-      return freezeObject({
-        subtle: subtle || null,
-        digestMethod: subtle && typeof SUBTLE_DIGEST_METHOD === 'function'
-          ? SUBTLE_DIGEST_METHOD : null
-      });
+      // A substituted SubtleCrypto constructor must not nominate an attacker-controlled
+      // digest method for the genuine platform subtle object.
+      if (!subtle || !SUBTLE_CRYPTO_PROTOTYPE ||
+          getPrototypeOf(subtle) !== SUBTLE_CRYPTO_PROTOTYPE ||
+          typeof SUBTLE_DIGEST_METHOD !== 'function') {
+        return freezeObject({ subtle: null, digestMethod: null });
+      }
+      return freezeObject({ subtle, digestMethod: SUBTLE_DIGEST_METHOD });
     } catch (_) {
       return freezeObject({ subtle: null, digestMethod: null });
     }
@@ -3409,6 +3418,7 @@ function mountStyleStudioPersistenceQA(run) {
   const M20_AVAILABLE = M20_FORMAT === 'framecraft.character' &&
     typeof M20_PARSE === 'function' && typeof M20_SERIALIZE === 'function' &&
     typeof M20_AUTHORIZE === 'function' && typeof M20_NO_NOSE_STATUS === 'function';
+  // M25 v67: require the actual Crypto and SubtleCrypto instance prototype chain.
   // M25 v65: advertise inspection only when every required integrity primitive
   // was captured successfully. M20 presence alone cannot make SHA-256 inspection work.
   const INTEGRITY_PRIMITIVES_AVAILABLE =
