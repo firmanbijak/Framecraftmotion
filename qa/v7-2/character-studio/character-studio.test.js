@@ -661,6 +661,34 @@ test('V72-18b NO NOSE status API is mandatory and every unavailable or malformed
   }
 });
 
+
+test('V72-18c failed revalidation leaves a previously accepted candidate stale', () => {
+  let visualChecks = 0;
+  const model = Object.assign({}, DNA, {
+    noNoseStatus() {
+      visualChecks++;
+      return visualChecks === 1
+        ? { status: 'REVIEW_REQUIRED' }
+        : { status: 'PASS' };
+    }
+  });
+  const s = session(model);
+  s.setRawResponse(raw(asset()));
+
+  const accepted = s.validate();
+  assert.equal(accepted.candidateCurrent, true);
+  assert.ok(accepted.candidateSummary);
+
+  assert.throws(() => s.validate(), /Status visual M20/);
+  const rejected = s.getState();
+  assert.equal(visualChecks, 2);
+  assert.equal(rejected.status, 'INVALID');
+  assert.ok(rejected.candidateSummary, 'retain the prior candidate only as stale context');
+  assert.equal(rejected.candidateCurrent, false, 'failed revalidation must revoke current status');
+  assert.equal(rejected.canCommit, false);
+  assert.equal(rejected.visualStatus, 'REVIEW_REQUIRED');
+});
+
 test('V72-19 parser errors are bounded before display and do not expose a raw payload', () => {
   const model = { parse() { throw new Error('x'.repeat(600)); }, noNoseStatus() {}, limits: DNA.limits, limitsStatus: DNA.limitsStatus };
   const s = session(model);

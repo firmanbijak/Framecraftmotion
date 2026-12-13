@@ -253,6 +253,7 @@
         state.status = 'CANDIDATE_READY';
         return getState();
       } catch (error) {
+        state.candidateRevision = -1;
         state.error = safeError(error);
         state.status = 'INVALID';
         throw error;
