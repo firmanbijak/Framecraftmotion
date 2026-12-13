@@ -758,7 +758,7 @@ test('M24 reads global M20/M23 dependencies as own data values and publishes wit
   assert.equal(libraryGetterCalls, 0);
   assert.equal(publicationSetterCalls, 0);
   assert.equal(typeof published.value, 'object');
-  assert.equal(published.value.version, 15);
+  assert.equal(published.value.version, 16);
   assert.equal(published.value.getState().selection.status, 'blocked');
 });
 
