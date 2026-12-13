@@ -1,4 +1,5 @@
 'use strict';
+// M25 QA v65: pin TextEncoder.encode and typed-array brand getters.
 // M25 QA v64: install Node Web Crypto constructors and assert inspection rejections.
 // M25 QA v62: wrapper-scope M20 data-contract regression.
 // M25 QA v59: post-init reflection and collection intrinsic poisoning regressions.
@@ -2088,4 +2089,78 @@ test('captures TextEncoder as an own data primitive and ignores later host repla
   assert.equal(unavailable.status, 'REJECTED');
   assert.equal(unavailable.code, 'UTF8_ENCODER_UNAVAILABLE');
   assert.equal(unavailable.writesPerformed, false);
+});
+
+
+test('pins TextEncoder.encode and typed-array brand getters after module initialization', async () => {
+  const raw = validPackage();
+  const NativeTextEncoder = globalThis.TextEncoder;
+  const encodeDescriptor = Object.getOwnPropertyDescriptor(NativeTextEncoder.prototype, 'encode');
+  const typedArrayPrototype = Object.getPrototypeOf(Uint8Array.prototype);
+  const tagDescriptor = Object.getOwnPropertyDescriptor(typedArrayPrototype, Symbol.toStringTag);
+  const byteLengthDescriptor = Object.getOwnPropertyDescriptor(typedArrayPrototype, 'byteLength');
+  assert.equal(typeof encodeDescriptor.value, 'function');
+  assert.equal(typeof tagDescriptor.get, 'function');
+  assert.equal(typeof byteLengthDescriptor.get, 'function');
+
+  const calls = { encode: 0, tag: 0, byteLength: 0 };
+  let result;
+  try {
+    Object.defineProperty(NativeTextEncoder.prototype, 'encode', {
+      ...encodeDescriptor,
+      value() { calls.encode += 1; throw new Error('replaced TextEncoder.encode must not run'); }
+    });
+    Object.defineProperty(typedArrayPrototype, Symbol.toStringTag, {
+      ...tagDescriptor,
+      get() { calls.tag += 1; return 'DataView'; }
+    });
+    Object.defineProperty(typedArrayPrototype, 'byteLength', {
+      ...byteLengthDescriptor,
+      get() { calls.byteLength += 1; return 0; }
+    });
+    result = await portability.preflightImport(raw);
+  } finally {
+    Object.defineProperty(NativeTextEncoder.prototype, 'encode', encodeDescriptor);
+    Object.defineProperty(typedArrayPrototype, Symbol.toStringTag, tagDescriptor);
+    Object.defineProperty(typedArrayPrototype, 'byteLength', byteLengthDescriptor);
+  }
+
+  assert.deepEqual(calls, { encode: 0, tag: 0, byteLength: 0 });
+  assert.equal(result.status, 'BLOCKED');
+  assert.equal(result.integrity, 'VERIFIED');
+  assert.equal(result.writesPerformed, false);
+});
+
+
+test('rejects accessor-backed TextEncoder.encode at module initialization without invoking it', async () => {
+  const raw = validPackage();
+  let getterCalls = 0;
+  function AccessorTextEncoder() {}
+  Object.defineProperty(AccessorTextEncoder.prototype, 'encode', {
+    configurable: true,
+    get() {
+      getterCalls += 1;
+      throw new Error('TextEncoder.encode getter must not execute');
+    }
+  });
+  const sandbox = vm.createContext({
+    module: { exports: {} },
+    TextEncoder: AccessorTextEncoder,
+    Uint8Array: globalThis.Uint8Array,
+    ArrayBuffer: globalThis.ArrayBuffer,
+    crypto: globalThis.crypto,
+    Crypto: globalThis.Crypto,
+    SubtleCrypto: globalThis.SubtleCrypto,
+    FramecraftCharacterDNA: Object.freeze({
+      ...dna,
+      noNoseStatus: isolatedNoNoseStatus,
+      authorize: isolatedAuthorize
+    })
+  });
+  vm.runInContext(portabilitySource, sandbox, { filename: 'js/character-portability.js' });
+  const result = await sandbox.module.exports.preflightImport(raw);
+  assert.equal(getterCalls, 0);
+  assert.equal(result.status, 'REJECTED');
+  assert.equal(result.code, 'UTF8_ENCODER_UNAVAILABLE');
+  assert.equal(result.writesPerformed, false);
 });
