@@ -620,6 +620,53 @@ test('V72-14f missing or mismatched M20 limits status fails closed and invalidat
   assert.throws(() => Studio.buildPrompt({ description: 'candidate' }, mismatchedModel), /Batas resource M20/);
 });
 
+test('V72-14g failed prompt rebuild clears stale prompt and invalidates a current candidate', () => {
+  const mutableLimits = Object.assign({}, DNA.limits);
+  const model = Object.assign({}, DNA, {
+    limits: mutableLimits,
+    limitsStatus: mutableLimits.status
+  });
+  const s = session(model);
+  assert.ok(s.getState().prompt);
+  s.setRawResponse(raw(asset()));
+  assert.equal(s.validate().candidateCurrent, true);
+
+  mutableLimits.status = 'DRIFTED';
+  assert.throws(() => s.generatePrompt(), /Batas resource M20/);
+  const state = s.getState();
+  assert.equal(state.prompt, '');
+  assert.equal(state.status, 'INVALID');
+  assert.equal(state.candidateCurrent, false);
+  assert.ok(state.candidateSummary, 'the previous candidate remains stale context only');
+});
+
+test('V72-14h failed prompt rebuild clears stale UI prompt and disables copy', () => {
+  const mutableLimits = Object.assign({}, DNA.limits);
+  const model = Object.assign({}, DNA, {
+    limits: mutableLimits,
+    limitsStatus: mutableLimits.status
+  });
+  const { app, elements } = mounted({}, model);
+  elements.descriptionInput.value = 'A character description.';
+  elements.descriptionInput.dispatch('input');
+  elements.generateButton.dispatch('click');
+  assert.ok(elements.promptInput.value);
+
+  elements.responseInput.value = raw(asset());
+  elements.responseInput.dispatch('input');
+  elements.validateButton.dispatch('click');
+  assert.equal(app.getState().candidateCurrent, true);
+
+  mutableLimits.status = 'DRIFTED';
+  elements.generateButton.dispatch('click');
+  assert.equal(elements.promptInput.value, '');
+  assert.equal(elements.responseInput.value, '');
+  assert.equal(elements.copyButton.disabled, true);
+  assert.equal(app.getState().prompt, '');
+  assert.equal(app.getState().candidateCurrent, false);
+  assert.equal(app.getState().status, 'INVALID');
+});
+
 test('V72-15 invalid anatomy, palette, rig and self-dependency fail closed', () => {
   const anatomy = asset(); anatomy.dna.anatomy.fingers = 5;
   assert.throws(() => DNA.parse(raw(anatomy)));
@@ -1005,6 +1052,20 @@ test('V72-43b destroy ignores a late clipboard rejection without fallback focus 
   assert.equal(elements.copyStatus.textContent, '');
   assert.equal(elements.promptInput.focused, undefined);
   assert.equal(elements.promptInput.selected, undefined);
+});
+
+test('V72-43c failed M20 mount initialization does not poison a later retry', () => {
+  const doc = new FakeDocument();
+  const root = new FakeElement('section');
+  const unavailable = Object.assign({}, DNA, { limitsStatus: '' });
+  assert.throws(() => Studio.mount(root, unavailable, doc, {}), /Batas resource M20/);
+  assert.equal(root.dataset.fcMounted, undefined);
+  assert.equal(root.getAttribute('data-fc-mounted'), null);
+
+  const app = Studio.mount(root, DNA, doc, {});
+  assert.ok(app, 'a later mount must succeed once the M20 contract is available');
+  assert.equal(root.dataset.fcMounted, 'true');
+  app.destroy();
 });
 
 test.skip('V72-44 [BLOCKED] full V6 browser project round-trip/preview smoke requires supported browser runner', () => {});

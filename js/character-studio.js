@@ -196,12 +196,22 @@
 
     function generatePrompt() {
       assertActive();
-      state.prompt = buildPrompt({ name: state.name, description: state.description }, model);
-      state.raw = '';
-      state.revision++;
-      state.error = '';
-      state.status = 'PROMPT_READY';
-      return state.prompt;
+      try {
+        state.prompt = buildPrompt({ name: state.name, description: state.description }, model);
+        state.raw = '';
+        state.revision++;
+        state.error = '';
+        state.status = 'PROMPT_READY';
+        return state.prompt;
+      } catch (error) {
+        state.prompt = '';
+        state.raw = '';
+        state.revision++;
+        state.candidateRevision = -1;
+        state.error = safeError(error);
+        state.status = 'INVALID';
+        throw error;
+      }
     }
 
     function setRawResponse(raw) {
@@ -292,9 +302,6 @@
     const host = hostOverride || root;
     if (!rootElement || !doc || typeof doc.createElement !== 'function') return null;
     if (rootElement.dataset && rootElement.dataset.fcMounted === 'true') return null;
-    if (rootElement.dataset) rootElement.dataset.fcMounted = 'true';
-    if (typeof rootElement.setAttribute === 'function') rootElement.setAttribute('data-fc-mounted', 'true');
-
     const activeModel = model || host.FramecraftCharacterDNA;
     const session = createSession(activeModel);
     const limits = resourceLimits(activeModel);
@@ -653,13 +660,15 @@
     listen(generateButton, 'click', function() {
       admissionNotice = '';
       invalidateCopy();
+      promptInput.value = '';
+      responseInput.value = '';
       try {
         session.setDescription(nameInput.value, descriptionInput.value);
         inputValid = !!descriptionInput.value.trim();
         promptInput.value = session.generatePrompt();
-        responseInput.value = '';
         uiMessage = 'Prompt siap. Salin dan jalankan sendiri pada AI eksternal; tidak ada auto-send.';
       } catch (error) {
+        inputValid = false;
         uiMessage = safeError(error);
       }
       render();
@@ -725,6 +734,8 @@
     });
 
     render();
+    if (rootElement.dataset) rootElement.dataset.fcMounted = 'true';
+    if (typeof rootElement.setAttribute === 'function') rootElement.setAttribute('data-fc-mounted', 'true');
     const elements = Object.freeze({
       nameInput, descriptionInput, generateButton, promptInput, copyButton,
       responseInput, validateButton, summary, status, copyStatus,
