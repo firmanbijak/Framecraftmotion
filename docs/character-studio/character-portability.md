@@ -254,7 +254,7 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - Regression coverage checks whitespace/control normalization, control-only rejection and the unchanged `writesPerformed:false` boundary.
 - This is diagnostic hardening only. It grants no owner/license authority and enables no export, import commit, dependency resolution, persistence or lifecycle writes. NO NOSE remains `REVIEW_REQUIRED`.
 
- 
+
 ## M25 v33 canonical parser-output snapshot boundary
 
 - Package dependency-manifest comparison and public asset summaries now use a native JSON snapshot of M20's canonical serialized asset, rather than reading fields directly from the M20 parser-returned object.

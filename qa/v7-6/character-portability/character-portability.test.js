@@ -657,7 +657,7 @@ test('sanitizes bounded M20 authorization reasons before exposing blocker text',
   assert.equal(unavailable.reason, 'M20 authorization report is unavailable or malformed.');
   assert.equal(controlOnly.writesPerformed, false);
 });
-  
+
 test('rejects oversized packages before invoking or allocating through TextEncoder', async () => {
   let encoderCalls = 0;
   class UnavailableEncoder {
@@ -1052,7 +1052,7 @@ test('reads the global M20 contract only as own data and publishes without invok
   assert.equal(published.value, api);
 });
 
- 
+
 test('uses the canonical M20 JSON snapshot instead of reading parser-object properties', async () => {
   const assetJson = dna.serialize(JSON.stringify(sampleAsset()));
   const canonical = JSON.parse(assetJson);
