@@ -3996,12 +3996,13 @@ function mountStyleStudioPersistenceQA(run) {
 })(globalThis, function (root) {
   'use strict';
 
-  const VERSION = '1.19.0';
+  const VERSION = '1.20.0';
   const MAX_POSES = 4;
   const MAX_EXPRESSIONS = 6;
   const MAX_TILES = 24;
   const MAX_DESCRIPTOR_DEPTH = 4;
   const MAX_DESCRIPTOR_ITEMS = 12;
+  const MAX_DESCRIPTOR_KEY_SCAN = 64;
   const MAX_DESCRIPTOR_NODES = 64;
   const STATUS = Object.freeze({
     EMPTY: 'EMPTY',
@@ -4219,13 +4220,20 @@ function mountStyleStudioPersistenceQA(run) {
         if (prototype !== Object.prototype && prototype !== null) return '—';
         const keys = [];
         let hasMoreKeys = false;
+        let scannedKeys = 0;
         for (const key of Reflect.ownKeys(value)) {
-          if (typeof key !== 'string') continue;
-          if (keys.length >= MAX_DESCRIPTOR_ITEMS) {
+          scannedKeys++;
+          if (typeof key === 'string') {
+            if (keys.length >= MAX_DESCRIPTOR_ITEMS) {
+              hasMoreKeys = true;
+              break;
+            }
+            keys.push(key);
+          }
+          if (scannedKeys >= MAX_DESCRIPTOR_KEY_SCAN) {
             hasMoreKeys = true;
             break;
           }
-          keys.push(key);
         }
         keys.sort();
         const parts = [];

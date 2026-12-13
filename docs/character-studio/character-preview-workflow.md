@@ -191,3 +191,10 @@ This is read-only diagnostic hardening. It does not change M20 authority, candid
 The panel disables **Susun matriks pose / expression** when there is no selected identity or the current M20 read/use authority diagnostic is blocking. A refresh or controller state update re-evaluates the control against the latest authority result. The controller still independently rechecks M20 `use` authority immediately before preparing metadata tiles; the disabled control is a usability safeguard, not an authorization boundary.
 
 An authorized metadata plan remains metadata-only: every tile is BLOCKED, has a null URL, and reports no renderer invocation. The actual-rig render control remains disabled. M20/M21/M11/M12 acceptance blockers and NO NOSE `REVIEW_REQUIRED` are unchanged. Paid/provider/backend/payment remain OFF.
+
+
+## M22 bounded own-key iteration (v1.20.0)
+
+Nested plain-object DNA inspection now examines at most 64 own keys in enumeration order, including symbol keys, before stopping with a truncation marker. Within that scan window it still selects at most 12 own string keys, sorts only that bounded selection, and reads only own enumerable data descriptors. A symbol-heavy or adversarial key list therefore cannot force an unbounded post-enumeration loop or descriptor scan; unselected string-key descriptors and accessors are not read.
+
+The cap applies after ECMAScript `Reflect.ownKeys` has returned its key array; it does not bound work performed inside a hostile Proxy `ownKeys` trap or the engine's creation of that array. This remains read-only diagnostic hardening only. NO NOSE remains `REVIEW_REQUIRED`; actual-rig rendering remains disabled and acceptance remains HOLD; paid/provider/backend/payment remain OFF.

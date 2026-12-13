@@ -1410,3 +1410,88 @@ test('M22 limits object descriptor sorting and reads to the first 12 own string 
     Object.getOwnPropertyDescriptor = originalDescriptor;
   }
 });
+
+
+test('M22 caps own-key iteration for symbol-heavy DNA descriptors', function () {
+  const parsed = asset();
+  const symbolKeys = Array.from({ length: 128 }, function (_, index) {
+    return Symbol('hidden-' + index);
+  });
+  const stringKeys = Array.from({ length: 12 }, function (_, index) {
+    return 'key' + String(index).padStart(3, '0');
+  });
+  const target = {};
+  for (const key of symbolKeys) {
+    Object.defineProperty(target, key, {
+      value: 'hidden',
+      enumerable: true,
+      configurable: true
+    });
+  }
+  for (const key of stringKeys) {
+    Object.defineProperty(target, key, {
+      value: 'visible',
+      enumerable: true,
+      configurable: true
+    });
+  }
+  const descriptor = new Proxy(target, {
+    ownKeys: function () {
+      return symbolKeys.concat(stringKeys);
+    }
+  });
+  parsed.dna.proportions = descriptor;
+
+  const originalOwnKeys = Reflect.ownKeys;
+  const originalDescriptor = Object.getOwnPropertyDescriptor;
+  let scannedKeys = 0;
+  let stringDescriptorReads = 0;
+  Reflect.ownKeys = function (value) {
+    const keys = originalOwnKeys(value);
+    if (value !== descriptor) return keys;
+    return new Proxy(keys, {
+      get: function (list, property, receiver) {
+        if (property === Symbol.iterator) {
+          return function* () {
+            for (const key of list) {
+              scannedKeys++;
+              yield key;
+            }
+          };
+        }
+        return Reflect.get(list, property, receiver);
+      }
+    });
+  };
+  Object.getOwnPropertyDescriptor = function (value, key) {
+    if (value === descriptor && typeof key === 'string' && stringKeys.includes(key)) {
+      stringDescriptorReads++;
+    }
+    return originalDescriptor.call(Object, value, key);
+  };
+
+  let controller = null;
+  try {
+    controller = Preview.createController({
+      model: authorizedModel({
+        parse: function () { return parsed; },
+        serialize: function () { return JSON.stringify(parsed); }
+      })
+    });
+    const result = controller.setCandidate(candidate());
+    assert.equal(result.ok, true);
+    const summary = result.state.inspectionCoverage.find(function (item) {
+      return item.key === 'proportions';
+    }).summary;
+    assert.equal(summary, '…');
+    assert.equal(scannedKeys, 64);
+    assert.equal(stringDescriptorReads, 0);
+  } finally {
+    try {
+      if (controller) controller.close();
+    } finally {
+      Reflect.ownKeys = originalOwnKeys;
+      Object.getOwnPropertyDescriptor = originalDescriptor;
+    }
+  }
+});
