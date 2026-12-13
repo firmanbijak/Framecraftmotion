@@ -9,6 +9,30 @@ const { execFileSync } = require('node:child_process');
 const DNA = require('../../../js/character-model.js');
 const Studio = require('../../../js/character-studio.js');
 const ROOT = path.resolve(__dirname, '../../..');
+const STUDIO_SOURCE = fs.readFileSync(path.join(ROOT, 'js/character-studio.js'), 'utf8');
+
+function loadStudioWithReflect(reflectDescriptor) {
+  const context = { module: { exports: {} } };
+  Object.defineProperty(context, 'Reflect', reflectDescriptor);
+  vm.runInNewContext(STUDIO_SOURCE, context, { filename: 'character-studio.js' });
+  return context.module.exports;
+}
+
+function validateWithoutTrustedApply(api) {
+  let parserCalls = 0;
+  const model = Object.assign({}, DNA, {
+    parse(value) {
+      parserCalls++;
+      return DNA.parse(value);
+    }
+  });
+  const candidateSession = api.createSession(model);
+  candidateSession.setDescription('Sample', 'A thoughtful, friendly character.');
+  candidateSession.generatePrompt();
+  candidateSession.setRawResponse(raw(asset()));
+  candidateSession.validate();
+  return { state: candidateSession.getState(), parserCalls };
+}
 
 function asset(id = 'char_test_1') {
   return {
@@ -2454,3 +2478,47 @@ test('V72-69 clipboard invocation uses the captured Reflect.apply after global r
   assert.equal(receivedThis, transfer, 'the clipboard method retains its receiver');
   assert.equal(replacementCalls, 0, 'the replaced global Reflect.apply is never invoked');
 });
+
+test('V72-70 accessor-backed global Reflect is never invoked and M21 validation fails closed', () => {
+  let reflectGetterCalls = 0;
+  const api = loadStudioWithReflect({
+    configurable: true,
+    enumerable: false,
+    get() {
+      reflectGetterCalls++;
+      throw new Error('global Reflect getter must not run');
+    }
+  });
+  const result = validateWithoutTrustedApply(api);
+  assert.equal(reflectGetterCalls, 0, 'global Reflect accessor is inspected only as a descriptor');
+  assert.equal(result.parserCalls, 0, 'M20 parser is not invoked without a trusted call primitive');
+  assert.equal(result.state.status, 'INVALID');
+  assert.equal(result.state.candidateCurrent, false);
+  assert.match(result.state.error, /Native Reflect\.apply is unavailable/);
+});
+
+test('V72-71 accessor-backed Reflect.apply is never invoked and M21 validation fails closed', () => {
+  let applyGetterCalls = 0;
+  const reflectObject = {};
+  Object.defineProperty(reflectObject, 'apply', {
+    configurable: true,
+    enumerable: false,
+    get() {
+      applyGetterCalls++;
+      throw new Error('Reflect.apply getter must not run');
+    }
+  });
+  const api = loadStudioWithReflect({
+    configurable: true,
+    enumerable: false,
+    writable: true,
+    value: reflectObject
+  });
+  const result = validateWithoutTrustedApply(api);
+  assert.equal(applyGetterCalls, 0, 'Reflect.apply accessor is inspected only as a descriptor');
+  assert.equal(result.parserCalls, 0, 'M20 parser is not invoked without a trusted call primitive');
+  assert.equal(result.state.status, 'INVALID');
+  assert.equal(result.state.candidateCurrent, false);
+  assert.match(result.state.error, /Native Reflect\.apply is unavailable/);
+});
+
