@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v85)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v86)."""
 import argparse
 from pathlib import Path
 
@@ -23,6 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # v83: acquire the global Reflect object through its own data descriptor before pinning apply.
 # v84: M24 pins native Object.keys/Reflect.ownKeys and guards the M17 global catalog binding.
 # v85: M24 pins own-data reflection, prototype, type-validation, JSON and freeze intrinsics.
+# v86: M24 pins collection/string/RegExp methods and removes mutable array/string iteration.
 # v79: dispatch M02 lifecycle hooks via Reflect.apply without reading host-function apply accessors.
 # v75: revalidate complete canonical M20 character-reference and style-pair envelopes.
 # v70: reject invisible/bidirectional display controls in diagnostics and engine labels.
@@ -145,7 +146,7 @@ ORDER = (
     ("js/project-model.js", 9209),
     ("js/storage.js", 12095),
     ("js/character-library.js", 23844),
-    ("js/character-compatibility.js", 47249),
+    ("js/character-compatibility.js", 55392),
     ("src/index.html", 130),
 )
 

@@ -410,9 +410,9 @@ test('engine/runtime labels reject markup, control characters and executable URL
 test('M24 state keeps NO NOSE REVIEW_REQUIRED and all unavailable boundaries explicit', () => {
   const { api } = load();
   const state = api.getState();
-  assert.equal(api.version, 29);
+  assert.equal(api.version, 30);
 
-  assert.equal(state.version, 29);
+  assert.equal(state.version, 30);
   assert.equal(state.status, 'READ_ONLY_FAIL_CLOSED');
   assert.equal(state.compatibility, 'unknown');
   assert.equal(state.selection.status, 'blocked');
@@ -776,7 +776,7 @@ test('M24 reads global M20/M23 dependencies as own data values and publishes wit
   assert.equal(libraryGetterCalls, 0);
   assert.equal(publicationSetterCalls, 0);
   assert.equal(typeof published.value, 'object');
-  assert.equal(published.value.version, 29);
+  assert.equal(published.value.version, 30);
   assert.equal(published.value.getState().selection.status, 'blocked');
 });
 
@@ -1535,3 +1535,131 @@ test('M24 uses captured reflection and validation intrinsics after host replacem
     });
   }
 });
+
+test('M24 uses captured collection, string and RegExp intrinsics after host prototype replacement', () => {
+  const { api, context } = load();
+  const arrayPrototype = vm.runInContext('Array.prototype', context);
+  const stringPrototype = vm.runInContext('String.prototype', context);
+  const regexpPrototype = vm.runInContext('RegExp.prototype', context);
+  const mapPrototype = vm.runInContext('Map.prototype', context);
+  const setPrototype = vm.runInContext('Set.prototype', context);
+  const weakSetPrototype = vm.runInContext('WeakSet.prototype', context);
+  const targets = [
+    [arrayPrototype, 'includes'],
+    [arrayPrototype, 'map'],
+    [arrayPrototype, 'filter'],
+    [arrayPrototype, 'slice'],
+    [arrayPrototype, 'join'],
+    [arrayPrototype, 'some'],
+    [arrayPrototype, 'every'],
+    [arrayPrototype, 'sort'],
+    [arrayPrototype, 'push'],
+    [arrayPrototype, 'flatMap'],
+    [arrayPrototype, Symbol.iterator],
+    [stringPrototype, 'slice'],
+    [stringPrototype, 'trim'],
+    [stringPrototype, 'trimEnd'],
+    [stringPrototype, 'charCodeAt'],
+    [stringPrototype, 'codePointAt'],
+    [stringPrototype, Symbol.iterator],
+    [regexpPrototype, 'test'],
+    [mapPrototype, 'has'],
+    [mapPrototype, 'get'],
+    [mapPrototype, 'set'],
+    [setPrototype, 'has'],
+    [setPrototype, 'add'],
+    [weakSetPrototype, 'has'],
+    [weakSetPrototype, 'add']
+  ];
+  const originals = [];
+  const globalNames = ['Map', 'Set', 'WeakSet', 'String'];
+  const globalOriginals = [];
+  let replacementCalls = 0;
+
+  for (let index = 0; index < targets.length; index++) {
+    const target = targets[index][0];
+    const key = targets[index][1];
+    const descriptor = Object.getOwnPropertyDescriptor(target, key);
+    originals.push(descriptor);
+    Object.defineProperty(target, key, {
+      configurable: descriptor.configurable,
+      enumerable: descriptor.enumerable,
+      writable: descriptor.writable,
+      value() {
+        replacementCalls++;
+        throw new Error('mutable prototype method must not intercept M24');
+      }
+    });
+  }
+  for (let index = 0; index < globalNames.length; index++) {
+    globalOriginals.push(vm.runInContext(globalNames[index], context));
+    context[globalNames[index]] = function () {
+      replacementCalls++;
+      throw new Error('mutable global constructor must not intercept M24');
+    };
+  }
+
+  try {
+    const referenceJSON = JSON.stringify(reference());
+    const projectJSON = JSON.stringify({
+      characterRefs: [reference()],
+      characterStylePairs: []
+    });
+    const standalone = api.assess(
+      referenceJSON,
+      'livingtoon-classic@2',
+      'HTML5 Canvas 2D'
+    );
+    assert.equal(standalone.status, 'unknown');
+    assert.equal(standalone.identity.id, 'char_official_1');
+
+    const projectAssessment = api.assessProject(
+      projectJSON,
+      'livingtoon-classic@2',
+      'HTML5 Canvas 2D'
+    );
+    assert.equal(projectAssessment.status, 'unknown');
+    assert.equal(projectAssessment.characterCount, 1);
+    assert.equal(projectAssessment.items[0].styleAssessments.length, 1);
+
+    const adaptation = api.requestAdaptation(
+      'm24.test',
+      { action: 'm24.test', approved: true }
+    );
+    assert.equal(adaptation.code, 'M24_ADAPTATION_UNAVAILABLE');
+
+    const project = JSON.parse(projectJSON);
+    project.scenes = [{ engine: 'HTML5 Canvas 2D' }];
+    context.project = project;
+    context.selected = 0;
+    const host = {
+      children: [],
+      append(node) { this.children.push(node); }
+    };
+    context.document = {
+      readyState: 'complete',
+      querySelector() { return host; },
+      getElementById() { return null; },
+      createElement(tagName) {
+        return {
+          tagName,
+          children: [],
+          setAttribute() {},
+          append(...nodes) { this.children.push(...nodes); },
+          textContent: ''
+        };
+      }
+    };
+    assert.equal(api.mount(), true);
+    assert.match(host.children[0].children[1].textContent, /UNKNOWN \/ NOT CHECKED/);
+    assert.equal(replacementCalls, 0);
+  } finally {
+    for (let index = 0; index < targets.length; index++) {
+      Object.defineProperty(targets[index][0], targets[index][1], originals[index]);
+    }
+    for (let index = 0; index < globalNames.length; index++) {
+      context[globalNames[index]] = globalOriginals[index];
+    }
+  }
+});
+

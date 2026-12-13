@@ -131,6 +131,40 @@
   const capturedJSONStringify = captureOwnDataFunction(jsonObject, 'stringify');
   const capturedFunctionToString = captureOwnDataFunction(functionPrototype, 'toString');
 
+  const arrayPrototype = readOwnDataValue(arrayConstructor, 'prototype');
+  const stringConstructor = captureOwnDataFunction(root, 'String');
+  const stringPrototype = readOwnDataValue(stringConstructor, 'prototype');
+  const regexpConstructor = captureOwnDataFunction(root, 'RegExp');
+  const regexpPrototype = readOwnDataValue(regexpConstructor, 'prototype');
+  const mapConstructor = captureOwnDataFunction(root, 'Map');
+  const mapPrototype = readOwnDataValue(mapConstructor, 'prototype');
+  const setConstructor = captureOwnDataFunction(root, 'Set');
+  const setPrototype = readOwnDataValue(setConstructor, 'prototype');
+  const weakSetConstructor = captureOwnDataFunction(root, 'WeakSet');
+  const weakSetPrototype = readOwnDataValue(weakSetConstructor, 'prototype');
+
+  const capturedArrayIncludes = captureOwnDataFunction(arrayPrototype, 'includes');
+  const capturedArrayMap = captureOwnDataFunction(arrayPrototype, 'map');
+  const capturedArrayFilter = captureOwnDataFunction(arrayPrototype, 'filter');
+  const capturedArraySlice = captureOwnDataFunction(arrayPrototype, 'slice');
+  const capturedArrayJoin = captureOwnDataFunction(arrayPrototype, 'join');
+  const capturedArraySome = captureOwnDataFunction(arrayPrototype, 'some');
+  const capturedArrayEvery = captureOwnDataFunction(arrayPrototype, 'every');
+  const capturedArraySort = captureOwnDataFunction(arrayPrototype, 'sort');
+  const capturedArrayPush = captureOwnDataFunction(arrayPrototype, 'push');
+  const capturedStringSlice = captureOwnDataFunction(stringPrototype, 'slice');
+  const capturedStringTrim = captureOwnDataFunction(stringPrototype, 'trim');
+  const capturedStringTrimEnd = captureOwnDataFunction(stringPrototype, 'trimEnd');
+  const capturedStringCharCodeAt = captureOwnDataFunction(stringPrototype, 'charCodeAt');
+  const capturedRegExpTest = captureOwnDataFunction(regexpPrototype, 'test');
+  const capturedMapHas = captureOwnDataFunction(mapPrototype, 'has');
+  const capturedMapGet = captureOwnDataFunction(mapPrototype, 'get');
+  const capturedMapSet = captureOwnDataFunction(mapPrototype, 'set');
+  const capturedSetHas = captureOwnDataFunction(setPrototype, 'has');
+  const capturedSetAdd = captureOwnDataFunction(setPrototype, 'add');
+  const capturedWeakSetHas = captureOwnDataFunction(weakSetPrototype, 'has');
+  const capturedWeakSetAdd = captureOwnDataFunction(weakSetPrototype, 'add');
+
   function getOwnPropertyDescriptor(value, key) {
     if (!capturedGetOwnPropertyDescriptor) throw new Error('Native Object.getOwnPropertyDescriptor is unavailable.');
     return capturedGetOwnPropertyDescriptor(value, key);
@@ -201,6 +235,114 @@
     return applyCaptured(capturedFunctionToString, value, []);
   }
 
+  function invokeCaptured(method, receiver, args, label) {
+    if (!method) throw new Error('Native ' + label + ' is unavailable.');
+    return applyCaptured(method, receiver, args);
+  }
+
+  function arrayIncludes(value, item) {
+    return invokeCaptured(capturedArrayIncludes, value, [item], 'Array.prototype.includes');
+  }
+
+  function arrayMap(value, callback) {
+    return invokeCaptured(capturedArrayMap, value, [callback], 'Array.prototype.map');
+  }
+
+  function arrayFilter(value, callback) {
+    return invokeCaptured(capturedArrayFilter, value, [callback], 'Array.prototype.filter');
+  }
+
+  function arraySlice(value, start, end) {
+    return invokeCaptured(capturedArraySlice, value, [start, end], 'Array.prototype.slice');
+  }
+
+  function arrayJoin(value, separator) {
+    return invokeCaptured(capturedArrayJoin, value, [separator], 'Array.prototype.join');
+  }
+
+  function arraySome(value, callback) {
+    return invokeCaptured(capturedArraySome, value, [callback], 'Array.prototype.some');
+  }
+
+  function arrayEvery(value, callback) {
+    return invokeCaptured(capturedArrayEvery, value, [callback], 'Array.prototype.every');
+  }
+
+  function arraySort(value) {
+    return invokeCaptured(capturedArraySort, value, [], 'Array.prototype.sort');
+  }
+
+  function arrayPush(value, item) {
+    return invokeCaptured(capturedArrayPush, value, [item], 'Array.prototype.push');
+  }
+
+  function stringSlice(value, start, end) {
+    return invokeCaptured(capturedStringSlice, value, [start, end], 'String.prototype.slice');
+  }
+
+  function stringTrim(value) {
+    return invokeCaptured(capturedStringTrim, value, [], 'String.prototype.trim');
+  }
+
+  function stringTrimEnd(value) {
+    return invokeCaptured(capturedStringTrimEnd, value, [], 'String.prototype.trimEnd');
+  }
+
+  function stringCharCodeAt(value, index) {
+    return invokeCaptured(capturedStringCharCodeAt, value, [index], 'String.prototype.charCodeAt');
+  }
+
+  function stringFrom(value) {
+    return invokeCaptured(stringConstructor, undefined, [value], 'String');
+  }
+
+  function regexpTest(expression, value) {
+    return invokeCaptured(capturedRegExpTest, expression, [value], 'RegExp.prototype.test');
+  }
+
+  function createMap() {
+    if (!mapConstructor) throw new Error('Native Map is unavailable.');
+    return new mapConstructor();
+  }
+
+  function createSet() {
+    if (!setConstructor) throw new Error('Native Set is unavailable.');
+    return new setConstructor();
+  }
+
+  function createWeakSet() {
+    if (!weakSetConstructor) throw new Error('Native WeakSet is unavailable.');
+    return new weakSetConstructor();
+  }
+
+  function mapHas(value, key) {
+    return invokeCaptured(capturedMapHas, value, [key], 'Map.prototype.has');
+  }
+
+  function mapGet(value, key) {
+    return invokeCaptured(capturedMapGet, value, [key], 'Map.prototype.get');
+  }
+
+  function mapSet(value, key, item) {
+    return invokeCaptured(capturedMapSet, value, [key, item], 'Map.prototype.set');
+  }
+
+  function setHas(value, item) {
+    return invokeCaptured(capturedSetHas, value, [item], 'Set.prototype.has');
+  }
+
+  function setAdd(value, item) {
+    return invokeCaptured(capturedSetAdd, value, [item], 'Set.prototype.add');
+  }
+
+  function weakSetHas(value, item) {
+    return invokeCaptured(capturedWeakSetHas, value, [item], 'WeakSet.prototype.has');
+  }
+
+  function weakSetAdd(value, item) {
+    return invokeCaptured(capturedWeakSetAdd, value, [item], 'WeakSet.prototype.add');
+  }
+
   function applyCaptured(target, receiver, args) {
     if (!capturedReflectApply) throw new Error('Native Reflect.apply is unavailable.');
     return capturedReflectApply(target, receiver, args);
@@ -220,10 +362,13 @@
   let panelStatus = null;
   let panelDetail = null;
 
-  function freeze(value, seen = new WeakSet()) {
-    if (!value || typeof value !== 'object' || seen.has(value)) return value;
-    seen.add(value);
-    for (const key of objectKeys(value)) freeze(value[key], seen);
+  function freeze(value, seen = createWeakSet()) {
+    if (!value || typeof value !== 'object' || weakSetHas(seen, value)) return value;
+    weakSetAdd(seen, value);
+    const keys = objectKeys(value);
+    for (let index = 0; index < keys.length; index++) {
+      freeze(value[keys[index]], seen);
+    }
     return freezeObject(value);
   }
 
@@ -248,7 +393,7 @@
 
   function safeResolutionStatus(value) {
     const status = ownEnumerableDataValue(value, 'status');
-    return ['resolved', 'missing', 'restricted', 'unavailable'].includes(status)
+    return arrayIncludes(['resolved', 'missing', 'restricted', 'unavailable'], status)
       ? status
       : 'unavailable';
   }
@@ -258,11 +403,11 @@
 
   function boundedDiagnosticText(value, limit = 512) {
     if (typeof value !== 'string' || !value) return null;
-    let result = value.slice(0, limit);
-    if (UNSAFE_DISPLAY_CHARACTERS.test(result) || boundedUtf8Bytes(result, 2048) < 0) return null;
+    let result = stringSlice(value, 0, limit);
+    if (regexpTest(UNSAFE_DISPLAY_CHARACTERS, result) || boundedUtf8Bytes(result, 2048) < 0) return null;
     let truncated = result.length < value.length;
-    if (/[\uD800-\uDBFF]$/.test(result)) {
-      result = result.slice(0, -1);
+    if (regexpTest(/[\uD800-\uDBFF]$/, result)) {
+      result = stringSlice(result, 0, -1);
       truncated = true;
     }
     return result + (truncated ? '…' : '');
@@ -302,7 +447,7 @@
         snapshot.schemaVersion !== 1 ||
         typeof snapshot.id !== 'string' || !snapshot.id ||
         !isSafeInteger(snapshot.assetVersion) || snapshot.assetVersion < 1 ||
-        !['official', 'personal', 'owned_marketplace'].includes(snapshot.sourceClass) ||
+        !arrayIncludes(['official', 'personal', 'owned_marketplace'], snapshot.sourceClass) ||
         typeof snapshot.owner !== 'string' || !snapshot.owner ||
         typeof snapshot.namespace !== 'string' || !snapshot.namespace ||
         !snapshot.rig || typeof snapshot.rig !== 'object' || isArray(snapshot.rig) ||
@@ -417,10 +562,10 @@
 
   function engineLabel(value) {
     if (typeof value !== 'string' || value.length > 96 ||
-        UNSAFE_DISPLAY_CHARACTERS.test(value) || /[<>]/.test(value) ||
+        regexpTest(UNSAFE_DISPLAY_CHARACTERS, value) || regexpTest(/[<>]/, value) ||
         boundedUtf8Bytes(value, 384) < 0) return null;
-    const label = value.trim();
-    if (!label || /(?:https?:|javascript:|data:|file:|blob:)/i.test(label)) return null;
+    const label = stringTrim(value);
+    if (!label || regexpTest(/(?:https?:|javascript:|data:|file:|blob:)/i, label)) return null;
     return label;
   }
 
@@ -467,21 +612,21 @@
     const selection = selectionAvailability();
     const reasons = [];
     if (!style) {
-      reasons.push('A canonical versioned M17 style reference was not supplied or did not validate.');
+      arrayPush(reasons, 'A canonical versioned M17 style reference was not supplied or did not validate.');
     } else {
-      reasons.push('M17 style profiles do not publish a ratified character-rig compatibility mapping for M24.');
+      arrayPush(reasons, 'M17 style profiles do not publish a ratified character-rig compatibility mapping for M24.');
     }
-    if (!engine) reasons.push('A bounded engine/runtime target was not supplied.');
-    reasons.push('M20 compatibility registry is unavailable; rig/dependency compatibility cannot be inferred.');
+    if (!engine) arrayPush(reasons, 'A bounded engine/runtime target was not supplied.');
+    arrayPush(reasons, 'M20 compatibility registry is unavailable; rig/dependency compatibility cannot be inferred.');
     if (referenceResolution === 'missing') {
-      reasons.push('M20 exact-version project-reference resolution reports the pinned asset missing; the original pin remains unchanged.');
+      arrayPush(reasons, 'M20 exact-version project-reference resolution reports the pinned asset missing; the original pin remains unchanged.');
     } else if (referenceResolution === 'restricted') {
-      reasons.push('M20 exact-version project-reference resolution is restricted; the original pin remains unchanged.');
+      arrayPush(reasons, 'M20 exact-version project-reference resolution is restricted; the original pin remains unchanged.');
     } else if (referenceResolution !== 'resolved') {
-      reasons.push('M20 exact-version project-reference resolution is unavailable; the pinned asset cannot be verified as present.');
+      arrayPush(reasons, 'M20 exact-version project-reference resolution is unavailable; the pinned asset cannot be verified as present.');
     }
-    reasons.push(selection.reason);
-    reasons.push('M11 exposes runtime source code, not a trusted engine-capability registry for this assessment.');
+    arrayPush(reasons, selection.reason);
+    arrayPush(reasons, 'M11 exposes runtime source code, not a trusted engine-capability registry for this assessment.');
 
     return freeze({
       status: 'unknown',
@@ -509,14 +654,16 @@
   }
 
   function canonicalProjectEntriesAreValid(contract) {
-    const pinnedVersions = new Map();
-    for (const reference of contract.characterRefs) {
+    const pinnedVersions = createMap();
+    const characterRefs = contract.characterRefs;
+    for (let referenceIndex = 0; referenceIndex < characterRefs.length; referenceIndex++) {
+      const reference = characterRefs[referenceIndex];
       if (!reference || typeof reference !== 'object' || isArray(reference) ||
           objectKeys(reference).length !== 9 ||
           reference.format !== 'framecraft.character-ref' || reference.schemaVersion !== 1 ||
           typeof reference.id !== 'string' || !reference.id ||
           !isSafeInteger(reference.assetVersion) || reference.assetVersion < 1 ||
-          pinnedVersions.has(reference.id)) {
+          mapHas(pinnedVersions, reference.id)) {
         return false;
       }
       try {
@@ -524,17 +671,19 @@
       } catch (_) {
         return false;
       }
-      pinnedVersions.set(reference.id, reference.assetVersion);
+      mapSet(pinnedVersions, reference.id, reference.assetVersion);
     }
 
-    const pairKeys = new Set();
-    for (const pair of contract.characterStylePairs) {
+    const pairKeys = createSet();
+    const characterStylePairs = contract.characterStylePairs;
+    for (let pairIndex = 0; pairIndex < characterStylePairs.length; pairIndex++) {
+      const pair = characterStylePairs[pairIndex];
       if (!pair || typeof pair !== 'object' || isArray(pair) ||
           objectKeys(pair).length !== 5 ||
           pair.format !== 'framecraft.character-style-pair' || pair.schemaVersion !== 1 ||
           typeof pair.characterId !== 'string' || !pair.characterId ||
           !isSafeInteger(pair.assetVersion) || pair.assetVersion < 1 ||
-          pinnedVersions.get(pair.characterId) !== pair.assetVersion ||
+          mapGet(pinnedVersions, pair.characterId) !== pair.assetVersion ||
           !pair.styleRef || typeof pair.styleRef !== 'object' || isArray(pair.styleRef) ||
           objectKeys(pair.styleRef).length !== 3 ||
           pair.styleRef.format !== 'framecraft.style-ref' || pair.styleRef.schemaVersion !== 1 ||
@@ -548,8 +697,8 @@
         return false;
       }
       const key = stringifyJSON([pair.characterId, pair.assetVersion, pair.styleRef.id]);
-      if (pairKeys.has(key)) return false;
-      pairKeys.add(key);
+      if (setHas(pairKeys, key)) return false;
+      setAdd(pairKeys, key);
     }
     return true;
   }
@@ -612,32 +761,40 @@
       });
     }
 
-    const items = contract.characterRefs.map(reference => {
-      const pinnedPairs = contract.characterStylePairs.filter(pair =>
+    const items = [];
+    const characterRefs = contract.characterRefs;
+    const characterStylePairs = contract.characterStylePairs;
+    for (let referenceIndex = 0; referenceIndex < characterRefs.length; referenceIndex++) {
+      const reference = characterRefs[referenceIndex];
+      const pinnedPairs = arrayFilter(characterStylePairs, pair =>
         pair.characterId === reference.id && pair.assetVersion === reference.assetVersion
       );
-      const pinnedStyleIds = [...new Set(pinnedPairs.map(pair => pair.styleRef.id))];
+      const pinnedStyleIds = [];
+      for (let pairIndex = 0; pairIndex < pinnedPairs.length; pairIndex++) {
+        const pinnedStyleId = pinnedPairs[pairIndex].styleRef.id;
+        if (!arrayIncludes(pinnedStyleIds, pinnedStyleId)) arrayPush(pinnedStyleIds, pinnedStyleId);
+      }
       let activeStyleId = null;
       try {
         if (styleId) activeStyleId = normalizeStyle(styleId).id;
       } catch (_) {
         activeStyleId = null;
       }
-      const stylesToAssess = [...new Set([
-        ...pinnedStyleIds,
-        ...(activeStyleId ? [activeStyleId] : [])
-      ])];
+      const stylesToAssess = arraySlice(pinnedStyleIds, 0, pinnedStyleIds.length);
+      if (activeStyleId && !arrayIncludes(stylesToAssess, activeStyleId)) {
+        arrayPush(stylesToAssess, activeStyleId);
+      }
       const primary = assess(stringifyJSON(reference), styleId, engineId);
-      const styleAssessments = stylesToAssess.map(id => {
+      const styleAssessments = arrayMap(stylesToAssess, id => {
         const result = assess(stringifyJSON(reference), id, engineId);
         return {
           ...result,
-          pinned: pinnedStyleIds.includes(id),
+          pinned: arrayIncludes(pinnedStyleIds, id),
           active: activeStyleId === id
         };
       });
-      return freeze({ ...primary, styleAssessments });
-    });
+      arrayPush(items, freeze({ ...primary, styleAssessments }));
+    }
     return freeze({
       status: items.length ? 'unknown' : 'not_checked',
       characterCount: items.length,
@@ -668,9 +825,18 @@
   function boundedUtf8Bytes(value, limit) {
     if (typeof value !== 'string') return -1;
     let bytes = 0;
-    for (const character of value) {
-      const point = character.codePointAt(0);
-      if (point >= 0xd800 && point <= 0xdfff) return -1;
+    for (let index = 0; index < value.length; index++) {
+      const first = stringCharCodeAt(value, index);
+      let point = first;
+      if (first >= 0xd800 && first <= 0xdbff) {
+        if (index + 1 >= value.length) return -1;
+        const second = stringCharCodeAt(value, index + 1);
+        if (second < 0xdc00 || second > 0xdfff) return -1;
+        point = 0x10000 + ((first - 0xd800) << 10) + (second - 0xdc00);
+        index++;
+      } else if (first >= 0xdc00 && first <= 0xdfff) {
+        return -1;
+      }
       bytes += point <= 0x7f ? 1 : point <= 0x7ff ? 2 : point <= 0xffff ? 3 : 4;
       if (bytes > limit) return -1;
     }
@@ -699,17 +865,17 @@
             lengthDescriptor.value > 128) return { ok: false };
         const length = lengthDescriptor.value;
         const keys = reflectOwnKeys(value);
-        if (keys.length !== length + 1 || keys.some(key => typeof key !== 'string')) {
+        if (keys.length !== length + 1 || arraySome(keys, key => typeof key !== 'string')) {
           return { ok: false };
         }
         const copy = [];
         for (let index = 0; index < length; index++) {
-          const descriptor = getOwnPropertyDescriptor(value, String(index));
+          const descriptor = getOwnPropertyDescriptor(value, stringFrom(index));
           if (!descriptor || descriptor.enumerable !== true ||
               !hasOwn(descriptor, 'value')) return { ok: false };
           const nested = snapshotJSONValue(descriptor.value, state, depth + 1);
           if (!nested.ok) return nested;
-          copy.push(nested.value);
+          arrayPush(copy, nested.value);
         }
         return { ok: true, value: copy };
       }
@@ -718,24 +884,25 @@
       let plain = prototype === objectPrototype || prototype === null;
       if (!plain && prototype && typeof prototype === 'object') {
         const parent = getPrototypeOf(prototype);
-        const actualNames = getOwnPropertyNames(prototype).sort();
-        const expectedNames = getOwnPropertyNames(objectPrototype).sort();
+        const actualNames = arraySort(getOwnPropertyNames(prototype));
+        const expectedNames = arraySort(getOwnPropertyNames(objectPrototype));
         const constructor = getOwnPropertyDescriptor(prototype, 'constructor');
         plain = parent === null &&
           getOwnPropertySymbols(prototype).length === 0 &&
           actualNames.length === expectedNames.length &&
-          actualNames.every((name, index) => name === expectedNames[index]) &&
+          arrayEvery(actualNames, (name, index) => name === expectedNames[index]) &&
           constructor && !constructor.enumerable && hasOwn(constructor, 'value') &&
           isNativeObjectConstructor(constructor.value, prototype);
       }
       if (!plain) return { ok: false };
 
       const keys = reflectOwnKeys(value);
-      if (keys.length > 128 || keys.some(key => typeof key !== 'string')) {
+      if (keys.length > 128 || arraySome(keys, key => typeof key !== 'string')) {
         return { ok: false };
       }
       const copy = createObject(null);
-      for (const key of keys) {
+      for (let keyIndex = 0; keyIndex < keys.length; keyIndex++) {
+        const key = keys[keyIndex];
         if (key === '__proto__' || key === 'prototype' || key === 'constructor') {
           return { ok: false };
         }
@@ -765,18 +932,19 @@
   function panelDetailText(parts) {
     const prefixLimit = PANEL_DETAIL_LIMIT - PANEL_SAFETY_NOTICE.length - 1;
     let prefix = '';
-    for (const value of parts) {
+    for (let index = 0; index < parts.length; index++) {
+      const value = parts[index];
       if (typeof value !== 'string' || !value.length || prefix.length >= prefixLimit) continue;
       if (prefix) {
         prefix += ' ';
         if (prefix.length >= prefixLimit) break;
       }
-      let segment = value.slice(0, prefixLimit - prefix.length);
-      if (/[\uD800-\uDBFF]$/.test(segment)) segment = segment.slice(0, -1);
+      let segment = stringSlice(value, 0, prefixLimit - prefix.length);
+      if (regexpTest(/[\uD800-\uDBFF]$/, segment)) segment = stringSlice(segment, 0, -1);
       prefix += segment;
       if (segment.length < value.length || prefix.length >= prefixLimit) break;
     }
-    prefix = prefix.trimEnd();
+    prefix = stringTrimEnd(prefix);
     return (prefix ? prefix + ' ' : '') + PANEL_SAFETY_NOTICE;
   }
 
@@ -854,7 +1022,7 @@
           ? selectedBinding.value
           : -1;
         if (index >= 0) {
-          const activeScene = ownData(scenes.value, String(index));
+          const activeScene = ownData(scenes.value, stringFrom(index));
           if (activeScene.valid && activeScene.present) {
             const engine = ownData(activeScene.value, 'engine');
             if (engine.valid && engine.present) engineId = engine.value;
@@ -897,45 +1065,52 @@
         const count = assessment.items.length;
         panelStatus.textContent = 'UNKNOWN / NOT CHECKED · ' + count +
           ' pinned character' + (count === 1 ? '' : 's');
-        const pins = assessment.items.slice(0, 3).map(item => {
+        const pins = arrayJoin(arrayMap(arraySlice(assessment.items, 0, 3), item => {
           const identity = item.identity;
           if (!identity) return 'M20 reference rejected';
-          const scope = [identity.owner, identity.namespace]
-            .filter(value => typeof value === 'string' && value)
-            .join('/');
+          const scopeParts = [];
+          if (typeof identity.owner === 'string' && identity.owner) arrayPush(scopeParts, identity.owner);
+          if (typeof identity.namespace === 'string' && identity.namespace) arrayPush(scopeParts, identity.namespace);
+          const scope = arrayJoin(scopeParts, '/');
           const resolution = item.evidence &&
-            ['resolved', 'missing', 'restricted', 'unavailable'].includes(item.evidence.referenceResolution)
+            arrayIncludes(['resolved', 'missing', 'restricted', 'unavailable'], item.evidence.referenceResolution)
             ? item.evidence.referenceResolution
             : 'unavailable';
           return identity.id + '@' + identity.assetVersion + ' (' +
             identity.sourceClass + (scope ? '; ' + scope : '') +
             '; exact-version: ' + resolution + ')';
-        }).join(', ');
+        }), ', ');
         const more = count > 3 ? '; +' + (count - 3) + ' more' : '';
         const first = assessment.items[0];
-        const styleSummaries = assessment.items.slice(0, 3).map(item => {
+        const styleSummaries = arrayMap(arraySlice(assessment.items, 0, 3), item => {
           const identity = item.identity;
           const character = identity
             ? identity.id + '@' + identity.assetVersion
             : 'M20 reference rejected';
           const entries = isArray(item.styleAssessments) ? item.styleAssessments : [];
-          const styles = entries.slice(0, 3).map(style =>
+          const styles = arrayMap(arraySlice(entries, 0, 3), style =>
             style.style + (style.pinned ? ' [pinned]' : '') +
             (style.active ? ' [active]' : '')
           );
           const moreStyles = entries.length > 3 ? ', +' + (entries.length - 3) + ' more' : '';
           return character + ': ' +
-            (styles.length ? styles.join(', ') + moreStyles : 'no pinned/active style');
+            (styles.length ? arrayJoin(styles, ', ') + moreStyles : 'no pinned/active style');
         });
         const styleMore = count > 3 ? '; +' + (count - 3) + ' more characters' : '';
-        const reasons = [...new Set(assessment.items.flatMap(item =>
-          isArray(item.reasons) ? item.reasons : []
-        ))].slice(0, 2);
+        const reasons = [];
+        for (let itemIndex = 0; itemIndex < assessment.items.length; itemIndex++) {
+          const itemReasons = assessment.items[itemIndex].reasons;
+          if (!isArray(itemReasons)) continue;
+          for (let reasonIndex = 0; reasonIndex < itemReasons.length; reasonIndex++) {
+            const reason = itemReasons[reasonIndex];
+            if (typeof reason === 'string' && !arrayIncludes(reasons, reason)) arrayPush(reasons, reason);
+          }
+        }
         panelDetail.textContent = panelDetailText([
           'Pinned: ' + pins + more + '.',
-          'Styles by character: ' + styleSummaries.join('; ') + styleMore + '.',
+          'Styles by character: ' + arrayJoin(styleSummaries, '; ') + styleMore + '.',
           'Active scene engine: ' + (first.engine || 'not supplied') + '.',
-          reasons.join(' '),
+          arrayJoin(arraySlice(reasons, 0, 2), ' '),
           selection.reason
         ]);
       } else {
@@ -1025,8 +1200,9 @@
   }
 
   function wrapProjectHooks() {
-    for (const name of ['scheduleSave', 'replace', 'selectScene']) {
-      try { wrapProjectHook(name); } catch (_) {}
+    const names = ['scheduleSave', 'replace', 'selectScene'];
+    for (let index = 0; index < names.length; index++) {
+      try { wrapProjectHook(names[index]); } catch (_) {}
     }
   }
 
@@ -1057,7 +1233,7 @@
       const source = functionToString(value);
       const name = getOwnPropertyDescriptor(value, 'name');
       const constructorPrototype = getOwnPropertyDescriptor(value, 'prototype');
-      return /^function Object\b[^{}]*\{\s*\[native code\]\s*\}$/.test(source) &&
+      return regexpTest(/^function Object\b[^{}]*\{\s*\[native code\]\s*\}$/, source) &&
         name && hasOwn(name, 'value') && name.value === 'Object' &&
         constructorPrototype && hasOwn(constructorPrototype, 'value') &&
         constructorPrototype.value === prototype &&
@@ -1077,19 +1253,19 @@
       let plainPrototype = prototype === objectPrototype || prototype === null;
       if (!plainPrototype && prototype && typeof prototype === 'object') {
         const parent = getPrototypeOf(prototype);
-        const actualNames = getOwnPropertyNames(prototype).sort();
-        const expectedNames = getOwnPropertyNames(objectPrototype).sort();
+        const actualNames = arraySort(getOwnPropertyNames(prototype));
+        const expectedNames = arraySort(getOwnPropertyNames(objectPrototype));
         const constructor = getOwnPropertyDescriptor(prototype, 'constructor');
         plainPrototype = parent === null &&
           getOwnPropertySymbols(prototype).length === 0 &&
           actualNames.length === expectedNames.length &&
-          actualNames.every((name, index) => name === expectedNames[index]) &&
+          arrayEvery(actualNames, (name, index) => name === expectedNames[index]) &&
           constructor && !constructor.enumerable && hasOwn(constructor, 'value') &&
           isNativeObjectConstructor(constructor.value, prototype);
       }
       if (!plainPrototype) return false;
       const keys = reflectOwnKeys(consent);
-      if (keys.length !== 2 || keys.some(key => typeof key !== 'string')) return false;
+      if (keys.length !== 2 || arraySome(keys, key => typeof key !== 'string')) return false;
       const action = getOwnPropertyDescriptor(consent, 'action');
       const approved = getOwnPropertyDescriptor(consent, 'approved');
       return action && action.enumerable && hasOwn(action, 'value') && action.value === actionId &&
@@ -1100,7 +1276,7 @@
   }
 
   function requestAdaptation(actionId, consent) {
-    if (typeof actionId !== 'string' || !/^[a-z0-9][a-z0-9._-]{0,63}$/i.test(actionId)) {
+    if (typeof actionId !== 'string' || !regexpTest(/^[a-z0-9][a-z0-9._-]{0,63}$/i, actionId)) {
       return blocked('M24_ADAPTATION_INVALID', 'A specific bounded adaptation action ID is required.');
     }
     if (!hasSpecificConsent(actionId, consent)) {
@@ -1119,7 +1295,7 @@
 
   function getState() {
     return freeze({
-      version: 29,
+      version: 30,
       status: 'READ_ONLY_FAIL_CLOSED',
       compatibility: 'unknown',
       selection: selectionAvailability(),
@@ -1161,7 +1337,7 @@
   }
 
   const api = freezeObject({
-    version: 29,
+    version: 30,
     status: 'READ_ONLY_FAIL_CLOSED',
     assess,
     assessProject,
