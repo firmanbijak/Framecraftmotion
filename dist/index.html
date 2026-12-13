@@ -829,7 +829,7 @@ server
   }
 })(globalThis, function(root) {
   'use strict';
-  // M21 v46: pin native Error construction against post-load global replacement.
+  // M21 v47: prefer native Reflect.apply and avoid mutable call/bind bootstrap when available.
   let intrinsicErrorConstructor = null;
   function createM21Error(message) {
     if (typeof intrinsicErrorConstructor !== 'function') throw 'Native Error constructor is unavailable.';
@@ -846,33 +846,93 @@ server
     return !!descriptor && ownDescriptor(descriptor, 'value') !== undefined;
   }
 
-  // Bind a native source reader before inspecting Proxy-controlled global descriptors.
-  let intrinsicFunctionCall = null;
-  let intrinsicFunctionBind = null;
+  // Prefer native Reflect.apply for bootstrap; use native call/bind only as a checked fallback.
+  let intrinsicApply = null;
+  let intrinsicBoundCall = null;
   let intrinsicFunctionSource = null;
+  function directFunctionSource(candidate) {
+    try {
+      if (typeof candidate !== 'function') return null;
+      if (ownDescriptor(candidate, 'toString') !== undefined) return null;
+      return candidate.toString();
+    } catch (_) {
+      return null;
+    }
+  }
+  function directFunctionIdentity(candidate, expectedName, expectedLength) {
+    const nameDescriptor = ownDescriptor(candidate, 'name');
+    const lengthDescriptor = ownDescriptor(candidate, 'length');
+    return descriptorHasValue(nameDescriptor) &&
+      nameDescriptor.value === expectedName &&
+      descriptorHasValue(lengthDescriptor) &&
+      lengthDescriptor.value === expectedLength;
+  }
   try {
     const functionPrototype = Function.prototype;
     const toStringDescriptor = ownDescriptor(functionPrototype, 'toString');
-    const callDescriptor = ownDescriptor(functionPrototype, 'call');
-    const bindDescriptor = ownDescriptor(functionPrototype, 'bind');
     if (descriptorHasValue(toStringDescriptor) &&
-        typeof toStringDescriptor.value === 'function' &&
-        descriptorHasValue(callDescriptor) &&
-        typeof callDescriptor.value === 'function' &&
-        descriptorHasValue(bindDescriptor) &&
-        typeof bindDescriptor.value === 'function') {
+        typeof toStringDescriptor.value === 'function') {
       const toStringMethod = toStringDescriptor.value;
-      intrinsicFunctionCall = callDescriptor.value;
-      intrinsicFunctionBind = bindDescriptor.value;
-      const boundCall = callDescriptor.value.bind(toStringMethod);
-      const sourceReader = function(candidate) { return boundCall(candidate); };
-      if (sourceReader(toStringMethod) === 'function toString() { [native code] }' &&
-          sourceReader(callDescriptor.value) === 'function call() { [native code] }' &&
-          sourceReader(bindDescriptor.value) === 'function bind() { [native code] }') {
-        intrinsicFunctionSource = sourceReader;
+      const nativeToStringSource = 'function toString() { [native code] }';
+      const nativeApplySource = 'function apply() { [native code] }';
+      const nativeCallSource = 'function call() { [native code] }';
+      const nativeBindSource = 'function bind() { [native code] }';
+      if (directFunctionIdentity(toStringMethod, 'toString', 0) &&
+          directFunctionSource(toStringMethod) === nativeToStringSource) {
+        const reflectGlobalDescriptor = ownDescriptor(root, 'Reflect');
+        const reflectObject = reflectGlobalDescriptor &&
+          descriptorHasValue(reflectGlobalDescriptor) &&
+          reflectGlobalDescriptor.value &&
+          typeof reflectGlobalDescriptor.value === 'object'
+          ? reflectGlobalDescriptor.value
+          : null;
+        const reflectApplyDescriptor = reflectObject &&
+          ownDescriptor(reflectObject, 'apply');
+        const applyMethod = reflectApplyDescriptor && descriptorHasValue(reflectApplyDescriptor)
+          ? reflectApplyDescriptor.value
+          : null;
+        if (applyMethod &&
+            directFunctionIdentity(applyMethod, 'apply', 3) &&
+            directFunctionSource(applyMethod) === nativeApplySource) {
+          const sourceReader = function(candidate) {
+            return applyMethod(toStringMethod, candidate, []);
+          };
+          if (sourceReader(toStringMethod) === nativeToStringSource &&
+              sourceReader(applyMethod) === nativeApplySource) {
+            intrinsicApply = applyMethod;
+            intrinsicFunctionSource = sourceReader;
+          }
+        }
+        if (!intrinsicFunctionSource) {
+          const callDescriptor = ownDescriptor(functionPrototype, 'call');
+          const bindDescriptor = ownDescriptor(functionPrototype, 'bind');
+          const callMethod = callDescriptor && descriptorHasValue(callDescriptor)
+            ? callDescriptor.value
+            : null;
+          const bindMethod = bindDescriptor && descriptorHasValue(bindDescriptor)
+            ? bindDescriptor.value
+            : null;
+          if (callMethod && bindMethod &&
+              directFunctionIdentity(callMethod, 'call', 1) &&
+              directFunctionIdentity(bindMethod, 'bind', 1) &&
+              ownDescriptor(bindMethod, 'call') === undefined &&
+              directFunctionSource(callMethod) === nativeCallSource &&
+              directFunctionSource(bindMethod) === nativeBindSource) {
+            const boundCall = bindMethod.call(callMethod, toStringMethod);
+            const sourceReader = function(candidate) { return boundCall(candidate); };
+            if (sourceReader(toStringMethod) === nativeToStringSource &&
+                sourceReader(callMethod) === nativeCallSource &&
+                sourceReader(bindMethod) === nativeBindSource) {
+              intrinsicBoundCall = bindMethod.call(callMethod, callMethod);
+              intrinsicFunctionSource = sourceReader;
+            }
+          }
+        }
       }
     }
   } catch (_) {
+    intrinsicApply = null;
+    intrinsicBoundCall = null;
     intrinsicFunctionSource = null;
   }
 
@@ -909,20 +969,6 @@ server
     intrinsicErrorConstructor = null;
   }
 
-  let intrinsicBoundCall = null;
-  try {
-    if (nativeFunctionMatches(intrinsicFunctionCall, 'call', 1) &&
-        nativeFunctionMatches(intrinsicFunctionBind, 'bind', 1)) {
-      intrinsicBoundCall = intrinsicFunctionBind.call(
-        intrinsicFunctionCall,
-        intrinsicFunctionCall,
-        intrinsicFunctionCall
-      );
-    }
-  } catch (_) {
-    intrinsicBoundCall = null;
-  }
-
   const stringGlobalDescriptor = ownDescriptor(root, 'String');
   const stringConstructor = stringGlobalDescriptor && descriptorHasValue(stringGlobalDescriptor)
     ? stringGlobalDescriptor.value
@@ -950,16 +996,19 @@ server
   const intrinsicStringReplace = capturedStringMethod('replace', 'replace', 2);
 
   function callCaptured0(target, receiver) {
-    if (typeof intrinsicBoundCall !== 'function') throw createM21Error('Native Function.prototype.call/bind is unavailable.');
-    return intrinsicBoundCall(target, receiver);
+    if (typeof intrinsicApply === 'function') return intrinsicApply(target, receiver, []);
+    if (typeof intrinsicBoundCall === 'function') return intrinsicBoundCall(target, receiver);
+    throw createM21Error('Native invocation primitive is unavailable.');
   }
   function callCaptured1(target, receiver, arg1) {
-    if (typeof intrinsicBoundCall !== 'function') throw createM21Error('Native Function.prototype.call/bind is unavailable.');
-    return intrinsicBoundCall(target, receiver, arg1);
+    if (typeof intrinsicApply === 'function') return intrinsicApply(target, receiver, [arg1]);
+    if (typeof intrinsicBoundCall === 'function') return intrinsicBoundCall(target, receiver, arg1);
+    throw createM21Error('Native invocation primitive is unavailable.');
   }
   function callCaptured2(target, receiver, arg1, arg2) {
-    if (typeof intrinsicBoundCall !== 'function') throw createM21Error('Native Function.prototype.call/bind is unavailable.');
-    return intrinsicBoundCall(target, receiver, arg1, arg2);
+    if (typeof intrinsicApply === 'function') return intrinsicApply(target, receiver, [arg1, arg2]);
+    if (typeof intrinsicBoundCall === 'function') return intrinsicBoundCall(target, receiver, arg1, arg2);
+    throw createM21Error('Native invocation primitive is unavailable.');
   }
 
   // M21 v45: pin JSON.stringify so prompt data remains JSON-escaped after global replacement.
@@ -1148,7 +1197,6 @@ server
     return result;
   }
 
-  let intrinsicApply = null;
   let intrinsicOwnKeys = null;
   try {
     const reflectGlobalDescriptor = ownDescriptor(root, 'Reflect');
@@ -1160,10 +1208,11 @@ server
       : null;
     const reflectApplyDescriptor = reflectObject &&
       ownDescriptor(reflectObject, 'apply');
-    if (reflectApplyDescriptor &&
-        descriptorHasValue(reflectApplyDescriptor) &&
-        nativeFunctionMatches(reflectApplyDescriptor.value, 'apply', 3)) {
-      intrinsicApply = reflectApplyDescriptor.value;
+    if (!reflectApplyDescriptor ||
+        !descriptorHasValue(reflectApplyDescriptor) ||
+        reflectApplyDescriptor.value !== intrinsicApply ||
+        !nativeFunctionMatches(reflectApplyDescriptor.value, 'apply', 3)) {
+      intrinsicApply = null;
     }
     const reflectOwnKeysDescriptor = reflectObject &&
       ownDescriptor(reflectObject, 'ownKeys');
