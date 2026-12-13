@@ -369,9 +369,9 @@ test('engine/runtime labels reject markup, control characters and executable URL
 test('M24 state keeps NO NOSE REVIEW_REQUIRED and all unavailable boundaries explicit', () => {
   const { api } = load();
   const state = api.getState();
-  assert.equal(api.version, 11);
+  assert.equal(api.version, 12);
 
-  assert.equal(state.version, 11);
+  assert.equal(state.version, 12);
   assert.equal(state.status, 'READ_ONLY_FAIL_CLOSED');
   assert.equal(state.compatibility, 'unknown');
   assert.equal(state.selection.status, 'blocked');
@@ -598,4 +598,138 @@ test('M24 active scene lookup reads scene array entries through own data descrip
   assert.equal(result.status, 'unknown');
   assert.equal(result.items.length, 1);
   assert.equal(result.items[0].engine, null);
+});
+
+
+test('M24 reads global M20/M23 dependencies as own data values and publishes without invoking a host setter', () => {
+  const context = { FramecraftCharacterDNA: model };
+  vm.runInNewContext(librarySource, context, { filename: 'character-library.js' });
+
+  let modelGetterCalls = 0;
+  let libraryGetterCalls = 0;
+  let publicationSetterCalls = 0;
+  Object.defineProperty(context, 'FramecraftCharacterDNA', {
+    configurable: true,
+    enumerable: true,
+    get() {
+      modelGetterCalls++;
+      return model;
+    }
+  });
+  Object.defineProperty(context, 'FramecraftCharacterLibrary', {
+    configurable: true,
+    enumerable: true,
+    get() {
+      libraryGetterCalls++;
+      return { catalog() { return { reason: 'untrusted catalog' }; } };
+    }
+  });
+  Object.defineProperty(context, 'FramecraftCharacterCompatibility', {
+    configurable: true,
+    enumerable: true,
+    set() {
+      publicationSetterCalls++;
+    }
+  });
+
+  vm.runInNewContext(source, context, { filename: 'character-compatibility.js' });
+  const published = Object.getOwnPropertyDescriptor(context, 'FramecraftCharacterCompatibility');
+
+  assert.equal(modelGetterCalls, 0);
+  assert.equal(libraryGetterCalls, 0);
+  assert.equal(publicationSetterCalls, 0);
+  assert.equal(typeof published.value, 'object');
+  assert.equal(published.value.version, 12);
+  assert.equal(published.value.getState().selection.status, 'blocked');
+});
+
+test('M24 rejects accessor-backed M20 methods/status and M23 catalog without invoking getters', () => {
+  const referenceJSON = JSON.stringify(reference());
+  let normalizeCalls = 0;
+  let styleCalls = 0;
+  let compatibilityCalls = 0;
+  const accessorModel = { ...model };
+  Object.defineProperties(accessorModel, {
+    normalizeCharacterReference: {
+      enumerable: true,
+      configurable: true,
+      get() {
+        normalizeCalls++;
+        return model.normalizeCharacterReference;
+      }
+    },
+    normalizeStyleReference: {
+      enumerable: true,
+      configurable: true,
+      get() {
+        styleCalls++;
+        return model.normalizeStyleReference;
+      }
+    },
+    compatibility: {
+      enumerable: true,
+      configurable: true,
+      get() {
+        compatibilityCalls++;
+        return 'available';
+      }
+    }
+  });
+
+  const rejected = load(accessorModel).api.assess(
+    referenceJSON,
+    'livingtoon-classic@2',
+    'HTML5 Canvas 2D'
+  );
+  assert.equal(rejected.status, 'unknown');
+  assert.equal(rejected.identity, null);
+  assert.equal(rejected.evidence.m20Compatibility, 'unavailable');
+  assert.equal(normalizeCalls, 0);
+  assert.equal(styleCalls, 0);
+  assert.equal(compatibilityCalls, 0);
+
+  let resolverCalls = 0;
+  const resolverModel = { ...model };
+  Object.defineProperties(resolverModel, {
+    resolveProjectReference: {
+      enumerable: true,
+      configurable: true,
+      get() {
+        resolverCalls++;
+        return model.resolveProjectReference;
+      }
+    },
+    compatibility: {
+      enumerable: true,
+      configurable: true,
+      get() {
+        compatibilityCalls++;
+        return 'available';
+      }
+    }
+  });
+  const resolved = load(resolverModel).api.assess(
+    referenceJSON,
+    'livingtoon-classic@2',
+    'HTML5 Canvas 2D'
+  );
+  assert.equal(resolved.status, 'unknown');
+  assert.equal(resolved.evidence.referenceResolution, 'unavailable');
+  assert.equal(resolved.evidence.m20Compatibility, 'unavailable');
+  assert.equal(resolverCalls, 0);
+  assert.equal(compatibilityCalls, 0);
+
+  let catalogCalls = 0;
+  const accessorLibrary = {};
+  Object.defineProperty(accessorLibrary, 'catalog', {
+    enumerable: true,
+    configurable: true,
+    get() {
+      catalogCalls++;
+      return () => ({ reason: 'unexpected catalog' });
+    }
+  });
+  const availability = load(model, accessorLibrary).api.selectionAvailability();
+  assert.equal(availability.status, 'blocked');
+  assert.equal(catalogCalls, 0);
 });
