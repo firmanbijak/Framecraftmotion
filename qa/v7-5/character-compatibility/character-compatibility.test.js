@@ -1,6 +1,6 @@
 'use strict';
 
-// QA v54 — bootstrap Reflect.apply isolation and fail-closed result freezing.
+// QA v55 — native cross-realm Object.prototype descriptor admission.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -413,9 +413,9 @@ test('engine/runtime labels reject markup, control characters and executable URL
 test('M24 state keeps NO NOSE REVIEW_REQUIRED and all unavailable boundaries explicit', () => {
   const { api } = load();
   const state = api.getState();
-  assert.equal(api.version, 37);
+  assert.equal(api.version, 38);
 
-  assert.equal(state.version, 37);
+  assert.equal(state.version, 38);
   assert.equal(state.status, 'READ_ONLY_FAIL_CLOSED');
   assert.equal(state.compatibility, 'unknown');
   assert.equal(state.selection.status, 'blocked');
@@ -779,7 +779,7 @@ test('M24 reads global M20/M23 dependencies as own data values and publishes wit
   assert.equal(libraryGetterCalls, 0);
   assert.equal(publicationSetterCalls, 0);
   assert.equal(typeof published.value, 'object');
-  assert.equal(published.value.version, 37);
+  assert.equal(published.value.version, 38);
   assert.equal(published.value.getState().selection.status, 'blocked');
 });
 
@@ -2274,7 +2274,7 @@ test('M24 rejects a pre-load Reflect.apply replacement without self-authenticati
       'livingtoon-classic@2',
       'HTML5 Canvas 2D'
     );
-    assert.equal(api.version, 37);
+    assert.equal(api.version, 38);
     assert.equal(result.status, 'unknown');
     assert.equal(result.identity, null);
     assert.equal(result.evidence.referenceResolution, 'not-attempted');
@@ -2297,5 +2297,40 @@ test('M24 rejects a pre-load Reflect.apply replacement without self-authenticati
   } finally {
     const reflectObject = vm.runInContext('Reflect', context);
     Object.defineProperty(reflectObject, 'apply', originalDescriptor);
+  }
+});
+
+
+test('M24 rejects same-shape Object.prototype method and descriptor tampering', () => {
+  const cases = [
+    {
+      realm: 'current',
+      mutation: 'Object.prototype.toString = function toString() { return "spoofed"; };'
+    },
+    {
+      realm: 'foreign',
+      mutation: 'Object.prototype.toString = function toString() { return "spoofed"; };'
+    },
+    {
+      realm: 'foreign',
+      mutation: "Object.defineProperty(Object.prototype, 'toString', { enumerable: true });"
+    },
+    {
+      realm: 'foreign',
+      mutation: "Object.defineProperty(Object.prototype, '__proto__', { get: function get __proto__() { return null; } });"
+    }
+  ];
+
+  for (const entry of cases) {
+    const { api, context } = load();
+    const target = entry.realm === 'current' ? context : vm.createContext({});
+    vm.runInContext(entry.mutation, target);
+    const consent = vm.runInContext(
+      '({ action: "m24.test", approved: true })',
+      target
+    );
+    const result = api.requestAdaptation('m24.test', consent);
+    assert.equal(result.status, 'consent_required', entry.realm + ': ' + entry.mutation);
+    assert.equal(result.changed, false, entry.realm + ': ' + entry.mutation);
   }
 });

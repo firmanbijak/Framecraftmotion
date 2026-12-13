@@ -2,7 +2,7 @@
 
 ## Status
 
-**M24 v37 is a read-only, fail-closed assessment slice. Overall V7-5 remains HOLD / PARTIAL.** This PR is stacked on the latest V7-4 candidate branch commit `848ed895163972207e21ccb16acbd392fcc0f61a`. PR #79 remains OPEN / DRAFT / NOT MERGED; V7-5 was rebased onto that candidate without merging either PR.
+**M24 v38 is a read-only, fail-closed assessment slice. Overall V7-5 remains HOLD / PARTIAL.** This PR is stacked on the latest V7-4 candidate branch commit `848ed895163972207e21ccb16acbd392fcc0f61a`. PR #79 remains OPEN / DRAFT / NOT MERGED; V7-5 was rebased onto that candidate without merging either PR.
 
 ## Base synchronization
 
@@ -142,3 +142,12 @@ NO NOSE = `REVIEW_REQUIRED` · fail-closed · paid/provider OFF · no merge.
 - Runtime M20/M23 calls still require the independently admitted native `Reflect.apply`. If it is unavailable, M24 returns UNKNOWN / BLOCKED without calling the replacement. Result freezing falls back to a bounded local identity list, and admitted static `Object.keys` / `Reflect.ownKeys` plus the native `String` constructor are invoked directly so the fail-closed result itself remains safely frozen.
 - String display helpers return bounded safe defaults when runtime dispatch is unavailable; regex-backed diagnostic and engine validation is disabled in that state, and adaptation requests are rejected. No compatibility, selection, scene, batch, persistence or adaptation authority is inferred.
 - Added an isolated-VM regression with a same-name, same-arity pre-load `Reflect.apply` replacement. It verifies zero replacement calls, UNKNOWN assessment, frozen result/state objects, `REVIEW_REQUIRED`, and blocked adaptation. QA v54 contains 60 test declarations.
+
+
+## Descriptor-level cross-realm prototype validation — M24 v38
+
+- Extends the bounded Object.prototype check from property-name shape to every own property descriptor.
+- Data properties must retain native descriptor flags; built-in methods and accessor getter/setter functions must pass native source/name/arity admission. No accessor is invoked during inspection.
+- The same checks run against the captured local Object.prototype and foreign-realm prototypes, so post-load local poisoning, same-name userland method replacements, altered descriptor flags and replaced native accessors fail closed.
+- QA v55 adds current-realm and foreign-realm method-replacement cases, plus data-descriptor and accessor-descriptor tampering. The existing unmodified cross-realm consent case remains the positive control.
+- Source M24 v38; QA v55 (61 test declarations); assembler v94; dist v81. The seven-path PR envelope is unchanged.

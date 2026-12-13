@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v93)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v94)."""
 import argparse
 from pathlib import Path
 
@@ -31,6 +31,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # v91: M24 admits captured native validation intrinsics and uses bounded local Array helper loops.
 # v92: bound cross-realm Object.prototype name lists before sorting.
 # v93: bootstrap Reflect.apply admission through Function.prototype.call; keep fail-closed results frozen without it.
+# v94: validate native data/accessor descriptors on local and cross-realm Object.prototype.
 # v79: dispatch M02 lifecycle hooks via Reflect.apply without reading host-function apply accessors.
 # v75: revalidate complete canonical M20 character-reference and style-pair envelopes.
 # v70: reject invisible/bidirectional display controls in diagnostics and engine labels.
@@ -153,7 +154,7 @@ ORDER = (
     ("js/project-model.js", 9209),
     ("js/storage.js", 12095),
     ("js/character-library.js", 23844),
-    ("js/character-compatibility.js", 65822),
+    ("js/character-compatibility.js", 68144),
     ("src/index.html", 130),
 )
 

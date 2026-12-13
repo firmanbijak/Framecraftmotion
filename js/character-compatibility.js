@@ -437,11 +437,60 @@
 
   const MAX_PLAIN_OBJECT_PROTOTYPE_KEYS = 64;
 
-  // Cross-realm ordinary objects are accepted only when their prototype shape
-  // matches this realm's native Object.prototype. Bound both lists before the
-  // insertion sort so polluted/hostile prototypes cannot trigger quadratic work.
+  // Cross-realm built-ins are distinct function objects, so compare their
+  // native source/name/arity through the already trusted bootstrap dispatcher.
+  function nativePrototypeFunctionMatches(value, expected) {
+    if (typeof value !== 'function' || typeof expected !== 'function') return false;
+    try {
+      const expectedName = getOwnPropertyDescriptor(expected, 'name');
+      const expectedLength = getOwnPropertyDescriptor(expected, 'length');
+      if (!expectedName || !hasOwn(expectedName, 'value') ||
+          !expectedLength || !hasOwn(expectedLength, 'value')) return false;
+      const name = expectedName.value;
+      const length = expectedLength.value;
+      if (typeof name !== 'string' || !name ||
+          typeof length !== 'number' || length < 0 || length > 64 || length % 1 !== 0) return false;
+      return isNativeFunction(expected, name, length) &&
+        isNativeFunction(value, name, length) &&
+        bootstrapFunctionToString(value) === bootstrapFunctionToString(expected);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function nativePrototypeDescriptorMatches(actual, expected) {
+    if (!actual || !expected ||
+        actual.enumerable !== expected.enumerable ||
+        actual.configurable !== expected.configurable) return false;
+
+    const actualData = hasOwn(actual, 'value');
+    const expectedData = hasOwn(expected, 'value');
+    if (actualData !== expectedData) return false;
+    if (expectedData) {
+      if (actual.writable !== expected.writable) return false;
+      if (typeof expected.value === 'function') {
+        return nativePrototypeFunctionMatches(actual.value, expected.value);
+      }
+      return actual.value === expected.value;
+    }
+
+    if (expected.get === undefined) {
+      if (actual.get !== undefined) return false;
+    } else if (!nativePrototypeFunctionMatches(actual.get, expected.get)) {
+      return false;
+    }
+    if (expected.set === undefined) {
+      if (actual.set !== undefined) return false;
+    } else if (!nativePrototypeFunctionMatches(actual.set, expected.set)) {
+      return false;
+    }
+    return true;
+  }
+
+  // Name-only matching admits polluted built-ins with the same key set.
+  // Require each local/foreign own descriptor to retain the native shape.
   function matchesNativeObjectPrototype(prototype) {
-    if (prototype === nativeObjectPrototype || prototype === null) return true;
+    if (prototype === null) return true;
     if (!nativeObjectPrototype || !prototype || typeof prototype !== 'object') return false;
     if (getPrototypeOf(prototype) !== null) return false;
     if (getOwnPropertySymbols(prototype).length !== 0) return false;
@@ -456,6 +505,13 @@
     const sortedExpectedNames = arraySort(expectedNames);
     if (!arrayEvery(sortedActualNames, (name, index) => name === sortedExpectedNames[index])) {
       return false;
+    }
+
+    for (let index = 0; index < sortedExpectedNames.length; index++) {
+      const name = sortedExpectedNames[index];
+      const expected = getOwnPropertyDescriptor(nativeObjectPrototype, name);
+      const actual = getOwnPropertyDescriptor(prototype, name);
+      if (!nativePrototypeDescriptorMatches(actual, expected)) return false;
     }
 
     const constructor = getOwnPropertyDescriptor(prototype, 'constructor');
@@ -1527,7 +1583,7 @@
 
   function getState() {
     return freeze({
-      version: 37,
+      version: 38,
       status: 'READ_ONLY_FAIL_CLOSED',
       compatibility: 'unknown',
       selection: selectionAvailability(),
@@ -1569,7 +1625,7 @@
   }
 
   const api = freezeObject({
-    version: 37,
+    version: 38,
     status: 'READ_ONLY_FAIL_CLOSED',
     assess,
     assessProject,
