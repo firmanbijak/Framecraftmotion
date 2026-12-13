@@ -22,12 +22,14 @@
       fail('M20_UNAVAILABLE', 'Canonical M20 Character DNA contract is unavailable.');
     }
   }
-  function utf8ByteLength(value) {
+  function utf8ByteLength(value, maxBytes) {
     let total = 0;
     for (const character of value) {
       const point = character.codePointAt(0);
       // TextEncoder replaces unpaired surrogates with U+FFFD (three bytes); supplementary code points use four.
       total += point <= 0x7f ? 1 : point <= 0x7ff ? 2 : point <= 0xffff ? 3 : 4;
+      // Stop as soon as a defensive byte ceiling is crossed; do not scan an unbounded attacker-controlled tail.
+      if (Number.isSafeInteger(maxBytes) && total > maxBytes) return total;
     }
     return total;
   }
@@ -103,7 +105,7 @@
         fail('M20_NO_NOSE_INVALID', 'M20 NO NOSE result fields must be data properties.');
       }
       if (status.value !== 'REVIEW_REQUIRED' || typeof reason.value !== 'string' ||
-          !reason.value.trim() || utf8(reason.value).byteLength > 512) {
+          !reason.value.trim() || utf8ByteLength(reason.value, 512) > 512) {
         fail('M20_NO_NOSE_INVALID', 'M20 NO NOSE result must remain REVIEW_REQUIRED with a reason of at most 512 UTF-8 bytes.');
       }
     } catch (error) {
@@ -136,7 +138,7 @@
       // A future allow or status change requires explicit contract integration; never infer it here.
       if (allowed.value !== false || status.value !== 'authority-unavailable' ||
           typeof reason.value !== 'string' || !reason.value.trim() ||
-          utf8(reason.value).byteLength > 512) return unavailable;
+          utf8ByteLength(reason.value, 512) > 512) return unavailable;
       return Object.freeze({ allowed: false, reason: reason.value });
     } catch (_) {
       return unavailable;
@@ -153,7 +155,7 @@
   function parsePackage(raw) {
     requireM20();
     if (typeof raw !== 'string') fail('PACKAGE_INPUT_REQUIRED', 'Import requires the original package JSON text.');
-    if (utf8ByteLength(raw) > PACKAGE_MAX_BYTES) fail('PACKAGE_TOO_LARGE', 'Package exceeds the current defensive M20 byte ceiling.');
+    if (utf8ByteLength(raw, PACKAGE_MAX_BYTES) > PACKAGE_MAX_BYTES) fail('PACKAGE_TOO_LARGE', 'Package exceeds the current defensive M20 byte ceiling.');
     utf8(raw); // Verify the bounded encoder output before parsing.
     let envelope;
     try { envelope = JSON.parse(raw); }

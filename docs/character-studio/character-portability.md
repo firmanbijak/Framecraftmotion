@@ -1,6 +1,6 @@
 # V7-6 M25 Character Portability — bounded implementation slice
 
-Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v16 bounded UTF-8 buffer validation).
+Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v18 bounded UTF-8 preflight and report-allocation hardening).
 
 ## Baseline and implementation
 
@@ -145,3 +145,11 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 
 - UTF-8 preflight byte counting now assigns four bytes to supplementary-plane Unicode code points, matching the platform encoder; unpaired surrogates continue to match TextEncoder replacement behavior.
 - Added a regression that inspects and verifies a canonical package containing a four-byte character without weakening the defensive byte ceiling or no-write lifecycle boundary.
+
+
+## M25 v18 bounded UTF-8 preflight and report-allocation hardening
+
+- The defensive package-byte counter stops at the first byte beyond the configured ceiling instead of scanning the remainder of an oversized input.
+- M20 NO NOSE and authorization denial reasons are checked with the bounded code-point counter before any encoder allocation; oversized reports remain rejected/unavailable.
+- Added a regression using 1 MiB M20 report reasons to prove the inspector/preflight allocate only the two UTF-8 buffers needed for the bounded package and SHA-256 payload.
+- The defensive M20 byte ceiling remains `PROPOSED_NOT_RATIFIED`; all export, import-commit, dependency-resolution, persistence and lifecycle-write capabilities remain disabled.

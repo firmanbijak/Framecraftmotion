@@ -570,3 +570,43 @@ test('accepts supplementary Unicode code points with their four-byte UTF-8 lengt
   assert.equal(result.summary.name, 'Demo character 😀');
   assert.equal(result.writesPerformed, false);
 });
+
+test('bounds oversized M20 NO NOSE and authorization reasons without allocating extra UTF-8 buffers', async () => {
+  const NativeTextEncoder = globalThis.TextEncoder;
+  const hugeReason = 'x'.repeat(1024 * 1024);
+  let encoderCalls = 0;
+  class CountingTextEncoder {
+    encode(value) {
+      encoderCalls += 1;
+      return new NativeTextEncoder().encode(value);
+    }
+  }
+
+  const noNoseInspection = await withGlobal('TextEncoder', CountingTextEncoder, async () => {
+    const isolated = isolatedPortability(() => noNoseResult('REVIEW_REQUIRED', hugeReason));
+    return isolated.inspectPackage(validPackage());
+  }).then(
+    () => null,
+    error => error
+  );
+  assert.equal(noNoseInspection.code, 'M20_NO_NOSE_INVALID');
+  assert.equal(encoderCalls, 2, 'only the bounded package and digest payload should be encoded');
+
+  encoderCalls = 0;
+  const authorization = await withGlobal('TextEncoder', CountingTextEncoder, async () => {
+    const isolated = isolatedPortability(
+      isolatedNoNoseStatus,
+      () => Object.assign(Object.create(null), {
+        allowed: false, status: 'authority-unavailable', reason: hugeReason
+      })
+    );
+    return isolated.preflightImport(validPackage());
+  });
+  assert.equal(authorization.status, 'BLOCKED');
+  assert.ok(authorization.blockers.some(item =>
+    item.code === 'M20_AUTHORITY_UNAVAILABLE' &&
+    item.reason === 'M20 authorization report is unavailable or malformed.'
+  ));
+  assert.equal(authorization.writesPerformed, false);
+  assert.equal(encoderCalls, 2, 'oversized authorization reason must be bounded without a third encoder allocation');
+});
