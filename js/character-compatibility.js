@@ -1,7 +1,50 @@
 (function (root, factory) {
-  const api = factory(root.FramecraftCharacterDNA, root.FramecraftCharacterLibrary, root);
+  function readOwnGlobalData(key) {
+    try {
+      const descriptor = Object.getOwnPropertyDescriptor(root, key);
+      return descriptor && Object.hasOwn(descriptor, 'value') ? descriptor.value : undefined;
+    } catch (_) {
+      return undefined;
+    }
+  }
+
+  function publishOwnGlobalData(key, value) {
+    try {
+      const descriptor = Object.getOwnPropertyDescriptor(root, key);
+      if (!descriptor) {
+        Object.defineProperty(root, key, {
+          configurable: true,
+          enumerable: true,
+          writable: true,
+          value
+        });
+        return true;
+      }
+      if (Object.hasOwn(descriptor, 'value')) {
+        if (!descriptor.writable && !descriptor.configurable) return false;
+        Object.defineProperty(root, key, { value });
+        return true;
+      }
+      if (!descriptor.configurable) return false;
+      Object.defineProperty(root, key, {
+        configurable: true,
+        enumerable: descriptor.enumerable,
+        writable: true,
+        value
+      });
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  const api = factory(
+    readOwnGlobalData('FramecraftCharacterDNA'),
+    readOwnGlobalData('FramecraftCharacterLibrary'),
+    root
+  );
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
-  root.FramecraftCharacterCompatibility = api;
+  publishOwnGlobalData('FramecraftCharacterCompatibility', api);
 })(globalThis, function (model, library, root) {
   'use strict';
 
@@ -44,7 +87,8 @@
   function selectionAvailability() {
     let snapshot = null;
     try {
-      if (library && typeof library.catalog === 'function') snapshot = library.catalog(null);
+      const catalog = ownEnumerableDataValue(library, 'catalog');
+      if (typeof catalog === 'function') snapshot = catalog.call(library, null);
     } catch (_) {
       snapshot = null;
     }
@@ -66,23 +110,30 @@
   }
 
   function normalizeReference(raw) {
-    if (!model || typeof model.normalizeCharacterReference !== 'function') {
+    const normalize = ownEnumerableDataValue(model, 'normalizeCharacterReference');
+    if (typeof normalize !== 'function') {
       throw new Error('M20 Character DNA reference validator is unavailable.');
     }
     if (typeof raw !== 'string' || raw.length > 65536) {
       throw new Error('A bounded canonical M20 character-reference JSON string is required.');
     }
-    return model.normalizeCharacterReference(raw);
+    return normalize.call(model, raw);
   }
 
   function normalizeStyle(styleId) {
-    if (!model || typeof model.normalizeStyleReference !== 'function') {
+    const normalize = ownEnumerableDataValue(model, 'normalizeStyleReference');
+    if (typeof normalize !== 'function') {
       throw new Error('M20 Style reference validator is unavailable.');
     }
     if (typeof styleId !== 'string' || styleId.length > 64) {
       throw new Error('A canonical versioned Style ID is required.');
     }
-    return model.normalizeStyleReference(styleId);
+    return normalize.call(model, styleId);
+  }
+
+  function m20Compatibility() {
+    const value = ownEnumerableDataValue(model, 'compatibility');
+    return typeof value === 'string' && value ? value : 'unavailable';
   }
 
   function engineLabel(value) {
@@ -105,7 +156,7 @@
         engine: null,
         reasons: ['The character reference was rejected by the canonical M20 validator; no compatibility conclusion is possible.'],
         evidence: {
-          m20Compatibility: model && model.compatibility || 'unavailable',
+          m20Compatibility: m20Compatibility(),
           referenceResolution: 'not-attempted',
           librarySelection: 'blocked',
           noNoseStatus: 'REVIEW_REQUIRED'
@@ -122,8 +173,9 @@
     const engine = engineLabel(engineId);
     let resolution = null;
     try {
-      if (model && typeof model.resolveProjectReference === 'function') {
-        resolution = model.resolveProjectReference(reference);
+      const resolveProjectReference = ownEnumerableDataValue(model, 'resolveProjectReference');
+      if (typeof resolveProjectReference === 'function') {
+        resolution = resolveProjectReference.call(model, reference);
       }
     } catch (_) {
       resolution = null;
@@ -166,7 +218,7 @@
       engine,
       reasons,
       evidence: {
-        m20Compatibility: model && model.compatibility || 'unavailable',
+        m20Compatibility: m20Compatibility(),
         referenceResolution,
         librarySelection: 'blocked',
         noNoseStatus: 'REVIEW_REQUIRED'
@@ -175,7 +227,8 @@
   }
 
   function assessProject(projectJSON, styleId, engineId) {
-    if (!model || typeof model.normalizeProjectContract !== 'function') {
+    const normalizeProjectContract = ownEnumerableDataValue(model, 'normalizeProjectContract');
+    if (typeof normalizeProjectContract !== 'function') {
       return freeze({
         status: 'unknown',
         characterCount: 0,
@@ -189,7 +242,7 @@
       if (typeof projectJSON !== 'string' || projectJSON.length > 262144) {
         throw new Error('A bounded project JSON string is required.');
       }
-      contract = model.normalizeProjectContract(projectJSON);
+      contract = normalizeProjectContract.call(model, projectJSON);
     } catch (_) {
       return freeze({
         status: 'unknown',
@@ -619,7 +672,7 @@
 
   function getState() {
     return freeze({
-      version: 11,
+      version: 12,
       status: 'READ_ONLY_FAIL_CLOSED',
       compatibility: 'unknown',
       selection: selectionAvailability(),
@@ -661,7 +714,7 @@
   }
 
   const api = Object.freeze({
-    version: 11,
+    version: 12,
     status: 'READ_ONLY_FAIL_CLOSED',
     assess,
     assessProject,
