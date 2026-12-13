@@ -109,10 +109,12 @@ function inspectSourcePacks(root, entries) {
 function tokenizeJavaScript(source) {
   const tokens = [];
   let index = 0;
-  const regexMayStart = previous => !previous || [
-    '(', '{', '[', '=', ';', ':', ',', '!', '?', '=>',
-    'return', 'case', 'throw', '&&', '||', '??'
-  ].includes(previous.value);
+  let braceDepth = 0;
+  const regexMayStart = previous => !previous ||
+    (previous.type === 'identifier' && ['return', 'case', 'throw'].includes(previous.value)) ||
+    (previous.type === 'punctuator' && [
+      '(', '{', '[', '=', ';', ':', ',', '!', '?', '=>', '&&', '||', '??'
+    ].includes(previous.value));
 
   while (index < source.length) {
     const character = source[index];
@@ -166,7 +168,7 @@ function tokenizeJavaScript(source) {
         }
       }
       if (source[index] === quote) index += 1;
-      tokens.push({ type: 'string', value });
+      tokens.push({ type: 'string', value, braceDepth });
       continue;
     }
     if (character === String.fromCharCode(96)) {
@@ -185,27 +187,53 @@ function tokenizeJavaScript(source) {
       const start = index;
       index += 1;
       while (/[A-Za-z0-9_$]/.test(source[index] || '')) index += 1;
-      tokens.push({ type: 'identifier', value: source.slice(start, index) });
+      tokens.push({ type: 'identifier', value: source.slice(start, index), braceDepth });
       continue;
     }
     if (source.startsWith('...', index)) {
-      tokens.push({ type: 'punctuator', value: '...' });
+      tokens.push({ type: 'punctuator', value: '...', braceDepth });
       index += 3;
       continue;
     }
     if (source.startsWith('=>', index) || source.startsWith('&&', index) ||
         source.startsWith('||', index) || source.startsWith('??', index)) {
-      tokens.push({ type: 'punctuator', value: source.slice(index, index + 2) });
+      tokens.push({ type: 'punctuator', value: source.slice(index, index + 2), braceDepth });
       index += 2;
       continue;
     }
-    tokens.push({ type: 'punctuator', value: character });
+    if (character === '}') braceDepth = Math.max(0, braceDepth - 1);
+    tokens.push({ type: 'punctuator', value: character, braceDepth });
+    if (character === '{') braceDepth += 1;
     index += 1;
   }
   return tokens;
 }
 
+function hasPublicApiBinding(tokens) {
+  for (let index = 0; index < tokens.length; index += 1) {
+    const token = tokens[index];
+    const rootBinding = ['root', 'globalThis'].includes(token.value) &&
+      tokens[index + 1]?.value === '.' &&
+      tokens[index + 2]?.type === 'identifier' &&
+      tokens[index + 3]?.value === '=' &&
+      tokens[index + 4]?.value === 'api';
+    const moduleBinding = token.value === 'module' &&
+      tokens[index + 1]?.value === '.' &&
+      tokens[index + 2]?.value === 'exports' &&
+      tokens[index + 3]?.value === '=' &&
+      tokens[index + 4]?.value === 'api';
+    const exportsBinding = token.value === 'exports' &&
+      tokens[index + 1]?.value === '.' &&
+      tokens[index + 2]?.type === 'identifier' &&
+      tokens[index + 3]?.value === '=' &&
+      tokens[index + 4]?.value === 'api';
+    if ((rootBinding || moduleBinding || exportsBinding) && token.braceDepth <= 1) return true;
+  }
+  return false;
+}
+
 function findFrozenApiObject(tokens) {
+  if (!hasPublicApiBinding(tokens)) return -1;
   const starts = [];
   const isFreezeObject = index =>
     tokens[index]?.value === 'Object' &&
@@ -215,10 +243,15 @@ function findFrozenApiObject(tokens) {
     tokens[index + 4]?.value === '{';
 
   for (let index = 0; index < tokens.length; index += 1) {
-    if (tokens[index].value === 'return' && isFreezeObject(index + 1)) {
+    if (
+      tokens[index].value === 'return' &&
+      tokens[index].braceDepth === 1 &&
+      isFreezeObject(index + 1)
+    ) {
       starts.push(index + 5);
     } else if (
       ['const', 'let', 'var'].includes(tokens[index].value) &&
+      tokens[index].braceDepth <= 1 &&
       tokens[index + 1]?.value === 'api' &&
       tokens[index + 2]?.value === '=' &&
       isFreezeObject(index + 3)
@@ -365,6 +398,50 @@ function inspectModules(root, identity, entries, distribution, apiReports) {
   }));
 }
 
+function createM20ProbeAsset() {
+  return {
+    format: 'framecraft.character',
+    schemaVersion: 1,
+    id: 'char_v7_7_preflight_probe',
+    assetVersion: 1,
+    name: 'V7-7 in-memory contract probe',
+    sourceClass: 'personal',
+    owner: 'v7-7-preflight',
+    namespace: 'personal:v7-7-preflight',
+    license: { id: 'qa-fixture', version: '1', reference: 'qa-fixture:v1' },
+    dna: {
+      silhouette: 'Rounded head, compact torso, tapered limbs',
+      proportions: { headToBody: 3.2, torsoToLegs: 0.8, shoulderToHip: 1.1, armToTorso: 0.9 },
+      anatomy: {
+        hands: 'Hands with clear palm structure',
+        fingers: 'Five fingers per hand',
+        wrists: 'Continuous narrow wrists'
+      },
+      face: {
+        eyes: 'Large expressive eyes',
+        eyebrows: 'Soft curved brows',
+        mouth: 'Small expressive mouth',
+        expressionNotes: 'No additional facial protrusion'
+      },
+      clothingAccessories: ['Blue jacket', 'Simple boots'],
+      palette: ['#123456', '#ABCDEF'],
+      personality: 'Curious and thoughtful',
+      actingStyle: 'Eye-led gestures with deliberate holds',
+      poses: ['Neutral standing', 'Three-quarter turn'],
+      expressions: ['Calm', 'Surprised'],
+      references: []
+    },
+    rig: {
+      id: 'rig-2d-basic',
+      version: 1,
+      type: '2d articulated',
+      contractVersion: '2d-rig/1',
+      parameters: { arm_bend: 0.5, hand_mode: 'five-finger' }
+    },
+    dependencies: []
+  };
+}
+
 function inspectM20(root) {
   const file = path.join(root, 'js/character-model.js');
   if (!fs.existsSync(file)) return Object.freeze({ status: 'MISSING' });
@@ -380,12 +457,69 @@ function inspectM20(root) {
     'validateProjectContract', 'resolveProjectReference', 'noNoseStatus'
   ];
   const missing = required.filter(name => typeof model[name] !== 'function');
+  if (missing.length) {
+    return Object.freeze({
+      status: 'API_INCOMPLETE',
+      missing,
+      compatibility: model.compatibility,
+      limitsStatus: model.limitsStatus,
+      noNoseStatus: 'UNAVAILABLE',
+      noNoseReason: null,
+      noNoseStatusOk: false,
+      authorityStatus: 'UNVERIFIED'
+    });
+  }
+
+  let candidate;
+  try {
+    candidate = model.validate(JSON.stringify(createM20ProbeAsset()));
+  } catch (error) {
+    return Object.freeze({
+      status: 'PROBE_FAILED',
+      missing: [],
+      reason: String(error.message || error).slice(0, 220),
+      compatibility: model.compatibility,
+      limitsStatus: model.limitsStatus,
+      noNoseStatus: 'UNAVAILABLE',
+      noNoseReason: null,
+      noNoseStatusOk: false,
+      authorityStatus: 'UNVERIFIED'
+    });
+  }
+
+  let noNoseStatus = 'UNAVAILABLE';
+  let noNoseReason = null;
+  try {
+    const result = model.noNoseStatus(candidate);
+    if (result && typeof result.status === 'string') noNoseStatus = result.status;
+    if (result && typeof result.reason === 'string') noNoseReason = result.reason.slice(0, 220);
+  } catch (error) {
+    noNoseReason = String(error.message || error).slice(0, 220);
+  }
+
+  let authorityStatus = 'UNVERIFIED';
+  try {
+    const decisions = ['read', 'use', 'modify', 'revise', 'delete']
+      .map(action => model.authorize(candidate, action));
+    authorityStatus = decisions.every(result =>
+      result && result.allowed === false && result.status === 'authority-unavailable'
+    ) ? 'DENIED' : decisions.some(result => result && result.allowed === true)
+      ? 'UNEXPECTED_ALLOW'
+      : 'UNVERIFIED';
+  } catch {
+    authorityStatus = 'UNVERIFIED';
+  }
+
   return Object.freeze({
-    status: missing.length ? 'API_INCOMPLETE' : 'AVAILABLE',
-    missing,
+    status: 'AVAILABLE',
+    missing: [],
     compatibility: model.compatibility,
     limitsStatus: model.limitsStatus,
-    noNoseStatus: 'REVIEW_REQUIRED'
+    noNoseStatus,
+    noNoseReason,
+    noNoseStatusOk: noNoseStatus === 'REVIEW_REQUIRED' &&
+      typeof noNoseReason === 'string' && noNoseReason.length > 0,
+    authorityStatus
   });
 }
 
@@ -463,6 +597,12 @@ function createReport(root = ROOT) {
   if (!sourcePacks.ok) blockers.push('Assembler source-pack byte coverage is incomplete.');
   if (!assemblerParity.ok) blockers.push('Official assembler output does not match committed dist.');
   if (m20.status !== 'AVAILABLE') blockers.push('M20 public API is unavailable or incomplete.');
+  if (m20.noNoseStatus !== 'REVIEW_REQUIRED' || !m20.noNoseStatusOk) {
+    blockers.push('M20 NO NOSE method did not return an explicit REVIEW_REQUIRED result for the in-memory probe.');
+  }
+  if (m20.authorityStatus !== 'DENIED') {
+    blockers.push('M20 asset authority is not proven denied for every guarded action.');
+  }
   if (dependencyOrder.status !== 'MAPPED') blockers.push('Scans post-merge dependency/classic-script order map is not available.');
   for (const api of apiReports) {
     if (api.contractStatus === 'UNSPECIFIED') {
@@ -483,7 +623,9 @@ function createReport(root = ROOT) {
     journey,
     blockers: Object.freeze(blockers),
     safety: Object.freeze({
-      noNose: 'REVIEW_REQUIRED',
+      noNose: m20.noNoseStatus || 'UNAVAILABLE',
+      noNoseStatusOk: m20.noNoseStatusOk === true,
+      authorityStatus: m20.authorityStatus || 'UNVERIFIED',
       paidProvider: 'OFF',
       backendPayment: 'OFF',
       writesPerformed: false,
