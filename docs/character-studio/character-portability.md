@@ -1,6 +1,6 @@
 # V7-6 M25 Character Portability — bounded implementation slice
 
-Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v4 fail-closed runtime capability coverage).
+Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v7 exact NO NOSE response gate).
 
 ## Baseline and implementation
 
@@ -70,3 +70,10 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - A present Web Crypto `subtle.digest()` implementation that throws or rejects now produces the explicit `INTEGRITY_UNAVAILABLE` result; a missing UTF-8 encoder remains a separate `UTF8_ENCODER_UNAVAILABLE` condition.
 - Added a local negative-path fixture that makes SHA-256 reject and confirms import preflight returns `REJECTED` with `writesPerformed: false`.
 - This is local fail-closed error classification only. It adds no external provider, network access, export authority, import commit, or lifecycle capability.
+
+## M25 v7 exact NO NOSE review contract
+
+- Asset summaries accept only M20's exact plain-object response with data properties `status` and `reason`; extra/symbol/accessor/proxy fields are rejected.
+- The only accepted status is exactly `REVIEW_REQUIRED`, with a non-empty reason no longer than 512 UTF-8 bytes. `PASS`, lowercase variants, malformed responses, oversized reasons, and thrown verifiers fail closed.
+- The reported visual status is fixed to `REVIEW_REQUIRED`; M25 cannot promote or infer visual/rig acceptance from a verifier response.
+- Added isolated negative-path regressions for invalid statuses, accessors, proxy traps, oversized reasons, and verifier exceptions. No M20 source or authority behavior is changed.

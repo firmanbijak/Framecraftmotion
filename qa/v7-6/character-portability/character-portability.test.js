@@ -2,9 +2,28 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createHash, webcrypto } = require('node:crypto');
+const fs = require('node:fs');
+const vm = require('node:vm');
 if (!globalThis.crypto) globalThis.crypto = webcrypto;
 const dna = require('../../../js/character-model.js');
 const portability = require('../../../js/character-portability.js');
+const portabilitySource = fs.readFileSync(require.resolve('../../../js/character-portability.js'), 'utf8');
+function isolatedPortability(noNoseStatus) {
+  const sandbox = vm.createContext({
+    module: { exports: {} },
+    TextEncoder: globalThis.TextEncoder,
+    crypto: globalThis.crypto,
+    FramecraftCharacterDNA: Object.freeze({ ...dna, noNoseStatus })
+  });
+  vm.runInContext(portabilitySource, sandbox, { filename: 'js/character-portability.js' });
+  return sandbox.module.exports;
+}
+function noNoseResult(status, reason = 'Visual/rig review remains pending.') {
+  const result = Object.create(null);
+  result.status = status;
+  result.reason = reason;
+  return result;
+}
 function sampleAsset() {
   return {
     format: 'framecraft.character', schemaVersion: 1, id: 'char_demo_01',
@@ -85,9 +104,57 @@ test('inspects canonical package and verifies SHA-256 without claiming authority
   assert.equal(result.licenseAuthority, 'NOT_VERIFIED');
   assert.equal(result.dependencyResolution, 'NOT_RUN');
   assert.equal(result.visualAcceptance, 'REVIEW_REQUIRED');
+  assert.equal(result.summary.visualStatus, 'REVIEW_REQUIRED');
   assert.equal(result.summary.id, 'char_demo_01');
   assert.equal(result.writesPerformed, false);
 });
+test('rejects NO NOSE statuses other than exact REVIEW_REQUIRED', async () => {
+  for (const status of ['PASS', 'pass', 'review_required', '']) {
+    const isolated = isolatedPortability(() => noNoseResult(status));
+    const result = await isolated.preflightImport(validPackage());
+    assert.equal(result.status, 'REJECTED');
+    assert.equal(result.code, 'M20_NO_NOSE_INVALID');
+    assert.equal(result.writesPerformed, false);
+  }
+});
+test('rejects malformed, accessor, proxy and oversized NO NOSE results', async () => {
+  const malformed = isolatedPortability(() => Object.assign(noNoseResult('REVIEW_REQUIRED'), { extra: true }));
+  const malformedResult = await malformed.preflightImport(validPackage());
+  assert.equal(malformedResult.status, 'REJECTED');
+  assert.equal(malformedResult.code, 'M20_NO_NOSE_INVALID');
+  assert.equal(malformedResult.writesPerformed, false);
+
+  const accessor = isolatedPortability(() => {
+    const result = Object.create(null);
+    Object.defineProperty(result, 'status', { enumerable: true, get() { throw new Error('must not invoke getter'); } });
+    Object.defineProperty(result, 'reason', { enumerable: true, value: 'pending review' });
+    return result;
+  });
+  const accessorResult = await accessor.preflightImport(validPackage());
+  assert.equal(accessorResult.status, 'REJECTED');
+  assert.equal(accessorResult.code, 'M20_NO_NOSE_INVALID');
+
+  const proxy = isolatedPortability(() => new Proxy(Object.create(null), {
+    ownKeys() { throw new Error('proxy trap'); }
+  }));
+  const proxyResult = await proxy.preflightImport(validPackage());
+  assert.equal(proxyResult.status, 'REJECTED');
+  assert.equal(proxyResult.code, 'M20_NO_NOSE_INVALID');
+
+  const oversized = isolatedPortability(() => noNoseResult('REVIEW_REQUIRED', 'x'.repeat(513)));
+  const oversizedResult = await oversized.preflightImport(validPackage());
+  assert.equal(oversizedResult.status, 'REJECTED');
+  assert.equal(oversizedResult.code, 'M20_NO_NOSE_INVALID');
+  assert.equal(oversizedResult.writesPerformed, false);
+});
+test('rejects a throwing canonical M20 NO NOSE verifier', async () => {
+  const isolated = isolatedPortability(() => { throw new Error('simulated verifier failure'); });
+  const result = await isolated.preflightImport(validPackage());
+  assert.equal(result.status, 'REJECTED');
+  assert.equal(result.code, 'M20_NO_NOSE_UNAVAILABLE');
+  assert.equal(result.writesPerformed, false);
+});
+
 test('rejects duplicate-key and non-canonical package envelopes', async () => {
   const duplicate = validPackage().replace(
     '"format":"framecraft.character-package"',

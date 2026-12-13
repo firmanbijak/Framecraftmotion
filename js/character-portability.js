@@ -41,12 +41,37 @@
   function packagePayload(assetJson, dependencies) {
     return JSON.stringify({ format: PACKAGE_FORMAT, packageVersion: PACKAGE_VERSION, assetJson, dependencies });
   }
+  function noNoseReviewStatus(asset) {
+    let result;
+    try { result = dna.noNoseStatus(asset); }
+    catch (_) { fail('M20_NO_NOSE_UNAVAILABLE', 'Canonical M20 NO NOSE review result is unavailable.'); }
+    try {
+      if (!isPlainObject(result)) fail('M20_NO_NOSE_INVALID', 'M20 NO NOSE result must be a plain object.');
+      const keys = Reflect.ownKeys(result);
+      if (keys.length !== 2 || !keys.includes('status') || !keys.includes('reason')) {
+        fail('M20_NO_NOSE_INVALID', 'M20 NO NOSE result must contain exactly status and reason.');
+      }
+      const status = Object.getOwnPropertyDescriptor(result, 'status');
+      const reason = Object.getOwnPropertyDescriptor(result, 'reason');
+      if (!status || !Object.hasOwn(status, 'value') || !reason || !Object.hasOwn(reason, 'value')) {
+        fail('M20_NO_NOSE_INVALID', 'M20 NO NOSE result fields must be data properties.');
+      }
+      if (status.value !== 'REVIEW_REQUIRED' || typeof reason.value !== 'string' ||
+          !reason.value.trim() || utf8(reason.value).byteLength > 512) {
+        fail('M20_NO_NOSE_INVALID', 'M20 NO NOSE result must remain REVIEW_REQUIRED with a reason of at most 512 UTF-8 bytes.');
+      }
+    } catch (error) {
+      if (error && error.code === 'M20_NO_NOSE_INVALID') throw error;
+      fail('M20_NO_NOSE_INVALID', 'M20 NO NOSE result is malformed or unavailable.');
+    }
+    return 'REVIEW_REQUIRED';
+  }
   function assetSummary(asset) {
-    const visual = dna.noNoseStatus(asset);
+    const visualStatus = noNoseReviewStatus(asset);
     return Object.freeze({
       id: asset.id, assetVersion: asset.assetVersion, schemaVersion: asset.schemaVersion,
       sourceClass: asset.sourceClass, name: asset.name,
-      dependencyCount: asset.dependencies.length, visualStatus: visual.status
+      dependencyCount: asset.dependencies.length, visualStatus
     });
   }
   function parsePackage(raw) {
