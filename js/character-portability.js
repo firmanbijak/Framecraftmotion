@@ -204,7 +204,6 @@
     }
     return REFLECT_APPLY(REGEXP_TEST, expression, [value]);
   }
-  function ownDescriptor(value, key) {
   function nativeFunction(value, expectedName, expectedLength) {
     if (typeof value !== 'function' || typeof FUNCTION_TO_STRING !== 'function' ||
         typeof REFLECT_APPLY !== 'function' || ownDataValue(value, 'name') !== expectedName ||
@@ -214,6 +213,7 @@
     catch (_) { return false; }
     return typeof source === 'string' && regexTest(/^function\b[\s\S]*\{\s*\[native code\]\s*\}$/, source);
   }
+  function ownDescriptor(value, key) {
     if (typeof OBJECT_GET_OWN_PROPERTY_DESCRIPTOR !== 'function') return null;
     return OBJECT_GET_OWN_PROPERTY_DESCRIPTOR(value, key);
   }
