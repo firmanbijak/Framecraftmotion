@@ -99,7 +99,7 @@ ORDER = (
     ("js/style-gallery.js", 22350),
     ("js/style-media.js", 100100),
     ("js/style-gallery.js", 0),
-    ("js/style-media.js", 92113),
+    ("js/style-media.js", 92189),
     ("js/style-gallery.js", 39163),
     ("js/device-audit.js", 6796),
     ("js/project-flow.js", 8625),

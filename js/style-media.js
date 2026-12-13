@@ -187,3 +187,4 @@ const cinematicCover="data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAU
  }
  window.FramecraftMediaIntake={mount,open,close,invalidate,requestAnalysis};
 })();
+// SS5-40 v8: Saturn demo is visual-only; no audio controller is installed.
