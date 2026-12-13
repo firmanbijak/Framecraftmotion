@@ -1604,3 +1604,64 @@ test('M22 rejects oversized M20 response envelopes before reading property descr
     Object.getOwnPropertyDescriptor = originalDescriptor;
   }
 });
+
+test('M22 reads compatibility and limits diagnostics only from bounded own data tokens', function () {
+  let compatibilityGetterReads = 0;
+  let limitsGetterReads = 0;
+  let coercionCalls = 0;
+  const accessorModel = Object.assign({}, DNA);
+  Object.defineProperty(accessorModel, 'compatibility', {
+    configurable: true,
+    enumerable: true,
+    get: function () {
+      compatibilityGetterReads++;
+      return 'compatible';
+    }
+  });
+  Object.defineProperty(accessorModel, 'limitsStatus', {
+    configurable: true,
+    enumerable: true,
+    get: function () {
+      limitsGetterReads++;
+      return 'RATIFIED';
+    }
+  });
+
+  const accessorController = Preview.createController({ model: accessorModel });
+  const accessorResult = accessorController.setCandidate(candidate());
+  assert.equal(accessorResult.ok, true);
+  const accessorDiagnostics = accessorResult.state.readiness.diagnostics;
+  const compatibility = accessorDiagnostics.find(function (item) {
+    return item.label === 'M20 rig compatibility';
+  });
+  const limits = accessorDiagnostics.find(function (item) {
+    return item.label === 'M20 resource limits';
+  });
+  assert.equal(compatibility.status, 'UNAVAILABLE');
+  assert.match(compatibility.detail, /M20\.compatibility=unavailable/);
+  assert.equal(limits.status, 'UNKNOWN');
+  assert.equal(compatibilityGetterReads, 0);
+  assert.equal(limitsGetterReads, 0);
+  accessorController.close();
+
+  const coercionModel = Object.assign({}, DNA);
+  Object.defineProperty(coercionModel, 'limitsStatus', {
+    configurable: true,
+    enumerable: true,
+    value: {
+      toString: function () {
+        coercionCalls++;
+        throw new Error('untrusted diagnostic coercion must not run');
+      }
+    }
+  });
+  const coercionController = Preview.createController({ model: coercionModel });
+  const coercionResult = coercionController.setCandidate(candidate());
+  assert.equal(coercionResult.ok, true);
+  const coercionLimits = coercionResult.state.readiness.diagnostics.find(function (item) {
+    return item.label === 'M20 resource limits';
+  });
+  assert.equal(coercionLimits.status, 'UNKNOWN');
+  assert.equal(coercionCalls, 0);
+  coercionController.close();
+});
