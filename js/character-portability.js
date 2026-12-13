@@ -7,22 +7,31 @@
   const PACKAGE_FORMAT = 'framecraft.character-package';
   const PACKAGE_VERSION = 1;
   // Defensive parser ceiling only. M20 labels its numeric limits PROPOSED_NOT_RATIFIED.
-  // Read optional metadata as own data only; accessors and proxy traps never run.
+  // Snapshot M20 members as own data; accessor getters are never invoked.
+  // Proxy descriptor traps may run, but ownDataValue contains failures as unavailable.
+  const M20_FORMAT = ownDataValue(dna, 'format');
+  const M20_PARSE = ownDataValue(dna, 'parse');
+  const M20_SERIALIZE = ownDataValue(dna, 'serialize');
+  const M20_AUTHORIZE = ownDataValue(dna, 'authorize');
+  const M20_NO_NOSE_STATUS = ownDataValue(dna, 'noNoseStatus');
   const M20_LIMITS = ownDataValue(dna, 'limits');
+  const M20_LIMITS_STATUS = ownDataValue(dna, 'limitsStatus');
   const M20_RAW_BYTES = ownDataValue(M20_LIMITS, 'rawBytes');
-  const PACKAGE_MAX_BYTES = Number.isSafeInteger(M20_RAW_BYTES) && M20_RAW_BYTES > 0 ? M20_RAW_BYTES : 262144;
+  const M20_AVAILABLE = M20_FORMAT === 'framecraft.character' &&
+    typeof M20_PARSE === 'function' && typeof M20_SERIALIZE === 'function' &&
+    typeof M20_AUTHORIZE === 'function' && typeof M20_NO_NOSE_STATUS === 'function';
+  const PACKAGE_MAX_BYTES = M20_AVAILABLE && Number.isSafeInteger(M20_RAW_BYTES) && M20_RAW_BYTES > 0
+    ? M20_RAW_BYTES : 262144;
   const BASELINE = Object.freeze({
-    M20: 'present', M21: 'not-in-develop', M22: 'not-in-develop',
+    M20: M20_AVAILABLE ? 'present' : 'unavailable', M21: 'not-in-develop', M22: 'not-in-develop',
     M23: 'not-in-develop', M24: 'not-in-develop',
     M02: 'present-not-mutated', M03: 'present-character-transaction-unavailable',
     M09: 'present-not-used-for-binary-transfer', M10: 'present-not-mutated'
   });
   function fail(code, message) { const error = new Error(message); error.code = code; throw error; }
   function requireM20() {
-    if (!dna || dna.format !== 'framecraft.character' || typeof dna.parse !== 'function' ||
-        typeof dna.serialize !== 'function' || typeof dna.authorize !== 'function' ||
-        typeof dna.noNoseStatus !== 'function') {
-      fail('M20_UNAVAILABLE', 'Canonical M20 Character DNA contract is unavailable.');
+    if (!M20_AVAILABLE) {
+      fail('M20_UNAVAILABLE', 'Canonical M20 Character DNA contract is unavailable or malformed.');
     }
   }
   function utf8ByteLength(value, maxBytes) {
@@ -109,7 +118,7 @@
   }
   function noNoseReviewStatus(asset) {
     let result;
-    try { result = dna.noNoseStatus(asset); }
+    try { result = Reflect.apply(M20_NO_NOSE_STATUS, dna, [asset]); }
     catch (_) { fail('M20_NO_NOSE_UNAVAILABLE', 'Canonical M20 NO NOSE review result is unavailable.'); }
     try {
       if (!isPlainObject(result)) fail('M20_NO_NOSE_INVALID', 'M20 NO NOSE result must be a plain object.');
@@ -139,7 +148,7 @@
       reason: 'M20 authorization report is unavailable or malformed.'
     });
     let result;
-    try { result = dna.authorize(asset, action); }
+    try { result = Reflect.apply(M20_AUTHORIZE, dna, [asset, action]); }
     catch (_) { return unavailable; }
     try {
       if (!isPlainObject(result)) return unavailable;
@@ -192,10 +201,10 @@
     // Re-serialization rejects duplicate keys, unsafe extra fields and alternate encodings.
     if (JSON.stringify(envelope) !== raw) fail('PACKAGE_NOT_CANONICAL', 'Package envelope must use canonical JSON encoding.');
     let asset;
-    try { asset = dna.parse(envelope.assetJson); }
+    try { asset = Reflect.apply(M20_PARSE, dna, [envelope.assetJson]); }
     catch (_) { fail('PACKAGE_ASSET_INVALID', 'M20 rejected the package asset.'); }
     let canonicalAsset;
-    try { canonicalAsset = dna.serialize(asset); }
+    try { canonicalAsset = Reflect.apply(M20_SERIALIZE, dna, [asset]); }
     catch (_) { fail('PACKAGE_ASSET_INVALID', 'M20 could not canonicalize the package asset.'); }
     if (canonicalAsset !== envelope.assetJson) fail('PACKAGE_ASSET_NOT_CANONICAL', 'Embedded DNA must match canonical M20 serialization.');
     if (JSON.stringify(envelope.dependencies) !== JSON.stringify(asset.dependencies)) {
@@ -294,7 +303,7 @@
       if (utf8ByteLength(assetJson, PACKAGE_MAX_BYTES) > PACKAGE_MAX_BYTES) {
         fail('PACKAGE_TOO_LARGE', 'Character DNA exceeds the current defensive M20 byte ceiling.');
       }
-      const asset = dna.parse(assetJson);
+      const asset = Reflect.apply(M20_PARSE, dna, [assetJson]);
       const authorization = authorizationDecision(asset, 'read');
       const blockers = [];
       if (!authorization.allowed) {
@@ -358,14 +367,15 @@
     });
   }
   function status() {
-    const limitsStatus = ownDataValue(dna, 'limitsStatus');
+    const limitsStatus = M20_AVAILABLE && typeof M20_LIMITS_STATUS === 'string' && M20_LIMITS_STATUS
+      ? M20_LIMITS_STATUS : 'UNKNOWN';
     return Object.freeze({
       status: 'INSPECTION_ONLY', packageFormat: PACKAGE_FORMAT, packageVersion: PACKAGE_VERSION,
       capabilities: Object.freeze({
         inspectPackage: true, preflightImport: true, exportPackage: false,
         commitImport: false, revise: false, duplicate: false, archive: false, restore: false
       }),
-      integrations: BASELINE, limitsStatus: typeof limitsStatus === 'string' && limitsStatus ? limitsStatus : 'UNKNOWN',
+      integrations: BASELINE, limitsStatus,
       blockers: Object.freeze([
         blocker('M20_AUTHORITY_UNAVAILABLE', 'M20', 'Current M20 authorize() denies read/use/modify/revise/delete.'),
         blocker('M21_NOT_IN_BASE', 'M21', 'Character Studio revision workflow is not merged into develop.'),

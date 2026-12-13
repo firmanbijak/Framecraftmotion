@@ -193,7 +193,15 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 
 ## M25 v25 M20 metadata descriptor boundary
 
-- The defensive package-byte ceiling now reads `M20.limits.rawBytes` only through own data-property descriptors. An accessor or failing proxy descriptor cannot execute while the portability module initializes; malformed/missing metadata uses the existing defensive 262,144-byte fallback.
+- The defensive package-byte ceiling reads `M20.limits.rawBytes` only through own data-property descriptors. Accessor getters are not invoked; exceptions from Proxy descriptor traps are contained. Malformed/missing metadata uses the existing defensive 262,144-byte fallback.
 - `status()` reads `M20.limitsStatus` through the same data-only boundary and reports `UNKNOWN` when metadata is missing or hostile, instead of invoking an accessor or leaking a proxy exception.
 - Regression coverage proves accessor getters are not invoked, descriptor traps are contained, the fallback ceiling still rejects oversized input, and the canonical `PROPOSED_NOT_RATIFIED` status is preserved.
 - This is metadata-read hardening only. It does not ratify M20 limits, grant authority, enable package export/import, or change any lifecycle-write capability.
+
+
+## M25 v26 M20 contract-member descriptor boundary
+
+- The portability module snapshots `format`, `parse`, `serialize`, `authorize` and `noNoseStatus` only from own data-property descriptors. Accessor getters are never invoked; exceptions from Proxy descriptor traps are contained and make the M20 contract unavailable.
+- All later M20 method calls use the captured function references rather than dynamically reading `dna.*` properties. A missing or malformed contract returns a bounded `M20_UNAVAILABLE` rejection for import/export and performs no writes.
+- `status().integrations.M20` now reports `unavailable` when the required contract is incomplete; `limitsStatus` becomes `UNKNOWN` and the parser uses its defensive fallback ceiling.
+- This is dependency-boundary hardening only. M20 authority remains deny-only; export, import commit, dependency resolution, persistence and lifecycle writes remain disabled. NO NOSE remains `REVIEW_REQUIRED`.

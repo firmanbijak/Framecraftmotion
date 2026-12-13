@@ -832,3 +832,63 @@ test('reads optional M20 limit metadata without invoking accessors or proxy trap
   assert.equal(proxyAPI.status().limitsStatus, 'UNKNOWN');
   assert.equal(descriptorTrapCalls, 2);
 });
+
+test('requires own data-property M20 methods without invoking accessors or proxy getters', async () => {
+  function load(contract) {
+    const sandbox = vm.createContext({
+      module: { exports: {} },
+      TextEncoder: globalThis.TextEncoder,
+      Uint8Array: globalThis.Uint8Array,
+      ArrayBuffer: globalThis.ArrayBuffer,
+      crypto: globalThis.crypto,
+      FramecraftCharacterDNA: contract
+    });
+    vm.runInContext(portabilitySource, sandbox, { filename: 'js/character-portability.js' });
+    return sandbox.module.exports;
+  }
+
+  let getterCalls = 0;
+  const accessorDNA = Object.assign(Object.create(null), dna);
+  for (const key of ['format', 'parse', 'serialize', 'authorize', 'noNoseStatus']) {
+    Object.defineProperty(accessorDNA, key, {
+      enumerable: true,
+      configurable: true,
+      get() {
+        getterCalls += 1;
+        throw new Error('M20 contract getter must not execute: ' + key);
+      }
+    });
+  }
+  const accessorAPI = load(accessorDNA);
+  const accessorStatus = accessorAPI.status();
+  assert.equal(accessorStatus.integrations.M20, 'unavailable');
+  assert.equal(accessorStatus.limitsStatus, 'UNKNOWN');
+  const accessorImport = await accessorAPI.preflightImport(validPackage());
+  assert.equal(accessorImport.status, 'REJECTED');
+  assert.equal(accessorImport.code, 'M20_UNAVAILABLE');
+  assert.equal(accessorImport.writesPerformed, false);
+  const accessorExport = accessorAPI.exportPackage('{}');
+  assert.equal(accessorExport.status, 'REJECTED');
+  assert.equal(accessorExport.code, 'M20_UNAVAILABLE');
+  assert.equal(accessorExport.writesPerformed, false);
+  assert.equal(getterCalls, 0);
+
+  let descriptorTrapCalls = 0;
+  const proxyDNA = new Proxy(Object.assign(Object.create(null), dna), {
+    getOwnPropertyDescriptor(target, key) {
+      if (['format', 'parse', 'serialize', 'authorize', 'noNoseStatus'].includes(key)) {
+        descriptorTrapCalls += 1;
+        throw new Error('M20 contract descriptor failure must be contained');
+      }
+      return Reflect.getOwnPropertyDescriptor(target, key);
+    }
+  });
+  const proxyAPI = load(proxyDNA);
+  assert.equal(proxyAPI.status().integrations.M20, 'unavailable');
+  assert.equal(proxyAPI.status().limitsStatus, 'UNKNOWN');
+  const proxyImport = await proxyAPI.preflightImport(validPackage());
+  assert.equal(proxyImport.status, 'REJECTED');
+  assert.equal(proxyImport.code, 'M20_UNAVAILABLE');
+  assert.equal(proxyImport.writesPerformed, false);
+  assert.equal(descriptorTrapCalls, 5);
+});
