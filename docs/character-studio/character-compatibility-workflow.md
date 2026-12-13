@@ -231,3 +231,10 @@ NO NOSE = `REVIEW_REQUIRED` · fail-closed · paid/provider OFF · no merge.
 - All other `Object.prototype` names and descriptors remain subject to strict local/cross-realm validation. Data-valued `toJSON`, setters, enumerable or non-configurable accessors, symbols, and other prototype drift remain rejected.
 - QA v66 retains the paired `Array.prototype` / `Object.prototype` accessor regression and requires zero getter/function calls while the canonical pinned identity remains inspectable.
 - Production M24 v46; QA v66 (**69 test declarations**); assembler v102; distribution v89.
+
+
+## QA v67 — inherited JSON conversion descriptor boundary
+
+- Added a negative descriptor matrix for `Object.prototype.toJSON`: data-valued function, enumerable getter, non-configurable getter, getter/setter pair, and setter-only accessor. Each case must fail closed before invoking a getter, setter, or returned conversion function.
+- Added a positive `Array.prototype.toJSON` data-function regression. M24's array snapshot path must continue reading own descriptors only and must not dispatch inherited conversion hooks.
+- Production remains M24 v46; QA v67 (**71 test declarations**); documentation v54. Assembler v102 and distribution v89 remain unchanged because no production source changed.
