@@ -1,6 +1,6 @@
 # V7-6 M25 Character Portability — bounded implementation slice
 
-Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v60 admits only the native digest-byte decoder).
+Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v61 derives digest decoding from the validated native typed-array prototype; lifecycle writes remain disabled).
 
 ## Baseline and implementation
 
@@ -513,3 +513,12 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - The previous fixture modified the same typed-array prototype used by Node's native TextEncoder; the encoder implementation could consult the replaced getter while producing its result, so the test did not isolate M25's own captured-getter path.
 - The regression now precomputes a genuine UTF-8 byte view before poisoning and supplies it through a test encoder in an isolated M25 instance. After initialization it replaces the captured encoder method and the typed-array brand/byte-length getters; M25 must continue using the captured functions and the replacement callbacks must remain uninvoked.
 - The fixture still requires integrity VERIFIED, authority-blocked preflight, and writesPerformed false. This is QA-only: no runtime capability, authorization policy, or write path changes.
+
+
+## M25 v61 prototype-derived digest decoder
+
+- M25 no longer invokes the captured global `Uint8Array` binding for SHA-256 digest decoding. It reads the own data-property `constructor` from the captured typed-array prototype and requires the constructor's own `prototype` to point back to that exact object.
+- The prototype-derived constructor must pass the captured native-function admission checks for the expected `Uint8Array` name, arity and native source. Missing, accessor-backed, custom or non-native constructor paths fail closed as `INTEGRITY_UNAVAILABLE`.
+- A forged global `Uint8Array` alias that points at the genuine native prototype is ignored: the genuine constructor stored on that prototype is used, so attacker-controlled alias code is never invoked and a forged all-zero digest is rejected as an integrity mismatch.
+- Regression coverage also supplies a custom typed-array prototype constructor and an accessor-backed constructor; neither is invoked and the accessor is never read.
+- This changes only digest-byte decoder admission. It grants no owner/license authority and enables no export, import commit, dependency resolution, persistence or lifecycle writes. NO NOSE remains `REVIEW_REQUIRED`; paid/provider/backend/payment remain OFF.
