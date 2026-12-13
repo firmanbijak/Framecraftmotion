@@ -54,6 +54,90 @@ gallery.querySelector('.sf-detail').insertAdjacentHTML('beforeend',`
    <button type="button" disabled>Hapus</button>
   </div>
  </div>`);
+
+// SS7 — personal-style JSON portability, deliberately fail-closed without owned records/registries.
+const ss7JsonGroup=document.createElement('div');
+ss7JsonGroup.setAttribute('role','group');
+ss7JsonGroup.setAttribute('aria-label','Portabilitas JSON gaya personal');
+const ss7JsonNotice=document.createElement('p');
+ss7JsonNotice.id='sfJsonNotice';
+ss7JsonNotice.className='note';
+ss7JsonNotice.textContent='Download JSON dinonaktifkan: sumber record personal milik pengguna dan layanan akun otoritatif belum tersedia. Template Founder/bawaan dan kandidat SS3 tidak diekspor sebagai gaya personal. Impor hanya menjalankan preflight lokal; tidak ada penyimpanan atau same-ID overwrite.';
+const ss7JsonControls=document.createElement('div');
+ss7JsonControls.className='ss3-actions';
+const ss7ExportButton=document.createElement('button');
+ss7ExportButton.id='sfJsonExport';
+ss7ExportButton.type='button';
+ss7ExportButton.textContent='Download JSON';
+ss7ExportButton.disabled=true;
+ss7ExportButton.setAttribute('aria-describedby','sfJsonNotice');
+const ss7ChooseButton=document.createElement('button');
+ss7ChooseButton.id='sfJsonChoose';
+ss7ChooseButton.type='button';
+ss7ChooseButton.textContent='Pilih file JSON';
+const ss7FileInput=document.createElement('input');
+ss7FileInput.id='sfJsonFile';
+ss7FileInput.type='file';
+ss7FileInput.accept='.json,application/json';
+ss7FileInput.hidden=true;
+ss7FileInput.setAttribute('aria-label','Pilih satu file JSON untuk validasi lokal');
+const ss7JsonStatus=document.createElement('p');
+ss7JsonStatus.id='sfJsonStatus';
+ss7JsonStatus.className='note';
+ss7JsonStatus.setAttribute('aria-live','polite');
+ss7JsonStatus.textContent='Belum ada file dipilih. Pilih file secara eksplisit untuk preflight lokal; hasil tidak akan diimpor/disimpan.';
+ss7JsonControls.append(ss7ExportButton,ss7ChooseButton,ss7FileInput);
+ss7JsonGroup.append(ss7JsonNotice,ss7JsonControls,ss7JsonStatus);
+gallery.querySelector('.sf-detail').append(ss7JsonGroup);
+let ss7ImportEpoch=0;
+ss7ChooseButton.addEventListener('click',()=>{if(!gallery.hidden)ss7FileInput.click();});
+ss7FileInput.addEventListener('cancel',()=>{
+ ss7ImportEpoch++;
+ ss7FileInput.value='';
+ ss7JsonStatus.textContent='Pemilihan file dibatalkan. Tidak ada gaya, proyek, kuota, atau penyimpanan yang berubah.';
+});
+ss7FileInput.addEventListener('change',async()=>{
+ const epoch=++ss7ImportEpoch;
+ const file=ss7FileInput.files&&ss7FileInput.files[0];
+ if(!file){ss7JsonStatus.textContent='Tidak ada file dipilih. Tidak ada perubahan.';return;}
+ try{
+  if(!/\.json$/i.test(file.name))throw Error('Pilih file dengan ekstensi .json.');
+  if(!Number.isSafeInteger(file.size)||file.size<1||file.size>327680)throw Error('Ukuran file harus 1–327.680 byte sesuai batas raw M02 v3.');
+  if(typeof file.arrayBuffer!=='function')throw Error('Pembacaan file terbatas tidak tersedia di browser ini.');
+  const buffer=await file.arrayBuffer();
+  if(epoch!==ss7ImportEpoch||gallery.hidden)return;
+  const bytes=new Uint8Array(buffer);
+  if(bytes.byteLength!==file.size)throw Error('Ukuran byte hasil baca tidak cocok dengan metadata file.');
+  if(bytes.length>=3&&bytes[0]===0xef&&bytes[1]===0xbb&&bytes[2]===0xbf)throw Error('UTF-8 BOM tidak diizinkan; pilih raw UTF-8 JSON.');
+  let raw;
+  try{raw=new TextDecoder('utf-8',{fatal:true}).decode(bytes);}catch(_){throw Error('File bukan UTF-8 valid.');}
+  const trimmed=raw.trim();
+  if(!trimmed||trimmed[0]!=='{'||trimmed[trimmed.length-1]!=='}')throw Error('File harus satu raw JSON object tanpa Markdown fence, wrapper, atau trailing prose.');
+  const parser=createStyleStudioModel({patterns:[]});
+  parser.parse(raw);
+  if(epoch!==ss7ImportEpoch||gallery.hidden)return;
+  ss7JsonStatus.textContent='Validasi lokal saja — belum diimpor/disimpan. M02 v3 memeriksa struktur; NO NOSE visual review dan preview tidak dijalankan. Kode demo tetap inert.';
+ }catch(error){
+  if(epoch!==ss7ImportEpoch||gallery.hidden)return;
+  const reason=String(error&&error.message||'validasi gagal').replace(/[\u0000-\u001f\u007f]/g,' ').replace(/\s+/g,' ').slice(0,200);
+  if(/unsupported background pattern/i.test(reason)){
+   ss7JsonStatus.textContent='BLOCKED — registry background pattern produksi kosong/tidak tersedia. File tidak dapat dinyatakan valid; tidak diimpor/disimpan dan data lama tetap utuh.';
+  }else if(/unknown\/unregistered SFX id/i.test(reason)){
+   ss7JsonStatus.textContent='BLOCKED — registry SFX produksi M11 kosong/fail-closed. File tidak diimpor/disimpan dan data lama tetap utuh.';
+  }else{
+   ss7JsonStatus.textContent='File ditolak oleh preflight M02 v3: '+reason+'. Tidak diimpor/disimpan; data lama tetap utuh.';
+  }
+ }finally{
+  if(epoch===ss7ImportEpoch)ss7FileInput.value='';
+ }
+});
+const ss7CloseGallery=closeStyleGallery;
+closeStyleGallery=function(){
+ ss7ImportEpoch++;
+ ss7FileInput.value='';
+ return ss7CloseGallery();
+};
+
 $('creativeBrief').closest('section').before(gallery);
 const styleGalleryOpen=document.createElement('button');
 styleGalleryOpen.type='button';

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v38)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v39)."""
 import argparse
 from pathlib import Path
 
@@ -96,7 +96,7 @@ ORDER = (
     ("js/project-flow.js", 1178),
     ("js/style-gallery.js", 1),
     ("js/environment.js", 5388),
-    ("js/style-gallery.js", 22956),
+    ("js/style-gallery.js", 27834),
     ("js/style-media.js", 100100),
     ("js/style-gallery.js", 0),
     ("js/style-media.js", 92189),
