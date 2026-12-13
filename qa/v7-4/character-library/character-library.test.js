@@ -2466,3 +2466,63 @@ test('bootstrap rejects pre-load replacements across captured intrinsic families
     );
   }
 });
+
+
+// M23 v39 — a failed host append rolls back every attempted external insertion.
+test('mount rolls back partial host insertion when a later container append throws', () => {
+  for (const failureTarget of ['head', 'nav', 'body']) {
+    class FakeNode {
+      constructor(tag) {
+        this.tagName = tag;
+        this.children = [];
+        this.listeners = Object.create(null);
+        this.attributes = Object.create(null);
+        this.textContent = '';
+        this.value = '';
+      }
+      append(...nodes) {
+        this.children.push(...nodes);
+        if (this.failAfterAppend) throw new Error('host append failed after mutation');
+      }
+      removeChild(node) {
+        const index = this.children.indexOf(node);
+        if (index < 0) throw new Error('node is not attached to this container');
+        this.children.splice(index, 1);
+        return node;
+      }
+      replaceChildren(...nodes) { this.children = [...nodes]; }
+      setAttribute(name, value) { this.attributes[name] = String(value); }
+      removeAttribute(name) { delete this.attributes[name]; }
+      addEventListener(type, listener) { this.listeners[type] = listener; }
+      showModal() { this.opened = true; }
+      close() { this.opened = false; }
+      focus() { this.focused = true; }
+    }
+
+    const navSummary = new FakeNode('nav');
+    const head = new FakeNode('head');
+    const body = new FakeNode('body');
+    if (failureTarget === 'nav') navSummary.failAfterAppend = true;
+    if (failureTarget === 'head') head.failAfterAppend = true;
+    if (failureTarget === 'body') body.failAfterAppend = true;
+
+    const document = {
+      head,
+      body,
+      createElement(tag) { return new FakeNode(tag); },
+      querySelector(selector) {
+        if (selector === '.nav-summary') return navSummary;
+        if (selector === 'head') return head;
+        if (selector === 'body') return body;
+        return null;
+      },
+      getElementById() { return null; }
+    };
+
+    const library = load(fakeModel());
+    assert.equal(library.mount(document), false, failureTarget);
+    assert.equal(head.children.length, 0, failureTarget + ' head rollback');
+    assert.equal(navSummary.children.length, 0, failureTarget + ' nav rollback');
+    assert.equal(body.children.length, 0, failureTarget + ' body rollback');
+  }
+});

@@ -1,4 +1,4 @@
-// M23 v38: resolve global document through data descriptors or a vetted native getter.
+// M23 v39: resolve global document through data descriptors or a vetted native getter.
 (function (root, factory) {
   // Bootstrap once from the realm's own built-in descriptors. All later calls use
   // these captured functions through the captured native Reflect.apply dispatcher.
@@ -1049,6 +1049,9 @@
     let appendHead;
     let appendBody;
     let appendNavSummary;
+    let removeHead;
+    let removeBody;
+    let removeNavSummary;
     try {
       // Document.head/body are native accessors in browsers. Accept data properties
       // when supplied, otherwise resolve the native containers through vetted querySelector.
@@ -1059,6 +1062,11 @@
       appendHead = safeDataMethod(headNode, 'append');
       appendBody = safeDataMethod(bodyNode, 'append');
       appendNavSummary = safeDataMethod(navSummary, 'append');
+      // Capture safe inverse operations where the host exposes them. Real DOM containers
+      // provide removeChild, allowing failed multi-container commits to be rolled back.
+      removeHead = safeDataMethod(headNode, 'removeChild');
+      removeBody = safeDataMethod(bodyNode, 'removeChild');
+      removeNavSummary = safeDataMethod(navSummary, 'removeChild');
       if (!appendHead || !appendBody || !appendNavSummary) return false;
     } catch (_) {
       return false;
@@ -1334,12 +1342,30 @@
     })) return false;
 
     // Commit only after every node and listener has been prepared off-document.
-    // A late factory/listener failure therefore cannot leave an orphaned style or opener.
+    // If a host append mutates and then throws, roll back attempted insertions in reverse order.
+    const insertions = [
+      { parent: headNode, child: style, append: appendHead, remove: removeHead },
+      { parent: navSummary, child: opener, append: appendNavSummary, remove: removeNavSummary },
+      { parent: bodyNode, child: dialog, append: appendBody, remove: removeBody }
+    ];
+    let attempted = 0;
     try {
-      applyMethod(appendHead, headNode, [style]);
-      applyMethod(appendNavSummary, navSummary, [opener]);
-      applyMethod(appendBody, bodyNode, [dialog]);
+      for (let insertionIndex = 0; insertionIndex < insertions.length; insertionIndex++) {
+        const insertion = insertions[insertionIndex];
+        // Include the current target: a host append can mutate before throwing.
+        attempted = insertionIndex + 1;
+        applyMethod(insertion.append, insertion.parent, [insertion.child]);
+      }
     } catch (_) {
+      for (let rollbackIndex = attempted - 1; rollbackIndex >= 0; rollbackIndex--) {
+        const insertion = insertions[rollbackIndex];
+        if (!insertion.remove) continue;
+        try {
+          applyMethod(insertion.remove, insertion.parent, [insertion.child]);
+        } catch (_) {
+          // A hostile host removal failure is contained; the mount is not committed.
+        }
+      }
       return false;
     }
     mounted = true;
