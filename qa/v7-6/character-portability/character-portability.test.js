@@ -627,6 +627,37 @@ test('does not infer per-asset denial from M20 contract presence alone', async (
   assert.equal(authorizeCalls, 1);
 });
 
+test('sanitizes bounded M20 authorization reasons before exposing blocker text', async () => {
+  const noisyReason = isolatedPortability(
+    isolatedNoNoseStatus,
+    () => Object.assign(Object.create(null), {
+      allowed: false,
+      status: 'authority-unavailable',
+      reason: '  M20\u0001 authorization\n is\t unavailable. \u007f'
+    })
+  );
+  const noisy = await noisyReason.preflightImport(validPackage());
+  const noisyBlocker = noisy.blockers.find(item => item.code === 'M20_AUTHORITY_UNAVAILABLE');
+  assert.equal(noisy.authorization, 'DENIED');
+  assert.equal(noisyBlocker.reason, 'M20 authorization is unavailable.');
+  assert.doesNotMatch(noisyBlocker.reason, /[\u0000-\u001f\u007f]/);
+  assert.equal(noisy.writesPerformed, false);
+
+  const controlOnlyReason = isolatedPortability(
+    isolatedNoNoseStatus,
+    () => Object.assign(Object.create(null), {
+      allowed: false,
+      status: 'authority-unavailable',
+      reason: '\u0001\u007f'
+    })
+  );
+  const controlOnly = await controlOnlyReason.preflightImport(validPackage());
+  const unavailable = controlOnly.blockers.find(item => item.code === 'M20_AUTHORITY_UNAVAILABLE');
+  assert.equal(controlOnly.authorization, 'UNAVAILABLE');
+  assert.equal(unavailable.reason, 'M20 authorization report is unavailable or malformed.');
+  assert.equal(controlOnly.writesPerformed, false);
+});
+  
 test('rejects oversized packages before invoking or allocating through TextEncoder', async () => {
   let encoderCalls = 0;
   class UnavailableEncoder {

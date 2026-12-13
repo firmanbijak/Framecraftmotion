@@ -1,6 +1,6 @@
 # V7-6 M25 Character Portability — bounded implementation slice
 
-Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v31 contract-presence versus per-asset authorization boundary).
+Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v32 sanitized M20 authorization diagnostics).
 
 ## Baseline and implementation
 
@@ -245,3 +245,11 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - `status()` and disabled `commitImport()` have no trusted per-asset authorization context; their shared diagnostic now states that authorization is not evaluated on those paths and that owner/license authority remains unestablished.
 - Only import preflight evaluates the canonical M20 authorization tuple for the parsed asset. Allow-shaped, malformed, accessor-backed, proxy-backed or thrown reports remain `UNAVAILABLE` and fail closed.
 - `commitImport()` remains unconditionally `BLOCKED` with `writesPerformed:false`. No authority, export, persistence or lifecycle write capability is added; NO NOSE remains `REVIEW_REQUIRED`.
+
+
+## M25 v32 sanitized M20 authorization diagnostics
+
+- Canonical M20 denial reasons are normalized through the existing bounded diagnostic sanitizer before being exposed in import-preflight blockers.
+- Control-only, empty-after-normalization and oversized reason reports are treated as `UNAVAILABLE`; they cannot inject control characters into user-facing diagnostics or be mislabeled as a confirmed denial.
+- Regression coverage checks whitespace/control normalization, control-only rejection and the unchanged `writesPerformed:false` boundary.
+- This is diagnostic hardening only. It grants no owner/license authority and enables no export, import commit, dependency resolution, persistence or lifecycle writes. NO NOSE remains `REVIEW_REQUIRED`.

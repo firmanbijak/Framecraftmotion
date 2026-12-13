@@ -193,7 +193,9 @@
       if (allowed.value !== false || status.value !== 'authority-unavailable' ||
           typeof reason.value !== 'string' || utf8ByteLength(reason.value, 512) > 512 ||
           !reason.value.trim()) return unavailable;
-      return Object.freeze({ allowed: false, decision: 'DENIED', reason: reason.value });
+      const safeReason = boundedText(reason.value, 512);
+      if (!safeReason) return unavailable;
+      return Object.freeze({ allowed: false, decision: 'DENIED', reason: safeReason });
     } catch (_) {
       return unavailable;
     }
