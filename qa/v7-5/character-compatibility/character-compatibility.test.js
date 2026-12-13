@@ -1,6 +1,6 @@
 'use strict';
 
-// QA v51 — same-name validator spoofing and native Proxy rejection.
+// QA v52 — same-name validator spoofing, native Proxy rejection and VM counter isolation.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -2110,9 +2110,10 @@ test('M24 rejects remaining pre-load native helper replacements without invoking
         context
       );
     });
+    assert.equal(context.replacementCalls, 0, label + ' during module load');
     const result = run(api);
     assert.equal(result.status, 'unknown', label);
-    assert.equal(vm.runInContext('replacementCalls', context), 0, label);
+    assert.equal(context.replacementCalls, 0, label);
   }
 
   const trimEndCase = load(model, null, context => {
@@ -2141,7 +2142,7 @@ test('M24 rejects remaining pre-load native helper replacements without invoking
   };
   assert.equal(trimEndCase.api.mount(), true);
   assert.match(host.children[0].children[2].textContent, /NO NOSE: REVIEW_REQUIRED/);
-  assert.equal(vm.runInContext('replacementCalls', trimEndCase.context), 0);
+  assert.equal(trimEndCase.context.replacementCalls, 0);
 
   let freezeContext = null;
   assert.throws(() => load(model, null, context => {
