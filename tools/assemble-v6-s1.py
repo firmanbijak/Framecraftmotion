@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v78)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v79)."""
 import argparse
 from pathlib import Path
 
@@ -7,6 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 # v33: SS4 mutation-removal history, section ownership and pre-handoff context validation.
 
+# v79: bound clipboard descriptor prototype walks and reject cyclic or excessive chains.
 # v78: invalidate prompt/copy/response and candidate when M21 Validate admission fails.
 # v77: preserve only current M20-admitted input while invalidating stale prompt after a failed action gate.
 # v76: clear stale prompt/copy/response state when the live M20 UI admission gate fails.
@@ -58,7 +59,7 @@ ORDER = (
     ("src/index.html", 3350),
     ("js/core.js", 537),
     ("js/character-model.js", 30001),
-    ("js/character-studio.js", 53042),
+    ("js/character-studio.js", 53401),
     ("js/project-model.js", 4991),
     ("js/demos.js", 4085),
     ("js/project-model.js", 555),
