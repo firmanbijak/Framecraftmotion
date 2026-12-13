@@ -562,3 +562,10 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - The typed-array getter-poisoning regression now precomputes two separate genuine byte views before poisoning: one for the raw package envelope and one for the canonical payload hashed by SHA-256.
 - The cached encoder fixture returns the matching bytes for each input. This preserves the test's intended isolation of M25's captured encoder and brand getters without returning raw-envelope bytes for the distinct digest payload.
 - No production integrity check is weakened or bypassed. The test still requires integrity verification, authority-blocked preflight, and zero writes.
+
+
+## QA v75 — isolate typed-array poisoning from host Web Crypto
+
+- The v74 fixture correctly caches separate UTF-8 views for the raw envelope and canonical digest payload, but poisoning the host typed-array prototype still affected Node's own Web Crypto implementation, which legitimately reads the host view's `byteLength`.
+- QA v75 runs M25 in a separate VM realm and poisons only that realm's typed-array brand/byte-length getters. It passes precomputed host UTF-8 views into M25 while leaving the host Web Crypto realm untouched.
+- The assertions still require captured M25 encoder/getter functions to remain unused after initialization, successful SHA-256 integrity verification, authority-blocked preflight and zero writes. This is fixture isolation, not a relaxation of production checks.
