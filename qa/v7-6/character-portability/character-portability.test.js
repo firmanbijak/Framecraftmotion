@@ -673,3 +673,77 @@ test('bounds export parser diagnostics and keeps import parser failures generic'
   assert.equal(importResult.reason, 'M20 rejected the package asset.');
   assert.equal(importResult.writesPerformed, false);
 });
+
+
+test('bounds oversized M20 report and diagnostic scans before trimming or normalization', async () => {
+  const hugeWhitespace = ' '.repeat(1024 * 1024);
+  function instrumented(overrides = {}) {
+    const sandbox = vm.createContext({
+      module: { exports: {} },
+      TextEncoder: globalThis.TextEncoder,
+      Uint8Array: globalThis.Uint8Array,
+      ArrayBuffer: globalThis.ArrayBuffer,
+      crypto: globalThis.crypto,
+      FramecraftCharacterDNA: Object.freeze({
+        ...dna, noNoseStatus: isolatedNoNoseStatus, authorize: isolatedAuthorize, ...overrides
+      })
+    });
+    vm.runInContext(`
+      globalThis.__oversizedTrimCalls = 0;
+      globalThis.__oversizedStringIterations = 0;
+      const nativeTrim = String.prototype.trim;
+      String.prototype.trim = function () {
+        if (this.length > 100000) globalThis.__oversizedTrimCalls += 1;
+        return Reflect.apply(nativeTrim, this, []);
+      };
+      const nativeIterator = String.prototype[Symbol.iterator];
+      String.prototype[Symbol.iterator] = function* () {
+        const value = this;
+        const iterator = Reflect.apply(nativeIterator, value, []);
+        for (const character of iterator) {
+          if (value.length > 100000) globalThis.__oversizedStringIterations += 1;
+          yield character;
+        }
+      };
+    `, sandbox);
+    vm.runInContext(portabilitySource, sandbox, { filename: 'js/character-portability.js' });
+    return sandbox;
+  }
+
+  const noNoseSandbox = instrumented({
+    noNoseStatus: () => noNoseResult('REVIEW_REQUIRED', hugeWhitespace)
+  });
+  const noNose = await noNoseSandbox.module.exports.preflightImport(validPackage());
+  assert.equal(noNose.status, 'REJECTED');
+  assert.equal(noNose.code, 'M20_NO_NOSE_INVALID');
+  assert.equal(noNose.writesPerformed, false);
+  assert.equal(noNoseSandbox.__oversizedTrimCalls, 0);
+  assert.ok(noNoseSandbox.__oversizedStringIterations <= 513);
+
+  const authorizationSandbox = instrumented({
+    authorize: () => Object.assign(Object.create(null), {
+      allowed: false, status: 'authority-unavailable', reason: hugeWhitespace
+    })
+  });
+  const authorization = await authorizationSandbox.module.exports.preflightImport(validPackage());
+  assert.equal(authorization.status, 'BLOCKED');
+  assert.ok(authorization.blockers.some(item =>
+    item.code === 'M20_AUTHORITY_UNAVAILABLE' &&
+    item.reason === 'M20 authorization report is unavailable or malformed.'
+  ));
+  assert.equal(authorization.writesPerformed, false);
+  assert.equal(authorizationSandbox.__oversizedTrimCalls, 0);
+  assert.ok(authorizationSandbox.__oversizedStringIterations <= 513);
+
+  const diagnosticSandbox = instrumented({
+    parse() { throw new Error(hugeWhitespace); }
+  });
+  const assetJson = dna.serialize(JSON.stringify(sampleAsset()));
+  const diagnostic = diagnosticSandbox.module.exports.exportPackage(assetJson);
+  assert.equal(diagnostic.status, 'REJECTED');
+  assert.equal(diagnostic.code, 'PACKAGE_INVALID');
+  assert.equal(diagnostic.reason, 'Package validation failed.');
+  assert.equal(diagnostic.writesPerformed, false);
+  assert.equal(diagnosticSandbox.__oversizedTrimCalls, 0);
+  assert.ok(diagnosticSandbox.__oversizedStringIterations <= 513);
+});

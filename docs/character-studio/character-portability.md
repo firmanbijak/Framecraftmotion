@@ -1,6 +1,6 @@
 # V7-6 M25 Character Portability — bounded implementation slice
 
-Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v22 bounded diagnostics and export/import parser-error regression correction).
+Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v23 bounded diagnostic input scans and M20 report checks).
 
 ## Baseline and implementation
 
@@ -174,3 +174,11 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - The bounded diagnostic regression now exercises the direct export parser-rejection path, where sanitized source error text is returned through the bounded rejection normalizer.
 - Import preflight continues to normalize canonical M20 parser exceptions to the fixed `PACKAGE_ASSET_INVALID` message; raw parser diagnostics are not exposed through that path.
 - This is a test and documentation correction only. M20 authority remains deny-only and no export, import-commit, dependency-resolution or lifecycle-write capability is enabled.
+
+
+## M25 v23 bounded diagnostic input scans and M20 report checks
+
+- Rejection-message normalization now caps both retained output and raw input scanning at the same defensive UTF-8 byte limit. A whitespace-only or trailing-whitespace error message cannot force an unbounded scan while producing little or no output.
+- M20 NO NOSE and authorization reason byte ceilings are checked before `trim()`; oversized attacker-controlled reasons remain rejected/unavailable without a full-string trim scan.
+- Added isolated-runtime regressions that instrument oversized string iteration and trimming across NO NOSE reports, authorization reports, and parser-error diagnostics. Each path stops after at most 513 code-point iterations for a 512-byte ceiling.
+- No authority, export, import, dependency resolution, persistence, or lifecycle-write capability is enabled. The M20 numeric byte ceiling remains defensive and `PROPOSED_NOT_RATIFIED`; NO NOSE remains `REVIEW_REQUIRED`.

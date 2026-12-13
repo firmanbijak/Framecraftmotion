@@ -56,14 +56,18 @@
     const limit = Number.isSafeInteger(maxBytes) && maxBytes >= 0 ? maxBytes : 512;
     const output = [];
     let bytes = 0;
+    let scannedBytes = 0;
     let pendingSpace = false;
     for (const character of value) {
       const point = character.codePointAt(0);
+      const size = point <= 0x7f ? 1 : point <= 0x7ff ? 2 : point <= 0xffff ? 3 : 4;
+      // Bound input scanning as well as retained output, including whitespace-only attacker text.
+      if (scannedBytes + size > limit) break;
+      scannedBytes += size;
       if (point <= 0x1f || point === 0x7f || /\s/u.test(character)) {
         if (output.length) pendingSpace = true;
         continue;
       }
-      const size = point <= 0x7f ? 1 : point <= 0x7ff ? 2 : point <= 0xffff ? 3 : 4;
       const separatorBytes = pendingSpace ? 1 : 0;
       if (bytes + separatorBytes + size > limit) break;
       if (pendingSpace) {
@@ -115,8 +119,9 @@
       if (!status || !Object.hasOwn(status, 'value') || !reason || !Object.hasOwn(reason, 'value')) {
         fail('M20_NO_NOSE_INVALID', 'M20 NO NOSE result fields must be data properties.');
       }
+      // Check the byte ceiling before trim(), which would scan the full untrusted reason.
       if (status.value !== 'REVIEW_REQUIRED' || typeof reason.value !== 'string' ||
-          !reason.value.trim() || utf8ByteLength(reason.value, 512) > 512) {
+          utf8ByteLength(reason.value, 512) > 512 || !reason.value.trim()) {
         fail('M20_NO_NOSE_INVALID', 'M20 NO NOSE result must remain REVIEW_REQUIRED with a reason of at most 512 UTF-8 bytes.');
       }
     } catch (error) {
@@ -148,8 +153,8 @@
       // Current M20 denies every action until trusted owner/catalog/entitlement authority exists.
       // A future allow or status change requires explicit contract integration; never infer it here.
       if (allowed.value !== false || status.value !== 'authority-unavailable' ||
-          typeof reason.value !== 'string' || !reason.value.trim() ||
-          utf8ByteLength(reason.value, 512) > 512) return unavailable;
+          typeof reason.value !== 'string' || utf8ByteLength(reason.value, 512) > 512 ||
+          !reason.value.trim()) return unavailable;
       return Object.freeze({ allowed: false, reason: reason.value });
     } catch (_) {
       return unavailable;
