@@ -336,10 +336,8 @@
     const nameInput = make('input');
     nameInput.type = 'text';
     nameInput.autocomplete = 'off';
-    nameInput.maxLength = 120;
     const descriptionInput = make('textarea');
     descriptionInput.rows = 4;
-    descriptionInput.maxLength = limits.stringBytes;
     descriptionInput.spellcheck = true;
     descriptionInput.placeholder = 'Jelaskan karakter, kepribadian, kostum, warna, pose, dan ekspresinya…';
     const generateButton = button('Buat prompt eksternal', 'primary full big-action');
@@ -350,7 +348,6 @@
     const copyButton = button('Salin prompt', 'small');
     const responseInput = make('textarea', 'code');
     responseInput.rows = 8;
-    responseInput.maxLength = limits.rawBytes;
     responseInput.spellcheck = false;
     responseInput.autocomplete = 'off';
     responseInput.autocapitalize = 'off';

@@ -191,6 +191,18 @@ test('V72-03 prompt contract is checked against exact M20 source and assembled d
     ['dna.poses', quotedBetween('poses hanya boleh berisi pilihan dari: ', '.')],
     ['dna.expressions', quotedBetween('expressions harus berisi minimal dua nilai berbeda dari: ', '. palette')]
   ];
+
+  const visualMapMatch = m20Source.match(/const visualValues = new Map\(\[([\s\S]*?)\n\]\);/);
+  assert.ok(visualMapMatch, 'M20 visualValues map missing');
+  const m20VisualValues = [...visualMapMatch[1].matchAll(/\['([^']+)',\s*\[([^\]]*)\]\]/g)]
+    .map(match => [match[1], [...match[2].matchAll(/'([^']*)'/g)].map(value => value[1])]);
+  const promptVisualValues = new Map(groups.map(([pathName, values]) => [pathName.replace(/^dna\./, ''), values]));
+  assert.equal(m20VisualValues.length, 13, 'M20 visualValues map shape changed; re-review required');
+  assert.equal(promptVisualValues.size, m20VisualValues.length, 'M21 prompt enum set differs from M20');
+  for (const [field, values] of m20VisualValues) {
+    assert.deepEqual(promptVisualValues.get(field), values, 'M21 prompt enum drift from M20: ' + field);
+  }
+
   for (const [pathName, values] of groups) {
     assert.ok(values.length > 0, 'no prompt choices found for ' + pathName);
     for (const value of values) {
@@ -220,6 +232,9 @@ test('V72-03b M21 prompt contract check fails closed if an M20 declaration is ab
   assert.match(source, /shape\(value,\s*\[[^\]]+\],\s*'DNA'\)/);
   assert.match(source, /shape\(value,\s*\[[^\]]+\],\s*'DNA face'\)/);
   assert.match(source, /shape\(value,\s*\[[^\]]+\],\s*'DNA anatomy'\)/);
+  assert.match(source, /function normalizeProportions[\s\S]*?const keys = \[([^\]]+)\]/);
+  assert.match(source, /shape\(value,\s*\[[^\]]+\],\s*'rig'\)/);
+  assert.match(source, /const visualValues = new Map\(\[/);
 });
 test('V72-04 prompt is data-only and forbids automatic host, upload and provider actions', () => {
   const prompt = Studio.buildPrompt({ description: 'Karakter yang tenang.' });
@@ -372,6 +387,40 @@ test('V72-14b M21 technical UTF-8 limits reject N+1 without truncation and inval
   assert.equal(overResponse.getState().status, 'INVALID');
   assert.equal(overResponse.getState().candidateSummary !== null, true);
 });
+test('V72-14c UI keeps over-bound input intact and rejects it with UTF-8 byte guards', () => {
+  const { app, elements } = mounted();
+  assert.equal(elements.nameInput.maxLength, undefined);
+  assert.equal(elements.descriptionInput.maxLength, undefined);
+  assert.equal(elements.responseInput.maxLength, undefined);
+  const studioSource = fs.readFileSync(path.join(ROOT, 'js/character-studio.js'), 'utf8');
+  assert.doesNotMatch(studioSource, /\.maxLength\s*=/);
+
+  const overName = 'n'.repeat(121);
+  elements.nameInput.value = overName;
+  elements.descriptionInput.value = 'Deskripsi valid.';
+  elements.nameInput.dispatch('input');
+  assert.equal(elements.nameInput.value, overName, 'name must not be silently truncated');
+  assert.equal(app.getState().status, 'INVALID');
+  assert.equal(elements.generateButton.disabled, true);
+  assert.match(elements.status.textContent, /Nama kerja/);
+
+  const overDescription = 'é'.repeat(Math.floor(DNA.limits.stringBytes / 2) + 1);
+  elements.nameInput.value = '';
+  elements.descriptionInput.value = overDescription;
+  elements.descriptionInput.dispatch('input');
+  assert.equal(elements.descriptionInput.value, overDescription, 'description must not be silently truncated');
+  assert.equal(app.getState().status, 'INVALID');
+  assert.match(elements.status.textContent, /Deskripsi/);
+
+  const overResponse = 'x'.repeat(DNA.limits.rawBytes + 1);
+  elements.responseInput.value = overResponse;
+  elements.responseInput.dispatch('input');
+  assert.equal(elements.responseInput.value, overResponse, 'response must not be silently truncated');
+  assert.equal(app.getState().status, 'INVALID');
+  assert.equal(elements.validateButton.disabled, true);
+  assert.match(elements.status.textContent, /raw-byte/);
+});
+
 test('V72-15 invalid anatomy, palette, rig and self-dependency fail closed', () => {
   const anatomy = asset(); anatomy.dna.anatomy.fingers = 5;
   assert.throws(() => DNA.parse(raw(anatomy)));
