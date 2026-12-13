@@ -297,7 +297,7 @@
       : sourceClass === 'owned_marketplace'
         ? 'Koleksi Owned disembunyikan sampai entitlement dan hak lisensi dapat diverifikasi oleh M20.'
         : 'Katalog Official belum tersedia melalui sumber baca tepercaya; M20 belum mengizinkan pembacaan.';
-    if (!snapshot.sourceAvailable) return classMessage;
+    if (!snapshot.sourceAvailable) return snapshot.reason || classMessage;
     if (snapshot.withheldByClass[sourceClass] > 0) {
       return 'Aset tidak ditampilkan karena otorisasi baca M20 tidak tersedia.';
     }
@@ -343,7 +343,7 @@
 
   function mount() {
     const doc = root.document;
-    if (!doc || mounted || !model) return false;
+    if (!doc || mounted) return false;
     const navSummary = doc.querySelector('.nav-summary');
     if (!navSummary) return false;
 
@@ -498,7 +498,7 @@
   }
 
   const api = Object.freeze({
-    version: 6,
+    version: 7,
     status: 'READ_ONLY_FAIL_CLOSED',
     sourceClasses: SOURCE_CLASSES,
     catalog,

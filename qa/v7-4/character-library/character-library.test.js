@@ -9,8 +9,8 @@ const vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname, '../../../js/character-library.js'), 'utf8');
 const realModel = require('../../../js/character-model.js');
 
-function load(model, metrics) {
-  const context = vm.createContext({ FramecraftCharacterDNA: model, __metrics: metrics });
+function load(model, metrics, document) {
+  const context = vm.createContext({ FramecraftCharacterDNA: model, __metrics: metrics, document });
   if (metrics) {
     vm.runInContext(
       'const originalTrim = String.prototype.trim; String.prototype.trim = function () { if (this.length > 512) __metrics.oversizedTrimCalls++; return originalTrim.call(this); };',
@@ -89,6 +89,55 @@ test('missing catalog source is explicit and empty', () => {
   assert.equal(result.sourceAvailable, false);
   assert.equal(result.items.length, 0);
   assert.match(result.reason, /No read-only catalog source/);
+});
+
+test('mount shows an explicit unavailable state when M20 is missing', () => {
+  class FakeNode {
+    constructor(tag) {
+      this.tagName = tag;
+      this.children = [];
+      this.listeners = Object.create(null);
+      this.dataset = Object.create(null);
+      this.attributes = Object.create(null);
+      this.textContent = '';
+      this.value = '';
+    }
+    append(...nodes) { this.children.push(...nodes); }
+    replaceChildren(...nodes) { this.children = [...nodes]; }
+    setAttribute(name, value) { this.attributes[name] = value; }
+    addEventListener(type, listener) { this.listeners[type] = listener; }
+    showModal() { this.opened = true; }
+    focus() { this.focused = true; }
+    close() { this.opened = false; if (this.listeners.close) this.listeners.close(); }
+  }
+  const navSummary = new FakeNode('nav');
+  const document = {
+    readyState: 'complete',
+    head: new FakeNode('head'),
+    body: new FakeNode('body'),
+    createElement(tag) { return new FakeNode(tag); },
+    querySelector(selector) { return selector === '.nav-summary' ? navSummary : null; }
+  };
+  const library = load(null, undefined, document);
+  assert.equal(library.catalog(null).sourceAvailable, false);
+
+  const opener = navSummary.children.find(node => node.id === 'fcCharacterLibraryOpen');
+  assert.ok(opener, 'the Library entry remains mounted without M20');
+  opener.listeners.click();
+
+  function findById(node, id) {
+    if (node.id === id) return node;
+    for (const child of node.children) {
+      const found = findById(child, id);
+      if (found) return found;
+    }
+    return null;
+  }
+  const dialog = findById(document.body, 'fcCharacterLibraryDialog');
+  const list = findById(dialog, 'fcLibraryList');
+  assert.equal(dialog.opened, true);
+  assert.equal(list.children.length, 1);
+  assert.match(list.children[0].textContent, /M20 Character DNA is unavailable/);
 });
 
 test('catalog rejects malformed input and non-canonical records without throwing', () => {
