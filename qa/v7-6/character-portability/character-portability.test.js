@@ -1,4 +1,5 @@
 'use strict';
+// M25 QA v81: preserve genuine Node Web Crypto admission while rejecting forged providers.
 // M25 QA v80: use valid named-function fixtures to exercise native-source admission.
 // M25 QA v79: reject pre-initialization Web Crypto prototype poisoning and borrowed-prototype constructors.
 // M25 QA v78: fail closed when captured Web Crypto prototypes change after initialization.
@@ -1922,6 +1923,20 @@ test('fails closed when captured Web Crypto prototype descriptors change after i
   } finally {
     Object.defineProperty(nativeSubtlePrototype, 'digest', originalDigestDescriptor);
   }
+});
+
+test('accepts genuine Node Web Crypto platform implementations and verifies SHA-256', async () => {
+  const isolated = isolatedPortability();
+  const initial = isolated.status();
+  assert.equal(initial.capabilities.inspectPackage, true);
+  assert.equal(initial.capabilities.preflightImport, true);
+  const inspected = await isolated.inspectPackage(validPackage());
+  assert.equal(inspected.status, 'INSPECTED');
+  assert.equal(inspected.integrity, 'VERIFIED');
+  assert.equal(inspected.writesPerformed, false);
+  const preflight = await isolated.preflightImport(validPackage());
+  assert.equal(preflight.integrity, 'VERIFIED');
+  assert.equal(preflight.writesPerformed, false);
 });
 
 test('rejects pre-initialization Web Crypto prototype poisoning and borrowed-prototype constructors', async () => {
