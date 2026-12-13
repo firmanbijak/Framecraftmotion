@@ -5,9 +5,9 @@ index.html — v1
 src/index.html — v1
 css/host.css — v2
 js/runtime-sources.js — v1
-js/style-media.js — v6
+js/style-media.js — v7
 src/legacy.js — v9
-tools/assemble-v6-s1.py — v35
+tools/assemble-v6-s1.py — v36
 js/core.js — v1
 js/muxer.js — v1
 js/project-model.js — v3
@@ -25,7 +25,7 @@ js/storage.js — v7
 js/narration.js — v1
 js/demos.js — v1
 js/environment.js — v1
-dist/index.html — v26
+dist/index.html — v27
 docs/style-studio/ss1-policy.md — v3
 
 qa/ss1/qa.html — v3
