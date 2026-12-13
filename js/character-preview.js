@@ -5,7 +5,7 @@
 })(globalThis, function (root) {
   'use strict';
 
-  const VERSION = '1.7.0';
+  const VERSION = '1.8.0';
   const MAX_POSES = 4;
   const MAX_EXPRESSIONS = 6;
   const MAX_TILES = 24;
@@ -500,15 +500,35 @@
             typeof model.authorize !== 'function') {
           throw error('EXACT_VERSION_UNAVAILABLE', 'M20 exact-version resolver/authority tidak tersedia.');
         }
-        const resolution = model.resolveProjectReference(referenceJSON);
-        if (!resolution || !['available', 'resolved'].includes(resolution.status)) {
+        const resolution = dataRecord(
+          model.resolveProjectReference(referenceJSON),
+          'M20 exact-version resolver response',
+          ['status', 'reason', 'assetJSON', 'assetJson', 'asset'],
+          ['status']
+        );
+        if (typeof resolution.status !== 'string') {
+          throw error('EXACT_VERSION_UNAVAILABLE', 'Status M20 exact-version resolver harus berupa teks.');
+        }
+        if (!['available', 'resolved'].includes(resolution.status)) {
           savedResolverStatus = 'UNAVAILABLE';
           status = STATUS.DEPENDENCY_UNAVAILABLE;
           message = 'M20 exact-version resolver mengembalikan unavailable. Tidak ada fallback ke versi latest.';
           return { ok: false, code: 'EXACT_VERSION_UNAVAILABLE', state: emit() };
         }
-        const value = resolution.assetJSON || resolution.assetJson || resolution.asset;
-        if (!value) throw error('EXACT_VERSION_UNAVAILABLE', 'Resolver tidak mengembalikan snapshot DNA exact-version.');
+        if (Object.hasOwn(resolution, 'reason') &&
+            (typeof resolution.reason !== 'string' || utf8ByteLength(resolution.reason) > 512)) {
+          throw error('EXACT_VERSION_UNAVAILABLE', 'Alasan resolver M20 tidak valid atau melewati batas 512 byte.');
+        }
+        const payloadKeys = ['assetJSON', 'assetJson', 'asset'].filter(function (key) {
+          return Object.hasOwn(resolution, key);
+        });
+        if (payloadKeys.length !== 1) {
+          throw error('EXACT_VERSION_UNAVAILABLE', 'Resolver M20 harus mengembalikan tepat satu snapshot exact-version.');
+        }
+        const value = resolution[payloadKeys[0]];
+        if (value === null || value === undefined || value === '') {
+          throw error('EXACT_VERSION_UNAVAILABLE', 'Resolver tidak mengembalikan snapshot DNA exact-version.');
+        }
         const raw = typeof value === 'string' ? value : model.serialize(value);
         const asset = model.parse(raw);
         const authorizationResult = readAuthorization(raw, 'read');
