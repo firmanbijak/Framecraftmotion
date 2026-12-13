@@ -1,0 +1,36 @@
+name: V7-7 integration preflight
+
+on:
+  pull_request:
+    branches: [develop]
+    paths:
+      - 'qa/v7-7/**'
+      - '.github/workflows/v7-7-integration-preflight.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: v7-7-preflight-\${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  integration-preflight:
+    name: Exact checkout preflight (not E2E acceptance)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout candidate
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+      - name: Run one preflight suite
+        run: node --test qa/v7-7/integration-preflight.test.js
