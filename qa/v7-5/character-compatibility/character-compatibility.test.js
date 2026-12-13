@@ -410,9 +410,9 @@ test('engine/runtime labels reject markup, control characters and executable URL
 test('M24 state keeps NO NOSE REVIEW_REQUIRED and all unavailable boundaries explicit', () => {
   const { api } = load();
   const state = api.getState();
-  assert.equal(api.version, 23);
+  assert.equal(api.version, 24);
 
-  assert.equal(state.version, 23);
+  assert.equal(state.version, 24);
   assert.equal(state.status, 'READ_ONLY_FAIL_CLOSED');
   assert.equal(state.compatibility, 'unknown');
   assert.equal(state.selection.status, 'blocked');
@@ -776,7 +776,7 @@ test('M24 reads global M20/M23 dependencies as own data values and publishes wit
   assert.equal(libraryGetterCalls, 0);
   assert.equal(publicationSetterCalls, 0);
   assert.equal(typeof published.value, 'object');
-  assert.equal(published.value.version, 23);
+  assert.equal(published.value.version, 24);
   assert.equal(published.value.getState().selection.status, 'blocked');
 });
 
@@ -1281,4 +1281,46 @@ test('M24 does not infer scene zero when the selected-scene binding is accessor-
   assert.equal(result.status, 'unknown');
   assert.equal(result.items.length, 1);
   assert.equal(result.items[0].engine, null);
+});
+
+
+test('M24 leaves accessor-backed M02 project hooks untouched', () => {
+  const { api, context } = load();
+  const host = { append() {} };
+  context.document = {
+    readyState: 'complete',
+    querySelector() { return host; },
+    getElementById() { return null; },
+    createElement(tagName) {
+      return {
+        tagName,
+        setAttribute() {},
+        append() {},
+        textContent: ''
+      };
+    }
+  };
+
+  const getterCalls = { scheduleSave: 0, replace: 0, selectScene: 0 };
+  const setterCalls = { scheduleSave: 0, replace: 0, selectScene: 0 };
+  for (const name of Object.keys(getterCalls)) {
+    Object.defineProperty(context, name, {
+      configurable: true,
+      enumerable: true,
+      get() {
+        getterCalls[name]++;
+        return function () {};
+      },
+      set() {
+        setterCalls[name]++;
+      }
+    });
+  }
+
+  assert.equal(api.mount(), true);
+  assert.deepEqual(getterCalls, { scheduleSave: 0, replace: 0, selectScene: 0 });
+  assert.deepEqual(setterCalls, { scheduleSave: 0, replace: 0, selectScene: 0 });
+  for (const name of Object.keys(getterCalls)) {
+    assert.equal(typeof Object.getOwnPropertyDescriptor(context, name).get, 'function');
+  }
 });

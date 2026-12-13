@@ -759,34 +759,20 @@
     return assessment;
   }
 
+  function wrapProjectHook(name) {
+    const previous = readOwnGlobalData(name);
+    if (typeof previous !== 'function') return;
+    const wrapped = function (...args) {
+      try { return Reflect.apply(previous, this, args); }
+      finally { refreshProjectPanel(); }
+    };
+    publishOwnGlobalData(name, wrapped);
+  }
+
   function wrapProjectHooks() {
-    try {
-      if (typeof scheduleSave === 'function') {
-        const previousScheduleSave = scheduleSave;
-        scheduleSave = function (...args) {
-          try { return Reflect.apply(previousScheduleSave, this, args); }
-          finally { refreshProjectPanel(); }
-        };
-      }
-    } catch (_) {}
-    try {
-      if (typeof replace === 'function') {
-        const previousReplace = replace;
-        replace = function (...args) {
-          try { return Reflect.apply(previousReplace, this, args); }
-          finally { refreshProjectPanel(); }
-        };
-      }
-    } catch (_) {}
-    try {
-      if (typeof selectScene === 'function') {
-        const previousSelectScene = selectScene;
-        selectScene = function (...args) {
-          try { return Reflect.apply(previousSelectScene, this, args); }
-          finally { refreshProjectPanel(); }
-        };
-      }
-    } catch (_) {}
+    for (const name of ['scheduleSave', 'replace', 'selectScene']) {
+      try { wrapProjectHook(name); } catch (_) {}
+    }
   }
 
   function selectFromLibrary() {
@@ -878,7 +864,7 @@
 
   function getState() {
     return freeze({
-      version: 23,
+      version: 24,
       status: 'READ_ONLY_FAIL_CLOSED',
       compatibility: 'unknown',
       selection: selectionAvailability(),
@@ -920,7 +906,7 @@
   }
 
   const api = Object.freeze({
-    version: 23,
+    version: 24,
     status: 'READ_ONLY_FAIL_CLOSED',
     assess,
     assessProject,
