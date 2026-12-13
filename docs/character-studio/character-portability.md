@@ -1,6 +1,6 @@
 # V7-6 M25 Character Portability — bounded implementation slice
 
-Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v72 validates browser-native Web Crypto intrinsics, including native getter function-source grammar, or pinned Node platform implementation signatures at capture and revalidates them before use; lifecycle writes remain disabled).
+Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v72 validates browser-native Web Crypto intrinsics, including native getter function-source grammar, or pinned Node platform implementation signatures at capture and revalidates them before use; QA v84 executes the production getter regex against both native spellings and a forged source; lifecycle writes remain disabled).
 
 ## Baseline and implementation
 
@@ -629,3 +629,10 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - Proxy-wrapped or userland lookalikes do not satisfy the native source check. The pinned Node implementation admission path remains unchanged.
 - QA v83 pins the narrow browser getter source grammar; the genuine Node Web Crypto positive test and the poisoning/borrowed-prototype negative tests remain present.
 - This is inspection-provider compatibility only. M20 authority remains deny-only; NO NOSE remains `REVIEW_REQUIRED`; export, import commit, dependency resolution, persistence and lifecycle writes remain disabled. Paid/payment/provider/backend remain OFF.
+
+
+## QA v84 — execute the production native getter source matcher
+
+- Replaced the v83 over-escaped string-presence assertion with a test that extracts the actual getter regex from `nativeFunction` in the production source and executes it.
+- Confirms both supported native source spellings are accepted and a userland forged getter source is rejected.
+- This closes a test false-positive/false-negative gap without changing provider admission behavior or weakening fail-closed checks.
