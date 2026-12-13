@@ -696,6 +696,7 @@ test('module stays local/read-only and never executes catalog metadata', () => {
   assert.doesNotMatch(source, /\b(?:fetch|XMLHttpRequest|WebSocket|localStorage|sessionStorage|indexedDB|eval)\b/);
   assert.doesNotMatch(source, /new\s+Function|innerHTML|outerHTML|document\.write/);
   assert.match(source, /textContent/);
-  assert.match(source, /model\.authorize\(asset, 'read'\)/);
-  assert.match(source, /model\.authorize\(item\.asset, 'use'\)/);
+  assert.match(source, /m20\.authorize\(asset, 'read'\)/);
+  assert.match(source, /m20\.authorize\(item\.asset, 'use'\)/);
+  assert.doesNotMatch(source, /model\.authorize/);
 });
