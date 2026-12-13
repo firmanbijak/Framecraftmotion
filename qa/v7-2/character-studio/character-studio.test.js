@@ -1,5 +1,5 @@
 'use strict';
-// V7-2 QA v67: cover Reflect.apply-first invocation bootstrap.
+// V7-2 QA v68: cover accessor-backed Function.prototype.toString bootstrap failure.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -3181,4 +3181,35 @@ test('V72-90 M21 prefers native Reflect.apply without reading accessor-backed Fu
     assert.equal(context.poisonProbe.calls, 0, 'prompt generation does not read Function.prototype.' + method);
     assert.match(prompt, /Nama kerja: "Pinned"/);
   }
+});
+
+
+test('V72-91 M21 fails closed without invoking accessor-backed Function.prototype.toString', () => {
+  const context = { module: { exports: {} }, poisonProbe: { calls: 0 } };
+  vm.createContext(context);
+  vm.runInContext(`
+    Object.defineProperty(Function.prototype, 'toString', {
+      configurable: true,
+      enumerable: false,
+      get() {
+        globalThis.poisonProbe.calls++;
+        throw new Error('Function.prototype.toString getter must not run');
+      }
+    });
+  `, context);
+
+  let caught;
+  try {
+    vm.runInContext(STUDIO_SOURCE, context, { filename: 'character-studio.js' });
+  } catch (error) {
+    caught = error;
+  }
+
+  assert.equal(context.poisonProbe.calls, 0,
+    'M21 inspects the toString descriptor without invoking an accessor');
+  assert.equal(typeof caught, 'string',
+    'module bootstrap refuses to export an API without a trusted native source reader');
+  assert.match(caught, /Native Error constructor is unavailable/);
+  assert.deepEqual(Object.keys(context.module.exports), [],
+    'no partially initialized Character Studio API is exported');
 });
