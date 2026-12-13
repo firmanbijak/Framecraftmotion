@@ -31,9 +31,9 @@ js/environment.js — v1
 dist/index.html — v86
 docs/style-studio/ss1-policy.md — v3
 docs/character-studio/character-dna-schema.md — v3
-docs/character-studio/character-compatibility-workflow.md — v49
+docs/character-studio/character-compatibility-workflow.md — v50
 qa/v7-1/character-dna/character-model.test.js — v5
-qa/v7-5/character-compatibility/character-compatibility.test.js — v62
+qa/v7-5/character-compatibility/character-compatibility.test.js — v63
 tests/rc66_compact_guard.js — v2
 tests/rc66_compact_qa.py — v2
 

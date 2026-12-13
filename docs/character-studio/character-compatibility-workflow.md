@@ -200,3 +200,10 @@ NO NOSE = `REVIEW_REQUIRED` · fail-closed · paid/provider OFF · no merge.
 - Added an isolated-VM regression that replaces the live global `Object` binding, `Object.freeze`, and `WeakSet.prototype.add` with throwing accessors one at a time.
 - Each accessor must remain uninvoked; M24 keeps selection `blocked` with the explicit no-trusted-catalog reason. This verifies descriptor-only preflight, not merely data-property identity checks.
 - No runtime behavior changed: production M24 v43; assembler v99; dist v86. Docs v49; QA v62 (66 declarations).
+
+
+## M24 v43 QA synchronization — QA v63
+
+- Updated all four explicit runtime-version assertions from M24 v42 to v43 after canonical native Object.prototype method-name admission was added.
+- The accessor-backed M23 diagnostic dependency regression remains included; QA contains 66 test declarations.
+- No runtime source or distribution change in this synchronization commit. M24 v43; assembler v99; dist v86; docs v50; QA v63.
