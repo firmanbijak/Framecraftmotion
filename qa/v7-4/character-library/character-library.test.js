@@ -1603,3 +1603,135 @@ test('mount rejects unsafe append methods on detached Library nodes without chan
     assert.equal(bodyNode.children.length, 0, hostileMode);
   }
 });
+
+
+// M23 v26 — host DOM attribute/listener methods must be own/inherited data methods.
+test('mount rejects accessor-backed and Proxy-trapped attribute/listener methods before host insertion', () => {
+  for (const methodName of ['setAttribute', 'addEventListener']) {
+    for (const hostileMode of ['accessor', 'descriptor-trap']) {
+      let getterCalls = 0;
+      let descriptorTrapCalls = 0;
+
+      class FakeNode {
+        constructor(tag) {
+          this.tagName = tag;
+          this.children = [];
+          this.listeners = Object.create(null);
+          this.attributes = Object.create(null);
+          this.dataset = Object.create(null);
+          this.textContent = '';
+          this.value = '';
+        }
+        append(...nodes) { this.children.push(...nodes); }
+        replaceChildren(...nodes) { this.children = [...nodes]; }
+        setAttribute(name, value) { this.attributes[name] = String(value); }
+        removeAttribute(name) { delete this.attributes[name]; }
+        addEventListener(type, listener) { this.listeners[type] = listener; }
+        focus() { this.focused = true; }
+      }
+
+      const createElement = tag => {
+        const node = new FakeNode(tag);
+        if (tag !== 'button') return node;
+        if (hostileMode === 'accessor') {
+          Object.defineProperty(node, methodName, {
+            configurable: true,
+            get() {
+              getterCalls++;
+              throw new Error('host DOM accessor must not run');
+            }
+          });
+          return node;
+        }
+        return new Proxy(node, {
+          getOwnPropertyDescriptor(target, property) {
+            if (property === methodName) {
+              descriptorTrapCalls++;
+              throw new Error('host DOM descriptor trap');
+            }
+            return Reflect.getOwnPropertyDescriptor(target, property);
+          }
+        });
+      };
+
+      const navSummary = new FakeNode('nav');
+      const head = new FakeNode('head');
+      const body = new FakeNode('body');
+      const document = {
+        head,
+        body,
+        createElement,
+        querySelector(selector) { return selector === '.nav-summary' ? navSummary : null; },
+        getElementById() { return null; }
+      };
+
+      const library = load(fakeModel());
+      assert.equal(library.mount(document), false, methodName + ':' + hostileMode);
+      assert.equal(getterCalls, 0, methodName + ':' + hostileMode);
+      if (hostileMode === 'descriptor-trap') {
+        assert.equal(descriptorTrapCalls, 1, methodName + ':' + hostileMode);
+      }
+      assert.equal(navSummary.children.length, 0, methodName + ':' + hostileMode);
+      assert.equal(head.children.length, 0, methodName + ':' + hostileMode);
+      assert.equal(body.children.length, 0, methodName + ':' + hostileMode);
+    }
+  }
+});
+
+// M23 v26 — list clearing is descriptor-safe and fails closed at render time.
+test('render contains an accessor-backed replaceChildren method without invoking it', () => {
+  let getterCalls = 0;
+
+  class FakeNode {
+    constructor(tag) {
+      this.tagName = tag;
+      this.children = [];
+      this.listeners = Object.create(null);
+      this.attributes = Object.create(null);
+      this.dataset = Object.create(null);
+      this.textContent = '';
+      this.value = '';
+    }
+    append(...nodes) { this.children.push(...nodes); }
+    replaceChildren(...nodes) { this.children = [...nodes]; }
+    setAttribute(name, value) { this.attributes[name] = String(value); }
+    removeAttribute(name) { delete this.attributes[name]; }
+    addEventListener(type, listener) { this.listeners[type] = listener; }
+    focus() { this.focused = true; }
+  }
+
+  const createElement = tag => {
+    const node = new FakeNode(tag);
+    if (tag === 'div') {
+      Object.defineProperty(node, 'replaceChildren', {
+        configurable: true,
+        get() {
+          getterCalls++;
+          throw new Error('replaceChildren accessor must not run');
+        }
+      });
+    }
+    return node;
+  };
+  const navSummary = new FakeNode('nav');
+  const head = new FakeNode('head');
+  const body = new FakeNode('body');
+  const document = {
+    head,
+    body,
+    createElement,
+    querySelector(selector) { return selector === '.nav-summary' ? navSummary : null; },
+    getElementById() { return null; }
+  };
+
+  const library = load(fakeModel());
+  assert.equal(library.mount(document), true);
+  const opener = navSummary.children[0];
+  assert.equal(typeof opener.listeners.click, 'function');
+  assert.doesNotThrow(() => opener.listeners.click());
+  assert.equal(getterCalls, 0);
+  const dialog = body.children[0];
+  const shell = dialog.children[0];
+  const status = shell.children[4];
+  assert.match(status.textContent, /metode DOM host tidak aman/);
+});

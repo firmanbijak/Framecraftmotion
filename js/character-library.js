@@ -1,4 +1,4 @@
-// M23 v25: invoke Library-owned append methods through bounded descriptor-safe lookup.
+// M23 v26: invoke Library-owned DOM methods only through descriptor-safe dispatch.
 (function (root, factory) {
   let model = null;
   try {
@@ -481,16 +481,25 @@
     return null;
   }
 
-  // Invoke only an own/inherited data-method append; accessor and Proxy traps fail closed.
-  function appendChildren(target, ...children) {
-    const append = safeDataMethod(target, 'append');
-    if (!append) return false;
+  // Invoke only own/inherited data methods; never evaluate host accessors.
+  function callDataMethod(target, name, args = []) {
+    const method = safeDataMethod(target, name);
+    if (!method) return false;
     try {
-      Reflect.apply(append, target, children);
+      Reflect.apply(method, target, args);
       return true;
     } catch (_) {
       return false;
     }
+  }
+
+  function appendChildren(target, ...children) {
+    return callDataMethod(target, 'append', children);
+  }
+
+  function addListener(target, type, listener, options) {
+    const args = options === undefined ? [type, listener] : [type, listener, options];
+    return callDataMethod(target, 'addEventListener', args);
   }
 
   function safeDataValue(target, name) {
@@ -596,11 +605,11 @@
     const opener = element(doc, 'button', 'small full', 'Character Library');
     opener.type = 'button';
     opener.id = 'fcCharacterLibraryOpen';
-    opener.setAttribute('aria-haspopup', 'dialog');
-    opener.setAttribute('aria-controls', 'fcCharacterLibraryDialog');
+    if (!callDataMethod(opener, 'setAttribute', ['aria-haspopup', 'dialog'])) return false;
+    if (!callDataMethod(opener, 'setAttribute', ['aria-controls', 'fcCharacterLibraryDialog'])) return false;
     const dialog = element(doc, 'dialog', 'fc-library-dialog');
     dialog.id = 'fcCharacterLibraryDialog';
-    dialog.setAttribute('aria-labelledby', 'fcLibraryTitle');
+    if (!callDataMethod(dialog, 'setAttribute', ['aria-labelledby', 'fcLibraryTitle'])) return false;
     const shell = element(doc, 'div', 'fc-library-shell');
     const head = element(doc, 'div', 'fc-library-head');
     const titleWrap = element(doc, 'div');
@@ -640,50 +649,53 @@
         // Focus restoration is best-effort for an untrusted host DOM.
       }
     }
-    close.addEventListener('click', closeDialog);
-    dialog.addEventListener('keydown', event => {
+    if (!addListener(close, 'click', closeDialog)) return false;
+    if (!addListener(dialog, 'keydown', event => {
       if (fallbackDialogMode && event.key === 'Escape') {
         event.preventDefault();
         closeDialog();
       }
-    });
+    })) return false;
     if (!appendChildren(head, titleWrap, close)) return false;
 
     const tabs = element(doc, 'div', 'fc-library-tabs');
-    tabs.setAttribute('role', 'group');
-    tabs.setAttribute('aria-label', 'Filter kelas karakter');
+    if (!callDataMethod(tabs, 'setAttribute', ['role', 'group'])) return false;
+    if (!callDataMethod(tabs, 'setAttribute', ['aria-label', 'Filter kelas karakter'])) return false;
     const list = element(doc, 'div', 'fc-library-list');
     list.id = 'fcLibraryList';
-    list.setAttribute('aria-live', 'polite');
+    if (!callDataMethod(list, 'setAttribute', ['aria-live', 'polite'])) return false;
     const status = element(doc, 'p', 'fc-library-note');
-    status.setAttribute('role', 'status');
-    status.setAttribute('aria-live', 'polite');
+    if (!callDataMethod(status, 'setAttribute', ['role', 'status'])) return false;
+    if (!callDataMethod(status, 'setAttribute', ['aria-live', 'polite'])) return false;
     const searchWrap = element(doc, 'label', 'fc-library-search');
     if (!appendChildren(searchWrap, element(doc, 'span', '', 'Cari aset yang sudah diizinkan'))) return false;
     const search = element(doc, 'input');
     search.type = 'search';
     search.maxLength = 160;
     search.placeholder = 'Nama, ID, owner, namespace, atau lisensi';
-    search.setAttribute('aria-label', 'Cari karakter');
+    if (!callDataMethod(search, 'setAttribute', ['aria-label', 'Cari karakter'])) return false;
     if (!appendChildren(searchWrap, search)) return false;
     const metadataNote = element(doc, 'p', 'fc-library-note',
       'Kategori/tag, status arsip, dependency, dan kompatibilitas tidak tersedia pada kontrak ini. License hanya metadata, bukan bukti hak. Preview M22 belum tersedia. NO NOSE tetap REVIEW_REQUIRED; seleksi dinonaktifkan dan verifikasi visual/rig belum tersedia pada kontrak ini.');
     if (!appendChildren(shell, head, tabs, searchWrap, metadataNote, status, list)) return false;
     if (!appendChildren(dialog, shell)) return false;
-    dialog.addEventListener('close', () => {
+    if (!addListener(dialog, 'close', () => {
       try {
         const focusOpener = safeDataMethod(opener, 'focus');
         if (focusOpener) Reflect.apply(focusOpener, opener, []);
       } catch (_) {
         // Native close must not be disrupted by a hostile focus method.
       }
-    });
+    })) return false;
 
     const snapshot = catalog(null);
     let activeClass = 'official';
 
     function showEmpty() {
-      list.replaceChildren();
+      if (!callDataMethod(list, 'replaceChildren', [])) {
+        status.textContent = 'Character Library tidak dapat memperbarui tampilan karena metode DOM host tidak aman.';
+        return;
+      }
       const box = element(doc, 'div', 'fc-library-state');
       const message = emptyStateMessage(snapshot, activeClass, search.value);
       box.textContent = message;
@@ -695,10 +707,13 @@
 
     function render() {
       for (const button of tabs.children) {
-        button.setAttribute('aria-pressed', String(button.dataset.sourceClass === activeClass));
+        if (!callDataMethod(button, 'setAttribute', ['aria-pressed', String(button.dataset.sourceClass === activeClass)])) { status.textContent = 'Character Library tidak dapat memperbarui tampilan karena metode DOM host tidak aman.'; return; }
       }
       const items = filter(snapshot, search.value, activeClass);
-      list.replaceChildren();
+      if (!callDataMethod(list, 'replaceChildren', [])) {
+        status.textContent = 'Character Library tidak dapat memperbarui tampilan karena metode DOM host tidak aman.';
+        return;
+      }
       status.textContent = items.length + ' aset dengan izin baca ditampilkan. NO NOSE: REVIEW_REQUIRED; seleksi tetap dinonaktifkan.';
       if (!items.length) {
         showEmpty();
@@ -741,7 +756,7 @@
         choose.type = 'button';
         choose.disabled = !item.selectable;
         if (!item.selectable) choose.title = item.selectReason || 'M20 belum mengizinkan penggunaan aset ini.';
-        choose.addEventListener('click', () => {
+        if (!addListener(choose, 'click', () => {
           try {
             const reference = select(item);
             root.dispatchEvent(new CustomEvent('framecraft:character-library-selection', { detail: reference }));
@@ -749,7 +764,10 @@
           } catch (error) {
             status.textContent = error.message;
           }
-        });
+        })) {
+          status.textContent = 'Character Library tidak dapat memperbarui tampilan karena metode DOM host tidak aman.';
+          return;
+        }
         if (!appendChildren(card, choose)) {
           status.textContent = 'Character Library tidak dapat memperbarui tampilan karena metode DOM host tidak aman.';
           return;
@@ -765,15 +783,15 @@
       const button = element(doc, 'button', 'small', SOURCE_LABELS[sourceClass]);
       button.type = 'button';
       button.dataset.sourceClass = sourceClass;
-      button.setAttribute('aria-pressed', String(sourceClass === activeClass));
-      button.addEventListener('click', () => {
+      if (!callDataMethod(button, 'setAttribute', ['aria-pressed', String(sourceClass === activeClass)])) return false;
+      if (!addListener(button, 'click', () => {
         activeClass = sourceClass;
         render();
-      });
+      })) return false;
       if (!appendChildren(tabs, button)) return false;
     }
-    search.addEventListener('input', render);
-    opener.addEventListener('click', () => {
+    if (!addListener(search, 'input', render)) return false;
+    if (!addListener(opener, 'click', () => {
       render();
       const showModal = safeDataMethod(dialog, 'showModal');
       if (showModal) {
@@ -798,7 +816,7 @@
       } catch (_) {
         // Focus is best-effort in the non-modal fallback.
       }
-    });
+    })) return false;
 
     // Commit only after every node and listener has been prepared off-document.
     // A late factory/listener failure therefore cannot leave an orphaned style or opener.
