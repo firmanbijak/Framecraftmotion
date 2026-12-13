@@ -961,3 +961,48 @@ test('M20 proxy exports and proxy response records fail closed without invoking 
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('workflow inspector rejects YAML composition features that can inject unreviewed properties', () => {
+  const original = fs.readFileSync(path.join(preflight.ROOT, preflight.WORKFLOW_PATH), 'utf8');
+  const anchored = original.replace(
+    "          node-version: '22'",
+    "          node-version: &nodeRuntime '22'"
+  );
+  const fixtures = [
+    { name: 'anchor', source: anchored },
+    {
+      name: 'alias',
+      source: anchored.replace("          python-version: '3.12'", '          python-version: *nodeRuntime')
+    },
+    {
+      name: 'merge key',
+      source: original.replace(
+        '    timeout-minutes: 5',
+        '    timeout-minutes: 5\\n    <<: { env: { UNREVIEWED: value } }'
+      )
+    },
+    {
+      name: 'explicit tag',
+      source: original.replace("          node-version: '22'", "          node-version: !!str '22'")
+    },
+    { name: 'document directive', source: '%YAML 1.2\\n' + original }
+  ];
+
+  for (const fixture of fixtures) {
+    assert.notEqual(fixture.source, original, fixture.name + ' fixture must modify the workflow');
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'framecraft-v7-7-yaml-composition-'));
+    try {
+      const workflowPath = path.join(root, preflight.WORKFLOW_PATH);
+      fs.mkdirSync(path.dirname(workflowPath), { recursive: true });
+      fs.writeFileSync(workflowPath, fixture.source);
+      const result = preflight.inspectWorkflow(root);
+      assert.equal(result.ok, false, fixture.name);
+      assert.ok(
+        result.errors.some(error => error.includes('YAML anchors, aliases, merge keys, explicit tags and document directives')),
+        fixture.name + ': ' + result.errors.join('\\n')
+      );
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  }
+});
