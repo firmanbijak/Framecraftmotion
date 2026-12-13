@@ -1253,7 +1253,7 @@ server
     if (rootElement.dataset && rootElement.dataset.fcMounted === 'true') return null;
     const activeModel = model || host.FramecraftCharacterDNA;
     const session = createSession(activeModel);
-    const limits = resourceLimits(activeModel);
+    resourceLimits(activeModel);
     const listeners = [];
     let destroyed = false;
     let copyEpoch = 0;
@@ -1365,7 +1365,11 @@ server
       generateButton.disabled = !inputValid || !descriptionInput.value.trim();
       copyButton.disabled = !promptInput.value;
       let responseWithinLimit = false;
-      try { responseWithinLimit = utf8ByteLength(responseInput.value, 'Respons AI', limits.rawBytes) <= limits.rawBytes; } catch (_) {}
+      try {
+        const currentLimits = resourceLimits(activeModel);
+        const responseBudget = Math.min(currentLimits.rawBytes, currentLimits.aggregateStringBytes);
+        responseWithinLimit = utf8ByteLength(responseInput.value, 'Respons AI', responseBudget) <= responseBudget;
+      } catch (_) {}
       validateButton.disabled = !responseInput.value.trim() || !responseWithinLimit;
       retryButton.disabled = !promptInput.value;
       cancelButton.disabled = !current.candidateSummary && !responseInput.value;
@@ -1400,23 +1404,64 @@ server
       }
     }
 
+    // M21 v29: re-read live M20 budgets at every UI admission and action boundary.
     // M21 v27: normalize insertions only within the remaining M20 UTF-8 budget.
     function createInputAdmission(control, maxBytes, label, additionalBytes) {
       let safeValue = control.value || '';
-      let safeBytes = utf8ByteLength(
-        safeValue,
-        label,
-        Math.min(maxBytes, Math.max(0, limits.aggregateStringBytes - otherBytes()))
-      );
+      let safeBytes = 0;
       let pending = null;
       let pendingText = null;
       let rejectedAfterInput = false;
       let allowDeletion = false;
       let restoreNextInput = false;
 
+      function liveBudget() {
+        const current = resourceLimits(activeModel);
+        const fieldLimit = typeof maxBytes === 'function' ? maxBytes(current) : maxBytes;
+        if (!Number.isSafeInteger(fieldLimit) || fieldLimit < 0) {
+          throw new Error('Batas input M20 tidak valid; input ditolak.');
+        }
+        return {
+          maxBytes: Math.min(fieldLimit, current.aggregateStringBytes),
+          aggregateStringBytes: current.aggregateStringBytes
+        };
+      }
       function otherBytes() {
         try { return typeof additionalBytes === 'function' ? additionalBytes() : 0; }
-        catch (_) { return limits.aggregateStringBytes + 1; }
+        catch (_) { return Number.MAX_SAFE_INTEGER; }
+      }
+      function allowedBytes(budget, extraBytes) {
+        return Math.min(budget.maxBytes, Math.max(0, budget.aggregateStringBytes - extraBytes));
+      }
+      function clearAdmissionValue() {
+        safeValue = '';
+        safeBytes = 0;
+        pending = null;
+        pendingText = null;
+        rejectedAfterInput = false;
+        allowDeletion = false;
+        restoreNextInput = false;
+        control.value = '';
+      }
+      function refreshSafeValueBudget(budget) {
+        const extraBytes = otherBytes();
+        const allowed = allowedBytes(budget, extraBytes);
+        let bytes;
+        try { bytes = utf8ByteLength(safeValue, label, allowed); }
+        catch (_) { bytes = allowed + 1; }
+        if (bytes > allowed) {
+          clearAdmissionValue();
+          return false;
+        }
+        safeBytes = bytes;
+        return true;
+      }
+
+      const initialBudget = liveBudget();
+      const initialAllowed = allowedBytes(initialBudget, otherBytes());
+      safeBytes = utf8ByteLength(safeValue, label, initialAllowed);
+      if (safeBytes > initialAllowed) {
+        throw new Error(label + ' nilai awal melebihi batas resource M20.');
       }
       function reject(event, afterInput) {
         let prevented = false;
@@ -1483,14 +1528,18 @@ server
         return false;
       }
       function verifyAdmitted() {
-        if (control.value === safeValue && pending === null && pendingText === null && !allowDeletion && !restoreNextInput) return true;
+        let budget = null;
+        try { budget = liveBudget(); } catch (_) {}
+        const unchanged = control.value === safeValue &&
+          pending === null && pendingText === null && !allowDeletion && !restoreNextInput;
+        if (budget && refreshSafeValueBudget(budget) && unchanged) return true;
         if (control.value !== safeValue) restoreSafeValue();
         pending = null;
         pendingText = null;
         rejectedAfterInput = false;
         allowDeletion = false;
         restoreNextInput = false;
-        admissionNotice = label + ' ditolak: nilai kontrol tidak cocok dengan input yang telah diterima.';
+        admissionNotice = label + ' ditolak: nilai kontrol tidak cocok atau batas resource M20 berubah.';
         return false;
       }
       // Normalize only while the resulting insertion remains inside the existing M20 byte budget.
@@ -1532,7 +1581,10 @@ server
         return { value: parts.join(''), bytes };
       }
       function predict(inserted) {
-        if (typeof inserted !== 'string' || !synchronize()) return null;
+        if (typeof inserted !== 'string') return null;
+        let budget;
+        try { budget = liveBudget(); } catch (_) { return null; }
+        if (!refreshSafeValueBudget(budget) || !synchronize()) return null;
         const current = control.value;
         const startValue = Number.isInteger(control.selectionStart) ? control.selectionStart : current.length;
         const endValue = Number.isInteger(control.selectionEnd) ? control.selectionEnd : startValue;
@@ -1546,13 +1598,14 @@ server
         }
         const availableOtherBytes = otherBytes();
         const insertionBudget = Math.min(
-          Math.max(0, maxBytes - safeBytes + removedBytes),
-          Math.max(0, limits.aggregateStringBytes - availableOtherBytes - safeBytes + removedBytes)
+          Math.max(0, budget.maxBytes - safeBytes + removedBytes),
+          Math.max(0, budget.aggregateStringBytes - availableOtherBytes - safeBytes + removedBytes)
         );
         const normalized = normalizeInserted(inserted, insertionBudget);
         if (!normalized) return null;
         const nextBytes = safeBytes - removedBytes + normalized.bytes;
-        if (nextBytes < 0 || nextBytes > maxBytes || nextBytes + availableOtherBytes > limits.aggregateStringBytes) return null;
+        if (nextBytes < 0 || nextBytes > budget.maxBytes ||
+            nextBytes + availableOtherBytes > budget.aggregateStringBytes) return null;
         return {
           value: current.slice(0, start) + normalized.value + current.slice(end),
           bytes: nextBytes,
@@ -1602,6 +1655,20 @@ server
           return;
         }
         if (inputType === 'insertFromPaste' && pending && pendingText !== null) {
+          let budget;
+          let extraBytes;
+          try {
+            budget = liveBudget();
+            extraBytes = otherBytes();
+          } catch (_) {
+            reject(event, false);
+            return;
+          }
+          if (pending.bytes > budget.maxBytes ||
+              pending.bytes + extraBytes > budget.aggregateStringBytes) {
+            reject(event, false);
+            return;
+          }
           let observed = null;
           try {
             if (typeof eventData === 'string' && eventData.length) observed = eventData;
@@ -1685,8 +1752,23 @@ server
           pendingText = null;
           allowDeletion = false;
           if (current === expected.value) {
-            safeValue = current;
-            safeBytes = expected.bytes;
+            let budget;
+            let extraBytes;
+            try {
+              budget = liveBudget();
+              extraBytes = otherBytes();
+            } catch (_) {
+              budget = null;
+              extraBytes = Number.MAX_SAFE_INTEGER;
+            }
+            if (budget && expected.bytes <= budget.maxBytes &&
+                expected.bytes + extraBytes <= budget.aggregateStringBytes) {
+              safeValue = current;
+              safeBytes = expected.bytes;
+              return;
+            }
+            clearAdmissionValue();
+            reject(null, true);
             return;
           }
           restoreSafeValue();
@@ -1699,16 +1781,28 @@ server
           return;
         }
         if (allowDeletion && isDeletionOnly(safeValue, current)) {
-          const budget = Math.min(maxBytes, Math.max(0, limits.aggregateStringBytes - otherBytes()));
+          let budget;
+          let extraBytes;
           let bytes;
-          try { bytes = utf8ByteLength(current, label, budget); }
-          catch (_) { bytes = budget + 1; }
-          if (bytes <= maxBytes && bytes + otherBytes() <= limits.aggregateStringBytes) {
+          try {
+            budget = liveBudget();
+            extraBytes = otherBytes();
+            bytes = utf8ByteLength(current, label, allowedBytes(budget, extraBytes));
+          } catch (_) {
+            budget = null;
+            extraBytes = Number.MAX_SAFE_INTEGER;
+            bytes = Number.MAX_SAFE_INTEGER;
+          }
+          if (budget && bytes <= budget.maxBytes &&
+              bytes + extraBytes <= budget.aggregateStringBytes) {
             safeValue = current;
             safeBytes = bytes;
             allowDeletion = false;
             return;
           }
+          clearAdmissionValue();
+          reject(null, true);
+          return;
         }
         allowDeletion = false;
         restoreSafeValue();
@@ -1721,10 +1815,12 @@ server
       }
       function reset(value) {
         if (typeof value !== 'string') throw new Error(label + ' reset value must be text.');
+        const currentBudget = liveBudget();
         const extraBytes = otherBytes();
-        const budget = Math.min(maxBytes, Math.max(0, limits.aggregateStringBytes - extraBytes));
+        const budget = allowedBytes(currentBudget, extraBytes);
         const bytes = utf8ByteLength(value, label, budget);
-        if (bytes > budget || bytes > maxBytes || bytes + extraBytes > limits.aggregateStringBytes) {
+        if (bytes > budget || bytes > currentBudget.maxBytes ||
+            bytes + extraBytes > currentBudget.aggregateStringBytes) {
           throw new Error(label + ' reset value exceeds the M20 resource budget.');
         }
         safeValue = value;
@@ -1776,10 +1872,10 @@ server
     const nameGuard = createInputAdmission(nameInput, 120, 'Nama kerja', function() {
       return descriptionGuard ? descriptionGuard.getBytes() : 0;
     });
-    descriptionGuard = createInputAdmission(descriptionInput, limits.stringBytes, 'Deskripsi', function() {
+    descriptionGuard = createInputAdmission(descriptionInput, function(currentLimits) { return currentLimits.stringBytes; }, 'Deskripsi', function() {
       return nameGuard.getBytes();
     });
-    const responseGuard = createInputAdmission(responseInput, limits.rawBytes, 'Respons AI', function() {
+    const responseGuard = createInputAdmission(responseInput, function(currentLimits) { return currentLimits.rawBytes; }, 'Respons AI', function() {
       return 0;
     });
 

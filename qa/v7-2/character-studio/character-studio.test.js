@@ -2107,3 +2107,63 @@ test('V72-61 rechecks the live M20 raw-response budget before trimming', () => {
   assert.equal(s.getState().candidateCurrent, false);
   assert.ok(s.getState().candidateSummary, 'the prior candidate remains stale only');
 });
+
+
+test('V72-63 re-reads live M20 budgets across UI admission and action gates', () => {
+  const mutableLimits = Object.assign({}, DNA.limits, {
+    stringBytes: 20,
+    aggregateStringBytes: 130,
+    rawBytes: 12
+  });
+  const model = Object.assign({}, DNA, {
+    limits: mutableLimits,
+    limitsStatus: mutableLimits.status
+  });
+  const { app, elements } = mounted({}, model);
+
+  try {
+    assert.equal(admitValue(elements.descriptionInput, '1234567890'), true);
+    mutableLimits.stringBytes = 5;
+    elements.generateButton.dispatch('click');
+    assert.equal(elements.descriptionInput.value, '', 'a value admitted under an earlier field ceiling is cleared');
+    assert.equal(elements.promptInput.value, '', 'Generate stays blocked after the live ceiling shrinks');
+    assert.match(elements.status.textContent, /batas resource M20 berubah/);
+
+    function assertBoundedPaste(control, expectedReads, label) {
+      const payload = 'x'.repeat(1000000);
+      const originalCharCodeAt = String.prototype.charCodeAt;
+      let payloadReads = 0;
+      String.prototype.charCodeAt = function(index) {
+        if (this === payload) {
+          payloadReads++;
+          if (payloadReads > expectedReads) throw new Error(label + ' scanned beyond the live M20 budget');
+        }
+        return Reflect.apply(originalCharCodeAt, this, [index]);
+      };
+      try {
+        const paste = control.dispatch('paste', {
+          clipboardData: { getData() { return payload; } }
+        });
+        assert.equal(paste.defaultPrevented, true, label + ' oversized paste is rejected');
+        assert.equal(payloadReads, expectedReads, label + ' stops at the first byte beyond the live budget');
+        assert.equal(control.value, '', label + ' does not retain the oversized payload');
+      } finally {
+        String.prototype.charCodeAt = originalCharCodeAt;
+      }
+    }
+
+    mutableLimits.stringBytes = 20;
+    mutableLimits.aggregateStringBytes = 5;
+    assertBoundedPaste(elements.nameInput, 6, 'working-name aggregate ceiling');
+
+    mutableLimits.aggregateStringBytes = 130;
+    mutableLimits.stringBytes = 6;
+    assertBoundedPaste(elements.descriptionInput, 7, 'description field ceiling');
+
+    mutableLimits.rawBytes = 8;
+    assertBoundedPaste(elements.responseInput, 9, 'raw-response ceiling');
+  } finally {
+    app.destroy();
+  }
+});
+
