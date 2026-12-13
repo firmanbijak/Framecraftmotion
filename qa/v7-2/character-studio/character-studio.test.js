@@ -2110,83 +2110,100 @@ test('V72-61 rechecks the live M20 raw-response budget before trimming', () => {
 
 
 test('V72-63 re-reads live M20 budgets across UI admission and action gates', () => {
-  const mutableLimits = Object.assign({}, DNA.limits, {
-    stringBytes: 20,
-    aggregateStringBytes: 130,
-    rawBytes: 12
-  });
-  const model = Object.assign({}, DNA, {
-    limits: mutableLimits,
-    limitsStatus: mutableLimits.status
-  });
-  const { app, elements } = mounted({}, model);
+  function liveMount() {
+    const limits = Object.assign({}, DNA.limits, {
+      stringBytes: 20,
+      aggregateStringBytes: 130,
+      rawBytes: 12
+    });
+    const model = Object.assign({}, DNA, {
+      limits,
+      limitsStatus: limits.status
+    });
+    return { ...mounted({}, model), limits };
+  }
 
+  function assertBoundedPaste(control, expectedReads, label) {
+    const payload = 'x'.repeat(1000000);
+    const originalCharCodeAt = String.prototype.charCodeAt;
+    let payloadReads = 0;
+    String.prototype.charCodeAt = function(index) {
+      if (this === payload) {
+        payloadReads++;
+        if (payloadReads > expectedReads) throw new Error(label + ' scanned beyond the live M20 budget');
+      }
+      return Reflect.apply(originalCharCodeAt, this, [index]);
+    };
+    try {
+      const paste = control.dispatch('paste', {
+        clipboardData: { getData() { return payload; } }
+      });
+      assert.equal(paste.defaultPrevented, true, label + ' oversized paste is rejected');
+      assert.equal(payloadReads, expectedReads, label + ' stops at the first byte beyond the live budget');
+      assert.equal(control.value, '', label + ' does not retain the oversized payload');
+    } finally {
+      String.prototype.charCodeAt = originalCharCodeAt;
+    }
+  }
+
+  const actionCase = liveMount();
   try {
-    assert.equal(admitValue(elements.descriptionInput, '1234567890'), true);
-    mutableLimits.stringBytes = 5;
-    elements.generateButton.dispatch('click');
-    assert.equal(elements.descriptionInput.value, '', 'a value admitted under an earlier field ceiling is cleared');
-    assert.equal(elements.promptInput.value, '', 'Generate stays blocked after the live ceiling shrinks');
-    assert.match(elements.status.textContent, /batas resource M20 berubah/);
+    assert.equal(admitValue(actionCase.elements.descriptionInput, '1234567890'), true);
+    actionCase.limits.stringBytes = 5;
+    actionCase.elements.generateButton.dispatch('click');
+    assert.equal(actionCase.elements.descriptionInput.value, '', 'a value admitted under an earlier field ceiling is cleared');
+    assert.equal(actionCase.elements.promptInput.value, '', 'Generate clears stale prompt after the live ceiling shrinks');
+    assert.equal(actionCase.elements.copyButton.disabled, true, 'stale prompt cannot be copied');
+    assert.match(actionCase.elements.status.textContent, /batas resource M20 berubah/);
 
-    mutableLimits.stringBytes = 20;
-    assert.equal(admitValue(elements.descriptionInput, '1234567890'), true);
-    mutableLimits.stringBytes = 5;
-    const deletion = elements.descriptionInput.dispatch('beforeinput', {
+    actionCase.limits.stringBytes = 20;
+    assert.equal(admitValue(actionCase.elements.descriptionInput, '1234567890'), true);
+    actionCase.limits.stringBytes = 5;
+    const deletion = actionCase.elements.descriptionInput.dispatch('beforeinput', {
       inputType: 'deleteContentBackward',
       data: null
     });
     assert.equal(deletion.defaultPrevented, false, 'deletion remains available after a live ceiling shrinks');
-    elements.descriptionInput.value = '12345';
-    elements.descriptionInput.dispatch('input', { inputType: 'deleteContentBackward' });
-    assert.equal(elements.descriptionInput.value, '12345', 'a deletion that brings the value within the new ceiling is admitted');
-    assert.equal(app.getState().description, '12345');
+    actionCase.elements.descriptionInput.value = '12345';
+    actionCase.elements.descriptionInput.dispatch('input', { inputType: 'deleteContentBackward' });
+    assert.equal(actionCase.elements.descriptionInput.value, '12345', 'a deletion that brings the value within the new ceiling is admitted');
+    assert.equal(actionCase.app.getState().description, '12345');
 
-    const clearDeletion = elements.descriptionInput.dispatch('beforeinput', {
+    const clearDeletion = actionCase.elements.descriptionInput.dispatch('beforeinput', {
       inputType: 'deleteContentBackward',
       data: null
     });
     assert.equal(clearDeletion.defaultPrevented, false);
-    elements.descriptionInput.value = '';
-    elements.descriptionInput.dispatch('input', { inputType: 'deleteContentBackward' });
-    assert.equal(elements.descriptionInput.value, '');
-    assert.equal(app.getState().description, '');
-
-    function assertBoundedPaste(control, expectedReads, label) {
-      const payload = 'x'.repeat(1000000);
-      const originalCharCodeAt = String.prototype.charCodeAt;
-      let payloadReads = 0;
-      String.prototype.charCodeAt = function(index) {
-        if (this === payload) {
-          payloadReads++;
-          if (payloadReads > expectedReads) throw new Error(label + ' scanned beyond the live M20 budget');
-        }
-        return Reflect.apply(originalCharCodeAt, this, [index]);
-      };
-      try {
-        const paste = control.dispatch('paste', {
-          clipboardData: { getData() { return payload; } }
-        });
-        assert.equal(paste.defaultPrevented, true, label + ' oversized paste is rejected');
-        assert.equal(payloadReads, expectedReads, label + ' stops at the first byte beyond the live budget');
-        assert.equal(control.value, '', label + ' does not retain the oversized payload');
-      } finally {
-        String.prototype.charCodeAt = originalCharCodeAt;
-      }
-    }
-
-    mutableLimits.stringBytes = 20;
-    mutableLimits.aggregateStringBytes = 5;
-    assertBoundedPaste(elements.nameInput, 6, 'working-name aggregate ceiling');
-
-    mutableLimits.aggregateStringBytes = 130;
-    mutableLimits.stringBytes = 6;
-    assertBoundedPaste(elements.descriptionInput, 7, 'description field ceiling');
-
-    mutableLimits.rawBytes = 8;
-    assertBoundedPaste(elements.responseInput, 9, 'raw-response ceiling');
+    actionCase.elements.descriptionInput.value = '';
+    actionCase.elements.descriptionInput.dispatch('input', { inputType: 'deleteContentBackward' });
+    assert.equal(actionCase.elements.descriptionInput.value, '');
+    assert.equal(actionCase.app.getState().description, '');
   } finally {
-    app.destroy();
+    actionCase.app.destroy();
+  }
+
+  const nameCase = liveMount();
+  try {
+    nameCase.limits.aggregateStringBytes = 5;
+    assertBoundedPaste(nameCase.elements.nameInput, 6, 'working-name aggregate ceiling');
+  } finally {
+    nameCase.app.destroy();
+  }
+
+  const descriptionCase = liveMount();
+  try {
+    descriptionCase.limits.stringBytes = 6;
+    assertBoundedPaste(descriptionCase.elements.descriptionInput, 7, 'description field ceiling');
+  } finally {
+    descriptionCase.app.destroy();
+  }
+
+  const responseCase = liveMount();
+  try {
+    responseCase.limits.rawBytes = 8;
+    assertBoundedPaste(responseCase.elements.responseInput, 9, 'raw-response ceiling');
+  } finally {
+    responseCase.app.destroy();
   }
 });
 

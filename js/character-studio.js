@@ -584,6 +584,7 @@
       }
     }
 
+    // M21 v30: failed live-budget gates clear stale prompt/response and invalidate the candidate.
     // M21 v29: re-read live M20 budgets at every UI admission and action boundary.
     // M21 v27: normalize insertions only within the remaining M20 UTF-8 budget.
     function createInputAdmission(control, maxBytes, label, additionalBytes) {
@@ -719,7 +720,7 @@
         rejectedAfterInput = false;
         allowDeletion = false;
         restoreNextInput = false;
-        admissionNotice = label + ' ditolak: nilai kontrol tidak cocok atau batas resource M20 berubah.';
+        admissionNotice = label + ' ditolak: nilai kontrol tidak cocok dengan input yang telah diterima atau batas resource M20 berubah.';
         return false;
       }
       // Normalize only while the resulting insertion remains inside the existing M20 byte budget.
@@ -1061,7 +1062,8 @@
 
     function clearResponse() {
       responseInput.value = '';
-      responseGuard.reset('');
+      try { responseGuard.reset(''); }
+      catch (_) { responseGuard.disposeAdmission(); }
     }
 
     for (const [control, guard] of [
@@ -1089,7 +1091,16 @@
       const nameAdmitted = nameGuard.verifyAdmitted();
       const descriptionAdmitted = descriptionGuard.verifyAdmitted();
       if (!nameAdmitted || !descriptionAdmitted) {
-        uiMessage = 'Pembuatan prompt dibatalkan karena input berubah di luar jalur yang telah diterima.';
+        invalidateCopy();
+        promptInput.value = '';
+        clearResponse();
+        let sessionReset = false;
+        try {
+          session.setDescription('', '');
+          sessionReset = true;
+        } catch (_) {}
+        if (sessionReset) session.cancel();
+        uiMessage = 'Pembuatan prompt dibatalkan karena input berubah di luar jalur yang telah diterima atau batas resource M20 berubah.';
         render();
         return;
       }
