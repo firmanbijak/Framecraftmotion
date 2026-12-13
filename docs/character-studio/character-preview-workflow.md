@@ -347,3 +347,12 @@ A regression replaces those helpers after M22 initialization and confirms that c
 ### M22 v1.39.1 correction
 
 The follow-up keeps the control-character sanitization expression byte-for-byte equivalent to the existing C0/DEL filter and isolates the new intrinsic-poisoning fixture with an explicit M20 `REVIEW_REQUIRED` result. The correction does not change the metadata-only or fail-closed acceptance boundary.
+
+
+## M22 pins host validation and state intrinsics (v1.40.0)
+
+M22 now snapshots Object descriptor/prototype inspection, own-key enumeration, object creation/assignment/freezing, Array type checks and collection operations, JSON serialization, bounded String operations, RegExp matching, Function source inspection, and the invocation primitive during module initialization. The verified native charCodeAt admission gate is retained. Runtime operations use captured references; array traversal is indexed rather than dispatched through mutable iterator hooks.
+
+An isolated-realm regression replaces these methods after initialization, then exercises exact-version intake, descriptor inspection, state snapshots, metadata-only planning, cancellation, and close. The replacements must remain unused; state snapshots remain frozen, planned tiles remain BLOCKED with null URLs, and the renderer is not invoked.
+
+This protects against post-initialization replacement of the covered slots only. It does not attest to pristine intrinsics before M22 initializes, grant M20 authority, ratify compatibility/resource limits or DNA-to-M11 mapping, enable actual-rig rendering, or change NO NOSE REVIEW_REQUIRED and actual-rig HOLD. Paid/provider/backend/payment, upload, and persistent writes remain OFF.

@@ -2670,3 +2670,92 @@ test('M22 bounded descriptor inspection ignores replaced numeric, string, and so
   assert.deepEqual(calls, []);
   controller.close();
 });
+
+
+test('M22 keeps captured object, collection, string, and serialization intrinsics after replacement', async function () {
+  const source = fs.readFileSync(path.join(__dirname, '../../../js/character-preview.js'), 'utf8');
+  const savedAsset = DNA.parse(JSON.stringify(asset()));
+  const assetJSON = JSON.stringify(savedAsset);
+  const referenceJSON = JSON.stringify(DNA.createProjectReference(savedAsset));
+  const context = vm.createContext({ __m22AssetJSON: assetJSON, __m22ReferenceJSON: referenceJSON });
+  vm.runInContext(source, context, { filename: 'character-preview.js' });
+
+  const setup = [
+    "const nativeParse = JSON.parse;",
+    "const nativeStringify = JSON.stringify;",
+    "const nativeWeakSet = WeakSet;",
+    "const model = {",
+    "  parse: function (raw) { return nativeParse(raw); },",
+    "  serialize: function (value) { return nativeStringify(value); },",
+    "  noNoseStatus: function () { return { status: 'REVIEW_REQUIRED', reason: 'Visual review pending.' }; },",
+    "  authorize: function (_snapshot, action) { return { allowed: action === 'read' || action === 'use', status: 'AUTHORIZED', reason: 'Test fixture only.' }; },",
+    "  normalizeCharacterReference: function (raw) { return nativeParse(raw); },",
+    "  resolveProjectReference: function () { return { status: 'available', assetJSON: __m22AssetJSON }; },",
+    "  createProjectReference: function () { return nativeParse(__m22ReferenceJSON); },",
+    "  compatibility: 'candidate-rig/1', limitsStatus: 'PROPOSED_NOT_RATIFIED'",
+    "};",
+    "globalThis.__m22Controller = FramecraftCharacterPreview.createController({ model: model });",
+    "globalThis.__m22PoisonCount = 0;",
+    "globalThis.__m22Poison = function (name) { return function () { globalThis.__m22PoisonCount++; throw new Error(name + ' invoked'); }; };"
+  ].join('\n');
+  vm.runInContext(setup, context);
+
+  const poisonScript = [
+    "Object.getOwnPropertyDescriptor = __m22Poison('Object.getOwnPropertyDescriptor');",
+    "Object.getPrototypeOf = __m22Poison('Object.getPrototypeOf');",
+    "Object.hasOwn = __m22Poison('Object.hasOwn');",
+    "Object.create = __m22Poison('Object.create');",
+    "Object.freeze = __m22Poison('Object.freeze');",
+    "Object.assign = __m22Poison('Object.assign');",
+    "Reflect.apply = __m22Poison('Reflect.apply');",
+    "Reflect.ownKeys = __m22Poison('Reflect.ownKeys');",
+    "Array.isArray = __m22Poison('Array.isArray');",
+    "Array.prototype.includes = __m22Poison('Array.prototype.includes');",
+    "Array.prototype.some = __m22Poison('Array.prototype.some');",
+    "Array.prototype.map = __m22Poison('Array.prototype.map');",
+    "Array.prototype.filter = __m22Poison('Array.prototype.filter');",
+    "Array.prototype.slice = __m22Poison('Array.prototype.slice');",
+    "Array.prototype.push = __m22Poison('Array.prototype.push');",
+    "Array.prototype.join = __m22Poison('Array.prototype.join');",
+    "Array.prototype[Symbol.iterator] = __m22Poison('Array iterator');",
+    "String.prototype.slice = __m22Poison('String.prototype.slice');",
+    "String.prototype.replace = __m22Poison('String.prototype.replace');",
+    "String.prototype.trim = __m22Poison('String.prototype.trim');",
+    "String.prototype.charCodeAt = __m22Poison('String.prototype.charCodeAt');",
+    "String.prototype[Symbol.iterator] = __m22Poison('String iterator');",
+    "RegExp.prototype.test = __m22Poison('RegExp.prototype.test');",
+    "Function.prototype.toString = __m22Poison('Function.prototype.toString');",
+    "JSON.stringify = __m22Poison('JSON.stringify');",
+    "String = __m22Poison('String constructor');",
+    "WeakSet = __m22Poison('WeakSet constructor');",
+    "nativeWeakSet.prototype.has = __m22Poison('WeakSet.prototype.has');",
+    "nativeWeakSet.prototype.add = __m22Poison('WeakSet.prototype.add');",
+    "nativeWeakSet.prototype.delete = __m22Poison('WeakSet.prototype.delete');"
+  ].join('\n');
+  vm.runInContext(poisonScript, context);
+
+  const saved = vm.runInContext(
+    'globalThis.__m22Controller.setSavedVersion(' + JSON.stringify(referenceJSON) + ')',
+    context
+  );
+  assert.equal(saved.ok, true);
+
+  const snapshot = vm.runInContext('globalThis.__m22Controller.getState()', context);
+  assert.equal(Object.isFrozen(snapshot), true);
+  assert.equal(Object.isFrozen(snapshot.readiness), true);
+
+  const preview = await vm.runInContext('globalThis.__m22Controller.preview()', context);
+  assert.equal(preview.ok, false);
+  assert.equal(preview.renderInvoked, false);
+  assert.ok(preview.state.tileCount > 0);
+  assert.equal(Object.isFrozen(preview.state), true);
+  assert.equal(Object.isFrozen(preview.state.tiles), true);
+  for (let index = 0; index < preview.state.tiles.length; index++) {
+    assert.equal(preview.state.tiles[index].status, 'BLOCKED');
+    assert.equal(preview.state.tiles[index].url, null);
+  }
+
+  vm.runInContext('globalThis.__m22Controller.cancel()', context);
+  vm.runInContext('globalThis.__m22Controller.close()', context);
+  assert.equal(vm.runInContext('globalThis.__m22PoisonCount', context), 0);
+});

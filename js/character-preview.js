@@ -5,12 +5,47 @@
 })(globalThis, function (root) {
   'use strict';
 
-  const VERSION = '1.39.1';
-  const functionToString = Function.prototype.toString;
-  const reflectApply = Reflect.apply;
+  const VERSION = '1.40.0';
+  const NativeObject = Object;
+  const NativeArray = Array;
+  const NativeString = String;
+  const NativeRegExp = RegExp;
+  const NativeFunction = Function;
+  const NativeError = Error;
+  const NativeJSON = JSON;
+  const NativeReflect = Reflect;
+  const objectPrototype = NativeObject.prototype;
+  const functionToString = NativeFunction.prototype.toString;
+  const reflectApply = NativeReflect.apply;
+  const objectCreateMethod = NativeObject.create;
+  const objectFreezeMethod = NativeObject.freeze;
+  const objectAssignMethod = NativeObject.assign;
+  const objectGetOwnPropertyDescriptorMethod = NativeObject.getOwnPropertyDescriptor;
+  const objectGetPrototypeOfMethod = NativeObject.getPrototypeOf;
+  const objectHasOwnMethod = NativeObject.hasOwn;
+  const reflectOwnKeysMethod = NativeReflect.ownKeys;
+  const arrayIsArrayMethod = NativeArray.isArray;
+  const arrayIncludesMethod = NativeArray.prototype.includes;
+  const arraySomeMethod = NativeArray.prototype.some;
+  const arrayMapMethod = NativeArray.prototype.map;
+  const arrayFilterMethod = NativeArray.prototype.filter;
+  const arraySliceMethod = NativeArray.prototype.slice;
+  const arrayPushMethod = NativeArray.prototype.push;
+  const arrayJoinMethod = NativeArray.prototype.join;
+  const stringSliceMethod = NativeString.prototype.slice;
+  const stringReplaceMethod = NativeString.prototype.replace;
+  const stringTrimMethod = NativeString.prototype.trim;
+  const regexpTestMethod = NativeRegExp.prototype.test;
+
+  function invoke(method, receiver, args) {
+    return reflectApply(method, receiver, args);
+  }
   const stringCharCodeAtDescriptor = (function () {
-    try { return Object.getOwnPropertyDescriptor(String.prototype, 'charCodeAt'); }
-    catch (_) { return null; }
+    try {
+      return invoke(objectGetOwnPropertyDescriptorMethod, NativeObject, [NativeString.prototype, 'charCodeAt']);
+    } catch (_) {
+      return null;
+    }
   })();
   const stringCharCodeAt = stringCharCodeAtDescriptor &&
     typeof stringCharCodeAtDescriptor.value === 'function'
@@ -19,7 +54,7 @@
     if (typeof stringCharCodeAt !== 'function') return null;
     try {
       return {
-        source: reflectApply(functionToString, stringCharCodeAt, []),
+        source: invoke(functionToString, stringCharCodeAt, []),
         name: stringCharCodeAt.name,
         length: stringCharCodeAt.length
       };
@@ -36,6 +71,64 @@
   const weakSetHas = NativeWeakSet.prototype.has;
   const weakSetAdd = NativeWeakSet.prototype.add;
   const weakSetDelete = NativeWeakSet.prototype.delete;
+
+  function ownDescriptor(target, key) {
+    return invoke(objectGetOwnPropertyDescriptorMethod, NativeObject, [target, key]);
+  }
+  function ownKeys(target) {
+    return invoke(reflectOwnKeysMethod, NativeReflect, [target]);
+  }
+  function getPrototype(target) {
+    return invoke(objectGetPrototypeOfMethod, NativeObject, [target]);
+  }
+  function hasOwn(target, key) {
+    return invoke(objectHasOwnMethod, NativeObject, [target, key]);
+  }
+  function createObject(prototype) {
+    return invoke(objectCreateMethod, NativeObject, [prototype]);
+  }
+  function freezeValue(value) {
+    return invoke(objectFreezeMethod, NativeObject, [value]);
+  }
+  function assign(target, source) {
+    return invoke(objectAssignMethod, NativeObject, [target, source]);
+  }
+  function isArray(value) {
+    return invoke(arrayIsArrayMethod, NativeArray, [value]);
+  }
+  function arrayIncludes(value, item) {
+    return invoke(arrayIncludesMethod, value, [item]);
+  }
+  function arraySome(value, callback) {
+    return invoke(arraySomeMethod, value, [callback]);
+  }
+  function arrayMap(value, callback) {
+    return invoke(arrayMapMethod, value, [callback]);
+  }
+  function arrayFilter(value, callback) {
+    return invoke(arrayFilterMethod, value, [callback]);
+  }
+  function arraySlice(value) {
+    return invoke(arraySliceMethod, value, []);
+  }
+  function arrayPush(value, item) {
+    return invoke(arrayPushMethod, value, [item]);
+  }
+  function arrayJoin(value, separator) {
+    return invoke(arrayJoinMethod, value, [separator]);
+  }
+  function stringSlice(value, start, finish) {
+    return invoke(stringSliceMethod, value, [start, finish]);
+  }
+  function stringReplace(value, pattern, replacement) {
+    return invoke(stringReplaceMethod, value, [pattern, replacement]);
+  }
+  function stringTrim(value) {
+    return invoke(stringTrimMethod, value, []);
+  }
+  function regexTest(pattern, value) {
+    return invoke(regexpTestMethod, pattern, [value]);
+  }
   const nativeObjectConstructorSource = /^function Object\(\)\s*\{\s*\[native code\]\s*\}$/;
   const MAX_POSES = 4;
   const MAX_EXPRESSIONS = 6;
@@ -46,7 +139,7 @@
   const MAX_DESCRIPTOR_KEY_SCAN = 64;
   const MAX_DESCRIPTOR_NODES = 64;
   const ARRAY_INDEX_KEYS = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11'];
-  const STATUS = Object.freeze({
+  const STATUS = freezeValue({
     EMPTY: 'EMPTY',
     CANDIDATE_READY: 'CANDIDATE_READY',
     DEPENDENCY_UNAVAILABLE: 'DEPENDENCY_UNAVAILABLE',
@@ -57,7 +150,7 @@
   });
 
   function error(code, message) {
-    const value = new Error(message);
+    const value = new NativeError(message);
     value.code = code;
     return value;
   }
@@ -65,8 +158,8 @@
   function readOwnDataField(value, key) {
     if (!value || (typeof value !== 'object' && typeof value !== 'function')) return null;
     try {
-      const descriptor = Object.getOwnPropertyDescriptor(value, key);
-      return descriptor && Object.hasOwn(descriptor, 'value') ? descriptor.value : null;
+      const descriptor = ownDescriptor(value, key);
+      return descriptor && hasOwn(descriptor, 'value') ? descriptor.value : null;
     } catch (_) {
       return null;
     }
@@ -74,24 +167,25 @@
 
   function errorCode(value) {
     const code = readOwnDataField(value, 'code');
-    return typeof code === 'string' && /^[A-Z][A-Z0-9_]{0,63}$/.test(code) ? code : '';
+    return typeof code === 'string' && regexTest(/^[A-Z][A-Z0-9_]{0,63}$/, code) ? code : '';
   }
 
   function dataRecord(value, label, allowedKeys, requiredKeys) {
     try {
-      if (!value || typeof value !== 'object' || Array.isArray(value)) {
+      if (!value || typeof value !== 'object' || isArray(value)) {
         throw error('INVALID_RECORD', label + ' harus berupa plain data object.');
       }
-      const prototype = Object.getPrototypeOf(value);
-      if (prototype !== Object.prototype && prototype !== null) {
+      const prototype = getPrototype(value);
+      if (prototype !== objectPrototype && prototype !== null) {
         throw error('INVALID_RECORD', label + ' harus memiliki plain prototype.');
       }
-      const output = Object.create(null);
-      const keys = Reflect.ownKeys(value);
+      const output = createObject(null);
+      const keys = ownKeys(value);
       if (keys.length > allowedKeys.length) {
         throw error('INVALID_RECORD', label + ' memiliki terlalu banyak key.');
       }
-      for (const key of keys) {
+      for (let keyIndex = 0; keyIndex < keys.length; keyIndex++) {
+        const key = keys[keyIndex];
         if (typeof key !== 'string') {
           throw error('INVALID_RECORD', label + ' memiliki key yang tidak dikenal.');
         }
@@ -105,14 +199,16 @@
         if (!allowedKey) {
           throw error('INVALID_RECORD', label + ' memiliki key yang tidak dikenal.');
         }
-        const descriptor = Object.getOwnPropertyDescriptor(value, key);
-        if (!descriptor || !descriptor.enumerable || !Object.hasOwn(descriptor, 'value')) {
+        const descriptor = ownDescriptor(value, key);
+        if (!descriptor || !descriptor.enumerable || !hasOwn(descriptor, 'value')) {
           throw error('INVALID_RECORD', label + ' tidak boleh berisi getter/setter.');
         }
         output[key] = descriptor.value;
       }
-      for (const key of requiredKeys || []) {
-        if (!Object.hasOwn(output, key)) throw error('INVALID_RECORD', label + ' kehilangan field ' + key + '.');
+      const required = requiredKeys || [];
+      for (let requiredIndex = 0; requiredIndex < required.length; requiredIndex++) {
+        const key = required[requiredIndex];
+        if (!hasOwn(output, key)) throw error('INVALID_RECORD', label + ' kehilangan field ' + key + '.');
       }
       return output;
     } catch (cause) {
@@ -123,7 +219,7 @@
 
   function token(value, label) {
     if (typeof value !== 'string' || value.length < 1 || value.length > 128 ||
-        !/^[A-Za-z0-9][A-Za-z0-9._:-]*$/.test(value)) {
+        !regexTest(/^[A-Za-z0-9][A-Za-z0-9._:-]*$/, value)) {
       throw error('INVALID_IDENTITY', label + ' harus berupa identifier opaque 1–128 karakter.');
     }
     return value;
@@ -134,7 +230,7 @@
     const message = typeof candidate === 'string' && candidate.length
       ? candidate
       : 'Kegagalan preview.';
-    return message.slice(0, 220).replace(/[\u0000-\u001f\u007f]/g, ' ');
+    return stringReplace(stringSlice(message, 0, 220), /[\u0000-\u001f\u007f]/g, ' ');
   }
 
 
@@ -170,58 +266,59 @@
       reason: 'M20 authorization response tidak valid; akses ditahan.'
     };
     try {
-      if (!value || typeof value !== 'object' || Array.isArray(value)) return rejected;
-      const prototype = Object.getPrototypeOf(value);
-      let plain = prototype === null || prototype === Object.prototype;
-      if (!plain && prototype && Object.getPrototypeOf(prototype) === null) {
-        const constructor = Object.getOwnPropertyDescriptor(prototype, 'constructor');
-        if (constructor && Object.hasOwn(constructor, 'value') &&
+      if (!value || typeof value !== 'object' || isArray(value)) return rejected;
+      const prototype = getPrototype(value);
+      let plain = prototype === null || prototype === objectPrototype;
+      if (!plain && prototype && getPrototype(prototype) === null) {
+        const constructor = ownDescriptor(prototype, 'constructor');
+        if (constructor && hasOwn(constructor, 'value') &&
             typeof constructor.value === 'function') {
-          const constructorName = Object.getOwnPropertyDescriptor(constructor.value, 'name');
-          const constructorPrototype = Object.getOwnPropertyDescriptor(constructor.value, 'prototype');
+          const constructorName = ownDescriptor(constructor.value, 'name');
+          const constructorPrototype = ownDescriptor(constructor.value, 'prototype');
           let constructorSource = '';
           try {
             constructorSource = reflectApply(functionToString, constructor.value, []);
           } catch (_) {}
           // Accept genuine cross-realm Object prototypes, not spoofed custom prototypes.
-          plain = !!constructorName && Object.hasOwn(constructorName, 'value') &&
+          plain = !!constructorName && hasOwn(constructorName, 'value') &&
             constructorName.value === 'Object' &&
-            !!constructorPrototype && Object.hasOwn(constructorPrototype, 'value') &&
+            !!constructorPrototype && hasOwn(constructorPrototype, 'value') &&
             constructorPrototype.value === prototype &&
             typeof constructorSource === 'string' &&
-            nativeObjectConstructorSource.test(constructorSource);
+            regexTest(nativeObjectConstructorSource, constructorSource);
         }
       }
       if (!plain) return rejected;
-      const keys = Reflect.ownKeys(value);
-      if (keys.length > MAX_AUTHORIZATION_KEYS || !keys.includes('allowed') ||
-          keys.some(function (key) {
-            return typeof key !== 'string' || !['allowed', 'status', 'reason'].includes(key);
+      const keys = ownKeys(value);
+      if (keys.length > MAX_AUTHORIZATION_KEYS || !arrayIncludes(keys, 'allowed') ||
+          arraySome(keys, function (key) {
+            return typeof key !== 'string' || !arrayIncludes(['allowed', 'status', 'reason'], key);
           })) return rejected;
-      const record = Object.create(null);
-      for (const key of keys) {
-        const descriptor = Object.getOwnPropertyDescriptor(value, key);
-        if (!descriptor || !descriptor.enumerable || !Object.hasOwn(descriptor, 'value')) {
+      const record = createObject(null);
+      for (let keyIndex = 0; keyIndex < keys.length; keyIndex++) {
+        const key = keys[keyIndex];
+        const descriptor = ownDescriptor(value, key);
+        if (!descriptor || !descriptor.enumerable || !hasOwn(descriptor, 'value')) {
           return rejected;
         }
         record[key] = descriptor.value;
       }
       if (typeof record.allowed !== 'boolean') return rejected;
       let status = record.allowed ? 'ALLOWED' : 'DENIED';
-      if (Object.hasOwn(record, 'status')) {
+      if (hasOwn(record, 'status')) {
         if (typeof record.status !== 'string') return rejected;
         const statusBytes = utf8ByteLength(record.status, 128);
-        if (statusBytes < 1 || statusBytes > 128 || !record.status.trim()) return rejected;
-        const normalizedStatus = safeMessage(record.status).trim().slice(0, 64);
+        if (statusBytes < 1 || statusBytes > 128 || !stringTrim(record.status)) return rejected;
+        const normalizedStatus = stringSlice(stringTrim(safeMessage(record.status)), 0, 64);
         if (!normalizedStatus) return rejected;
         status = normalizedStatus;
       }
       let reason = 'M20 tidak memberikan alasan otorisasi yang aman; akses tetap dibatasi.';
-      if (Object.hasOwn(record, 'reason')) {
+      if (hasOwn(record, 'reason')) {
         if (typeof record.reason !== 'string') return rejected;
         const reasonBytes = utf8ByteLength(record.reason, 512);
-        if (reasonBytes > 0 && reasonBytes <= 512 && record.reason.trim()) {
-          const normalizedReason = safeMessage(record.reason).trim();
+        if (reasonBytes > 0 && reasonBytes <= 512 && stringTrim(record.reason)) {
+          const normalizedReason = stringTrim(safeMessage(record.reason));
           if (normalizedReason) reason = normalizedReason;
         }
       }
@@ -233,18 +330,18 @@
 
   function isStrictNoNoseReview(value) {
     try {
-      if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
-      const prototype = Object.getPrototypeOf(value);
-      if (prototype !== Object.prototype && prototype !== null) return false;
-      const keys = Reflect.ownKeys(value);
-      if (keys.length !== 2 || !keys.includes('status') || !keys.includes('reason')) return false;
-      const status = Object.getOwnPropertyDescriptor(value, 'status');
-      const reason = Object.getOwnPropertyDescriptor(value, 'reason');
-      if (!status || !status.enumerable || !Object.hasOwn(status, 'value') ||
-          !reason || !reason.enumerable || !Object.hasOwn(reason, 'value')) return false;
+      if (!value || typeof value !== 'object' || isArray(value)) return false;
+      const prototype = getPrototype(value);
+      if (prototype !== objectPrototype && prototype !== null) return false;
+      const keys = ownKeys(value);
+      if (keys.length !== 2 || !arrayIncludes(keys, 'status') || !arrayIncludes(keys, 'reason')) return false;
+      const status = ownDescriptor(value, 'status');
+      const reason = ownDescriptor(value, 'reason');
+      if (!status || !status.enumerable || !hasOwn(status, 'value') ||
+          !reason || !reason.enumerable || !hasOwn(reason, 'value')) return false;
       if (status.value !== 'REVIEW_REQUIRED' || typeof reason.value !== 'string') return false;
       const reasonBytes = utf8ByteLength(reason.value, 512);
-      return reasonBytes > 0 && reasonBytes <= 512 && reason.value.trim().length > 0;
+      return reasonBytes > 0 && reasonBytes <= 512 && stringTrim(reason.value).length > 0;
     } catch (_) {
       return false;
     }
@@ -268,7 +365,7 @@
     const visited = seen || new NativeWeakSet();
     const limits = budget || { remaining: MAX_DESCRIPTOR_NODES };
     if (typeof value === 'string') {
-      return value.slice(0, 220).replace(/[\u0000-\u001f\u007f]/g, ' ').trim() || '—';
+      return stringTrim(stringReplace(stringSlice(value, 0, 220), /[\u0000-\u001f\u007f]/g, ' ')) || '—';
     }
     if (typeof value === 'number' && value === value && value !== Infinity && value !== -Infinity) return '' + value;
     if (!value || typeof value !== 'object') return '—';
@@ -279,7 +376,7 @@
       limits.remaining--;
       reflectApply(weakSetAdd, visited, [value]);
       try {
-        if (Array.isArray(value)) {
+        if (isArray(value)) {
           const length = readOwnDataField(value, 'length');
           if (typeof length !== 'number' || length < 0 || length > 4294967295 || length % 1 !== 0) {
             return '[unavailable]';
@@ -287,8 +384,8 @@
           const parts = [];
           const count = length < MAX_DESCRIPTOR_ITEMS ? length : MAX_DESCRIPTOR_ITEMS;
           for (let index = 0; index < count; index++) {
-            const descriptor = Object.getOwnPropertyDescriptor(value, ARRAY_INDEX_KEYS[index]);
-            if (!descriptor || !descriptor.enumerable || !Object.hasOwn(descriptor, 'value')) continue;
+            const descriptor = ownDescriptor(value, ARRAY_INDEX_KEYS[index]);
+            if (!descriptor || !descriptor.enumerable || !hasOwn(descriptor, 'value')) continue;
             const part = descriptorText(descriptor.value, level + 1, visited, limits);
             if (part !== '—') parts[parts.length] = part;
           }
@@ -297,16 +394,18 @@
           for (let index = 0; index < parts.length; index++) {
             if (summary) summary += ', ';
             summary += parts[index];
-            if (summary.length > 220) return summary.slice(0, 220);
+            if (summary.length > 220) return stringSlice(summary, 0, 220);
           }
           return summary || '—';
         }
-        const prototype = Object.getPrototypeOf(value);
-        if (prototype !== Object.prototype && prototype !== null) return '—';
+        const prototype = getPrototype(value);
+        if (prototype !== objectPrototype && prototype !== null) return '—';
         const keys = [];
         let hasMoreKeys = false;
         let scannedKeys = 0;
-        for (const key of Reflect.ownKeys(value)) {
+        const allKeys = ownKeys(value);
+        for (let keyIndex = 0; keyIndex < allKeys.length; keyIndex++) {
+          const key = allKeys[keyIndex];
           scannedKeys++;
           if (typeof key === 'string') {
             if (keys.length >= MAX_DESCRIPTOR_ITEMS) {
@@ -331,12 +430,13 @@
           keys[position] = current;
         }
         const parts = [];
-        for (const key of keys) {
-          const descriptor = Object.getOwnPropertyDescriptor(value, key);
-          if (!descriptor || !descriptor.enumerable || !Object.hasOwn(descriptor, 'value')) continue;
+        for (let keyIndex = 0; keyIndex < keys.length; keyIndex++) {
+        const key = keys[keyIndex];
+          const descriptor = ownDescriptor(value, key);
+          if (!descriptor || !descriptor.enumerable || !hasOwn(descriptor, 'value')) continue;
           const part = descriptorText(descriptor.value, level + 1, visited, limits);
           if (part !== '—') {
-            const safeKey = key.slice(0, 64).replace(/[\u0000-\u001f\u007f]/g, ' ');
+            const safeKey = stringReplace(stringSlice(key, 0, 64), /[\u0000-\u001f\u007f]/g, ' ');
             parts[parts.length] = safeKey + ': ' + part;
           }
         }
@@ -345,7 +445,7 @@
         for (let index = 0; index < parts.length; index++) {
           if (summary) summary += '; ';
           summary += parts[index];
-          if (summary.length > 220) return summary.slice(0, 220);
+          if (summary.length > 220) return stringSlice(summary, 0, 220);
         }
         return summary || '—';
       } finally {
@@ -373,9 +473,9 @@
       } },
       { key: 'palette', label: 'Palet warna', value: readOwnDataField(dna, 'palette') }
     ];
-    return fields.map(function (field) {
+    return arrayMap(fields, function (field) {
       const summary = descriptorText(field.value);
-      return Object.freeze({
+      return freezeValue({
         key: field.key,
         label: field.label,
         descriptorStatus: summary === '—' ? 'MISSING' :
@@ -395,7 +495,7 @@
       return typeof value === 'function' ? value : null;
     }
     // Snapshot M20's callable surface once; dependency accessors are never invoked.
-    const modelMethods = Object.freeze({
+    const modelMethods = freezeValue({
       parse: captureModelMethod('parse'),
       serialize: captureModelMethod('serialize'),
       noNoseStatus: captureModelMethod('noNoseStatus'),
@@ -405,7 +505,7 @@
       createProjectReference: captureModelMethod('createProjectReference')
     });
     // Snapshot optional diagnostics with the callable contract; never re-read mutable getters.
-    const modelDiagnostics = Object.freeze({
+    const modelDiagnostics = freezeValue({
       compatibility: readOwnDataField(model, 'compatibility'),
       limitsStatus: readOwnDataField(model, 'limitsStatus')
     });
@@ -533,11 +633,11 @@
       const compatibilityValue = modelDiagnostics.compatibility;
       const compatibility = typeof compatibilityValue === 'string' &&
         utf8ByteLength(compatibilityValue, 64) <= 64 &&
-        /^[A-Za-z0-9][A-Za-z0-9_.:-]*(?:\/[A-Za-z0-9][A-Za-z0-9_.:-]*)?$/.test(compatibilityValue)
+        regexTest(/^[A-Za-z0-9][A-Za-z0-9_.:-]*(?:\/[A-Za-z0-9][A-Za-z0-9_.:-]*)?$/, compatibilityValue)
         ? compatibilityValue : 'unavailable';
       const limitsStatusValue = modelDiagnostics.limitsStatus;
       const limitsStatus = typeof limitsStatusValue === 'string' &&
-        /^[A-Z][A-Z0-9_]{0,63}$/.test(limitsStatusValue)
+        regexTest(/^[A-Z][A-Z0-9_]{0,63}$/, limitsStatusValue)
         ? limitsStatusValue : 'UNKNOWN';
       const exactVersionStatus = savedResolverStatus === 'NOT_CHECKED' && !exactVersionApiReady
         ? 'UNAVAILABLE' : savedResolverStatus;
@@ -618,8 +718,8 @@
           blocking: false
         }
       ];
-      const blockers = diagnostics.filter(function (item) { return item.blocking; })
-        .map(function (item) { return item.label + ': ' + item.detail; });
+      const blockers = arrayMap(arrayFilter(diagnostics, function (item) { return item.blocking; }),
+        function (item) { return item.label + ': ' + item.detail; });
       return { previewReady: false, diagnostics: diagnostics, blockers: blockers };
     }
 
@@ -640,8 +740,8 @@
         schemaVersion: savedVersion.schemaVersion,
         identityTrust: 'M20_EXACT_VERSION'
       } : null;
-      const palette = candidate ? candidate.palette.slice() :
-        savedVersion ? savedVersion.palette.slice() : [];
+      const palette = candidate ? arraySlice(candidate.palette) :
+        savedVersion ? arraySlice(savedVersion.palette) : [];
       const check = readiness(authorizationOverride);
       if (generation !== stateGeneration) {
         return state({
@@ -650,45 +750,45 @@
           reason: 'M20 authority callback mengubah state M22 saat snapshot dibangun; status ditahan secara fail-closed.'
         });
       }
-      const diagnostics = check.diagnostics.map(function (item) {
-        return Object.freeze(Object.assign({}, item));
+      const diagnostics = arrayMap(check.diagnostics, function (item) {
+        return freezeValue(assign({}, item));
       });
-      const frozenInspection = inspectionCoverage.map(function (item) {
-        return Object.freeze(Object.assign({}, item));
+      const frozenInspection = arrayMap(inspectionCoverage, function (item) {
+        return freezeValue(assign({}, item));
       });
-      const frozenTiles = tiles.map(function (tile) {
-        const copy = Object.assign({}, tile);
+      const frozenTiles = arrayMap(tiles, function (tile) {
+        const copy = assign({}, tile);
         if (tile.source && typeof tile.source === 'object') {
-          copy.source = Object.freeze(Object.assign({}, tile.source));
+          copy.source = freezeValue(assign({}, tile.source));
         }
-        return Object.freeze(copy);
+        return freezeValue(copy);
       });
       let renderStatus = 'NOT_STARTED';
       if (status === STATUS.CANCELLED) renderStatus = 'CANCELLED';
       else if (status === STATUS.CLOSED) renderStatus = 'CLOSED';
       else if (status === STATUS.INVALID_CANDIDATE) renderStatus = 'BLOCKED_INPUT';
       else if (status === STATUS.UNSUPPORTED) renderStatus = 'UNSUPPORTED';
-      else if (status === STATUS.DEPENDENCY_UNAVAILABLE || tiles.some(function (tile) {
+      else if (status === STATUS.DEPENDENCY_UNAVAILABLE || arraySome(tiles, function (tile) {
         return tile.status === 'BLOCKED';
       })) renderStatus = 'BLOCKED_DEPENDENCY';
-      return Object.freeze({
+      return freezeValue({
         version: VERSION,
         status: status,
         renderStatus: renderStatus,
         artisticReviewStatus: 'REVIEW_REQUIRED',
         message: message,
-        identity: identity ? Object.freeze(identity) : null,
-        palette: Object.freeze(palette),
-        inspectionCoverage: Object.freeze(frozenInspection),
+        identity: identity ? freezeValue(identity) : null,
+        palette: freezeValue(palette),
+        inspectionCoverage: freezeValue(frozenInspection),
         visualStatus: 'REVIEW_REQUIRED',
         noNoseStatus: 'REVIEW_REQUIRED',
-        readiness: Object.freeze({
+        readiness: freezeValue({
           previewReady: check.previewReady,
-          diagnostics: Object.freeze(diagnostics),
-          blockers: Object.freeze(check.blockers.slice())
+          diagnostics: freezeValue(diagnostics),
+          blockers: freezeValue(arraySlice(check.blockers))
         }),
         tileCount: frozenTiles.length,
-        tiles: Object.freeze(frozenTiles),
+        tiles: freezeValue(frozenTiles),
         generation: generation
       });
     }
@@ -767,14 +867,14 @@
         assertOperationCurrent(operationGeneration);
         requireNoNoseReview(snapshot);
         assertOperationCurrent(operationGeneration);
-        const nextCandidate = Object.freeze({
+        const nextCandidate = freezeValue({
           candidateId: candidateId,
           sessionId: sessionId,
           snapshot: snapshot,
           assetId: rechecked.id,
           assetVersion: rechecked.assetVersion,
           schemaVersion: rechecked.schemaVersion,
-          palette: Object.freeze(rechecked.dna.palette.slice())
+          palette: freezeValue(arraySlice(rechecked.dna.palette))
         });
         const nextInspection = buildInspection(rechecked);
         assertOperationCurrent(operationGeneration);
@@ -844,22 +944,22 @@
         if (typeof resolution.status !== 'string' ||
             resolverStatusBytes < 1 ||
             resolverStatusBytes > 32 ||
-            !resolution.status.trim()) {
+            !stringTrim(resolution.status)) {
           throw error('EXACT_VERSION_UNAVAILABLE', 'Status M20 exact-version resolver harus berupa teks bounded 1–32 byte.');
         }
         const resolverReasonBytes = typeof resolution.reason === 'string'
           ? utf8ByteLength(resolution.reason, 512) : 0;
-        if (Object.hasOwn(resolution, 'reason') &&
+        if (hasOwn(resolution, 'reason') &&
             (typeof resolution.reason !== 'string' ||
              resolverReasonBytes < 1 ||
              resolverReasonBytes > 512 ||
-             !resolution.reason.trim())) {
+             !stringTrim(resolution.reason))) {
           throw error('EXACT_VERSION_UNAVAILABLE', 'Alasan resolver M20 harus berupa teks non-kosong hingga 512 byte UTF-8.');
         }
-        const payloadKeys = ['assetJSON', 'assetJson', 'asset'].filter(function (key) {
-          return Object.hasOwn(resolution, key);
+        const payloadKeys = arrayFilter(['assetJSON', 'assetJson', 'asset'], function (key) {
+          return hasOwn(resolution, key);
         });
-        const resolved = ['available', 'resolved'].includes(resolution.status);
+        const resolved = arrayIncludes(['available', 'resolved'], resolution.status);
         if ((resolved && payloadKeys.length !== 1) || (!resolved && payloadKeys.length !== 0)) {
           throw error('EXACT_VERSION_UNAVAILABLE', 'Status resolver M20 dan jumlah snapshot exact-version tidak konsisten.');
         }
@@ -880,7 +980,7 @@
           throw error('EXACT_VERSION_UNAVAILABLE', 'Field assetJSON resolver M20 harus berupa string JSON.');
         }
         if (payloadKey === 'asset' && typeof value !== 'string' &&
-            (!value || typeof value !== 'object' || Array.isArray(value))) {
+            (!value || typeof value !== 'object' || isArray(value))) {
           throw error('EXACT_VERSION_UNAVAILABLE', 'Field asset resolver M20 harus berupa object DNA atau string JSON.');
         }
         const raw = typeof value === 'string' ? value : reflectApply(modelMethods.serialize, model, [value]);
@@ -889,7 +989,7 @@
         assertOperationCurrent(operationGeneration);
         const resolvedReference = reflectApply(modelMethods.createProjectReference, model, [asset]);
         assertOperationCurrent(operationGeneration);
-        if (JSON.stringify(resolvedReference) !== JSON.stringify(requestedReference)) {
+        if (stringify(resolvedReference) !== stringify(requestedReference)) {
           throw error('EXACT_VERSION_MISMATCH',
             'Snapshot M20 tidak cocok dengan exact character reference yang diminta (ID/versi/owner/namespace/rig/dependency). Tidak ada fallback ke versi latest.');
         }
@@ -909,12 +1009,12 @@
         assertOperationCurrent(operationGeneration);
         const serialized = reflectApply(modelMethods.serialize, model, [asset]);
         assertOperationCurrent(operationGeneration);
-        const nextSavedVersion = Object.freeze({
+        const nextSavedVersion = freezeValue({
           snapshot: serialized,
           assetId: asset.id,
           assetVersion: asset.assetVersion,
           schemaVersion: asset.schemaVersion,
-          palette: Object.freeze(asset.dna.palette.slice())
+          palette: freezeValue(arraySlice(asset.dna.palette))
         });
         const nextInspection = buildInspection(asset);
         assertOperationCurrent(operationGeneration);
@@ -957,16 +1057,18 @@
           MAX_EXPRESSIONS + ' ekspresi). Tidak ada tile yang dipotong diam-diam.');
       }
       const plan = [];
-      for (const pose of poses) {
-        for (const expression of expressions) {
-          plan.push({
-            key: String(plan.length + 1),
+      for (let poseIndex = 0; poseIndex < poses.length; poseIndex++) {
+        const pose = poses[poseIndex];
+        for (let expressionIndex = 0; expressionIndex < expressions.length; expressionIndex++) {
+          const expression = expressions[expressionIndex];
+          arrayPush(plan, {
+            key: '' + (plan.length + 1),
             pose: pose,
             expression: expression,
             status: 'BLOCKED',
             reason: '',
             url: null,
-            source: Object.freeze(Object.assign({}, sourceIdentity))
+            source: freezeValue(assign({}, sourceIdentity))
           });
         }
       }
@@ -1033,10 +1135,10 @@
         assertOperationCurrent(operationGeneration);
         const check = readiness(authorizationForState);
         assertOperationCurrent(operationGeneration);
-        const reason = check.blockers.join(' | ') ||
+        const reason = arrayJoin(check.blockers, ' | ') ||
           'Tidak ada adapter DNA→M11 rig tepercaya yang tersedia.';
-        const nextTiles = plan.map(function (tile) {
-          return Object.assign({}, tile, { status: 'BLOCKED', reason: reason, url: null });
+        const nextTiles = arrayMap(plan, function (tile) {
+          return assign({}, tile, { status: 'BLOCKED', reason: reason, url: null });
         });
         assertOperationCurrent(operationGeneration);
         tiles = nextTiles;
@@ -1059,7 +1161,7 @@
           return staleOperationResult();
         }
         tiles = [];
-        status = ['SHEET_LIMIT_EXCEEDED', 'SHEET_EMPTY'].includes(code) ? STATUS.UNSUPPORTED :
+        status = arrayIncludes(['SHEET_LIMIT_EXCEEDED', 'SHEET_EMPTY'], code) ? STATUS.UNSUPPORTED :
           STATUS.DEPENDENCY_UNAVAILABLE;
         message = safeMessage(cause);
         const current = emit(authorizationForState);
@@ -1087,13 +1189,13 @@
 
     function cancel() {
       if (closed) return state();
-      const activeMatrix = tiles.some(function (tile) {
+      const activeMatrix = arraySome(tiles, function (tile) {
         return tile.status !== 'CANCELLED';
       });
       if (!activeMatrix) return state();
       generation++;
-      tiles = tiles.map(function (tile) {
-        return Object.assign({}, tile, { status: 'CANCELLED', reason: 'Preview dibatalkan.', url: null });
+      tiles = arrayMap(tiles, function (tile) {
+        return assign({}, tile, { status: 'CANCELLED', reason: 'Preview dibatalkan.', url: null });
       });
       status = STATUS.CANCELLED;
       message = 'Matriks pose/expression dibatalkan. Candidate, versi tersimpan, proyek, dan storage tidak diubah; tidak ada rig yang dirender.';
@@ -1124,7 +1226,7 @@
       return current;
     }
 
-    return Object.freeze({
+    return freezeValue({
       version: VERSION,
       setCandidate: setCandidate,
       clearCandidate: clearCandidate,
@@ -1215,7 +1317,8 @@
           ' · Identity trust: ' + (current.identity.identityTrust || 'M20 exact-version')
         : 'Identitas: menunggu candidate M21 atau versi tersimpan.';
       diagnostics.replaceChildren();
-      for (const item of current.readiness.diagnostics) {
+      for (let diagnosticIndex = 0; diagnosticIndex < current.readiness.diagnostics.length; diagnosticIndex++) {
+        const item = current.readiness.diagnostics[diagnosticIndex];
         const line = doc.createElement('li');
         const label = doc.createElement('strong');
         label.textContent = item.label + ' — ' + item.status + ': ';
@@ -1225,7 +1328,8 @@
         diagnostics.append(line);
       }
       coverage.replaceChildren();
-      for (const item of current.inspectionCoverage) {
+      for (let coverageIndex = 0; coverageIndex < current.inspectionCoverage.length; coverageIndex++) {
+        const item = current.inspectionCoverage[coverageIndex];
         const line = doc.createElement('li');
         const label = doc.createElement('strong');
         label.textContent = item.label + ' — descriptor ' + item.descriptorStatus;
@@ -1235,14 +1339,15 @@
         line.append(label, detail);
         coverage.append(line);
       }
-      planButton.disabled = !current.identity || current.readiness.diagnostics.some(function (item) {
+      planButton.disabled = !current.identity || arraySome(current.readiness.diagnostics, function (item) {
         return item.label === 'M20 read/use authority' && item.blocking;
       });
       renderButton.disabled = true;
       cancelButton.disabled = current.tileCount === 0 ||
         current.status === STATUS.CANCELLED || current.status === STATUS.CLOSED;
       grid.replaceChildren();
-      for (const tile of current.tiles) {
+      for (let tileIndex = 0; tileIndex < current.tiles.length; tileIndex++) {
+        const tile = current.tiles[tileIndex];
         const card = doc.createElement('article');
         card.className = 'm22-tile';
         const heading = doc.createElement('h4');
@@ -1370,7 +1475,7 @@
     renderButton.addEventListener('click', onRender);
     cancelButton.addEventListener('click', onCancel);
     let panel;
-    panel = Object.freeze({
+    panel = freezeValue({
       controller: controller,
       destroy: function () {
         unsubscribe();
@@ -1392,10 +1497,10 @@
     return panel;
   }
 
-  const api = Object.freeze({
+  const api = freezeValue({
     version: VERSION,
     statuses: STATUS,
-    limits: Object.freeze({
+    limits: freezeValue({
       maxPoses: MAX_POSES,
       maxExpressions: MAX_EXPRESSIONS,
       maxTiles: MAX_TILES
