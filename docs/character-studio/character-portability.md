@@ -91,3 +91,9 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - Reports with missing/extra/symbol fields, proxy failures, invalid types, empty status/reason, or reasons over 512 UTF-8 bytes are treated as unavailable.
 - Thrown non-Error values are handled as denials rather than escaping the fail-closed preflight/export path.
 - Import/export remain blocked by missing trusted authority and Library/compatibility/transaction contracts. No authorization is inferred from a malformed report, and no writes are performed.
+
+
+## M25 v10 isolated-realm test fixture correction
+
+- The isolated VM regressions now provide null-prototype M20 response records, matching the runtime's accepted plain-data boundary without relying on the host realm's `Object.prototype` identity.
+- Accessor and proxy cases therefore reach the authorization descriptor checks being tested; no production validation is relaxed.

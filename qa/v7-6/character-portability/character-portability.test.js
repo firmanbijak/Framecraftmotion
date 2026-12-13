@@ -18,6 +18,9 @@ function isolatedPortability(noNoseStatus = dna.noNoseStatus, authorize = dna.au
   vm.runInContext(portabilitySource, sandbox, { filename: 'js/character-portability.js' });
   return sandbox.module.exports;
 }
+function isolatedNoNoseStatus(asset) {
+  return Object.assign(Object.create(null), dna.noNoseStatus(asset));
+}
 function noNoseResult(status, reason = 'Visual/rig review remains pending.') {
   const result = Object.create(null);
   result.status = status;
@@ -332,7 +335,7 @@ test('returns immutable blocker collections for every blocked report', async () 
 });
 
 test('fails closed when M20 authorization throws a non-Error value', async () => {
-  const isolated = isolatedPortability(dna.noNoseStatus, () => { throw null; });
+  const isolated = isolatedPortability(isolatedNoNoseStatus, () => { throw null; });
   const preflight = await isolated.preflightImport(validPackage());
   assert.equal(preflight.status, 'BLOCKED');
   assert.ok(preflight.blockers.some(item => item.code === 'M20_AUTHORITY_UNAVAILABLE'));
@@ -345,8 +348,10 @@ test('fails closed when M20 authorization throws a non-Error value', async () =>
 });
 
 test('fails closed on accessor and proxy M20 authorization reports', async () => {
-  const accessor = isolatedPortability(dna.noNoseStatus, () => {
-    const report = { status: 'authority-unavailable', reason: 'authority is unavailable' };
+  const accessor = isolatedPortability(isolatedNoNoseStatus, () => {
+    const report = Object.create(null);
+    report.status = 'authority-unavailable';
+    report.reason = 'authority is unavailable';
     Object.defineProperty(report, 'allowed', {
       enumerable: true,
       get() { throw new Error('authorization getter must not execute'); }
@@ -358,9 +363,9 @@ test('fails closed on accessor and proxy M20 authorization reports', async () =>
   assert.ok(accessorResult.blockers.some(item => item.code === 'M20_AUTHORITY_UNAVAILABLE'));
   assert.equal(accessorResult.writesPerformed, false);
 
-  const proxy = isolatedPortability(dna.noNoseStatus, () => new Proxy({
+  const proxy = isolatedPortability(isolatedNoNoseStatus, () => new Proxy(Object.assign(Object.create(null), {
     allowed: false, status: 'authority-unavailable', reason: 'authority is unavailable'
-  }, {
+  }), {
     ownKeys() { throw new Error('authorization proxy trap'); }
   }));
   const proxyResult = await proxy.preflightImport(validPackage());
