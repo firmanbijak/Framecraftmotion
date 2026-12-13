@@ -1,6 +1,6 @@
 'use strict';
 
-// QA v56 — runtime prototype checks use captured native dispatch.
+// QA v57 — accessor descriptor poisoning fixture syntax corrected.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -2317,7 +2317,7 @@ test('M24 rejects same-shape Object.prototype method and descriptor tampering', 
     },
     {
       realm: 'foreign',
-      mutation: "Object.defineProperty(Object.prototype, '__proto__', { get: function get __proto__() { return null; } });"
+      mutation: "Object.defineProperty(Object.prototype, '__proto__', { get: function () { return null; } });"
     }
   ];
 

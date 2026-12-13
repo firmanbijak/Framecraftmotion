@@ -159,3 +159,9 @@ NO NOSE = `REVIEW_REQUIRED` · fail-closed · paid/provider OFF · no merge.
 - This prevents a post-load replacement of Function.prototype.call from intercepting repeated prototype/descriptor validation. If native Reflect.apply is unavailable, the comparison fails closed.
 - QA v56 adds a post-load Function.prototype.call poisoning regression and requires zero replacement invocations while valid consent inspection still reaches the existing blocked/no-adapter result.
 - Source M24 v39; QA v56 (62 test declarations); assembler v95; dist v82.
+
+## QA v57 fixture correction
+
+- Corrected the isolated accessor-poisoning fixture to use a valid anonymous getter function expression. The regression still replaces the foreign Object.prototype.__proto__ getter and requires M24 to reject the altered descriptor without invoking the getter.
+- Production M24 remains v39; no runtime or assembler/distribution change.
+- QA v57 retains 62 test declarations.
