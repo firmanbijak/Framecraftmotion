@@ -728,7 +728,13 @@
     let snapshot = null;
     try {
       const catalog = ownEnumerableDataValue(library, 'catalog');
-      if (typeof catalog === 'function') snapshot = applyCaptured(catalog, library, [null]);
+      // M23 catalog(null) creates an issued snapshot with WeakSet.prototype.add.
+      // Do not call into that dependency when this realm's add intrinsic was
+      // replaced before M24 loaded; the catalog is diagnostic-only and remains
+      // blocked, so skipping it cannot remove an authorized selection path.
+      if (typeof catalog === 'function' && nativeWeakSetAdd) {
+        snapshot = applyCaptured(catalog, library, [null]);
+      }
     } catch (_) {
       snapshot = null;
     }
@@ -1590,7 +1596,7 @@
 
   function getState() {
     return freeze({
-      version: 40,
+      version: 41,
       status: 'READ_ONLY_FAIL_CLOSED',
       compatibility: 'unknown',
       selection: selectionAvailability(),
@@ -1632,7 +1638,7 @@
   }
 
   const api = freezeObject({
-    version: 40,
+    version: 41,
     status: 'READ_ONLY_FAIL_CLOSED',
     assess,
     assessProject,

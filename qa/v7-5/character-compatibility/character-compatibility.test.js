@@ -1,6 +1,6 @@
 'use strict';
 
-// QA v58 — runtime prototype validation avoids mutable Function.prototype.call.
+// QA v59 — M23 catalog dispatch is skipped when WeakSet.add is untrusted.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -413,9 +413,9 @@ test('engine/runtime labels reject markup, control characters and executable URL
 test('M24 state keeps NO NOSE REVIEW_REQUIRED and all unavailable boundaries explicit', () => {
   const { api } = load();
   const state = api.getState();
-  assert.equal(api.version, 40);
+  assert.equal(api.version, 41);
 
-  assert.equal(state.version, 40);
+  assert.equal(state.version, 41);
   assert.equal(state.status, 'READ_ONLY_FAIL_CLOSED');
   assert.equal(state.compatibility, 'unknown');
   assert.equal(state.selection.status, 'blocked');
@@ -779,7 +779,7 @@ test('M24 reads global M20/M23 dependencies as own data values and publishes wit
   assert.equal(libraryGetterCalls, 0);
   assert.equal(publicationSetterCalls, 0);
   assert.equal(typeof published.value, 'object');
-  assert.equal(published.value.version, 40);
+  assert.equal(published.value.version, 41);
   assert.equal(published.value.getState().selection.status, 'blocked');
 });
 
@@ -2274,7 +2274,7 @@ test('M24 rejects a pre-load Reflect.apply replacement without self-authenticati
       'livingtoon-classic@2',
       'HTML5 Canvas 2D'
     );
-    assert.equal(api.version, 40);
+    assert.equal(api.version, 41);
     assert.equal(result.status, 'unknown');
     assert.equal(result.identity, null);
     assert.equal(result.evidence.referenceResolution, 'not-attempted');
@@ -2359,4 +2359,22 @@ test('M24 prototype revalidation bypasses post-load Function.prototype.call repl
   } finally {
     Object.defineProperty(functionPrototype, 'call', originalCall);
   }
+});
+
+test('M24 skips diagnostic M23 catalog calls when WeakSet.prototype.add is untrusted', () => {
+  const { api, context } = load(model, null, context => {
+    context.replacementCalls = 0;
+    vm.runInNewContext(
+      'WeakSet.prototype.add = function add() {' +
+      ' replacementCalls++; throw new Error("untrusted M23 WeakSet.add must not run");' +
+      '};',
+      context
+    );
+  });
+
+  const availability = api.selectionAvailability();
+  assert.equal(availability.status, 'blocked');
+  assert.equal(availability.available, false);
+  assert.match(availability.reason, /M23 has no trusted catalog\/selection source/i);
+  assert.equal(context.replacementCalls, 0);
 });
