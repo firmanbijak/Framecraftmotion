@@ -1006,3 +1006,82 @@ test('workflow inspector rejects YAML composition features that can inject unrev
     }
   }
 });
+
+
+test('workflow inspector rejects quoted and explicit YAML mapping keys', () => {
+  const original = fs.readFileSync(path.join(preflight.ROOT, preflight.WORKFLOW_PATH), 'utf8');
+  const fixtures = [
+    {
+      name: 'double-quoted job property',
+      source: original.replace(
+        '    timeout-minutes: 5',
+        '    timeout-minutes: 5\n    "env": { UNREVIEWED: "1" }'
+      )
+    },
+    {
+      name: 'single-quoted step property',
+      source: original.replace(
+        '        shell: bash',
+        "        'env': { NODE_OPTIONS: '--require ./unreviewed.js' }\n        shell: bash"
+      )
+    },
+    {
+      name: 'quoted action input',
+      source: original.replace(
+        "          node-version: '22'",
+        "          node-version: '22'\n          'node-version-file': '.nvmrc'"
+      )
+    },
+    {
+      name: 'flow mapping quoted key',
+      source: original.replace(
+        '  group: v7-7-preflight-\${{ github.event.pull_request.number }}',
+        '  group: { "unreviewed": "value" }'
+      )
+    },
+    {
+      name: 'explicit mapping key',
+      source: original.replace(
+        '    timeout-minutes: 5',
+        '    timeout-minutes: 5\n    ? env\n    : { UNREVIEWED: "1" }'
+      )
+    }
+  ];
+
+  for (const fixture of fixtures) {
+    assert.notEqual(fixture.source, original, fixture.name + ' fixture must modify the workflow');
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'framecraft-v7-7-quoted-yaml-key-'));
+    try {
+      const workflowPath = path.join(root, preflight.WORKFLOW_PATH);
+      fs.mkdirSync(path.dirname(workflowPath), { recursive: true });
+      fs.writeFileSync(workflowPath, fixture.source);
+      const result = preflight.inspectWorkflow(root);
+      assert.equal(result.ok, false, fixture.name);
+      assert.ok(
+        result.errors.some(error => error.includes('Quoted or explicit YAML mapping keys are not permitted')),
+        fixture.name + ': ' + result.errors.join('\n')
+      );
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  }
+});
+
+test('workflow inspector ignores quoted mapping-key decoys inside comments', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'framecraft-v7-7-quoted-yaml-comment-'));
+  try {
+    const workflowPath = path.join(root, preflight.WORKFLOW_PATH);
+    fs.mkdirSync(path.dirname(workflowPath), { recursive: true });
+    const original = fs.readFileSync(path.join(preflight.ROOT, preflight.WORKFLOW_PATH), 'utf8');
+    const source = original.replace(
+      'name: V7-7 integration preflight',
+      'name: V7-7 integration preflight # {"env": "comment decoy"}'
+    );
+    assert.notEqual(source, original, 'fixture must add a quoted-key-shaped comment');
+    fs.writeFileSync(workflowPath, source);
+    const result = preflight.inspectWorkflow(root);
+    assert.equal(result.ok, true, result.errors.join('\n'));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

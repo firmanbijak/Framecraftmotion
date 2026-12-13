@@ -960,6 +960,49 @@ function sameStringSet(actual, expected) {
     expected.every(value => actual.includes(value));
 }
 
+function stripYamlComment(line) {
+  let quote = null;
+  for (let index = 0; index < line.length; index += 1) {
+    const character = line[index];
+    if (quote === '"') {
+      if (character === '\\') {
+        index += 1;
+      } else if (character === '"') {
+        quote = null;
+      }
+      continue;
+    }
+    if (quote === "'") {
+      if (character === "'" && line[index + 1] === "'") {
+        index += 1;
+      } else if (character === "'") {
+        quote = null;
+      }
+      continue;
+    }
+    if ((character === '"' || character === "'") &&
+        (index === 0 || /[\s:[{,?-]/.test(line[index - 1]))) {
+      quote = character;
+      continue;
+    }
+    if (character === '#' && (index === 0 || /\s/.test(line[index - 1]))) {
+      return line.slice(0, index);
+    }
+  }
+  return line;
+}
+
+function hasQuotedOrExplicitYamlMappingKey(source) {
+  return source.split(/\r?\n/).some(line => {
+    const syntax = stripYamlComment(line);
+    const quotedKey = /^(?:\s*-\s+)?\s*(?:"(?:[^"\\]|\\.)*"|'(?:[^']|'')*')\s*:/.test(syntax) ||
+      /[{,]\s*(?:"(?:[^"\\]|\\.)*"|'(?:[^']|'')*')\s*:/.test(syntax);
+    const explicitKey = /^(?:\s*-\s+)?\s*\?\s/.test(syntax) ||
+      /[{,]\s*\?\s/.test(syntax);
+    return quotedKey || explicitKey;
+  });
+}
+
 function stripYamlBlockScalars(source) {
   const lines = source.split(/\r?\n/);
   const visible = [];
@@ -1011,6 +1054,9 @@ function inspectWorkflow(root = ROOT) {
   });
   if (yamlMetaSyntax) {
     errors.push('Workflow YAML anchors, aliases, merge keys, explicit tags and document directives are not permitted.');
+  }
+  if (hasQuotedOrExplicitYamlMappingKey(configSource)) {
+    errors.push('Quoted or explicit YAML mapping keys are not permitted in the reviewed workflow.');
   }
   const topLevelKeys = configSource.split(/\r?\n/)
     .map(line => line.match(/^([A-Za-z_][A-Za-z0-9_-]*):(?:\s|$)/))
