@@ -1,11 +1,11 @@
 # V7-6 M25 Character Portability — bounded implementation slice
 
-Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v73 validates browser-native Web Crypto intrinsics by exact native function source name, including getter grammar, or pinned Node platform implementation signatures at capture and revalidates them before use; QA v87 proves Proxy-wrapped Web Crypto constructors, the subtle getter and digest method fail admission before invocation, while QA v86 covers the native digest decoder; lifecycle writes remain disabled).
+Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v75 pins Node Web Crypto source signatures and reports the current merged M21/M22 baseline accurately; QA v89 asserts these modules remain non-authoritative; lifecycle writes remain disabled).
 
 ## Baseline and implementation
 
 - Repository: \`firmanbijak/Framecraftmotion\`
-- Base \`develop\`: \`eec8e10795b17f5749b3fc871abb7234bc5d00c6\`
+- Base \`develop\`: \`5d06ce86e3e003d61c6497e30b42446351b23138\`
 - Branch: \`feature/40-v7-6-character-portability\`
 - New module: \`js/character-portability.js\` (M25)
 - Scope: canonical package inspection and integrity verification, with fail-closed import/export/lifecycle gates.
@@ -16,7 +16,7 @@ A valid checksum proves only that the inspected payload matches its digest. It d
 
 ## Deliberate fail-closed boundary
 
-The exact base contains M20, M02, M03, M09 and M10. The following modules are not merged into this base: M21, M22, M23 and M24. Current M20 \`authorize()\` denies all asset actions and \`compatibility\` is unavailable. M03 does not expose a verified Character Library transaction/rollback contract.
+The current develop baseline contains M20, M21, M22, M02, M03, M09 and M10. M23 and M24 are not merged into this base. M21 provides a draft-only Character Studio candidate handoff and M22 provides a read-only preview workflow; neither establishes owner, license, entitlement, compatibility or Character Library transaction authority. Current M20 \`authorize()\` denies all asset actions and \`compatibility\` is unavailable. M03 does not expose a verified Character Library transaction/rollback contract.
 
 Therefore this slice:
 - permits read-only package inspection and integrity verification;
@@ -26,7 +26,7 @@ Therefore this slice:
 - does not write to M03, M02, M10, localStorage, IndexedDB, project pins or batch snapshots;
 - does not invent M23/M24 APIs or duplicate their future authority/resolver responsibilities.
 
-M21/M22 are also not present on this base; Studio/preview handoffs are not implemented here. The project, batch and clipboard modules remain unchanged and are not used as substitute Character Library authorities.
+M21/M22 are present in the current develop baseline. M25 is assembled after M22, but does not treat Studio candidates or preview state as ownership, licensing, compatibility or transaction authority. The project, batch and clipboard modules remain unchanged and are not used as substitute Character Library authorities.
 
 ## Limits and acceptance
 
@@ -420,7 +420,7 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - Runtime M25 checks, including inherited platform-crypto global resolution and the captured `Crypto.prototype.subtle` descriptor, use those pinned references rather than mutable global objects. Descriptor/prototype failures remain unavailable and fail closed.
 - Exact-key comparison, NO NOSE/authorization report shape checks, bounded diagnostic assembly, blocker copying, and prototype-cycle detection now use bounded indexed loops/string accumulation instead of mutable `Array.prototype` or `Set` methods.
 - Regression coverage poisons the captured global objects after initialization and replaces `Array.prototype.some/includes/slice/map/push/join`. A same-count package envelope with a missing required key is still rejected; a valid package remains integrity-verified, authority-blocked and no-write.
-- This remains an inspection/integrity hardening slice only. It does not establish trusted owner/license authority, M21–M24 handoffs, M03 atomic staging/rollback, export/import commit, dependency resolution, persistence or lifecycle writes. NO NOSE remains `REVIEW_REQUIRED`; paid/provider/backend/payment remain OFF.
+- This remains an inspection/integrity hardening slice only. It does not establish trusted owner/license authority, M25-to-M21/M22 lifecycle integration, M23/M24 authority and compatibility, M03 atomic staging/rollback, M03 atomic staging/rollback, export/import commit, dependency resolution, persistence or lifecycle writes. NO NOSE remains `REVIEW_REQUIRED`; paid/provider/backend/payment remain OFF.
 
 
 ## M25 v54 pinned String and RegExp primitives
@@ -667,3 +667,11 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - This rejects poisoned methods that append attacker-controlled code while preserving the required brand-check, WebIDL and digest-call fragments. Any Node runtime source drift is unavailable until an explicitly reviewed signature is added; no permissive fallback is used.
 - QA v88 creates getter and digest lookalikes that satisfy every previous substring check, return the genuine platform subtle/digest result, and add a side effect. M25 must now disable inspection/preflight and leave both invocation counters at zero.
 - Browser-native source checks and per-use descriptor/prototype revalidation remain unchanged. M20 authority remains deny-only; NO NOSE remains `REVIEW_REQUIRED`; export, import commit, dependency resolution, persistence and lifecycle writes remain disabled. Paid/add-on/provider/backend remain OFF.
+
+
+## M25 v75 — current develop baseline alignment
+
+- Rebased the V7-6 implementation slice onto the current `develop` baseline after V7-2/M21 and V7-3/M22 landed. The canonical assembler now appends M25 after the existing M22 preview module.
+- `status().integrations` reports M21 as `present-draft-only-candidate-handoff` and M22 as `present-read-only-preview`. The stale `M21_NOT_IN_BASE` and `M22_NOT_IN_BASE` blockers are removed.
+- This is baseline accuracy only. M21 candidates and M22 preview state do not establish trusted owner/license/entitlement authority, M23 Library policy, M24 compatibility, or M03 atomic staging/rollback. Import commit, export, persistence and lifecycle writes remain disabled.
+- QA v89 asserts the updated M21/M22 integration report and verifies that export/import commit remain disabled. Paid/add-on/payment/provider/backend remain OFF.

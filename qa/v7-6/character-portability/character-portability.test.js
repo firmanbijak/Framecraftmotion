@@ -1,4 +1,5 @@
 'use strict';
+// M25 QA v89: assert merged M21/M22 baseline without granting portability authority.
 // M25 QA v88: reject Node Web Crypto getter/digest source-fragment lookalikes before invocation.
 // M25 QA v87: reject Proxy-wrapped Crypto/SubtleCrypto constructors, subtle getter and digest method.
 // M25 QA v86: assert Proxy-wrapped native decoder fails admission before any decode call.
@@ -187,6 +188,18 @@ test('reports inspection-only capability and explicit upstream blockers', () => 
   assert.equal(result.integrations.M20, 'present');
   assert.equal(result.limitsStatus, dna.limitsStatus);
 });
+test('reports merged M21 and M22 modules without treating them as portability authority', () => {
+  const result = portability.status();
+  assert.equal(result.integrations.M21, 'present-draft-only-candidate-handoff');
+  assert.equal(result.integrations.M22, 'present-read-only-preview');
+  assert.equal(result.blockers.some(item => item.code === 'M21_NOT_IN_BASE'), false);
+  assert.equal(result.blockers.some(item => item.code === 'M22_NOT_IN_BASE'), false);
+  assert.equal(result.blockers.some(item => item.code === 'M23_NOT_IN_BASE'), true);
+  assert.equal(result.blockers.some(item => item.code === 'M24_NOT_IN_BASE'), true);
+  assert.equal(result.capabilities.exportPackage, false);
+  assert.equal(result.capabilities.commitImport, false);
+});
+
 test('inspects canonical package and verifies SHA-256 without claiming authority', async () => {
   const result = await portability.inspectPackage(validPackage());
   assert.equal(result.status, 'INSPECTED');

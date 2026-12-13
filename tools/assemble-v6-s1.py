@@ -1,73 +1,58 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v118)."""
+"""Assemble Framecraft source fragments in their original byte order (assembler v95)."""
 import argparse
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
+# v95: append M25 after the merged M22 preview module; retain exact canonical source byte accounting.
+# v94: pin JSON serialization and preserve variadic Object.assign merges for M22 state transitions.
+# v93: admit implementation-defined native parameter lists for M22 intrinsic trust checks.
+# v91: snapshot M22 host validation, serialization, collection, and traversal intrinsics.
+# v90: correct bounded M22 descriptor sanitization and isolate its hostile-intrinsic fixture.
+# v89: remove mutable numeric/string/sort dispatch from bounded M22 descriptor inspection.
+# v88: pin M22 UTF-8 admission to a verified native code-unit reader.
+# v87: snapshot M22 collection/invocation intrinsics and remove mutable subscriber dispatch.
+# v86: stop stale M22 subscriber fan-out after reentrant state changes.
+# v85: suppress stale M22 state notifications and block recursive M20 authority diagnostics.
+# v84: return the latest controller snapshot when M22 subscribers re-enter during state emission.
+# v83: guard M22 candidate intake, exact-version resolution, and metadata planning against reentrant state changes.
+# v82: re-check M21 panel identity and lifecycle revision after M20 candidate validation.
+# v81: re-check active M21 panel identity after handoff to close panel-replacement race.
+# v80: require a working M21 lifecycle subscription before M22 accepts candidate handoff.
+# v79: ignore late M21 notifications after its panel has been replaced in M22.
+# v78: subscribe M22 to M21 session transitions and clear stale candidate snapshots immediately.
+# v77: add M21 in-memory immutable candidate handoff to M22; keep identity unverified and rendering blocked.
+# v76: accept one bounded slash-version M20 compatibility token as UNVERIFIED-only metadata.
+# v75: snapshot M20 diagnostics and surface missing authority/resolver APIs as startup blockers.
+# v74: snapshot M20 callable members through own data descriptors; never invoke dependency accessors.
+# v72: bound M20 authorization and resolver own-key cardinality before descriptor reads.
 # v33: SS4 mutation-removal history, section ownership and pre-handoff context validation.
-# v103: isolate M25 QA v70 typed-array getter poisoning from native TextEncoder internals.
-# v104: resolve native digest-decoder admission from the constructor's own function realm.
-# v105: walk the complete %TypedArray% constructor chain to its realm's Function.prototype.
-# v106: reject Proxy-wrapped native digest decoders by exact intrinsic source name.
-# v107: report inspection capability only when captured integrity primitives are available.
-# v108: isolate QA v74 UTF-8 fixtures for both raw envelope and canonical digest payload.
-# v109: isolate QA v75 typed-array poisoning from the host Web Crypto realm.
-# v110: reject shared typed-array backing stores in M25 UTF-8 integrity buffers.
-# v111: bind SHA-256 provider to captured Crypto/SubtleCrypto instance prototypes.
-# v112: revalidate pinned Web Crypto prototypes and descriptors before every digest.
-# v113: reject pre-initialization Web Crypto prototype poisoning and borrowed constructors.
-# v114: validate browser-native or pinned Node Web Crypto implementation signatures.
-# v115: recognize the browser-native Crypto.subtle accessor source grammar.
-# v116: accept native built-in getter function source grammar across browser engines.
-# v117: require native function source names to match own intrinsic names; reject Proxy wrappers.
-# v118: pin complete Node Web Crypto constructor/getter/digest source signatures.
 
-# v65: cap diagnostic input scans and check M20 reason byte bounds before trim.
-# v87: bound canonical M20 export serialization before JSON parsing.
-# v88: resolve Web Crypto digest through inherited data descriptors; reject own overrides.
-# v89: pin the Web Crypto digest provider at module initialization.
-# v90: pin canonical JSON parser and serializer intrinsics at module initialization.
-# v91: pin Web Crypto invocation and digest byte-decoding intrinsics at module initialization.
-# v92: pin exact-key package schema enumeration at module initialization.
-# v93: pin Reflect invocation and own-key enumeration across M25 runtime paths.
-# v96: pin String/RegExp validation and indexed UTF-8/diagnostic scans in M25.
-# v101: define M25 rejection codes as own data without mutable prototype setters.
-# v103: derive the digest decoder from the validated native typed-array prototype, not the global alias.
-# v102: admit only the native Uint8Array constructor for digest-byte decoding.
-# v100: capture Error construction and remove mutable Math.min from the M25 byte ceiling.
-# v99: pin TextEncoder.encode and typed-array brand getters at module initialization.
-# v98: capture the TextEncoder constructor as an own data primitive.
-# v97: capture wrapper-local Object descriptors before resolving the global M20 contract.
-# v95: pin Object validation/reflection intrinsics and remove mutable array dispatch from M25.
-# v94: require platform-branded Web Crypto accessors and digest methods.
-# v86: verify UTF-8 encoder byte content before parsing or integrity hashing.
-# v85: expose only the exact canonical M20 limits-status token.
-# v84: reject mark-only diagnostic reasons while preserving marks on readable text.
-# v83: filter default-ignorables while preserving supplementary variation selectors.
-# v82: normalize all Unicode Cf format controls in bounded diagnostics.
-# v81: neutralize invisible fillers and historic format controls.
-# v80: neutralize extended invisible Unicode controls in bounded diagnostics.
-# v79: require visible NO NOSE reason content after bounded normalization.
-# v78: normalize C1 control characters in bounded M20 diagnostics.
-# v77: cap unratified M20 rawBytes metadata at the local 256 KiB defensive ceiling.
-# v76: sanitize invisible Unicode direction controls in bounded M20 diagnostics.
-# v74: sanitize bounded M20 authorization reasons before exposing diagnostics.
-# v73: avoid inferring per-asset denial from M20 contract presence alone.
-# v72: share truthful M20 authority diagnostics between status and commitImport.
-# v71: distinguish unavailable M20 authorization reports from canonical denial.
-# v70: report unavailable M20 capabilities and authority state truthfully.
-# v67: read M20 limit metadata through own data descriptors; retain a defensive fallback.
-# v66: fail closed when disabled export contract or NO NOSE reporting fails.
-# v64: correct bounded parser-diagnostic regression coverage and assembler history formatting.
-# v63: bound rejection-message normalization and reject oversized export JSON before M20 parsing.
-# v62: inspect thrown NO NOSE error codes through own data descriptors only.
-# v61: bound UTF-8 preflight scans and avoid encoding oversized M20 reports.
-# v59: bound UTF-8 encoder allocation and verify intrinsic output byte length.
-# v57: validate genuine cross-realm UTF-8 byte buffers by internal-slot brand.
-# v50: freeze M25 blocker collections; preserve immutable fail-closed reports.
-# v49: require M20 visual-review contract; keep unavailable runtime primitives fail-closed.
-# v48: bind M25 runtime globals explicitly; keep lifecycle gates fail-closed.
+# v53: require explicit M20 limits status and invalidate candidates on contract failure.
+# v71: require genuine native Object constructor provenance for cross-realm M20 authorization.
+# v69: gate metadata planning UI on current M20 use authority.
+# v68: cap M22 object descriptor key selection and avoid sorting unbounded key lists.
+# v67: gate metadata planning on current M20 use authority and clear stale tiles on denial.
+# v66: stop UTF-8 scans at field limits and cap M22 text normalization before sanitizing.
+# v65: reject authorization status that sanitizes to empty; keep sanitized optional reasons non-empty.
+# v64: bound M22 DNA descriptor traversal and skip accessor/proxy-backed metadata without invoking getters.
+# v63: restore literal C0/DEL control-character sanitization in bounded M22 diagnostics; add regression coverage.
+# v62: normalize thrown error codes/messages through own data descriptors; accessor failures stay fail-closed.
+# v61: bind resolved DNA to the exact requested M20 character reference before read authorization.
+# v60: reject non-string M20 authorization reason fields before accepting an allow decision.
+# v59: bound M20 resolver status/reason and validate exact snapshot payload types.
+# v58: validate strict M20 exact-version resolver response data before reading payload fields.
+# v57: validate bounded plain-data M20 read/use authorization responses in M22.
+# v56: validate strict bounded plain-data NO NOSE evidence at M22 intake and matrix planning.
+# v55: make M22 cancellation inert without an active matrix and idempotent after cancellation.
+# v54: append V7-3 M22 read-only preview after the merged M21 source; keep the handoff fail-closed.
+# v52: invalidate prior candidates after failed revalidation.
+# v51: pre-insertion UTF-8 admission and bounded input residency.
+# v50: exact M20 visual enum parity and UTF-8 UI no-truncation regression.
+# v49: fail-closed M21 UTF-8 bounds and invalid-input lifecycle handling.
+# v48: fail-closed NO NOSE status and dispose M21 session on teardown.
+# v47: add M21 draft-only Character Studio after M20 and before M02.
 # v46: detach editable state from checked project candidates.
 # v45: isolate app scope and gate project roots before import and replacement.
 # v44: M20 primitive input boundary and M02 duplicate-aware project decoding.
@@ -80,13 +65,14 @@ ORDER = (
     ("css/host.css", 1498),
     ("src/index.html", 1),
     ("css/host.css", 9781),
-    ("src/index.html", 35460),
+    ("src/index.html", 35566),
     ("css/host.css", 257),
     ("src/index.html", 6),
     ("css/host.css", 1806),
     ("src/index.html", 3350),
     ("js/core.js", 537),
     ("js/character-model.js", 30001),
+    ("js/character-studio.js", 34859),
     ("js/project-model.js", 4991),
     ("js/demos.js", 4085),
     ("js/project-model.js", 555),
@@ -172,7 +158,8 @@ ORDER = (
     # SS1 foundation: append declarations in dependency order before closing script.
     ("js/project-model.js", 9209),
     ("js/storage.js", 12095),
-    ("js/character-portability.js", 53633),
+    ("js/character-preview.js", 72846),
+    ("js/character-portability.js", 53618),
     ("src/index.html", 130),
 )
 

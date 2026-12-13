@@ -210,6 +210,7 @@
   const M20_AVAILABLE = M20_FORMAT === 'framecraft.character' &&
     typeof M20_PARSE === 'function' && typeof M20_SERIALIZE === 'function' &&
     typeof M20_AUTHORIZE === 'function' && typeof M20_NO_NOSE_STATUS === 'function';
+  // M25 v75: align the reported integration baseline with merged M21/M22 modules; preserve deny-only authority.
   // M25 v74: pin exact Node Web Crypto constructor/getter/digest source; reject substring lookalikes.
   // M25 v73: require native function source names to match own intrinsic names; reject Proxy wrappers.
   // M25 v72: recognize native built-in getter function-name grammar across browser engines.
@@ -246,8 +247,11 @@
   const PACKAGE_MAX_BYTES = M20_AVAILABLE && isSafeInteger(M20_RAW_BYTES) && M20_RAW_BYTES > 0
     ? (M20_RAW_BYTES < DEFENSIVE_MAX_PACKAGE_BYTES ? M20_RAW_BYTES : DEFENSIVE_MAX_PACKAGE_BYTES)
     : DEFENSIVE_MAX_PACKAGE_BYTES;
+  // M25 v75: M21/M22 are in the current develop baseline, but remain non-authoritative.
   const BASELINE = freezeObject({
-    M20: M20_AVAILABLE ? 'present' : 'unavailable', M21: 'not-in-develop', M22: 'not-in-develop',
+    M20: M20_AVAILABLE ? 'present' : 'unavailable',
+    M21: 'present-draft-only-candidate-handoff',
+    M22: 'present-read-only-preview',
     M23: 'not-in-develop', M24: 'not-in-develop',
     M02: 'present-not-mutated', M03: 'present-character-transaction-unavailable',
     M09: 'present-not-used-for-binary-transfer', M10: 'present-not-mutated'
@@ -932,8 +936,6 @@
         'Required native UTF-8 encoding, Web Crypto SHA-256 or digest-decoding primitives are unavailable.');
     }
     blockers[blockers.length] = blocker('M20_AUTHORITY_UNAVAILABLE', 'M20', m20AuthorityReason);
-    blockers[blockers.length] = blocker('M21_NOT_IN_BASE', 'M21', 'Character Studio revision workflow is not merged into develop.');
-    blockers[blockers.length] = blocker('M22_NOT_IN_BASE', 'M22', 'Character preview workflow is not merged into develop.');
     blockers[blockers.length] = blocker('M23_NOT_IN_BASE', 'M23', 'Character Library owner/license/availability authority is not merged into develop.');
     blockers[blockers.length] = blocker('M24_NOT_IN_BASE', 'M24', 'Character compatibility resolver is not merged into develop.');
     blockers[blockers.length] = blocker('M03_CHARACTER_TRANSACTION_UNAVAILABLE', 'M03', 'No Character Library transaction and rollback contract is available.');
