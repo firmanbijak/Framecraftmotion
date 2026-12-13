@@ -141,7 +141,7 @@ test('M22 refuses to truncate a pose sheet above its explicit technical bound', 
   controller.close();
 });
 
-test('M22 cancellation and disposal do not mutate the input DNA', function () {
+test('M22 cancellation and disposal do not mutate the input DNA', async function () {
   const raw = JSON.stringify(asset());
   const controller = Preview.createController({ model: DNA });
   assert.equal(controller.setCandidate({
@@ -149,6 +149,8 @@ test('M22 cancellation and disposal do not mutate the input DNA', function () {
     sessionId: 'session-qa-1',
     assetJSON: raw
   }).ok, true);
+  const planned = await controller.preview();
+  assert.equal(planned.state.tileCount, 4);
   assert.equal(controller.cancel().status, Preview.statuses.CANCELLED);
   assert.equal(controller.getState().identity.kind, 'candidate-claim');
   assert.equal(JSON.stringify(asset()), raw);
