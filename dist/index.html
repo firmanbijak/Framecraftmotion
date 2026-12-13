@@ -1426,6 +1426,7 @@ server
       }
     }
 
+    // M21 v32: invalidate the prompt and candidate when the Validate admission gate fails.
     // M21 v31: preserve only current M20-admitted input while invalidating stale prompt after a failed action gate.
     // M21 v30: failed live-budget gates clear stale prompt/response and invalidate the candidate.
     // M21 v29: re-read live M20 budgets at every UI admission and action boundary.
@@ -1972,7 +1973,17 @@ server
     listen(validateButton, 'click', function() {
       admissionNotice = '';
       if (!responseGuard.verifyAdmitted()) {
-        uiMessage = 'Validasi dibatalkan karena respons berubah di luar jalur yang telah diterima.';
+        // M21 v32: a failed Validate admission invalidates the stale prompt and candidate.
+        invalidateCopy();
+        promptInput.value = '';
+        clearResponse();
+        const current = session.invalidatePrompt(nameInput.value, descriptionInput.value);
+        nameInput.value = current.name;
+        descriptionInput.value = current.description;
+        try { nameGuard.reset(current.name); } catch (_) { nameGuard.disposeAdmission(); }
+        try { descriptionGuard.reset(current.description); } catch (_) { descriptionGuard.disposeAdmission(); }
+        inputValid = !!current.description.trim();
+        uiMessage = 'Validasi dibatalkan karena respons berubah di luar jalur yang telah diterima atau batas resource M20 berubah. Prompt dan candidate sebelumnya menjadi stale; buat prompt baru setelah input aman.';
         render();
         return;
       }

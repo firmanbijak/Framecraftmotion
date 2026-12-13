@@ -2211,3 +2211,76 @@ test('V72-63 re-reads live M20 budgets across UI admission and action gates', ()
   }
 });
 
+
+
+test('V72-64 failed Validate live-budget gate invalidates the prompt and accepted candidate', () => {
+  const limits = Object.assign({}, DNA.limits);
+  const model = Object.assign({}, DNA, { limits, limitsStatus: limits.status });
+  const { app, elements } = mounted({}, model);
+  const originalRawBytes = limits.rawBytes;
+  try {
+    assert.equal(admitValue(elements.descriptionInput, 'Live budget gate description.'), true);
+    elements.generateButton.dispatch('click');
+    assert.equal(app.getState().status, 'PROMPT_READY');
+
+    const firstRaw = raw(asset('char_validate_gate_before'));
+    assert.equal(admitValue(elements.responseInput, firstRaw), true);
+    elements.validateButton.dispatch('click');
+    assert.equal(app.getState().candidateCurrent, true);
+
+    limits.rawBytes = 8;
+    elements.validateButton.dispatch('click');
+    assert.equal(elements.responseInput.value, '', 'failed live-budget admission clears the response control');
+    assert.equal(elements.promptInput.value, '', 'failed live-budget admission clears the stale prompt');
+    assert.equal(elements.copyButton.disabled, true, 'stale prompt cannot be copied');
+    assert.equal(app.getState().prompt, '');
+    assert.equal(app.getState().status, 'INVALID');
+    assert.equal(app.getState().candidateCurrent, false, 'a previously accepted candidate must become stale');
+    assert.equal(
+      app.getState().candidateSummary.name,
+      'Sample Character char_validate_gate_before',
+      'the old candidate may remain visible only as stale'
+    );
+    assert.equal(app.getState().description, 'Live budget gate description.', 'safe working input is retained');
+
+    limits.rawBytes = originalRawBytes;
+    elements.generateButton.dispatch('click');
+    assert.equal(app.getState().status, 'PROMPT_READY', 'prompt can be regenerated after the contract recovers');
+    const nextRaw = raw(asset('char_validate_gate_after'));
+    assert.equal(admitValue(elements.responseInput, nextRaw), true, 'the reset admission baseline accepts a fresh response');
+    elements.validateButton.dispatch('click');
+    assert.equal(app.getState().candidateCurrent, true, 'a fresh response can be validated after the gate recovers');
+    assert.equal(app.getState().candidateSummary.name, 'Sample Character char_validate_gate_after');
+  } finally {
+    app.destroy();
+  }
+});
+
+test('V72-65 failed Validate gate invalidates a candidate after silent response DOM mutation', () => {
+  const { app, elements } = mounted();
+  try {
+    assert.equal(admitValue(elements.descriptionInput, 'Silent mutation gate description.'), true);
+    elements.generateButton.dispatch('click');
+    const acceptedRaw = raw(asset('char_validate_silent_before'));
+    assert.equal(admitValue(elements.responseInput, acceptedRaw), true);
+    elements.validateButton.dispatch('click');
+    assert.equal(app.getState().candidateCurrent, true);
+
+    elements.responseInput.value = raw(asset('char_validate_silent_after'));
+    elements.validateButton.dispatch('click');
+    assert.equal(elements.responseInput.value, '', 'failed gate clears both the silent mutation and prior response');
+    assert.equal(elements.promptInput.value, '', 'failed gate removes the previously actionable prompt');
+    assert.equal(elements.copyButton.disabled, true);
+    assert.equal(app.getState().prompt, '');
+    assert.equal(app.getState().status, 'INVALID');
+    assert.equal(app.getState().candidateCurrent, false, 'silent DOM mutation cannot leave a prior candidate current');
+    assert.equal(
+      app.getState().candidateSummary.name,
+      'Sample Character char_validate_silent_before',
+      'the accepted candidate remains visible only as stale'
+    );
+    assert.equal(app.getState().description, 'Silent mutation gate description.');
+  } finally {
+    app.destroy();
+  }
+});
