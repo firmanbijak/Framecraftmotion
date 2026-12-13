@@ -1665,3 +1665,126 @@ test('M22 reads compatibility and limits diagnostics only from bounded own data 
   assert.equal(coercionCalls, 0);
   coercionController.close();
 });
+
+
+test('M22 snapshots core M20 methods from own data descriptors without invoking getters', function () {
+  const reads = { parse: 0, serialize: 0, noNoseStatus: 0 };
+  const model = Object.assign({}, DNA);
+  for (const key of Object.keys(reads)) {
+    Object.defineProperty(model, key, {
+      configurable: true,
+      enumerable: true,
+      get: function () {
+        reads[key]++;
+        return DNA[key];
+      }
+    });
+  }
+  const controller = Preview.createController({ model: model });
+  const result = controller.setCandidate(candidate());
+  assert.equal(result.ok, false);
+  assert.equal(result.code, 'VALIDATOR_UNAVAILABLE');
+  assert.deepEqual(reads, { parse: 0, serialize: 0, noNoseStatus: 0 });
+  assert.equal(result.state.tileCount, 0);
+  controller.close();
+});
+
+test('M22 never invokes accessor-backed M20 authority or exact-version API members', async function () {
+  let authorizationGetterReads = 0;
+  const authorityModel = Object.assign({}, DNA);
+  Object.defineProperty(authorityModel, 'authorize', {
+    configurable: true,
+    enumerable: true,
+    get: function () {
+      authorizationGetterReads++;
+      return function () {
+        return { allowed: true, status: 'AUTHORIZED', reason: 'Getter must not grant authority.' };
+      };
+    }
+  });
+  const authorityController = Preview.createController({ model: authorityModel });
+  assert.equal(authorityController.setCandidate(candidate()).ok, true);
+  const preview = await authorityController.preview();
+  assert.equal(preview.ok, false);
+  assert.equal(preview.code, 'USE_AUTHORITY_DENIED');
+  assert.equal(preview.renderInvoked, false);
+  assert.equal(preview.state.tileCount, 0);
+  assert.equal(authorizationGetterReads, 0);
+  authorityController.close();
+
+  const optionalReads = {
+    resolveProjectReference: 0,
+    normalizeCharacterReference: 0,
+    createProjectReference: 0
+  };
+  const resolverModel = authorizedModel();
+  for (const key of Object.keys(optionalReads)) {
+    Object.defineProperty(resolverModel, key, {
+      configurable: true,
+      enumerable: true,
+      get: function () {
+        optionalReads[key]++;
+        return DNA[key];
+      }
+    });
+  }
+  const resolverController = Preview.createController({ model: resolverModel });
+  const lookup = resolverController.setSavedVersion('{}');
+  assert.equal(lookup.ok, false);
+  assert.equal(lookup.code, 'EXACT_VERSION_UNAVAILABLE');
+  assert.deepEqual(optionalReads, {
+    resolveProjectReference: 0,
+    normalizeCharacterReference: 0,
+    createProjectReference: 0
+  });
+  resolverController.close();
+});
+
+test('M22 uses captured M20 function references after caller replaces mutable fixture members', function () {
+  const model = Object.assign({}, DNA);
+  const controller = Preview.createController({ model: model });
+  let replacementCalls = 0;
+  model.parse = function () {
+    replacementCalls++;
+    throw new Error('replacement parser must not be called');
+  };
+  const result = controller.setCandidate(candidate());
+  assert.equal(result.ok, true);
+  assert.equal(replacementCalls, 0);
+  controller.close();
+});
+
+test('M22 does not invoke an accessor on options.model and resolves the global dependency by own data descriptor', function () {
+  let getterReads = 0;
+  const options = {};
+  Object.defineProperty(options, 'model', {
+    configurable: true,
+    enumerable: true,
+    get: function () {
+      getterReads++;
+      return Object.assign({}, DNA);
+    }
+  });
+  const controller = Preview.createController(options);
+  const result = controller.setCandidate(candidate());
+  assert.equal(result.ok, true);
+  assert.equal(getterReads, 0);
+  controller.close();
+});
+
+test('M22 invokes captured M20 methods without triggering a dependency Proxy get trap', async function () {
+  let getTrapReads = 0;
+  const model = new Proxy(authorizedModel(), {
+    get: function () {
+      getTrapReads++;
+      throw new Error('ordinary dependency get trap must not run');
+    }
+  });
+  const controller = Preview.createController({ model: model });
+  assert.equal(controller.setCandidate(candidate()).ok, true);
+  const preview = await controller.preview();
+  assert.equal(preview.ok, false);
+  assert.equal(preview.renderInvoked, false);
+  assert.equal(getTrapReads, 0);
+  controller.close();
+});

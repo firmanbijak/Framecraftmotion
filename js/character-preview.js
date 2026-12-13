@@ -5,7 +5,7 @@
 })(globalThis, function (root) {
   'use strict';
 
-  const VERSION = '1.23.0';
+  const VERSION = '1.24.0';
   const functionToString = Function.prototype.toString;
   const nativeObjectConstructorSource = /^function Object\(\)\s*\{\s*\[native code\]\s*\}$/;
   const MAX_POSES = 4;
@@ -314,8 +314,22 @@
   }
 
   function createController(options) {
-    options = options || {};
-    const model = options.model || root.FramecraftCharacterDNA;
+    const optionModel = readOwnDataField(options, 'model');
+    const model = optionModel || readOwnDataField(root, 'FramecraftCharacterDNA');
+    function captureModelMethod(name) {
+      const value = readOwnDataField(model, name);
+      return typeof value === 'function' ? value : null;
+    }
+    // Snapshot M20's callable surface once; dependency accessors are never invoked.
+    const modelMethods = Object.freeze({
+      parse: captureModelMethod('parse'),
+      serialize: captureModelMethod('serialize'),
+      noNoseStatus: captureModelMethod('noNoseStatus'),
+      authorize: captureModelMethod('authorize'),
+      resolveProjectReference: captureModelMethod('resolveProjectReference'),
+      normalizeCharacterReference: captureModelMethod('normalizeCharacterReference'),
+      createProjectReference: captureModelMethod('createProjectReference')
+    });
     let candidate = null;
     let savedVersion = null;
     let savedResolverStatus = 'NOT_CHECKED';
@@ -332,9 +346,9 @@
     }
 
     function requireModel() {
-      if (!model || typeof model.parse !== 'function' ||
-          typeof model.serialize !== 'function' ||
-          typeof model.noNoseStatus !== 'function') {
+      if (!model || typeof modelMethods.parse !== 'function' ||
+          typeof modelMethods.serialize !== 'function' ||
+          typeof modelMethods.noNoseStatus !== 'function') {
         throw error('VALIDATOR_UNAVAILABLE', 'M20 Character DNA validator tidak tersedia.');
       }
     }
@@ -343,7 +357,7 @@
     function requireNoNoseReview(snapshot) {
       let result;
       try {
-        result = model.noNoseStatus(snapshot);
+        result = Reflect.apply(modelMethods.noNoseStatus, model, [snapshot]);
       } catch (_) {
         throw error('NO_NOSE_REVIEW_REQUIRED', 'M20 NO NOSE verifier tidak tersedia; status tetap REVIEW_REQUIRED.');
       }
@@ -354,7 +368,7 @@
     }
 
     function readAuthorization(snapshot, action) {
-      if (!model || typeof model.authorize !== 'function') {
+      if (!model || typeof modelMethods.authorize !== 'function') {
         return {
           valid: false,
           allowed: false,
@@ -363,7 +377,7 @@
         };
       }
       try {
-        return authorizationDecision(model.authorize(snapshot, action));
+        return authorizationDecision(Reflect.apply(modelMethods.authorize, model, [snapshot, action]));
       } catch (_) {
         return {
           valid: false,
@@ -387,9 +401,9 @@
 
     function readiness(authorizationOverride) {
       const validatorAvailable = !!(model &&
-        typeof model.parse === 'function' &&
-        typeof model.serialize === 'function' &&
-        typeof model.noNoseStatus === 'function');
+        typeof modelMethods.parse === 'function' &&
+        typeof modelMethods.serialize === 'function' &&
+        typeof modelMethods.noNoseStatus === 'function');
       const compatibilityValue = readOwnDataField(model, 'compatibility');
       const compatibility = typeof compatibilityValue === 'string' &&
         /^[A-Za-z][A-Za-z0-9_.:-]{0,63}$/.test(compatibilityValue)
@@ -565,9 +579,9 @@
         if (typeof record.assetJSON !== 'string') {
           throw error('INVALID_CANDIDATE', 'Snapshot DNA harus berupa JSON mentah hasil M20; objek eksternal tidak diterima.');
         }
-        const normalized = model.parse(record.assetJSON);
-        const snapshot = model.serialize(normalized);
-        const rechecked = model.parse(snapshot);
+        const normalized = Reflect.apply(modelMethods.parse, model, [record.assetJSON]);
+        const snapshot = Reflect.apply(modelMethods.serialize, model, [normalized]);
+        const rechecked = Reflect.apply(modelMethods.parse, model, [snapshot]);
         requireNoNoseReview(snapshot);
         candidate = Object.freeze({
           candidateId: candidateId,
@@ -603,15 +617,15 @@
         invalidate();
         requireModel();
         if (typeof referenceJSON !== 'string' ||
-            typeof model.resolveProjectReference !== 'function' ||
-            typeof model.authorize !== 'function' ||
-            typeof model.normalizeCharacterReference !== 'function' ||
-            typeof model.createProjectReference !== 'function') {
+            typeof modelMethods.resolveProjectReference !== 'function' ||
+            typeof modelMethods.authorize !== 'function' ||
+            typeof modelMethods.normalizeCharacterReference !== 'function' ||
+            typeof modelMethods.createProjectReference !== 'function') {
           throw error('EXACT_VERSION_UNAVAILABLE', 'M20 exact-version resolver, authority, atau canonical reference API tidak tersedia.');
         }
-        const requestedReference = model.normalizeCharacterReference(referenceJSON);
+        const requestedReference = Reflect.apply(modelMethods.normalizeCharacterReference, model, [referenceJSON]);
         const resolution = dataRecord(
-          model.resolveProjectReference(referenceJSON),
+          Reflect.apply(modelMethods.resolveProjectReference, model, [referenceJSON]),
           'M20 exact-version resolver response',
           ['status', 'reason', 'assetJSON', 'assetJson', 'asset'],
           ['status']
@@ -658,9 +672,9 @@
             (!value || typeof value !== 'object' || Array.isArray(value))) {
           throw error('EXACT_VERSION_UNAVAILABLE', 'Field asset resolver M20 harus berupa object DNA atau string JSON.');
         }
-        const raw = typeof value === 'string' ? value : model.serialize(value);
-        const asset = model.parse(raw);
-        const resolvedReference = model.createProjectReference(asset);
+        const raw = typeof value === 'string' ? value : Reflect.apply(modelMethods.serialize, model, [value]);
+        const asset = Reflect.apply(modelMethods.parse, model, [raw]);
+        const resolvedReference = Reflect.apply(modelMethods.createProjectReference, model, [asset]);
         if (JSON.stringify(resolvedReference) !== JSON.stringify(requestedReference)) {
           throw error('EXACT_VERSION_MISMATCH',
             'Snapshot M20 tidak cocok dengan exact character reference yang diminta (ID/versi/owner/namespace/rig/dependency). Tidak ada fallback ke versi latest.');
@@ -676,7 +690,7 @@
         }
         requireNoNoseReview(raw);
         savedVersion = Object.freeze({
-          snapshot: model.serialize(asset),
+          snapshot: Reflect.apply(modelMethods.serialize, model, [asset]),
           assetId: asset.id,
           assetVersion: asset.assetVersion,
           schemaVersion: asset.schemaVersion,
@@ -740,7 +754,7 @@
           return { ok: false, code: 'INPUT_UNAVAILABLE', renderInvoked: false, state: emit() };
         }
         const snapshot = candidate ? candidate.snapshot : savedVersion.snapshot;
-        const asset = model.parse(snapshot);
+        const asset = Reflect.apply(modelMethods.parse, model, [snapshot]);
         requireNoNoseReview(snapshot);
         authorizationForState = readAuthorization(snapshot, 'use');
         if (!authorizationForState.valid || !authorizationForState.allowed) {

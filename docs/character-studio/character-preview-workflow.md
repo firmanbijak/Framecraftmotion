@@ -221,3 +221,12 @@ This cap is post-enumeration: a hostile Proxy ownKeys trap and allocation of the
 M22 now reads M20 `compatibility` and `limitsStatus` only from own data-property descriptors. Accessor-backed, inherited, non-string, or malformed values fall back to `unavailable` / `UNKNOWN`; diagnostic rendering never invokes an arbitrary getter or coerces an object through `String()`. This keeps status reporting fail-closed even when optional diagnostic metadata is malformed or hostile.
 
 This is diagnostic-boundary hardening only. It does not grant M20 authority, ratify compatibility or resource limits, create a candidate/session bridge or rig adapter, enable actual-rig rendering, or change NO NOSE `REVIEW_REQUIRED`. Actual-rig acceptance remains HOLD; paid/provider/backend/payment remain OFF.
+
+
+## M22 own-data M20 method contract snapshot (v1.24.0)
+
+M22 resolves an injected `options.model` and the global `FramecraftCharacterDNA` only through own data-property descriptors. At controller creation it snapshots the M20 `parse`, `serialize`, `noNoseStatus`, `authorize`, `resolveProjectReference`, `normalizeCharacterReference`, and `createProjectReference` function references. Missing, inherited, accessor-backed, or malformed members are treated as unavailable; no dependency getter is invoked. Later property replacement cannot silently swap the validator or authority implementation during a controller session.
+
+All captured methods are invoked with the original model as `this`, preserving the existing API contract. Proxy descriptor traps remain an inspection boundary and failures are caught; ordinary property `get` traps and accessors are not used for method resolution.
+
+This is dependency-boundary hardening only. It does not grant M20 authority, add a trusted candidate/session handoff, ratify compatibility/resource limits or DNA→M11 mapping, enable actual-rig rendering, or change NO NOSE `REVIEW_REQUIRED`. Actual-rig acceptance remains HOLD; paid/provider/backend/payment remain OFF.
