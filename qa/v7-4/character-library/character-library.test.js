@@ -1410,3 +1410,79 @@ test('mount preflights external container append methods without invoking access
     assert.equal(body.children.length, 0, targetName);
   }
 });
+
+ 
+// M23 v23 — native Document accessors are resolved through querySelector; readiness retries avoid readyState.
+test('bootstrap retries DOMContentLoaded without reading readyState, head, or body accessors', () => {
+  let readyStateReads = 0;
+  let headReads = 0;
+  let bodyReads = 0;
+  let domContentLoaded = null;
+  let ready = false;
+
+  class FakeNode {
+    constructor(tag) {
+      this.tagName = tag;
+      this.children = [];
+      this.listeners = Object.create(null);
+      this.dataset = Object.create(null);
+      this.attributes = Object.create(null);
+      this.textContent = '';
+      this.value = '';
+    }
+    append(...nodes) { this.children.push(...nodes); }
+    replaceChildren(...nodes) { this.children = [...nodes]; }
+    setAttribute(name, value) { this.attributes[name] = value; }
+    removeAttribute(name) { delete this.attributes[name]; }
+    addEventListener(type, listener) { this.listeners[type] = listener; }
+    focus() { this.focused = true; }
+  }
+
+  const navSummary = new FakeNode('nav');
+  const headNode = new FakeNode('head');
+  const bodyNode = new FakeNode('body');
+  const document = {
+    createElement(tag) { return new FakeNode(tag); },
+    querySelector(selector) {
+      if (!ready) return null;
+      if (selector === '.nav-summary') return navSummary;
+      if (selector === 'head') return headNode;
+      if (selector === 'body') return bodyNode;
+      return null;
+    },
+    getElementById() { return null; },
+    addEventListener(type, listener) {
+      if (type === 'DOMContentLoaded') domContentLoaded = listener;
+    }
+  };
+  Object.defineProperty(document, 'readyState', {
+    configurable: true,
+    get() { readyStateReads++; throw new Error('readyState accessor must not run'); }
+  });
+  Object.defineProperty(document, 'head', {
+    configurable: true,
+    get() { headReads++; throw new Error('head accessor must not run'); }
+  });
+  Object.defineProperty(document, 'body', {
+    configurable: true,
+    get() { bodyReads++; throw new Error('body accessor must not run'); }
+  });
+
+  const library = load(fakeModel(), undefined, document);
+  assert.ok(library);
+  assert.equal(library.version, 23);
+  assert.equal(typeof domContentLoaded, 'function');
+  assert.equal(readyStateReads, 0);
+  assert.equal(headReads, 0);
+  assert.equal(bodyReads, 0);
+  assert.equal(navSummary.children.length, 0);
+
+  ready = true;
+  assert.doesNotThrow(() => domContentLoaded());
+  assert.equal(readyStateReads, 0);
+  assert.equal(headReads, 0);
+  assert.equal(bodyReads, 0);
+  assert.equal(navSummary.children.length, 1);
+  assert.equal(headNode.children.length, 1);
+  assert.equal(bodyNode.children.length, 1);
+});

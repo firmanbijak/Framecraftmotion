@@ -1,4 +1,4 @@
-// M23 v22: contain hostile Proxy traps during descriptor-safe host method lookup.
+// M23 v23: resolve document containers without invoking host accessors; retry safely after DOMContentLoaded.
 (function (root, factory) {
   let model = null;
   try {
@@ -481,6 +481,28 @@
     return null;
   }
 
+  function safeDataValue(target, name) {
+    try {
+      let current = target;
+      const visited = new WeakSet();
+      for (let depth = 0; current !== null && depth < MAX_DOM_PROTOTYPE_DEPTH; depth++) {
+        if ((typeof current !== 'object' && typeof current !== 'function') || visited.has(current)) {
+          return null;
+        }
+        visited.add(current);
+        const descriptor = Object.getOwnPropertyDescriptor(current, name);
+        if (descriptor) {
+          return Object.hasOwn(descriptor, 'value') ? descriptor.value : null;
+        }
+        current = Object.getPrototypeOf(current);
+      }
+    } catch (_) {
+      // Host accessors are not invoked; throwing Proxy descriptor/prototype traps fail closed.
+      return null;
+    }
+    return null;
+  }
+
   function mount(documentOverride) {
     let doc;
     try {
@@ -491,9 +513,10 @@
     if (!doc || mounted) return false;
 
     let navSummary;
+    let querySelector;
     try {
       // Resolve host lookup methods through descriptors; never invoke an accessor.
-      const querySelector = safeDataMethod(doc, 'querySelector');
+      querySelector = safeDataMethod(doc, 'querySelector');
       if (!querySelector) return false;
       navSummary = Reflect.apply(querySelector, doc, ['.nav-summary']);
     } catch (_) {
@@ -522,8 +545,12 @@
     let appendBody;
     let appendNavSummary;
     try {
-      headNode = doc.head;
-      bodyNode = doc.body;
+      // Document.head/body are native accessors in browsers. Accept data properties
+      // when supplied, otherwise resolve the native containers through vetted querySelector.
+      headNode = safeDataValue(doc, 'head');
+      if (!headNode) headNode = Reflect.apply(querySelector, doc, ['head']);
+      bodyNode = safeDataValue(doc, 'body');
+      if (!bodyNode) bodyNode = Reflect.apply(querySelector, doc, ['body']);
       appendHead = safeDataMethod(headNode, 'append');
       appendBody = safeDataMethod(bodyNode, 'append');
       appendNavSummary = safeDataMethod(navSummary, 'append');
@@ -750,7 +777,7 @@
   }
 
   const api = Object.freeze({
-    version: 22,
+    version: 23,
     status: 'READ_ONLY_FAIL_CLOSED',
     sourceClasses: SOURCE_CLASSES,
     catalog,
@@ -761,18 +788,20 @@
   });
 
   // A hostile or partially initialized host DOM must not prevent the read-only API
-  // from being published for non-DOM callers and diagnostics.
+  // from being published for non-DOM callers and diagnostics. Register the readiness
+  // retry first, then attempt an immediate mount; this avoids reading readyState.
   try {
     const doc = root.document;
     if (doc) {
-      if (doc.readyState === 'loading') {
-        const addEventListener = safeDataMethod(doc, 'addEventListener');
-        if (addEventListener) {
+      const addEventListener = safeDataMethod(doc, 'addEventListener');
+      if (addEventListener) {
+        try {
           Reflect.apply(addEventListener, doc, ['DOMContentLoaded', () => mount(doc), { once: true }]);
+        } catch (_) {
+          // An unavailable readiness listener does not prevent an immediate safe attempt.
         }
-      } else {
-        mount(doc);
       }
+      mount(doc);
     }
   } catch (_) {
     // DOM bootstrap failures are fail-closed and do not abort API publication.
