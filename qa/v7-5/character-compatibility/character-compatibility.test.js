@@ -404,9 +404,9 @@ test('engine/runtime labels reject markup, control characters and executable URL
 test('M24 state keeps NO NOSE REVIEW_REQUIRED and all unavailable boundaries explicit', () => {
   const { api } = load();
   const state = api.getState();
-  assert.equal(api.version, 19);
+  assert.equal(api.version, 20);
 
-  assert.equal(state.version, 19);
+  assert.equal(state.version, 20);
   assert.equal(state.status, 'READ_ONLY_FAIL_CLOSED');
   assert.equal(state.compatibility, 'unknown');
   assert.equal(state.selection.status, 'blocked');
@@ -758,7 +758,7 @@ test('M24 reads global M20/M23 dependencies as own data values and publishes wit
   assert.equal(libraryGetterCalls, 0);
   assert.equal(publicationSetterCalls, 0);
   assert.equal(typeof published.value, 'object');
-  assert.equal(published.value.version, 19);
+  assert.equal(published.value.version, 20);
   assert.equal(published.value.getState().selection.status, 'blocked');
 });
 
@@ -1085,4 +1085,76 @@ test('M24 treats revoked M20 resolver and M23 catalog result proxies as unavaila
   assert.equal(availability.status, 'blocked');
   assert.equal(availability.available, false);
   assert.match(availability.reason, /M23 has no trusted catalog\/selection source/i);
+});
+
+
+test('M24 rejects malformed M20-normalized standalone character-reference envelopes before resolver handoff', () => {
+  const referenceJSON = JSON.stringify(reference());
+  const mutations = [
+    value => ({ ...value, extraIdentity: true }),
+    value => ({ ...value, owner: null }),
+    value => ({ ...value, rig: null }),
+    value => ({ ...value, dependencies: null })
+  ];
+
+  for (const mutate of mutations) {
+    let resolverCalls = 0;
+    const malformedModel = {
+      ...model,
+      normalizeCharacterReference(raw) {
+        return mutate(model.normalizeCharacterReference(raw));
+      },
+      resolveProjectReference() {
+        resolverCalls++;
+        return { status: 'resolved' };
+      }
+    };
+    const result = load(malformedModel).api.assess(
+      referenceJSON,
+      'livingtoon-classic@2',
+      'HTML5 Canvas 2D'
+    );
+    assert.equal(result.status, 'unknown');
+    assert.equal(result.identity, null);
+    assert.equal(result.evidence.referenceResolution, 'not-attempted');
+    assert.equal(resolverCalls, 0);
+  }
+});
+
+test('M24 rejects malformed M20-normalized standalone StyleRef envelopes', () => {
+  const malformedModel = {
+    ...model,
+    normalizeStyleReference(styleId) {
+      return {
+        ...model.normalizeStyleReference(styleId),
+        extraStyleData: true
+      };
+    }
+  };
+  const result = load(malformedModel).api.assess(
+    JSON.stringify(reference()),
+    'livingtoon-classic@2',
+    'HTML5 Canvas 2D'
+  );
+  assert.equal(result.status, 'unknown');
+  assert.equal(result.identity.id, 'char_official_1');
+  assert.equal(result.style, null);
+  assert.match(result.reasons.join(' '), /style reference was not supplied or did not validate/i);
+});
+
+test('M24 rejects project JSON that exceeds the M20 UTF-8 raw-byte budget before normalization', () => {
+  let normalizerCalls = 0;
+  const guardedModel = {
+    ...model,
+    normalizeProjectContract(raw) {
+      normalizerCalls++;
+      return model.normalizeProjectContract(raw);
+    }
+  };
+  const oversized = JSON.stringify({ payload: '😀'.repeat(65536) });
+  assert.ok(oversized.length < 262144);
+  const result = load(guardedModel).api.assessProject(oversized, null, null);
+  assert.equal(result.status, 'unknown');
+  assert.equal(normalizerCalls, 0);
+  assert.match(result.reason, /project character contract was rejected by M20/i);
 });

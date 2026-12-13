@@ -127,12 +127,65 @@
     return snapshot.value;
   }
 
+  function canonicalReferenceSnapshot(value, label) {
+    const snapshot = snapshotCanonicalRecord(value, label);
+    if (Object.keys(snapshot).length !== 9 ||
+        snapshot.format !== 'framecraft.character-ref' ||
+        snapshot.schemaVersion !== 1 ||
+        typeof snapshot.id !== 'string' || !snapshot.id ||
+        !Number.isSafeInteger(snapshot.assetVersion) || snapshot.assetVersion < 1 ||
+        !['official', 'personal', 'owned_marketplace'].includes(snapshot.sourceClass) ||
+        typeof snapshot.owner !== 'string' || !snapshot.owner ||
+        typeof snapshot.namespace !== 'string' || !snapshot.namespace ||
+        !snapshot.rig || typeof snapshot.rig !== 'object' || Array.isArray(snapshot.rig) ||
+        !Array.isArray(snapshot.dependencies)) {
+      throw new Error('M20 ' + label + ' returned an incomplete or non-canonical character-reference envelope.');
+    }
+    try {
+      const canonical = snapshotCanonicalRecord(
+        normalizeReference(JSON.stringify(snapshot)),
+        label
+      );
+      if (JSON.stringify(canonical) !== JSON.stringify(snapshot)) {
+        throw new Error('M20 ' + label + ' did not round-trip canonically.');
+      }
+    } catch (_) {
+      throw new Error('M20 ' + label + ' failed canonical reference revalidation.');
+    }
+    return snapshot;
+  }
+
+  function canonicalStyleSnapshot(value, label) {
+    const snapshot = snapshotCanonicalRecord(value, label);
+    if (Object.keys(snapshot).length !== 3 ||
+        snapshot.format !== 'framecraft.style-ref' ||
+        snapshot.schemaVersion !== 1 ||
+        typeof snapshot.id !== 'string' || !snapshot.id) {
+      throw new Error('M20 ' + label + ' returned an incomplete or non-canonical StyleRef envelope.');
+    }
+    try {
+      const normalize = ownEnumerableDataValue(model, 'normalizeStyleReference');
+      if (typeof normalize !== 'function') throw new Error('M20 StyleRef validator is unavailable.');
+      const canonical = snapshotCanonicalRecord(
+        Reflect.apply(normalize, model, [snapshot.id]),
+        label
+      );
+      if (JSON.stringify(canonical) !== JSON.stringify(snapshot)) {
+        throw new Error('M20 StyleRef did not round-trip canonically.');
+      }
+    } catch (_) {
+      throw new Error('M20 ' + label + ' failed canonical StyleRef revalidation.');
+    }
+    return snapshot;
+  }
+
   function normalizeReference(raw) {
     const normalize = ownEnumerableDataValue(model, 'normalizeCharacterReference');
     if (typeof normalize !== 'function') {
       throw new Error('M20 Character DNA reference validator is unavailable.');
     }
-    if (typeof raw !== 'string' || raw.length > 65536) {
+    if (typeof raw !== 'string' || raw.length > 65536 ||
+        boundedUtf8Bytes(raw, 131072) < 0) {
       throw new Error('A bounded canonical M20 character-reference JSON string is required.');
     }
     return Reflect.apply(normalize, model, [raw]);
@@ -143,15 +196,12 @@
     if (typeof normalize !== 'function') {
       throw new Error('M20 Style reference validator is unavailable.');
     }
-    if (typeof styleId !== 'string' || styleId.length > 64) {
+    if (typeof styleId !== 'string' || styleId.length > 64 ||
+        boundedUtf8Bytes(styleId, 64) < 0) {
       throw new Error('A canonical versioned Style ID is required.');
     }
     const normalized = Reflect.apply(normalize, model, [styleId]);
-    const snapshot = snapshotCanonicalRecord(normalized, 'style reference');
-    if (typeof snapshot.id !== 'string' || !snapshot.id) {
-      throw new Error('M20 Style reference validator returned an invalid canonical ID.');
-    }
-    return snapshot;
+    return canonicalStyleSnapshot(normalized, 'style reference');
   }
 
   function m20Compatibility() {
@@ -173,11 +223,7 @@
     let referenceSnapshot;
     try {
       reference = normalizeReference(referenceJSON);
-      referenceSnapshot = snapshotCanonicalRecord(reference, 'character reference');
-      if (typeof referenceSnapshot.id !== 'string' ||
-          !Number.isSafeInteger(referenceSnapshot.assetVersion)) {
-        throw new Error('M20 Character DNA reference validator returned an invalid canonical identity.');
-      }
+      referenceSnapshot = canonicalReferenceSnapshot(reference, 'character reference');
     } catch (_) {
       return freeze({
         status: 'unknown',
@@ -268,11 +314,7 @@
         return false;
       }
       try {
-        const canonical = snapshotCanonicalRecord(
-          normalizeReference(JSON.stringify(reference)),
-          'project character reference'
-        );
-        if (JSON.stringify(canonical) !== JSON.stringify(reference)) return false;
+        canonicalReferenceSnapshot(reference, 'project character reference');
       } catch (_) {
         return false;
       }
@@ -294,7 +336,7 @@
         return false;
       }
       try {
-        const canonicalStyle = normalizeStyle(pair.styleRef.id);
+        const canonicalStyle = canonicalStyleSnapshot(pair.styleRef, 'project StyleRef');
         if (JSON.stringify(canonicalStyle) !== JSON.stringify(pair.styleRef)) return false;
       } catch (_) {
         return false;
@@ -319,8 +361,9 @@
 
     let contract;
     try {
-      if (typeof projectJSON !== 'string' || projectJSON.length > 262144) {
-        throw new Error('A bounded project JSON string is required.');
+      if (typeof projectJSON !== 'string' || projectJSON.length > 262144 ||
+          boundedUtf8Bytes(projectJSON, 262144) < 0) {
+        throw new Error('A bounded UTF-8 project JSON string is required.');
       }
       contract = Reflect.apply(normalizeProjectContract, model, [projectJSON]);
     } catch (_) {
@@ -777,7 +820,7 @@
 
   function getState() {
     return freeze({
-      version: 19,
+      version: 20,
       status: 'READ_ONLY_FAIL_CLOSED',
       compatibility: 'unknown',
       selection: selectionAvailability(),
@@ -819,7 +862,7 @@
   }
 
   const api = Object.freeze({
-    version: 19,
+    version: 20,
     status: 'READ_ONLY_FAIL_CLOSED',
     assess,
     assessProject,
