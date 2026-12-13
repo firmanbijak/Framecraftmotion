@@ -127,7 +127,7 @@ test('module API probe is static, exact and leaves M24 contract explicitly unver
 
 test('duplicate IDENTITY paths are rejected instead of silently overwritten', () => {
   assert.throws(
-    () => preflight.parseIdentity('js/one.js — v1\\njs/one.js — v2'),
+    () => preflight.parseIdentity('js/one.js — v1\njs/one.js — v2'),
     /Duplicate IDENTITY entry/
   );
 });
@@ -169,7 +169,7 @@ test('a present upstream module cannot pass registration before Scans remaps its
 test('dependency and classic-script order stays NOT MAPPED until Scans provides the post-merge map', () => {
   assert.equal(report.dependencyOrder.status, 'NOT_MAPPED');
   assert.match(report.dependencyOrder.source, /Scans post-merge/);
-  assert.ok(report.blockers.some(item => /dependency\\/classic-script order map/.test(item)));
+  assert.ok(report.blockers.some(item => item.includes('dependency/classic-script order map')));
 });
 
 test('M20 access authority stays denied and NO NOSE stays REVIEW_REQUIRED', () => {

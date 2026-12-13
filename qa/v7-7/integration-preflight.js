@@ -174,7 +174,7 @@ function inspectModules(root, identity, entries, distribution, apiReports) {
     else if (assemblerEntries !== 1) status = 'DUPLICATE_ASSEMBLER_REGISTRATION';
     else if (!mappingApproved) status = 'SCANS_REMAP_REQUIRED';
     else {
-      const symbolPattern = new RegExp('root\\\\.' + module.global + '\\\\s*=\\\\s*api\\\\b', 'g');
+      const symbolPattern = new RegExp('root\.' + module.global + '\s*=\s*api\b', 'g');
       distributionSymbols = countMatches(distribution, symbolPattern);
       sourceExportsExpectedGlobal = symbolPattern.test(fs.readFileSync(absolute, 'utf8'));
       if (!sourceExportsExpectedGlobal || distributionSymbols !== 1) status = 'INTEGRATION_INCOMPLETE';
