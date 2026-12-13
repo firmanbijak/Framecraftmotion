@@ -9,6 +9,8 @@
   }
 })(globalThis, function(root) {
   'use strict';
+  // M21 v36: pin the invocation primitive before host code can replace Reflect.apply.
+  const intrinsicApply = Reflect.apply;
   // Only insertion types with an explicit, bounded payload path are admitted.
   const SUPPORTED_INSERTION_TYPES = Object.freeze([
     'insertText',
@@ -404,10 +406,10 @@
           throw new Error('Respons AI melebihi batas raw-byte teknis M20.');
         }
         if (!state.raw.trim()) throw new Error('Tempel satu objek JSON Character DNA terlebih dahulu.');
-        const candidate = Reflect.apply(parse, model, [state.raw]);
+        const candidate = intrinsicApply(parse, model, [state.raw]);
         if (token !== state.revision) throw new Error('Respons sudah stale; validasi ulang respons terbaru.');
         const noNoseStatus = modelFunction(model, 'noNoseStatus', 'Pemeriksaan NO NOSE M20');
-        const visual = Reflect.apply(noNoseStatus, model, [candidate]);
+        const visual = intrinsicApply(noNoseStatus, model, [candidate]);
         if (!isCanonicalReviewRequired(visual, checked.limits.stringBytes)) {
           throw new Error('Status visual M20 tidak valid atau tidak lengkap; review visual tetap wajib.');
         }
@@ -606,6 +608,7 @@
       }
     }
 
+    // M21 v36: use the captured invocation primitive for parser, verifier, event and clipboard calls.
     // M21 v35: reject terminal Object.prototype lookup across same- and cross-realm clipboard objects.
     // M21 v32: invalidate the prompt and candidate when the Validate admission gate fails.
     // M21 v31: preserve only current M20-admitted input while invalidating stale prompt after a failed action gate.
@@ -676,7 +679,7 @@
             const cancelable = event.cancelable !== false;
             const preventDefault = event.preventDefault;
             if (cancelable && typeof preventDefault === 'function') {
-              Reflect.apply(preventDefault, event, []);
+              intrinsicApply(preventDefault, event, []);
               prevented = event.defaultPrevented === true;
             }
           } catch (_) {
@@ -733,7 +736,7 @@
         const getData = readDataMethod(transfer, 'getData');
         if (typeof getData !== 'function') return null;
         try {
-          const value = Reflect.apply(getData, transfer, ['text/plain']);
+          const value = intrinsicApply(getData, transfer, ['text/plain']);
           return typeof value === 'string' ? value : null;
         } catch (_) {
           return null;

@@ -2420,3 +2420,37 @@ test('V72-68 clipboard lookup rejects cross-realm Object.prototype pollution and
     app.destroy();
   }
 });
+
+
+test('V72-69 clipboard invocation uses the captured Reflect.apply after global replacement', () => {
+  const { app, elements } = mounted();
+  const originalApply = Reflect.apply;
+  let replacementCalls = 0;
+  let methodCalls = 0;
+  let receivedType = '';
+  let receivedThis = null;
+  const transfer = {
+    getData(type) {
+      methodCalls++;
+      receivedType = type;
+      receivedThis = this;
+      return 'Pinned intrinsic clipboard payload.';
+    }
+  };
+  let paste;
+  try {
+    Reflect.apply = function() {
+      replacementCalls++;
+      throw new Error('replacement Reflect.apply must not be invoked');
+    };
+    paste = elements.descriptionInput.dispatch('paste', { clipboardData: transfer });
+  } finally {
+    Reflect.apply = originalApply;
+    app.destroy();
+  }
+  assert.equal(paste.defaultPrevented, false, 'clipboard data remains admitted through the captured call primitive');
+  assert.equal(methodCalls, 1, 'the original clipboard data method is invoked once');
+  assert.equal(receivedType, 'text/plain');
+  assert.equal(receivedThis, transfer, 'the clipboard method retains its receiver');
+  assert.equal(replacementCalls, 0, 'the replaced global Reflect.apply is never invoked');
+});
