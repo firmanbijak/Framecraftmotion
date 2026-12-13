@@ -1888,7 +1888,7 @@ test('V72-55 hostile clipboard and DataTransfer inspection fails closed', () => 
 });
 
 
-test('V72-57 no-op preventDefault is not accepted as cancellation and keeps Validate gated', () => {
+test('V72-57 no-op preventDefault is not accepted as cancellation and invalidates the prompt/candidate', () => {
   const { app, elements } = mounted();
   assert.equal(admitValue(elements.descriptionInput, 'Admitted response-gate description.'), true);
   elements.generateButton.dispatch('click');
@@ -1906,7 +1906,10 @@ test('V72-57 no-op preventDefault is not accepted as cancellation and keeps Vali
   assert.equal(noOpCancellation.defaultPrevented, false);
   assert.equal(response.value, '');
   elements.validateButton.dispatch('click');
-  assert.equal(app.getState().status, 'PROMPT_READY');
+  assert.equal(app.getState().status, 'INVALID');
+  assert.equal(app.getState().prompt, '');
+  assert.equal(elements.promptInput.value, '');
+  assert.equal(elements.copyButton.disabled, true);
   assert.equal(app.getState().candidateCurrent, false);
   assert.match(elements.status.textContent, /input yang telah diterima/);
   app.destroy();
@@ -1934,7 +1937,10 @@ test('V72-58 Generate and Validate reject silent or pending DOM input before con
   elements.responseInput.value = raw(asset('char_silent_dom_mutation'));
   elements.validateButton.dispatch('click');
   assert.equal(elements.responseInput.value, '');
-  assert.equal(app.getState().status, 'PROMPT_READY');
+  assert.equal(app.getState().status, 'INVALID');
+  assert.equal(app.getState().prompt, '');
+  assert.equal(elements.promptInput.value, '');
+  assert.equal(elements.copyButton.disabled, true);
   assert.equal(app.getState().candidateCurrent, false);
 
   const pendingPaste = {
@@ -1946,9 +1952,15 @@ test('V72-58 Generate and Validate reject silent or pending DOM input before con
   elements.responseInput.listeners.paste[0](pendingPaste);
   assert.equal(elements.responseInput.value, '');
   elements.validateButton.dispatch('click');
-  assert.equal(app.getState().status, 'PROMPT_READY');
+  assert.equal(app.getState().status, 'INVALID');
+  assert.equal(app.getState().prompt, '');
+  assert.equal(elements.promptInput.value, '');
+  assert.equal(elements.copyButton.disabled, true);
   assert.equal(app.getState().candidateCurrent, false);
 
+  elements.generateButton.dispatch('click');
+  assert.equal(app.getState().status, 'PROMPT_READY');
+  assert.ok(elements.promptInput.value);
   assert.equal(admitValue(elements.responseInput, raw(asset('char_admitted_after_gate'))), true);
   elements.validateButton.dispatch('click');
   assert.equal(app.getState().candidateCurrent, true);
