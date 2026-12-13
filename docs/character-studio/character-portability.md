@@ -1,6 +1,6 @@
 # V7-6 M25 Character Portability — bounded implementation slice
 
-Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v45 bounded canonical serializer output).
+Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v46 descriptor-safe Web Crypto digest resolution).
 
 ## Baseline and implementation
 
