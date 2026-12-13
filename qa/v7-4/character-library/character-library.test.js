@@ -7,6 +7,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const source = fs.readFileSync(path.join(__dirname, '../../../js/character-library.js'), 'utf8');
+const realModel = require('../../../js/character-model.js');
 
 function load(model) {
   const context = { FramecraftCharacterDNA: model };
@@ -26,6 +27,27 @@ function fixture(overrides = {}) {
     namespace: 'official',
     license: { id: 'framecraft-standard', version: '1', reference: 'founder-standard-v1' },
     ...overrides
+  };
+}
+
+function validM20Fixture(sourceClass = 'official', id = 'char_official_1', owner = 'framecraft', namespace = 'official') {
+  return {
+    ...fixture({ sourceClass, id, owner, namespace }),
+    dna: {
+      silhouette: 'Round',
+      proportions: { headToBody: 1, torsoToLegs: 1, shoulderToHip: 1, armToTorso: 1 },
+      anatomy: { hands: 'Open hands', fingers: 'Five fingers per hand', wrists: 'Rounded wrists' },
+      face: { eyes: 'Round eyes', eyebrows: 'Soft curved brows', mouth: 'Curved mouth', expressionNotes: '' },
+      clothingAccessories: ['Blue jacket'],
+      palette: ['#112233'],
+      personality: 'Friendly',
+      actingStyle: 'Calm',
+      poses: ['Neutral standing'],
+      expressions: ['Calm', 'Happy'],
+      references: []
+    },
+    rig: { id: 'rig_2d', version: 1, type: '2d articulated', contractVersion: '2d-rig/1', parameters: {} },
+    dependencies: []
   };
 }
 
@@ -73,6 +95,60 @@ test('M20 read denial withholds records and records their source class', () => {
   assert.equal(result.items.length, 0);
   assert.equal(result.restricted, 1);
   assert.equal(result.withheldByClass.official, 1);
+});
+
+test('catalog size limit counts UTF-8 bytes rather than UTF-16 code units', () => {
+  let parseCalls = 0;
+  const library = load({
+    parse() { parseCalls++; throw new Error('must not parse oversized input'); },
+    authorize() { return { allowed: false }; },
+    createProjectReference() { throw new Error('must not create a reference'); }
+  });
+  const oversized = JSON.stringify(['😀'.repeat(262145)]);
+  assert.ok(oversized.length < 1048576);
+  assert.throws(() => library.catalog(oversized), /bounded JSON string/);
+  assert.equal(parseCalls, 0);
+});
+
+test('composite identity includes source class and owner as well as namespace, ID and version', () => {
+  const library = load(fakeModel());
+  const official = fixture({ id: 'shared_id', name: 'Founder Character', sourceClass: 'official', owner: 'framecraft', namespace: 'shared' });
+  const personal = fixture({ id: 'shared_id', name: 'Personal Character', sourceClass: 'personal', owner: 'alice', namespace: 'shared' });
+  const result = library.catalog(JSON.stringify([JSON.stringify(official), JSON.stringify(personal)]));
+  assert.equal(result.items.length, 2);
+  assert.notEqual(result.items[0].key, result.items[1].key);
+});
+
+test('real M20 remains deny-all for read/use across the three canonical classes', () => {
+  const library = load(realModel);
+  const assets = [
+    validM20Fixture('official', 'official_1', 'framecraft', 'official'),
+    validM20Fixture('personal', 'personal_1', 'alice', 'personal-alice'),
+    validM20Fixture('owned_marketplace', 'owned_1', 'alice', 'owned-alice')
+  ];
+  const result = library.catalog(JSON.stringify(assets.map(asset => JSON.stringify(asset))));
+  assert.equal(result.items.length, 0);
+  assert.equal(result.restricted, 3);
+  assert.equal(result.withheldByClass.official, 1);
+  assert.equal(result.withheldByClass.personal, 1);
+  assert.equal(result.withheldByClass.owned_marketplace, 1);
+  const parsed = realModel.parse(JSON.stringify(assets[0]));
+  assert.equal(realModel.authorize(parsed, 'read').allowed, false);
+  assert.equal(realModel.authorize(parsed, 'use').allowed, false);
+});
+
+test('selection revalidates use authorization at the moment of selection', () => {
+  let useAllowed = true;
+  const model = {
+    parse(raw) { return Object.freeze(JSON.parse(raw)); },
+    authorize(asset, action) { return { allowed: action === 'read' || useAllowed }; },
+    createProjectReference(asset) { return Object.freeze({ format: 'framecraft.character-ref', id: asset.id, assetVersion: asset.assetVersion }); }
+  };
+  const library = load(model);
+  const result = library.catalog(JSON.stringify([JSON.stringify(fixture())]));
+  assert.equal(result.items[0].selectable, true);
+  useAllowed = false;
+  assert.throws(() => library.select(result.items[0]), /did not authorize use/);
 });
 
 test('search and source-class filtering are local and only return issued items', () => {

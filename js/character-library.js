@@ -23,6 +23,24 @@
     return error;
   }
 
+  function utf8ByteLength(value) {
+    let bytes = 0;
+    for (let i = 0; i < value.length; i++) {
+      const code = value.charCodeAt(i);
+      if (code <= 0x7f) bytes += 1;
+      else if (code <= 0x7ff) bytes += 2;
+      else if (code >= 0xd800 && code <= 0xdbff) {
+        const next = value.charCodeAt(i + 1);
+        if (!(next >= 0xdc00 && next <= 0xdfff)) return Infinity;
+        bytes += 4;
+        i++;
+      } else if (code >= 0xdc00 && code <= 0xdfff) return Infinity;
+      else bytes += 3;
+      if (bytes > MAX_CATALOG_BYTES) return bytes;
+    }
+    return bytes;
+  }
+
   function makeSnapshot(value) {
     const result = Object.freeze({
       sourceAvailable: value.sourceAvailable === true,
@@ -53,7 +71,7 @@
         reason: 'No read-only catalog source is connected on this baseline.'
       });
     }
-    if (typeof rawListJSON !== 'string' || rawListJSON.length > MAX_CATALOG_BYTES) {
+    if (typeof rawListJSON !== 'string' || utf8ByteLength(rawListJSON) > MAX_CATALOG_BYTES) {
       throw libraryError('catalog must be a bounded JSON string.', 'CHARACTER_LIBRARY_INPUT');
     }
 
@@ -105,7 +123,7 @@
         continue;
       }
 
-      const key = asset.namespace + '|' + asset.id + '|' + asset.assetVersion;
+      const key = JSON.stringify([asset.sourceClass, asset.namespace, asset.owner, asset.id, asset.assetVersion]);
       if (seen.has(key)) {
         invalid++;
         continue;
@@ -137,16 +155,19 @@
         selectReason: useDecision && typeof useDecision.reason === 'string' ? useDecision.reason : '',
         category: 'Not provided by M20',
         tags: Object.freeze([]),
-        archiveStatus: 'Not provided by M20',
-        compatibilityStatus: 'Unknown — compatibility is not available',
-        previewStatus: 'Unavailable — M22 preview is not integrated on this baseline'
+        availabilityStatus: 'Unknown — M20 does not expose record/dependency availability',
+        licenseStatus: 'Metadata only — rights are not inferred from license labels',
+        permissionStatus: useDecision && useDecision.allowed === true ? 'Use authorized by M20' : 'Use not authorized by M20',
+        archiveStatus: 'Unknown — archive state is not defined by M20',
+        compatibilityStatus: 'Unknown — compatibility registry is unavailable',
+        previewStatus: 'Unavailable — M22 preview contract is not integrated on this base'
       });
       issuedItems.add(item);
       items.push(item);
     }
 
     let reason = '';
-    if (restricted) reason = restricted + ' record(s) withheld because M20 did not authorize read access.';
+    if (restricted) reason = 'Some catalog records were withheld because M20 did not authorize read access.';
     else if (!items.length && invalid) reason = invalid + ' invalid record(s) were rejected.';
     else if (!items.length) reason = 'No authorized character assets are available.';
     return makeSnapshot({ sourceAvailable: true, items, invalid, restricted, withheldByClass, reason });
@@ -221,9 +242,11 @@
     opener.type = 'button';
     opener.id = 'fcCharacterLibraryOpen';
     opener.setAttribute('aria-haspopup', 'dialog');
+    opener.setAttribute('aria-controls', 'fcCharacterLibraryDialog');
     navSummary.append(opener);
 
     const dialog = element(doc, 'dialog', 'fc-library-dialog');
+    dialog.id = 'fcCharacterLibraryDialog';
     dialog.setAttribute('aria-labelledby', 'fcLibraryTitle');
     const shell = element(doc, 'div', 'fc-library-shell');
     const head = element(doc, 'div', 'fc-library-head');
@@ -240,7 +263,10 @@
     head.append(titleWrap, close);
 
     const tabs = element(doc, 'div', 'fc-library-tabs');
+    tabs.setAttribute('role', 'group');
+    tabs.setAttribute('aria-label', 'Filter kelas karakter');
     const list = element(doc, 'div', 'fc-library-list');
+    list.id = 'fcLibraryList';
     list.setAttribute('aria-live', 'polite');
     const status = element(doc, 'p', 'fc-library-note');
     status.setAttribute('role', 'status');
@@ -254,10 +280,11 @@
     search.setAttribute('aria-label', 'Cari karakter');
     searchWrap.append(search);
     const metadataNote = element(doc, 'p', 'fc-library-note',
-      'Kategori/tag dan status arsip belum didefinisikan oleh M20; tidak ada metadata yang direkayasa. Kompatibilitas dan preview M22 tetap UNKNOWN / UNAVAILABLE.');
+      'Kategori/tag, status arsip, dependency, dan kompatibilitas tidak tersedia pada kontrak ini. License hanya metadata, bukan bukti hak. Preview M22 belum tersedia. Status yang tidak dapat diverifikasi tetap UNKNOWN / UNAVAILABLE.');
     shell.append(head, tabs, searchWrap, metadataNote, status, list);
     dialog.append(shell);
     doc.body.append(dialog);
+    dialog.addEventListener('close', () => opener.focus());
 
     const snapshot = catalog(null);
     let activeClass = 'official';
@@ -266,13 +293,23 @@
       list.replaceChildren();
       const box = element(doc, 'div', 'fc-library-state');
       const classMessage = activeClass === 'personal'
-        ? 'Aset Personal disembunyikan sampai trusted owner authority tersedia.'
+        ? 'Koleksi Personal tidak dapat dibaca tanpa principal owner dan namespace tepercaya dari M20.'
         : activeClass === 'owned_marketplace'
-          ? 'Aset Owned disembunyikan sampai entitlement dan lisensi dapat diverifikasi.'
-          : 'Katalog Official belum tersedia melalui sumber baca yang terotorisasi.';
-      box.textContent = snapshot.sourceAvailable
-        ? (snapshot.reason || 'Tidak ada aset yang dapat ditampilkan untuk filter ini.')
-        : snapshot.reason + ' ' + classMessage;
+          ? 'Koleksi Owned disembunyikan sampai entitlement dan hak lisensi dapat diverifikasi oleh M20.'
+          : 'Katalog Official belum tersedia melalui sumber baca tepercaya; M20 belum mengizinkan pembacaan.';
+      let message;
+      if (!snapshot.sourceAvailable) message = classMessage;
+      else if (snapshot.withheldByClass[activeClass] > 0 || snapshot.restricted > 0) {
+        message = 'Aset tidak ditampilkan karena otorisasi baca M20 tidak tersedia.';
+      } else if (search.value.trim()) {
+        message = 'Tidak ada aset berizin yang cocok dengan pencarian ini.';
+      } else if (snapshot.invalid > 0) {
+        message = 'Data katalog yang tidak valid ditolak; tidak ada perbaikan otomatis.';
+      } else {
+        message = 'Belum ada aset yang dapat ditampilkan pada kategori ini.';
+      }
+      box.textContent = message;
+      status.textContent = message;
       list.append(box);
     }
 
@@ -295,8 +332,11 @@
           'Asset: ' + item.id + ' · v' + item.assetVersion,
           'Owner: ' + item.owner,
           'Namespace: ' + item.namespace,
-          'License: ' + item.licenseId + ' · ' + item.licenseVersion,
-          'Category/tags: Not provided',
+          'License metadata: ' + item.licenseId + ' · ' + item.licenseVersion,
+          'License rights: ' + item.licenseStatus,
+          'Access: ' + item.permissionStatus,
+          'Category/tags: Not provided by M20',
+          'Availability: ' + item.availabilityStatus,
           'Archive: ' + item.archiveStatus,
           'Compatibility: ' + item.compatibilityStatus,
           'Preview: ' + item.previewStatus
