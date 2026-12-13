@@ -253,17 +253,23 @@ test('V72-18 M21 delegates parse and visual status to M20 without a parallel val
   assert.deepEqual(calls, ['parse', 'noNoseStatus']);
 });
 
-test('V72-18b NO NOSE status API is mandatory and fails closed', () => {
+test('V72-18b NO NOSE status API is mandatory and every unavailable or malformed result fails closed', () => {
   const models = [
     { parse: DNA.parse },
-    { parse: DNA.parse, noNoseStatus() { return { status: 'PASS' }; } }
+    { parse: DNA.parse, noNoseStatus() { throw new Error('M20 status unavailable'); } },
+    { parse: DNA.parse, noNoseStatus() { return null; } },
+    { parse: DNA.parse, noNoseStatus() { return {}; } },
+    { parse: DNA.parse, noNoseStatus() { return { status: 'PASS' }; } },
+    { parse: DNA.parse, noNoseStatus() { return { status: 'review_required' }; } }
   ];
   for (const model of models) {
     const s = session(model);
     s.setRawResponse(raw(asset()));
-    assert.throws(() => s.validate(), /NO NOSE|Status visual/);
+    assert.throws(() => s.validate());
     assert.equal(s.getState().candidateSummary, null);
+    assert.equal(s.getState().candidateCurrent, false);
     assert.equal(s.getState().status, 'INVALID');
+    assert.equal(s.getState().visualStatus, 'REVIEW_REQUIRED');
   }
 });
 
@@ -514,14 +520,47 @@ test('V72-43 mounted destroy is idempotent, clears session/UI data and ignores l
   assert.equal(elements.responseInput.value, '');
   assert.equal(elements.summary.children.length, 0);
   assert.equal(app.getState().status, 'DISPOSED');
+  assert.equal(app.getState().name, '');
   assert.equal(app.getState().description, '');
+  assert.equal(app.getState().prompt, '');
   assert.equal(app.getState().candidateSummary, null);
+  assert.equal(app.getState().candidateCurrent, false);
+  assert.equal(elements.status.textContent, '');
+  assert.equal(elements.copyStatus.textContent, '');
 
   resolveClipboard();
   await Promise.resolve();
   await Promise.resolve();
   assert.equal(elements.copyStatus.textContent, '');
   app.destroy();
+});
+
+test('V72-43b destroy ignores a late clipboard rejection without fallback focus or select', async () => {
+  let rejectClipboard;
+  const host = {
+    navigator: {
+      clipboard: {
+        writeText() {
+          return new Promise((resolve, reject) => { rejectClipboard = reject; });
+        }
+      }
+    }
+  };
+  const { app, elements } = mounted(host);
+  elements.descriptionInput.value = 'Temporary description';
+  elements.descriptionInput.dispatch('input');
+  elements.generateButton.dispatch('click');
+  elements.copyButton.dispatch('click');
+  assert.equal(typeof rejectClipboard, 'function');
+
+  app.destroy();
+  rejectClipboard(new Error('NotAllowedError'));
+  await new Promise(resolve => setImmediate(resolve));
+
+  assert.equal(elements.promptInput.value, '');
+  assert.equal(elements.copyStatus.textContent, '');
+  assert.equal(elements.promptInput.focused, undefined);
+  assert.equal(elements.promptInput.selected, undefined);
 });
 
 test.skip('V72-44 [BLOCKED] full V6 browser project round-trip/preview smoke requires supported browser runner', () => {});

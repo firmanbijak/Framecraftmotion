@@ -32,11 +32,11 @@ docs/style-studio/ss1-policy.md — v3
 docs/character-studio/character-dna-schema.md — v3
 docs/character-studio/character-studio-workflow.md — v2
 qa/v7-1/character-dna/character-model.test.js — v5
-qa/v7-2/character-studio/character-studio.test.js — v2
+qa/v7-2/character-studio/character-studio.test.js — v3
 tests/rc66_compact_guard.js — v2
 tests/rc66_compact_qa.py — v2
 
-.github/workflows/v7-2-character-studio-qa.yml — v1
+.github/workflows/v7-2-character-studio-qa.yml — v2
 
 qa/ss1/qa.html — v3
 qa/ss1/candidate.html — v7
