@@ -1,4 +1,4 @@
-// M23 v37: publish library error codes without invoking inherited host setters.
+// M23 v38: resolve global document through data descriptors or a vetted native getter.
 (function (root, factory) {
   // Bootstrap once from the realm's own built-in descriptors. All later calls use
   // these captured functions through the captured native Reflect.apply dispatcher.
@@ -972,10 +972,46 @@
     return null;
   }
 
+  // Resolve the host document without invoking custom global accessors. Browsers may
+  // expose Window.document as a native getter; accept only that exact native shape.
+  function safeNativeObjectProperty(target, name) {
+    try {
+      let current = target;
+      const visited = createWeakSet();
+      for (let depth = 0; current !== null && depth < MAX_DOM_PROTOTYPE_DEPTH; depth++) {
+        if ((typeof current !== 'object' && typeof current !== 'function') || weakSetHas(visited, current)) {
+          return null;
+        }
+        weakSetAdd(visited, current);
+        const descriptor = getOwnPropertyDescriptor(current, name);
+        if (descriptor) {
+          if (hasOwn(descriptor, 'value')) {
+            const value = descriptor.value;
+            return value && typeof value === 'object' ? value : null;
+          }
+          if (typeof descriptor.get !== 'function') return null;
+          const getterName = getOwnPropertyDescriptor(descriptor.get, 'name');
+          if (!getterName || !hasOwn(getterName, 'value') || getterName.value !== 'get ' + name) return null;
+          const getterSource = functionSource(descriptor.get);
+          if (typeof getterSource !== 'string' ||
+              stringIndexOf(getterSource, 'function get ' + name + '(') !== 0 ||
+              stringIndexOf(getterSource, '[native code]') === -1) return null;
+          const value = applyMethod(descriptor.get, target, []);
+          return value && typeof value === 'object' ? value : null;
+        }
+        current = getPrototypeOf(current);
+      }
+    } catch (_) {
+      // Accessor execution, descriptor traps, and prototype cycles fail closed.
+      return null;
+    }
+    return null;
+  }
+
   function mountInternal(documentOverride) {
     let doc;
     try {
-      doc = arguments.length ? documentOverride : root.document;
+      doc = arguments.length ? documentOverride : safeNativeObjectProperty(root, 'document');
     } catch (_) {
       return false;
     }
@@ -1334,7 +1370,7 @@
   // from being published for non-DOM callers and diagnostics. Register the readiness
   // retry first, then attempt an immediate mount; this avoids reading readyState.
   try {
-    const doc = root.document;
+    const doc = safeNativeObjectProperty(root, 'document');
     if (doc) {
       const addEventListener = safeDataMethod(doc, 'addEventListener');
       if (addEventListener) {
