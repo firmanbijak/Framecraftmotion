@@ -37,7 +37,7 @@ docs/character-studio/character-preview-workflow.md — v48
 qa/v7-1/character-dna/character-model.test.js — v5
 qa/v7-2/character-studio/character-studio.test.js — v13
 qa/v7-3/character-preview/character-preview.test.js — v54
-qa/v7-4/character-library/character-library.test.js — v1
+qa/v7-4/character-library/character-library.test.js — v2
 tests/rc66_compact_guard.js — v2
 tests/rc66_compact_qa.py — v2
 

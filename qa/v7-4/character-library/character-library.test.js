@@ -1323,7 +1323,7 @@ test('mount catches a throwing element factory before changing the DOM', () => {
   assert.equal(document.body.children.length, 0);
 });
 
- 
+
 // M23 v19 — host prototype traversal must be cycle-safe and bounded.
 test('mount fails closed on a cyclic host prototype proxy without looping', () => {
   let descriptorReads = 0;
@@ -1484,7 +1484,7 @@ test('dialog close accessor is not invoked and fallback restores opener focus', 
   assert.equal(fixture.opener.focused, true);
 });
 
- 
+
 // M23 v21 — throwing host Proxy descriptor traps make dialog methods unavailable without escaping UI handlers.
 test('dialog showModal descriptor trap is contained and accessible fallback opens', () => {
   const fixture = makeDialogAccessorFixture('showModal', true);
@@ -1542,7 +1542,7 @@ test('mount preflights external container append methods without invoking access
   }
 });
 
- 
+
 // M23 v23 — native Document accessors are resolved through querySelector; readiness retries avoid readyState.
 test('bootstrap retries DOMContentLoaded without reading readyState, head, or body accessors', () => {
   let readyStateReads = 0;
