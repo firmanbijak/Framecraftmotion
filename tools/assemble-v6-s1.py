@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v66)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v67)."""
 import argparse
 from pathlib import Path
 
@@ -7,18 +7,15 @@ ROOT = Path(__file__).resolve().parents[1]
 
 # v33: SS4 mutation-removal history, section ownership and pre-handoff context validation.
 
-# v59: M24 cross-realm consent verifies the native Object intrinsic and rejects forged prototype lookalikes.
-# v60: M24 keeps revoked-proxy array inspection inside the fail-closed consent boundary.
-# v61: M24 v6 state/API object declarations retain valid comma-separated fields.
-# v63: M24 status panel follows active M02 pins, versioned M17 style, and selected scene engine.
-# v64: M24 status panel lists pinned/active style assessments per character.
-# v65: M24 snapshots M02 project pins through bounded own-data-only inspection.
-# v66: M24 panel detail reserves a bounded fail-closed notice when diagnostics are truncated.
-# v62: M24 accepts M20 resolver status only through own enumerable data descriptors.
-# v58: M24 assessments preserve complete canonical M20 pin identity, including rig and dependency references.
-# v57: M24 accepts verified cross-realm plain consent records without weakening data-property checks.
-# v56: M24 evaluates exact project-pinned style pairs and hardens explicit-consent data boundaries.
-# v55: M24 read-only, fail-closed compatibility assessment follows M23.
+# v57: M23 revalidates M20 read authorization immediately before selection.
+# v58: M23 reports catalog-wide invalid counts only when no valid class items exist.
+# v62: M23 captures M20 contract methods through own data descriptors.
+# v67: append fail-closed M24 after the latest V7-4 M23 source.
+# v61: M23 non-modal fallback focuses the close control and supports Escape.
+# v60: M23 fallback dialog close works without HTMLDialogElement.close and restores opener focus.
+# v59: M23 mounts an explicit unavailable state when M20 is missing.
+# v56: M23 bounds M20 reason byte scans before whitespace checks.
+# v55: M23 M20 authorization decisions are read as safe data descriptors.
 # v54: M23 empty-state messaging is scoped to the active source class.
 # v53: M23 validates native plain-object contracts across JavaScript realms.
 # v52: M23 NO NOSE accepts only ordinary/null-prototype data records.
@@ -131,7 +128,7 @@ ORDER = (
     # SS1 foundation: append declarations in dependency order before closing script.
     ("js/project-model.js", 9209),
     ("js/storage.js", 12095),
-    ("js/character-library.js", 20838),
+    ("js/character-library.js", 23844),
     ("js/character-compatibility.js", 27377),
     ("src/index.html", 130),
 )

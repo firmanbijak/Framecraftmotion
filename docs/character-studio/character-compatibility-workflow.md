@@ -2,7 +2,13 @@
 
 ## Status
 
-**M24 v11 is a read-only, fail-closed assessment slice. Overall V7-5 remains HOLD / PARTIAL.** This PR is stacked on the V7-4 candidate branch and does not merge or modify PR #79.
+**M24 v11 is a read-only, fail-closed assessment slice. Overall V7-5 remains HOLD / PARTIAL.** This PR is stacked on the latest V7-4 candidate branch commit `848ed895163972207e21ccb16acbd392fcc0f61a`. PR #79 remains OPEN / DRAFT / NOT MERGED; V7-5 was rebased onto that candidate without merging either PR.
+
+## Base synchronization
+
+- V7-4 candidate base: `848ed895163972207e21ccb16acbd392fcc0f61a` (PR #79 HEAD).
+- V7-5 branch replays its 20 M24 commits on top of that exact base. The V7-4 source, registry, identity and canonical distribution remain inherited from the base; M24 is appended after M23 in the canonical assembler.
+- PR #82 remains a separate OPEN / DRAFT candidate. No merge was performed.
 
 ## Implemented
 
