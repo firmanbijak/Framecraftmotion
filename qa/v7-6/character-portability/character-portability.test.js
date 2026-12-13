@@ -1,4 +1,5 @@
 'use strict';
+// M25 QA v85: extract and execute the production native getter regex without escape-sensitive matching.
 // M25 QA v84: execute the production native getter regex against both engine spellings and a forged source.
 // M25 QA v83: pin the native browser Crypto.subtle getter source grammar.
 // M25 QA v82: retain browser accessor-source grammar and Node platform admission.
@@ -1929,11 +1930,16 @@ test('fails closed when captured Web Crypto prototype descriptors change after i
 });
 
 test('recognizes the native browser Crypto.subtle getter source signature', () => {
-  const getterPatternSource = portabilitySource.match(
-    /if \\(expectedName === 'get subtle'\\) \\{\\s*return regexTest\\((\\/[^,\\n]+\\/), source\\);/
-  );
-  assert.ok(getterPatternSource, 'native getter admission regex must be present in production source');
-  const getterPattern = vm.runInNewContext(getterPatternSource[1]);
+  const branchMarker = "if (expectedName === 'get subtle') {";
+  const branchStart = portabilitySource.indexOf(branchMarker);
+  assert.notEqual(branchStart, -1);
+  const callMarker = 'regexTest(';
+  const callStart = portabilitySource.indexOf(callMarker, branchStart);
+  assert.notEqual(callStart, -1);
+  const regexStart = callStart + callMarker.length;
+  const regexEnd = portabilitySource.indexOf(', source);', regexStart);
+  assert.notEqual(regexEnd, -1);
+  const getterPattern = vm.runInNewContext(portabilitySource.slice(regexStart, regexEnd).trim());
   assert.equal(getterPattern.test('function get subtle() { [native code] }'), true);
   assert.equal(getterPattern.test('get subtle() { [native code] }'), true);
   assert.equal(getterPattern.test('function get subtle() { return forged; }'), false);
