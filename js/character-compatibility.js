@@ -450,9 +450,16 @@
       const length = expectedLength.value;
       if (typeof name !== 'string' || !name ||
           typeof length !== 'number' || length < 0 || length > 64 || length % 1 !== 0) return false;
-      return isNativeFunction(expected, name, length) &&
-        isNativeFunction(value, name, length) &&
-        functionToString(value) === functionToString(expected);
+      const actualName = getOwnPropertyDescriptor(value, 'name');
+      const actualLength = getOwnPropertyDescriptor(value, 'length');
+      if (!actualName || !hasOwn(actualName, 'value') ||
+          !actualLength || !hasOwn(actualLength, 'value') ||
+          actualName.value !== name || actualLength.value !== length) return false;
+      const expectedSource = functionToString(expected);
+      const actualSource = functionToString(value);
+      const nativeSuffix = ' { [native code] }';
+      return actualSource === expectedSource &&
+        stringSlice(expectedSource, -nativeSuffix.length) === nativeSuffix;
     } catch (_) {
       return false;
     }
@@ -1583,7 +1590,7 @@
 
   function getState() {
     return freeze({
-      version: 39,
+      version: 40,
       status: 'READ_ONLY_FAIL_CLOSED',
       compatibility: 'unknown',
       selection: selectionAvailability(),
@@ -1625,7 +1632,7 @@
   }
 
   const api = freezeObject({
-    version: 39,
+    version: 40,
     status: 'READ_ONLY_FAIL_CLOSED',
     assess,
     assessProject,

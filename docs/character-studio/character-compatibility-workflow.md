@@ -2,7 +2,7 @@
 
 ## Status
 
-**M24 v39 is a read-only, fail-closed assessment slice. Overall V7-5 remains HOLD / PARTIAL.** This PR is stacked on the latest V7-4 candidate branch commit `848ed895163972207e21ccb16acbd392fcc0f61a`. PR #79 remains OPEN / DRAFT / NOT MERGED; V7-5 was rebased onto that candidate without merging either PR.
+**M24 v40 is a read-only, fail-closed assessment slice. Overall V7-5 remains HOLD / PARTIAL.** This PR is stacked on the latest V7-4 candidate branch commit `848ed895163972207e21ccb16acbd392fcc0f61a`. PR #79 remains OPEN / DRAFT / NOT MERGED; V7-5 was rebased onto that candidate without merging either PR.
 
 ## Base synchronization
 
@@ -165,3 +165,10 @@ NO NOSE = `REVIEW_REQUIRED` · fail-closed · paid/provider OFF · no merge.
 - Corrected the isolated accessor-poisoning fixture to use a valid anonymous getter function expression. The regression still replaces the foreign Object.prototype.__proto__ getter and requires M24 to reject the altered descriptor without invoking the getter.
 - Production M24 remains v39; no runtime or assembler/distribution change.
 - QA v57 retains 62 test declarations.
+
+## Runtime native-function admission hardening — M24 v40
+
+- Runtime cross-realm prototype checks no longer call the initialization-only native admission helper, whose bootstrap inspection intentionally relies on Function.prototype.call.
+- After initialization, descriptor comparison reads own name/length descriptors and uses the captured native Function.prototype.toString through the admitted Reflect.apply dispatcher. The exact native source string and native-code suffix must match; if dispatch is unavailable, validation fails closed.
+- This keeps post-load Function.prototype.call replacement outside the runtime validation path. The QA v56 regression exercises the valid foreign-realm consent path while the VM's Function.prototype.call is poisoned.
+- Production M24 v40; QA v58 (62 declarations); assembler v96; dist v83.

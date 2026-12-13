@@ -1,6 +1,6 @@
 'use strict';
 
-// QA v57 — accessor descriptor poisoning fixture syntax corrected.
+// QA v58 — runtime prototype validation avoids mutable Function.prototype.call.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -413,9 +413,9 @@ test('engine/runtime labels reject markup, control characters and executable URL
 test('M24 state keeps NO NOSE REVIEW_REQUIRED and all unavailable boundaries explicit', () => {
   const { api } = load();
   const state = api.getState();
-  assert.equal(api.version, 39);
+  assert.equal(api.version, 40);
 
-  assert.equal(state.version, 39);
+  assert.equal(state.version, 40);
   assert.equal(state.status, 'READ_ONLY_FAIL_CLOSED');
   assert.equal(state.compatibility, 'unknown');
   assert.equal(state.selection.status, 'blocked');
@@ -779,7 +779,7 @@ test('M24 reads global M20/M23 dependencies as own data values and publishes wit
   assert.equal(libraryGetterCalls, 0);
   assert.equal(publicationSetterCalls, 0);
   assert.equal(typeof published.value, 'object');
-  assert.equal(published.value.version, 39);
+  assert.equal(published.value.version, 40);
   assert.equal(published.value.getState().selection.status, 'blocked');
 });
 
@@ -2274,7 +2274,7 @@ test('M24 rejects a pre-load Reflect.apply replacement without self-authenticati
       'livingtoon-classic@2',
       'HTML5 Canvas 2D'
     );
-    assert.equal(api.version, 39);
+    assert.equal(api.version, 40);
     assert.equal(result.status, 'unknown');
     assert.equal(result.identity, null);
     assert.equal(result.evidence.referenceResolution, 'not-attempted');
