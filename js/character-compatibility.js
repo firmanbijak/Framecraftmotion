@@ -256,6 +256,35 @@
     });
   }
 
+  function canonicalProjectEntriesAreValid(contract) {
+    const pinnedVersions = new Map();
+    for (const reference of contract.characterRefs) {
+      if (!reference || typeof reference !== 'object' || Array.isArray(reference) ||
+          typeof reference.id !== 'string' || !reference.id ||
+          !Number.isSafeInteger(reference.assetVersion) || reference.assetVersion < 1 ||
+          pinnedVersions.has(reference.id)) {
+        return false;
+      }
+      pinnedVersions.set(reference.id, reference.assetVersion);
+    }
+
+    const pairKeys = new Set();
+    for (const pair of contract.characterStylePairs) {
+      if (!pair || typeof pair !== 'object' || Array.isArray(pair) ||
+          typeof pair.characterId !== 'string' || !pair.characterId ||
+          !Number.isSafeInteger(pair.assetVersion) || pair.assetVersion < 1 ||
+          !pair.styleRef || typeof pair.styleRef !== 'object' || Array.isArray(pair.styleRef) ||
+          typeof pair.styleRef.id !== 'string' || !pair.styleRef.id ||
+          pinnedVersions.get(pair.characterId) !== pair.assetVersion) {
+        return false;
+      }
+      const key = JSON.stringify([pair.characterId, pair.assetVersion, pair.styleRef.id]);
+      if (pairKeys.has(key)) return false;
+      pairKeys.add(key);
+    }
+    return true;
+  }
+
   function assessProject(projectJSON, styleId, engineId) {
     const normalizeProjectContract = ownEnumerableDataValue(model, 'normalizeProjectContract');
     if (typeof normalizeProjectContract !== 'function') {
@@ -296,6 +325,9 @@
       if (!Array.isArray(contract.characterRefs) ||
           !Array.isArray(contract.characterStylePairs)) {
         throw new Error('M20 project-character contract arrays are unavailable.');
+      }
+      if (!canonicalProjectEntriesAreValid(contract)) {
+        throw new Error('M20 project-character normalizer returned malformed reference/style-pair entries.');
       }
     } catch (_) {
       return freeze({
@@ -724,7 +756,7 @@
 
   function getState() {
     return freeze({
-      version: 17,
+      version: 18,
       status: 'READ_ONLY_FAIL_CLOSED',
       compatibility: 'unknown',
       selection: selectionAvailability(),
@@ -766,7 +798,7 @@
   }
 
   const api = Object.freeze({
-    version: 17,
+    version: 18,
     status: 'READ_ONLY_FAIL_CLOSED',
     assess,
     assessProject,
