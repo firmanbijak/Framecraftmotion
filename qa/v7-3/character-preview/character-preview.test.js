@@ -59,6 +59,15 @@ function candidate(id, session, value) {
   };
 }
 
+
+ // Test-only future contract fixture. This does not change production M20 and is
+ // not evidence that the current develop compatibility gate has been ratified.
+ function futureCompatibilityModel() {
+   const model = Object.create(DNA);
+   Object.defineProperty(model, 'compatibility', { value: 'supported', enumerable: true });
+   return Object.freeze(model);
+ }
+
 function adapter(overrides) {
   return Object.assign({
     source: 'M11',
@@ -116,7 +125,7 @@ test('M22 rejects candidate accessors without invoking them', () => {
 });
 
 test('M22 never treats M20 structural NO NOSE status as visual approval', async () => {
-  const controller = Preview.createController({ model: DNA });
+  const controller = Preview.createController({ model: futureCompatibilityModel() });
   controller.setCandidate(candidate());
   assert.equal(controller.getState().noNoseStatus, 'REVIEW_REQUIRED');
   assert.equal(controller.getState().visualStatus, 'REVIEW_REQUIRED');
@@ -149,8 +158,14 @@ test('candidate preview does not invent a rig adapter or substitute a generic im
   controller.close();
 });
 
-test('runtime adapter must be trusted M11 source with an exact rig contract', async () => {
-  const controller = Preview.createController({ model: DNA });
+test('current M20 compatibility deny gate cannot be bypassed by a supplied adapter', async () => {
+  const productionModel = Preview.createController({ model: DNA });
+  const blocked = productionModel.configureRuntime(adapter());
+  assert.equal(blocked.ok, false);
+  assert.equal(blocked.code, 'RIG_COMPATIBILITY_UNAVAILABLE');
+  productionModel.close();
+
+  const controller = Preview.createController({ model: futureCompatibilityModel() });
   assert.equal(controller.configureRuntime(adapter({ source: 'user-data' })).ok, false);
   assert.equal(controller.configureRuntime(adapter({ compatibilityStatus: 'REVIEW_REQUIRED' })).ok, false);
   assert.equal(controller.configureRuntime(adapter({ contractVersion: '2d-rig/2' })).ok, true);
@@ -161,7 +176,7 @@ test('runtime adapter must be trusted M11 source with an exact rig contract', as
 });
 
 test('runtime mismatch is reported as dependency unavailable, never as subjective visual failure', async () => {
-  const controller = Preview.createController({ model: DNA });
+  const controller = Preview.createController({ model: futureCompatibilityModel() });
   controller.configureRuntime(adapter({ rigType: 'other-rig' }));
   controller.setCandidate(candidate());
   const result = await controller.preview();
@@ -173,7 +188,7 @@ test('runtime mismatch is reported as dependency unavailable, never as subjectiv
 
 test('unsupported tiles remain explicit and are not silently replaced', async () => {
   let calls = 0;
-  const controller = Preview.createController({ model: DNA });
+  const controller = Preview.createController({ model: futureCompatibilityModel() });
   controller.configureRuntime(adapter({
     renderTile: async function () {
       calls++;
@@ -190,7 +205,7 @@ test('unsupported tiles remain explicit and are not silently replaced', async ()
 });
 
 test('rendered tiles require exact request identity and keep visual review required', async () => {
-  const controller = Preview.createController({ model: DNA });
+  const controller = Preview.createController({ model: futureCompatibilityModel() });
   controller.configureRuntime(adapter({
     renderTile: async function (request) {
       return {
@@ -248,7 +263,7 @@ test('M22 rejects a rendered tile whose echoed request generation is wrong', asy
 
 test('render failures remain per-tile and do not erase other successful metadata', async () => {
   let calls = 0;
-  const controller = Preview.createController({ model: DNA });
+  const controller = Preview.createController({ model: futureCompatibilityModel() });
   controller.configureRuntime(adapter({
     renderTile: async function () {
       calls++;
@@ -268,7 +283,7 @@ test('render failures remain per-tile and do not erase other successful metadata
 test('changing candidate while a tile is pending makes the old request stale', async () => {
   let started;
   const didStart = new Promise(function (resolve) { started = resolve; });
-  const controller = Preview.createController({ model: DNA });
+  const controller = Preview.createController({ model: futureCompatibilityModel() });
   controller.configureRuntime(adapter({
     renderTile: function () {
       started();
@@ -312,7 +327,7 @@ test('M22 refuses to truncate a pose sheet above its explicit technical bound', 
   const value = asset();
   value.dna.poses = ['Neutral standing', 'Three-quarter turn', 'Walking', 'Sitting', 'Neutral standing'];
   let calls = 0;
-  const controller = Preview.createController({ model: DNA });
+  const controller = Preview.createController({ model: futureCompatibilityModel() });
   controller.configureRuntime(adapter({
     renderTile: async function () { calls++; return { status: 'UNSUPPORTED' }; }
   }));
