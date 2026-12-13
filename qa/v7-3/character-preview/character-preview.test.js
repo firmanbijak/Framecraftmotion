@@ -909,3 +909,20 @@ test('M22 rejects accessor, proxy, and ambiguous exact-version resolver response
   assert.equal(unavailableWithPayload.code, 'EXACT_VERSION_UNAVAILABLE');
   assert.match(unavailableWithPayload.state.message, /jumlah snapshot exact-version tidak konsisten/);
 });
+
+
+test('M22 strips C0 and DEL control characters from bounded diagnostics', function () {
+  const reference = DNA.createProjectReference(DNA.parse(JSON.stringify(asset())));
+  const thrown = new Error('bad\u0000line\u001fsep\u007fend');
+  thrown.code = 'RESOLVER_FAILURE';
+  const model = Object.assign({}, DNA, {
+    resolveProjectReference: function () { throw thrown; }
+  });
+  const controller = Preview.createController({ model: model });
+  const result = controller.setSavedVersion(JSON.stringify(reference));
+  assert.equal(result.ok, false);
+  assert.equal(result.code, 'RESOLVER_FAILURE');
+  assert.equal(result.state.message, 'bad line sep end');
+  assert.equal(/[\u0000-\u001f\u007f]/.test(result.state.message), false);
+  controller.close();
+});
