@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v57)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v58)."""
 import argparse
 from pathlib import Path
 
@@ -8,6 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # v33: SS4 mutation-removal history, section ownership and pre-handoff context validation.
 
 # v57: M23 revalidates M20 read authorization immediately before selection.
+# v58: M23 reports catalog-wide invalid counts only when no valid class items exist.
 # v56: M23 bounds M20 reason byte scans before whitespace checks.
 # v55: M23 M20 authorization decisions are read as safe data descriptors.
 # v54: M23 empty-state messaging is scoped to the active source class.
@@ -122,7 +123,7 @@ ORDER = (
     # SS1 foundation: append declarations in dependency order before closing script.
     ("js/project-model.js", 9209),
     ("js/storage.js", 12095),
-    ("js/character-library.js", 22025),
+    ("js/character-library.js", 22056),
     ("src/index.html", 130),
 )
 

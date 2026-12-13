@@ -302,7 +302,7 @@
       return 'Aset tidak ditampilkan karena otorisasi baca M20 tidak tersedia.';
     }
     if (query.trim()) return 'Tidak ada aset berizin yang cocok dengan pencarian ini.';
-    if (snapshot.invalid > 0) return 'Data katalog yang tidak valid ditolak; tidak ada perbaikan otomatis.';
+    if (snapshot.invalid > 0 && snapshot.items.length === 0) return 'Data katalog yang tidak valid ditolak; tidak ada perbaikan otomatis.';
     return 'Belum ada aset yang dapat ditampilkan pada kategori ini.';
   }
 
@@ -498,7 +498,7 @@
   }
 
   const api = Object.freeze({
-    version: 5,
+    version: 6,
     status: 'READ_ONLY_FAIL_CLOSED',
     sourceClasses: SOURCE_CLASSES,
     catalog,

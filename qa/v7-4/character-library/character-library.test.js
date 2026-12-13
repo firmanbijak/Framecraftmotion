@@ -460,6 +460,21 @@ test('empty-state messages only reflect restrictions for the active source class
   assert.throws(() => library.emptyStateMessage({ items: [] }, 'owned_marketplace', ''), /snapshot was not issued/);
 });
 
+test('empty-state does not attribute catalog-wide invalid records to an empty source class', () => {
+  const library = load(fakeModel());
+  const mixed = library.catalog(JSON.stringify([JSON.stringify(fixture()), '{bad json']));
+  assert.equal(mixed.items.length, 1);
+  assert.equal(mixed.invalid, 1);
+  const personalMessage = library.emptyStateMessage(mixed, 'personal', '');
+  assert.match(personalMessage, /Belum ada aset yang dapat ditampilkan/);
+  assert.doesNotMatch(personalMessage, /Data katalog yang tidak valid ditolak/);
+
+  const invalidOnly = library.catalog(JSON.stringify(['{bad json']));
+  assert.equal(invalidOnly.items.length, 0);
+  assert.equal(invalidOnly.invalid, 1);
+  assert.match(library.emptyStateMessage(invalidOnly, 'personal', ''), /Data katalog yang tidak valid ditolak/);
+});
+
 test('search and source-class filtering are local and only return issued items', () => {
   const library = load(fakeModel());
   const personal = fixture({
