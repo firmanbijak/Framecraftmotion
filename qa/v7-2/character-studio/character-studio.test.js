@@ -1693,13 +1693,13 @@ test('V72-54 mounted teardown disposes input admission state and releases listen
   assert.match(guard, /disposeAdmission,/);
 
   const destroyStart = source.indexOf('      destroy() {');
-  const destroyEnd = source.indexOf('\\n      }\\n    });'.replace(/\\n/g, '\\n'), destroyStart);
+  const destroyEnd = source.indexOf('\n      }\n    });', destroyStart);
   assert.ok(destroyStart >= 0 && destroyEnd > destroyStart, 'mounted destroy method must be present');
   const teardown = source.slice(destroyStart, destroyEnd);
   for (const name of ['nameGuard', 'descriptionGuard', 'responseGuard']) {
-    assert.match(teardown, new RegExp(name + '\\\\.disposeAdmission\\\\(\\\\)'));
+    assert.match(teardown, new RegExp(name + '\\.disposeAdmission\\(\\)'));
   }
-  assert.match(teardown, /listeners\\.length = 0/);
+  assert.match(teardown, /listeners\.length = 0/);
 
   const { app, elements } = mounted();
   assert.equal(admitValue(elements.descriptionInput, 'Temporary teardown description.'), true);
