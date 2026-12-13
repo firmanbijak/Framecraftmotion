@@ -510,15 +510,18 @@ test('workflow inspector rejects duplicate top-level trigger declarations', () =
   }
 });
 
-test('static API probe ignores regex literals after control-flow parentheses', () => {
+test('static API probe ignores regex literals after control-flow and block boundaries', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'framecraft-v7-7-control-regex-decoy-'));
   try {
     fs.mkdirSync(path.join(root, 'js'), { recursive: true });
     fs.writeFileSync(path.join(root, 'js/character-studio.js'), [
       '(function () {',
-      '  if (true) /root\\.FramecraftCharacterStudio = api; return Object\\.freeze\\(\\{ buildPrompt, createSession, mount \\}\\);/.test("decoy");',
+      '  if (true) /root\\.FramecraftCharacterStudio = api; return Object\\.freeze\\(\\{ buildPrompt, createSession, mount \\}\\);/.test("condition-decoy");',
+      '  if (false) {} else /root\\.FramecraftCharacterStudio = api; return Object\\.freeze\\(\\{ buildPrompt, createSession, mount \\}\\);/.test("else-decoy");',
+      '  do /root\\.FramecraftCharacterStudio = api; return Object\\.freeze\\(\\{ buildPrompt, createSession, mount \\}\\);/.test("do-decoy"); while (false);',
+      '  if (true) {} /root\\.FramecraftCharacterStudio = api; return Object\\.freeze\\(\\{ buildPrompt, createSession, mount \\}\\);/.test("block-close-decoy");',
       '})();'
-    ].join('\\n'));
+    ].join('\n'));
     const m21 = preflight.inspectModuleApis(root).find(item => item.id === 'M21');
     assert.equal(m21.status, 'API_EXPORT_NOT_FOUND');
   } finally {
