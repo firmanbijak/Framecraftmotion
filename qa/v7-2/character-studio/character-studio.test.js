@@ -2600,3 +2600,54 @@ test('V72-73 M21 descriptor inspection remains pinned after Object.getOwnPropert
   assert.equal(s.getState().candidateCurrent, true);
 });
 
+
+
+test('V72-76 M21 pins prototype and array inspection against post-load global replacement', () => {
+  const { app, elements } = mounted();
+  const originalGetPrototypeOf = Object.getPrototypeOf;
+  const originalArrayIsArray = Array.isArray;
+  const customPrototype = {
+    getData(type) {
+      clipboardCalls++;
+      if (type !== 'text/plain') throw new Error('unexpected clipboard type');
+      return 'Pinned custom-prototype clipboard payload.';
+    }
+  };
+  const transfer = Object.create(customPrototype);
+  const arrayInput = [];
+  Object.defineProperties(arrayInput, {
+    name: { value: 'Array must not be a prompt record', enumerable: true },
+    description: { value: 'A description attached to an array must still be rejected.', enumerable: true }
+  });
+  let clipboardCalls = 0;
+  let prototypeReplacementCalls = 0;
+  let arrayReplacementCalls = 0;
+  let paste;
+  let promptError = null;
+  try {
+    Object.getPrototypeOf = function() {
+      prototypeReplacementCalls++;
+      return Object.prototype;
+    };
+    Array.isArray = function() {
+      arrayReplacementCalls++;
+      return false;
+    };
+    paste = elements.descriptionInput.dispatch('paste', { clipboardData: transfer });
+    try {
+      Studio.buildPrompt(arrayInput, DNA);
+    } catch (error) {
+      promptError = error;
+    }
+  } finally {
+    Object.getPrototypeOf = originalGetPrototypeOf;
+    Array.isArray = originalArrayIsArray;
+    app.destroy();
+  }
+  assert.equal(paste.defaultPrevented, false, 'captured prototype inspection preserves a valid custom-prototype clipboard method');
+  assert.equal(clipboardCalls, 1, 'the admitted custom data method is invoked exactly once');
+  assert.ok(promptError, 'an array with own text fields must not be admitted as a plain prompt record');
+  assert.match(promptError.message, /Input prompt harus berupa objek data biasa/);
+  assert.equal(prototypeReplacementCalls, 0, 'post-load Object.getPrototypeOf replacement is never invoked');
+  assert.equal(arrayReplacementCalls, 0, 'post-load Array.isArray replacement is never invoked');
+});

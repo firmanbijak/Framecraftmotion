@@ -9,7 +9,7 @@
   }
 })(globalThis, function(root) {
   'use strict';
-  // M21 v38: pin descriptor inspection and Reflect own-key invocation against post-load substitution.
+  // M21 v39: pin descriptor, prototype and array inspection plus Reflect own-key invocation against post-load substitution.
   const intrinsicGetOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
   function ownDescriptor(target, key) {
     if (typeof intrinsicGetOwnPropertyDescriptor !== 'function') {
@@ -19,6 +19,26 @@
   }
   function descriptorHasValue(descriptor) {
     return !!descriptor && ownDescriptor(descriptor, 'value') !== undefined;
+  }
+  const objectPrototypeDescriptor = ownDescriptor(Object, 'prototype');
+  const intrinsicObjectPrototype = descriptorHasValue(objectPrototypeDescriptor)
+    ? objectPrototypeDescriptor.value
+    : null;
+  const getPrototypeOfDescriptor = ownDescriptor(Object, 'getPrototypeOf');
+  const intrinsicGetPrototypeOf = descriptorHasValue(getPrototypeOfDescriptor)
+    ? getPrototypeOfDescriptor.value
+    : null;
+  const arrayIsArrayDescriptor = ownDescriptor(Array, 'isArray');
+  const intrinsicArrayIsArray = descriptorHasValue(arrayIsArrayDescriptor)
+    ? arrayIsArrayDescriptor.value
+    : null;
+  function prototypeOf(value) {
+    if (typeof intrinsicGetPrototypeOf !== 'function') throw new Error('Native Object.getPrototypeOf is unavailable.');
+    return intrinsicGetPrototypeOf(value);
+  }
+  function isArrayValue(value) {
+    if (typeof intrinsicArrayIsArray !== 'function') throw new Error('Native Array.isArray is unavailable.');
+    return intrinsicArrayIsArray(value);
   }
 
   let intrinsicApply = null;
@@ -134,9 +154,9 @@
     try {
       limits = ownDataValue(authority, 'limits', 'Batas resource M20');
       limitsStatus = ownDataValue(authority, 'limitsStatus', 'Status resource M20');
-      if (!limits || typeof limits !== 'object' || Array.isArray(limits)) throw new Error('invalid limits record');
-      const prototype = Object.getPrototypeOf(limits);
-      if (prototype !== Object.prototype && prototype !== null) throw new Error('invalid limits prototype');
+      if (!limits || typeof limits !== 'object' || isArrayValue(limits)) throw new Error('invalid limits record');
+      const prototype = prototypeOf(limits);
+      if (prototype !== intrinsicObjectPrototype && prototype !== null) throw new Error('invalid limits prototype');
       status = ownDataValue(limits, 'status', 'Status batas resource M20');
       rawBytes = ownDataValue(limits, 'rawBytes', 'Batas raw-byte M20');
       stringBytes = ownDataValue(limits, 'stringBytes', 'Batas string M20');
@@ -161,9 +181,9 @@
   function isCanonicalReviewRequired(value, maxReasonBytes) {
     try {
       if (!Number.isSafeInteger(maxReasonBytes) || maxReasonBytes <= 0) return false;
-      if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
-      const prototype = Object.getPrototypeOf(value);
-      if (prototype !== Object.prototype && prototype !== null) return false;
+      if (!value || typeof value !== 'object' || isArrayValue(value)) return false;
+      const prototype = prototypeOf(value);
+      if (prototype !== intrinsicObjectPrototype && prototype !== null) return false;
       const keys = ownKeysCaptured(value);
       if (keys.length !== 2 || !keys.includes('status') || !keys.includes('reason')) return false;
       const status = ownDescriptor(value, 'status');
@@ -184,12 +204,12 @@
     let isArray;
     let prototype;
     try {
-      isArray = Array.isArray(value);
-      prototype = Object.getPrototypeOf(value);
+      isArray = isArrayValue(value);
+      prototype = prototypeOf(value);
     } catch (_) {
       throw new Error('Input prompt tidak dapat diperiksa secara aman.');
     }
-    if (isArray || (prototype !== Object.prototype && prototype !== null)) {
+    if (isArray || (prototype !== intrinsicObjectPrototype && prototype !== null)) {
       throw new Error('Input prompt harus berupa objek data biasa.');
     }
     function readTextField(key) {
@@ -655,7 +675,7 @@
       }
     }
 
-    // M21 v38: use the descriptor-captured invocation function for parser, verifier, event and clipboard calls.
+    // M21 v39: use module-init data intrinsics for prototype and array admission, plus captured invocation.
     // M21 v35: reject terminal Object.prototype lookup across same- and cross-realm clipboard objects.
     // M21 v32: invalidate the prompt and candidate when the Validate admission gate fails.
     // M21 v31: preserve only current M20-admitted input while invalidating stale prompt after a failed action gate.
@@ -752,7 +772,7 @@
           let depth = 0;
           while (current !== null) {
             // Inspect at most 64 records and never revisit a Proxy-controlled prototype.
-            if (depth >= 64 || seen.has(current) || current === Object.prototype) return null;
+            if (depth >= 64 || seen.has(current) || current === intrinsicObjectPrototype) return null;
             seen.add(current);
             depth++;
             const descriptor = ownDescriptor(current, key);
@@ -764,11 +784,11 @@
             if (depth >= 64) return null;
             const prototype = nextPrototypeKnown
               ? nextPrototype
-              : Object.getPrototypeOf(current);
-            if (prototype === null || prototype === Object.prototype || seen.has(prototype)) return null;
+              : prototypeOf(current);
+            if (prototype === null || prototype === intrinsicObjectPrototype || seen.has(prototype)) return null;
             // A terminal prototype has a null parent. Do not inspect it: in any realm,
             // that object is Object.prototype and must not supply ambient clipboard methods.
-            const parentPrototype = Object.getPrototypeOf(prototype);
+            const parentPrototype = prototypeOf(prototype);
             if (parentPrototype === null) return null;
             current = prototype;
             nextPrototype = parentPrototype;
