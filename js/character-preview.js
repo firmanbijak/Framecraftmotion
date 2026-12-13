@@ -5,7 +5,7 @@
 })(globalThis, function (root) {
   'use strict';
 
-  const VERSION = '1.34.0';
+  const VERSION = '1.35.0';
   const functionToString = Function.prototype.toString;
   const nativeObjectConstructorSource = /^function Object\(\)\s*\{\s*\[native code\]\s*\}$/;
   const MAX_POSES = 4;
@@ -353,6 +353,7 @@
     let generation = 0;
     let closed = false;
     const listeners = new Set();
+    let authorizationCheckInProgress = false;
 
     function requireOpen() {
       if (closed) throw error('CLOSED', 'Controller preview sudah ditutup.');
@@ -413,12 +414,24 @@
         }
         return { status: 'NOT_CHECKED', allowed: false, reason: 'Belum ada input DNA.' };
       }
-      const result = readAuthorization(selected.snapshot, 'use');
-      return {
-        status: result.status,
-        allowed: result.valid && result.allowed,
-        reason: result.reason
-      };
+      if (authorizationCheckInProgress) {
+        return {
+          status: 'CHECK_IN_PROGRESS',
+          allowed: false,
+          reason: 'M20 authority check sedang berlangsung; snapshot reentrant ditahan.'
+        };
+      }
+      authorizationCheckInProgress = true;
+      try {
+        const result = readAuthorization(selected.snapshot, 'use');
+        return {
+          status: result.status,
+          allowed: result.valid && result.allowed,
+          reason: result.reason
+        };
+      } finally {
+        authorizationCheckInProgress = false;
+      }
     }
 
     function readiness(authorizationOverride) {
@@ -520,6 +533,7 @@
     }
 
     function state(authorizationOverride) {
+      const stateGeneration = generation;
       const identity = candidate ? {
         kind: 'candidate-claim',
         candidateId: candidate.candidateId,
@@ -538,6 +552,13 @@
       const palette = candidate ? candidate.palette.slice() :
         savedVersion ? savedVersion.palette.slice() : [];
       const check = readiness(authorizationOverride);
+      if (generation !== stateGeneration) {
+        return state({
+          status: 'STALE_SNAPSHOT',
+          allowed: false,
+          reason: 'M20 authority callback mengubah state M22 saat snapshot dibangun; status ditahan secara fail-closed.'
+        });
+      }
       const diagnostics = check.diagnostics.map(function (item) {
         return Object.freeze(Object.assign({}, item));
       });
@@ -584,12 +605,21 @@
     function emit(authorizationOverride) {
       const emissionGeneration = generation;
       const current = state(authorizationOverride);
+      // State construction itself may invoke M20 authority. If that callback
+      // re-enters M22, the nested operation already emitted the current state;
+      // never publish the stale outer snapshot afterward.
+      if (generation !== emissionGeneration) return current;
       for (const listener of Array.from(listeners)) {
         try { listener(current); } catch (_) {}
       }
-      // A listener may synchronously re-enter the controller and replace or
-      // clear the state. Do not return the pre-notification snapshot as current.
-      return generation === emissionGeneration ? current : state();
+      // A subscriber may synchronously re-enter M22. Rebuild from current
+      // state without calling M20 again; its authority diagnostic stays blocked
+      // until a later explicit refresh/check.
+      return generation === emissionGeneration ? current : state({
+        status: 'STALE_SNAPSHOT',
+        allowed: false,
+        reason: 'State M22 berubah selama notifikasi subscriber; authority ditahan sampai pemeriksaan berikutnya.'
+      });
     }
 
     function invalidate() {
