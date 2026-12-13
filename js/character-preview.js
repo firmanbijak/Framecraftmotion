@@ -209,7 +209,7 @@
         {
           label: 'M21 candidate/session bridge',
           status: 'UNAVAILABLE',
-          detail: 'M21/PR #77 belum merged ke develop dan tidak mengekspos immutable candidate snapshot/session bridge untuk M22.',
+          detail: 'M21 Character Studio v7 sudah ada di develop, tetapi getState() hanya mengekspos candidateSummary; immutable raw-DNA candidate/session handoff untuk M22 belum tersedia.',
           blocking: true
         },
         {
@@ -362,7 +362,7 @@
         });
         inspectionCoverage = buildInspection(rechecked);
         status = STATUS.CANDIDATE_READY;
-        message = 'M20 strict parse berhasil. Candidate/session identity masih klaim; bridge M21 belum tersedia dan preview tetap fail-closed.';
+        message = 'M20 strict parse berhasil. Candidate/session identity masih klaim; M21 belum menyediakan immutable raw-DNA handoff ke M22 dan preview tetap fail-closed.';
         return { ok: true, state: emit() };
       } catch (cause) {
         if (cause && cause.code === 'CLOSED') {

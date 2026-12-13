@@ -17,12 +17,12 @@ js/character-preview.js adds a read-only M22 controller and a status panel mount
 
 - No public configureRuntime() or caller-supplied renderer adapter exists.
 - M22 does not execute FC_CHARACTER_SOURCE, construct a new iframe, call the M12 scene renderer, create image/object URLs, or substitute a generic/fallback character.
-- No M21 candidate/session bridge is wired on this branch.
+- M21 Character Studio v7 is present on develop, but its public session state exposes only a summary; no immutable raw-DNA candidate/session handoff is wired into M22.
 - No actual pose/expression image is produced. A metadata matrix is not a rig preview.
 
 ## Current blockers against the branch base
 
-- V7-2 PR #77 is separate and remains OPEN / DRAFT / NOT MERGED. M21 is absent from this branch's develop base and does not expose a trusted immutable candidate snapshot/session bridge for M22.
+- V7-2 PR #77 is merged to develop at `45f371d4a3adc4852cc426466df43966b1613604`. However, M21 v7 `createSession().getState()` exposes `candidateSummary`, not an immutable raw-DNA snapshot/session handoff; M22 does not infer or construct a bridge from that summary.
 - M20 reports compatibility: unavailable.
 - M20 authorize() denies read/use; candidate preview therefore remains blocked.
 - M20 resolveProjectReference() returns unavailable; exact saved-version preview remains blocked with no latest-version fallback.
@@ -39,7 +39,7 @@ M22 has no dynamic code execution, network, backend/provider, billing, upload, p
 
 - Maximum 4 poses × 6 expressions (24 tiles).
 - Larger sheets are rejected; no silent truncation.
-- Planned tiles remain BLOCKED until M20 authority/compatibility, M21 handoff, and a trusted M11 DNA adapter are available.
+- Planned tiles remain BLOCKED until M20 authority/compatibility, an approved M21 immutable handoff, and a trusted M11 DNA adapter are available.
 
 These are implementation safeguards only, not account quotas.
 
@@ -64,7 +64,7 @@ The earlier GitHub Actions run on code HEAD c47fc5f642eaa982492f2f3375ce78ff1389
 
 The v1.2.0 run above is historical evidence only. The v1.3.0 lifecycle changes require the single final verification on the new exact PR HEAD; this older run must not be reused as current acceptance evidence.
 
-Actual browser rendering, visual NO NOSE inspection, responsive/mobile/physical-device testing, M21 integration, exact saved-version authority, and independent security review remain NOT RUN / BLOCKED. Merge remains Firman's decision.
+Actual browser rendering, visual NO NOSE inspection, responsive/mobile/physical-device testing, M21 immutable-handoff integration, exact saved-version authority, and independent security review remain NOT RUN / BLOCKED. Merge remains Firman's decision.
 
 
 ## M22 lifecycle hardening (v1.3.0)

@@ -80,6 +80,10 @@ test('M22 builds only a blocked pose/expression matrix and never invokes a rende
   assert.ok(result.state.readiness.blockers.some(function (x) { return /M20 rig compatibility/.test(x); }));
   assert.ok(result.state.readiness.blockers.some(function (x) { return /M20 read\/use authority/.test(x); }));
   assert.ok(result.state.readiness.blockers.some(function (x) { return /M21 candidate\/session bridge/.test(x); }));
+  const m21Bridge = result.state.readiness.diagnostics.find(function (x) { return x.label === 'M21 candidate/session bridge'; });
+  assert.match(m21Bridge.detail, /M21 Character Studio v7 sudah ada di develop/);
+  assert.match(m21Bridge.detail, /candidateSummary/);
+  assert.doesNotMatch(m21Bridge.detail, /belum merged/);
   assert.ok(result.state.readiness.blockers.some(function (x) { return /DNA→M11 rig adapter/.test(x); }));
   controller.close();
 });
