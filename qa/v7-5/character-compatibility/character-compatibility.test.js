@@ -368,9 +368,9 @@ test('engine/runtime labels reject markup, control characters and executable URL
 test('M24 state keeps NO NOSE REVIEW_REQUIRED and all unavailable boundaries explicit', () => {
   const { api } = load();
   const state = api.getState();
-  assert.equal(api.version, 9);
+  assert.equal(api.version, 10);
 
-  assert.equal(state.version, 9);
+  assert.equal(state.version, 10);
   assert.equal(state.status, 'READ_ONLY_FAIL_CLOSED');
   assert.equal(state.compatibility, 'unknown');
   assert.equal(state.selection.status, 'blocked');
@@ -415,7 +415,13 @@ test('M24 status panel mounts without injecting markup', () => {
 
 
 test('M24 live project assessment reflects M02 pins and refreshes after edits, scene changes and replacement', () => {
-  const { api, context } = load();
+  const modelWithResolution = {
+    ...model,
+    resolveProjectReference(reference) {
+      return { status: reference.id === 'char_official_1' ? 'missing' : 'restricted' };
+    }
+  };
+  const { api, context } = load(modelWithResolution);
   const host = {
     children: [],
     append(node) { this.children.push(node); }
@@ -460,6 +466,7 @@ test('M24 live project assessment reflects M02 pins and refreshes after edits, s
   assert.match(detail.textContent, /char_official_1@1/);
   assert.match(detail.textContent, /livingtoon-classic@2/);
   assert.ok(detail.textContent.includes('char_official_1@1: livingtoon-classic@2 [pinned] [active]'));
+  assert.ok(detail.textContent.includes('exact-version: missing'));
   assert.match(detail.textContent, /HTML5 Canvas 2D/);
   assert.match(detail.textContent, /NO NOSE: REVIEW_REQUIRED/);
 
@@ -471,6 +478,7 @@ test('M24 live project assessment reflects M02 pins and refreshes after edits, s
   assert.equal(JSON.stringify(context.project), beforeSave);
   assert.match(status.textContent, /2 pinned characters/);
   assert.ok(detail.textContent.includes('char_official_2@3: livingtoon-cinematic@2 [pinned]'));
+  assert.ok(detail.textContent.includes('exact-version: restricted'));
 
   context.selectScene(1);
   assert.equal(sceneCalls, 1);
@@ -509,4 +517,55 @@ test('M24 current-project inspection rejects accessor-backed M02 pin fields with
   assert.equal(getterCalls, 0);
   assert.equal(result.status, 'unknown');
   assert.match(result.reason, /own data properties/);
+});
+
+
+test('M24 current-project snapshot rejects accessor-backed pin array entries without invoking getters', () => {
+  const { api, context } = load();
+  let getterCalls = 0;
+  const refs = [];
+  Object.defineProperty(refs, '0', {
+    enumerable: true,
+    configurable: true,
+    get() {
+      getterCalls++;
+      return reference();
+    }
+  });
+  refs.length = 1;
+  context.project = { characterRefs: refs, characterStylePairs: [] };
+
+  const result = api.assessCurrentProject();
+  assert.equal(getterCalls, 0);
+  assert.equal(result.status, 'unknown');
+  assert.equal(result.items.length, 0);
+  assert.match(result.reason, /accessors|inspection limits/i);
+});
+
+test('M24 active scene lookup reads scene array entries through own data descriptors', () => {
+  const { api, context } = load();
+  let getterCalls = 0;
+  const scenes = [];
+  Object.defineProperty(scenes, '0', {
+    enumerable: true,
+    configurable: true,
+    get() {
+      getterCalls++;
+      return { engine: 'HTML5 Canvas 2D' };
+    }
+  });
+  scenes.length = 1;
+  context.selected = 0;
+  context.project = {
+    characterRefs: [reference()],
+    characterStylePairs: [],
+    creative: { styleProfile: 'livingtoon-classic@2' },
+    scenes
+  };
+
+  const result = api.assessCurrentProject();
+  assert.equal(getterCalls, 0);
+  assert.equal(result.status, 'unknown');
+  assert.equal(result.items.length, 1);
+  assert.equal(result.items[0].engine, null);
 });

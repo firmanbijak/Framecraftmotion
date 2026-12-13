@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v64)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v65)."""
 import argparse
 from pathlib import Path
 
@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # v61: M24 v6 state/API object declarations retain valid comma-separated fields.
 # v63: M24 status panel follows active M02 pins, versioned M17 style, and selected scene engine.
 # v64: M24 status panel lists pinned/active style assessments per character.
+# v65: M24 snapshots M02 project pins through bounded own-data-only inspection.
 # v62: M24 accepts M20 resolver status only through own enumerable data descriptors.
 # v58: M24 assessments preserve complete canonical M20 pin identity, including rig and dependency references.
 # v57: M24 accepts verified cross-realm plain consent records without weakening data-property checks.
@@ -130,7 +131,7 @@ ORDER = (
     ("js/project-model.js", 9209),
     ("js/storage.js", 12095),
     ("js/character-library.js", 20838),
-    ("js/character-compatibility.js", 21898),
+    ("js/character-compatibility.js", 27068),
     ("src/index.html", 130),
 )
 
