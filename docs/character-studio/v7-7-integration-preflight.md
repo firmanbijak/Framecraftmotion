@@ -1,14 +1,14 @@
 # V7-7 — Integration contract preflight and E2E readiness map
 
-This is a bounded V7-7 integration-preflight increment on the existing PR #81 branch. It is not full product integration or E2E acceptance. The branch is synchronized with the current develop baseline after the V7-3 merge.
+This is a bounded V7-7 integration-preflight increment on the existing PR #81 branch. It is not full product integration or E2E acceptance. The branch is synchronized with the current develop baseline after the V7-3 follow-up merge.
 
 ## Current baseline
 
-The current develop baseline is `1db119c469badd5da9d1272415889709bdded7c5`, the V7-3 / PR #78 merge commit. The merged character modules are:
+The current develop baseline is `5d06ce86e3e003d61c6497e30b42446351b23138`. It includes the V7-3 / PR #78 merge commit `1db119c469badd5da9d1272415889709bdded7c5` and the V7-3 follow-up / PR #84 merge, which corrected M22 exact-version serialization and tile cancellation. That follow-up does not enable actual-rig rendering. The merged character modules are:
 
 - M20 — `js/character-model.js`.
 - M21 — `js/character-studio.js`, merged through V7-2 / PR #77 at `45f371d4a3adc4852cc426466df43966b1613604`.
-- M22 — `js/character-preview.js`, merged through V7-3 / PR #78 at `1db119c469badd5da9d1272415889709bdded7c5`.
+- M22 — `js/character-preview.js`, introduced by V7-3 / PR #78 at `1db119c469badd5da9d1272415889709bdded7c5`; its latest merged follow-up is PR #84 at `5d06ce86e3e003d61c6497e30b42446351b23138`.
 
 M23 (V7-4), M24 (V7-5), and M25 (V7-6) are not present on this baseline. Their separate, unmerged branches/PRs are not imported into PR #81.
 
@@ -37,7 +37,7 @@ M23 (V7-4), M24 (V7-5), and M25 (V7-6) are not present on this baseline. Their s
 
 The M21 panel-to-M22 candidate handoff is present in the merged source, but M22 actual-rig rendering remains disabled. M20 read/use authority remains denied; compatibility and exact-version resolution remain unavailable; no ratified DNA-to-M11 rig mapping or approved M12 character-preview lifecycle is available; and NO NOSE remains `REVIEW_REQUIRED`. A source-level handoff is not a render/acceptance result.
 
-The separate M22 workflow document still contains historical wording that says the M21 immutable handoff is absent. The current source contains the panel handoff described above; documentation reconciliation remains open and is not silently treated as product acceptance.
+The M22 workflow document now includes a later M21→M22 immutable in-memory handoff section and subsequent lifecycle addenda. Earlier historical blocker wording remains in that long-form document, so its chronology should be read with those later sections; no runtime acceptance is inferred from documentation or the static bridge check.
 
 M23–M25 are still upstream blockers, and no Scans-published post-merge dependency/classic-script map is available. All 14 product journeys remain BLOCKED/NOT RUN. Actual-rig preview, save authority, Library selection, multi-character compatibility, exact pin/revision, import/export, archive/restore, native-origin persistence, and V6/Style Studio regression are not claimed PASS.
 
