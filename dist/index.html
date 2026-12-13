@@ -3326,10 +3326,14 @@ function mountStyleStudioPersistenceQA(run) {
   // prototype, but its constructor is never invoked for digest decoding.
   // M25 v62: obtain Function.prototype.toString from the decoder constructor's own
   // realm. The module root may be a different realm than a host-provided Uint8Array.
+  // M25 v63: Uint8Array inherits through the abstract %TypedArray% constructor, so
+  // walk two prototype links to reach that constructor's actual Function.prototype.
   const UINT8_ARRAY_PROTOTYPE_CONSTRUCTOR = ownDataValue(UINT8_ARRAY_PROTOTYPE, 'constructor');
   const UINT8_ARRAY_DECODER_FUNCTION_PROTOTYPE = (() => {
-    try { return getPrototypeOf(UINT8_ARRAY_PROTOTYPE_CONSTRUCTOR); }
-    catch (_) { return null; }
+    try {
+      const typedArrayConstructorParent = getPrototypeOf(UINT8_ARRAY_PROTOTYPE_CONSTRUCTOR);
+      return getPrototypeOf(typedArrayConstructorParent);
+    } catch (_) { return null; }
   })();
   const FUNCTION_TO_STRING = ownDataValue(UINT8_ARRAY_DECODER_FUNCTION_PROTOTYPE, 'toString');
   const UINT8_ARRAY_DECODER = ownDataValue(UINT8_ARRAY_PROTOTYPE_CONSTRUCTOR, 'prototype') === UINT8_ARRAY_PROTOTYPE &&

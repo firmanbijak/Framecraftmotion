@@ -1,6 +1,6 @@
 # V7-6 M25 Character Portability — bounded implementation slice
 
-Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v62 validates the native digest decoder with Function.prototype.toString from the constructor's own realm; lifecycle writes remain disabled).
+Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v63 resolves the constructor-realm Function.prototype.toString through the full typed-array constructor chain; lifecycle writes remain disabled).
 
 ## Baseline and implementation
 
@@ -530,3 +530,11 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - This preserves genuine cross-realm decoder admission while retaining fail-closed rejection for missing, accessor-backed, custom or non-native prototype constructors. The root `Function` binding is not read or invoked.
 - QA v71 adds a regression with a genuine host `Uint8Array` and an accessor-backed root `Function`; the accessor must remain untouched while canonical integrity verification succeeds and import preflight remains `BLOCKED` with no writes.
 - This corrects the v61 cross-realm false rejection only. It grants no owner/license authority and enables no export, import commit, dependency resolution, persistence or lifecycle writes. NO NOSE remains `REVIEW_REQUIRED`; paid/provider/backend/payment remain OFF.
+
+
+## M25 v63 full typed-array constructor chain
+
+- The v62 verifier now walks the full constructor inheritance chain: the native `Uint8Array` constructor first inherits from the abstract `%TypedArray%` constructor, then from its realm's `Function.prototype`. Reading `toString` from the intermediate constructor was insufficient because it is inherited rather than an own data property there.
+- M25 captures the own data-property `toString` from the actual constructor-realm `Function.prototype`. The root `Function` global remains unused, so cross-realm host constructors are admitted without touching root accessors.
+- QA v71 covers genuine cross-realm typed-array operation, a hostile root `Function` accessor, a forged global alias, and custom/accessor-backed prototype constructors. Non-native decoder paths remain `INTEGRITY_UNAVAILABLE`.
+- No authority or lifecycle capability changes. Inspection-only, no-write preflight, NO NOSE `REVIEW_REQUIRED`, and paid/provider/backend/payment OFF are preserved.
