@@ -9,7 +9,7 @@
   }
 })(globalThis, function(root) {
   'use strict';
-  // M21 v49: invalidate a throwing descriptor primitive and all derived captures immediately.
+  // M21 v50: reject prototype-poisoned native source candidates before inherited toString lookup.
   let intrinsicErrorConstructor = null;
   function createM21Error(message) {
     if (typeof intrinsicErrorConstructor !== 'function') throw 'Native Error constructor is unavailable.';
@@ -35,10 +35,14 @@
   let intrinsicApply = null;
   let intrinsicBoundCall = null;
   let intrinsicFunctionSource = null;
+  let intrinsicFunctionPrototype = null;
+  let intrinsicBootstrapGetPrototypeOf = null;
   function directFunctionSource(candidate) {
     try {
       if (typeof candidate !== 'function') return null;
       if (ownDescriptor(candidate, 'toString') !== undefined) return null;
+      if (!intrinsicFunctionPrototype || typeof intrinsicBootstrapGetPrototypeOf !== 'function' ||
+          intrinsicBootstrapGetPrototypeOf(candidate) !== intrinsicFunctionPrototype) return null;
       return candidate.toString();
     } catch (_) {
       return null;
@@ -54,6 +58,20 @@
   }
   try {
     const functionPrototype = Function.prototype;
+    intrinsicFunctionPrototype = functionPrototype;
+    const objectGlobalDescriptor = ownDescriptor(root, 'Object');
+    const objectConstructor = objectGlobalDescriptor && descriptorHasValue(objectGlobalDescriptor)
+      ? objectGlobalDescriptor.value
+      : null;
+    const bootstrapGetPrototypeOfDescriptor = objectConstructor &&
+      ownDescriptor(objectConstructor, 'getPrototypeOf');
+    const bootstrapGetPrototypeOfMethod = bootstrapGetPrototypeOfDescriptor &&
+      descriptorHasValue(bootstrapGetPrototypeOfDescriptor)
+      ? bootstrapGetPrototypeOfDescriptor.value
+      : null;
+    if (directFunctionIdentity(bootstrapGetPrototypeOfMethod, 'getPrototypeOf', 1)) {
+      intrinsicBootstrapGetPrototypeOf = bootstrapGetPrototypeOfMethod;
+    }
     const toStringDescriptor = ownDescriptor(functionPrototype, 'toString');
     if (descriptorHasValue(toStringDescriptor) &&
         typeof toStringDescriptor.value === 'function') {
@@ -83,7 +101,8 @@
             return applyMethod(toStringMethod, candidate, []);
           };
           if (sourceReader(toStringMethod) === nativeToStringSource &&
-              sourceReader(applyMethod) === nativeApplySource) {
+              sourceReader(applyMethod) === nativeApplySource &&
+              sourceReader(intrinsicBootstrapGetPrototypeOf) === 'function getPrototypeOf() { [native code] }') {
             intrinsicApply = applyMethod;
             intrinsicFunctionSource = sourceReader;
           }
@@ -107,7 +126,8 @@
             const sourceReader = function(candidate) { return boundCall(candidate); };
             if (sourceReader(toStringMethod) === nativeToStringSource &&
                 sourceReader(callMethod) === nativeCallSource &&
-                sourceReader(bindMethod) === nativeBindSource) {
+                sourceReader(bindMethod) === nativeBindSource &&
+                sourceReader(intrinsicBootstrapGetPrototypeOf) === 'function getPrototypeOf() { [native code] }') {
               intrinsicBoundCall = bindMethod.call(callMethod, callMethod);
               intrinsicFunctionSource = sourceReader;
             }
@@ -121,6 +141,8 @@
     intrinsicApply = null;
     intrinsicBoundCall = null;
     intrinsicFunctionSource = null;
+    intrinsicFunctionPrototype = null;
+    intrinsicBootstrapGetPrototypeOf = null;
   }
 
   function nativeFunctionMatches(candidate, expectedName, expectedLength) {
@@ -141,6 +163,10 @@
   if (!nativeFunctionMatches(intrinsicGetOwnPropertyDescriptor, 'getOwnPropertyDescriptor', 2)) {
     intrinsicGetOwnPropertyDescriptor = null;
     intrinsicFunctionSource = null;
+    intrinsicApply = null;
+    intrinsicBoundCall = null;
+    intrinsicFunctionPrototype = null;
+    intrinsicBootstrapGetPrototypeOf = null;
   }
 
   // Capture native Error only through a trusted own data descriptor.

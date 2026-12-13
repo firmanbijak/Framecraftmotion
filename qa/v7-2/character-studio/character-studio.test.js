@@ -1,5 +1,5 @@
 'use strict';
-// V7-2 QA v70: verify throwing callable descriptor bootstrap is invalidated immediately.
+// V7-2 QA v71: reject prototype-poisoned native source candidates before inherited toString lookup.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -3269,4 +3269,62 @@ test('V72-93 M21 invalidates a throwing callable descriptor primitive and export
     'bootstrap exposes only its stable fail-closed sentinel, not the replacement exception');
   assert.deepEqual(Object.keys(context.module.exports), [],
     'no partially initialized Character Studio API is exported');
+});
+
+
+test('V72-94 M21 rejects a prototype-poisoned Function.prototype.toString without invoking inherited accessors', () => {
+  const context = { module: { exports: {} }, poisonProbe: { calls: 0 } };
+  vm.createContext(context);
+  vm.runInContext(`
+    Object.setPrototypeOf(Function.prototype.toString, {
+      get toString() {
+        globalThis.poisonProbe.calls++;
+        throw new Error('poisoned native source prototype getter must not run');
+      }
+    });
+  `, context);
+
+  let caught;
+  try {
+    vm.runInContext(STUDIO_SOURCE, context, { filename: 'character-studio.js' });
+  } catch (error) {
+    caught = error;
+  }
+
+  assert.equal(context.poisonProbe.calls, 0,
+    'prototype identity is checked before inherited candidate.toString lookup');
+  assert.equal(caught, 'Native Error constructor is unavailable.',
+    'an untrusted native source reader causes a stable fail-closed bootstrap');
+  assert.deepEqual(Object.keys(context.module.exports), [],
+    'no partial Character Studio API is exported');
+});
+
+test('V72-95 M21 falls back safely when Reflect.apply has a poisoned function prototype', () => {
+  const model = Object.assign(Object.create(null), DNA, {
+    limits: Object.assign(Object.create(null), DNA.limits)
+  });
+  const context = { module: { exports: {} }, poisonProbe: { calls: 0 } };
+  vm.createContext(context);
+  vm.runInContext(`
+    Object.setPrototypeOf(Reflect.apply, {
+      get toString() {
+        globalThis.poisonProbe.calls++;
+        throw new Error('poisoned Reflect.apply prototype getter must not run');
+      }
+    });
+  `, context);
+
+  vm.runInContext(STUDIO_SOURCE, context, { filename: 'character-studio.js' });
+  assert.equal(context.poisonProbe.calls, 0,
+    'Reflect.apply prototype identity is checked before inherited toString lookup');
+  const api = context.module.exports;
+  assert.equal(typeof api.buildPrompt, 'function',
+    'the verified native call/bind fallback remains available');
+  const prompt = api.buildPrompt(Object.assign(Object.create(null), {
+    name: 'Pinned',
+    description: 'Safe fallback prompt generation remains available.'
+  }), model);
+  assert.match(prompt, /Nama kerja: "Pinned"/);
+  assert.equal(context.poisonProbe.calls, 0,
+    'prompt generation does not invoke the poisoned inherited accessor');
 });

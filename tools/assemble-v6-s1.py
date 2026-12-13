@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v95)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v96)."""
 import argparse
 from pathlib import Path
 
@@ -7,6 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 # v33: SS4 mutation-removal history, section ownership and pre-handoff context validation.
 
+# v96: reject prototype-poisoned M21 native source candidates before inherited toString lookup.
 # v95: invalidate a throwing M21 descriptor primitive after the first failed bootstrap probe.
 # v94: guard the initial M21 descriptor primitive capture against accessor exceptions.
 # v93: prefer native Reflect.apply and avoid mutable Function call/bind bootstrap when available.
@@ -72,7 +73,7 @@ ORDER = (
     ("src/index.html", 3350),
     ("js/core.js", 537),
     ("js/character-model.js", 30001),
-    ("js/character-studio.js", 75227),
+    ("js/character-studio.js", 76731),
     ("js/project-model.js", 4991),
     ("js/demos.js", 4085),
     ("js/project-model.js", 555),
