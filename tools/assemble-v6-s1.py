@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v102)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v103)."""
 import argparse
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
 # v33: SS4 mutation-removal history, section ownership and pre-handoff context validation.
+# v103: isolate M25 QA v70 typed-array getter poisoning from native TextEncoder internals.
 
 # v65: cap diagnostic input scans and check M20 reason byte bounds before trim.
 # v87: bound canonical M20 export serialization before JSON parsing.

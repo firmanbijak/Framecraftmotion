@@ -506,3 +506,10 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - SHA-256 digest decoding is blocked with `INTEGRITY_UNAVAILABLE` before constructing a byte view when the captured decoder is not native. A same-name/same-arity JavaScript replacement can no longer return attacker-chosen digest bytes and make a forged package hash appear verified.
 - Regression supplies a pre-initialization fake `Uint8Array` that returns a 32-byte zero array and a package claiming an all-zero digest. M25 rejects before calling the fake decoder; `writesPerformed` remains false. Existing genuine cross-realm typed-array coverage remains in place.
 - This hardens integrity inspection only. It does not grant owner/license authority or enable export, import commit, dependency resolution, persistence or lifecycle writes. NO NOSE remains `REVIEW_REQUIRED`; paid/provider/backend/payment remain OFF.
+
+
+## QA v70 — isolated typed-array getter regression
+
+- The previous fixture modified the same typed-array prototype used by Node's native TextEncoder; the encoder implementation could consult the replaced getter while producing its result, so the test did not isolate M25's own captured-getter path.
+- The regression now precomputes a genuine UTF-8 byte view before poisoning and supplies it through a test encoder in an isolated M25 instance. After initialization it replaces the captured encoder method and the typed-array brand/byte-length getters; M25 must continue using the captured functions and the replacement callbacks must remain uninvoked.
+- The fixture still requires integrity VERIFIED, authority-blocked preflight, and writesPerformed false. This is QA-only: no runtime capability, authorization policy, or write path changes.

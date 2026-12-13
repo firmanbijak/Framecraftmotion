@@ -1,4 +1,5 @@
 'use strict';
+// M25 QA v70: isolate typed-array getter poisoning from Node TextEncoder internals.
 // M25 QA v69: reject a pre-initialization forged Uint8Array digest decoder.
 // M25 QA v68: reject safely when Error.prototype.code and Object.defineProperty are poisoned.
 // M25 QA v67: capture Error and bound package bytes without mutable Math.min.
@@ -2099,8 +2100,20 @@ test('captures TextEncoder as an own data primitive and ignores later host repla
 
 test('pins TextEncoder.encode and typed-array brand getters after module initialization', async () => {
   const raw = validPackage();
-  const NativeTextEncoder = globalThis.TextEncoder;
-  const encodeDescriptor = Object.getOwnPropertyDescriptor(NativeTextEncoder.prototype, 'encode');
+  // Precompute a genuine byte view before poisoning the shared typed-array prototype.
+  // Node's native TextEncoder may itself consult typed-array accessors while encoding;
+  // returning this stable view isolates the M25 captured-intrinsic path under test.
+  const stableBytes = new NodeTextEncoder().encode(raw);
+  function CachedTextEncoder() {}
+  Object.defineProperty(CachedTextEncoder.prototype, 'encode', {
+    configurable: true,
+    writable: true,
+    value() { return stableBytes; }
+  });
+  const isolated = isolatedPortability(
+    isolatedNoNoseStatus, isolatedAuthorize, {}, globalThis.crypto, CachedTextEncoder
+  );
+  const encodeDescriptor = Object.getOwnPropertyDescriptor(CachedTextEncoder.prototype, 'encode');
   const typedArrayPrototype = Object.getPrototypeOf(Uint8Array.prototype);
   const tagDescriptor = Object.getOwnPropertyDescriptor(typedArrayPrototype, Symbol.toStringTag);
   const byteLengthDescriptor = Object.getOwnPropertyDescriptor(typedArrayPrototype, 'byteLength');
@@ -2111,7 +2124,7 @@ test('pins TextEncoder.encode and typed-array brand getters after module initial
   const calls = { encode: 0, tag: 0, byteLength: 0 };
   let result;
   try {
-    Object.defineProperty(NativeTextEncoder.prototype, 'encode', {
+    Object.defineProperty(CachedTextEncoder.prototype, 'encode', {
       ...encodeDescriptor,
       value() { calls.encode += 1; throw new Error('replaced TextEncoder.encode must not run'); }
     });
@@ -2123,9 +2136,9 @@ test('pins TextEncoder.encode and typed-array brand getters after module initial
       ...byteLengthDescriptor,
       get() { calls.byteLength += 1; return 0; }
     });
-    result = await portability.preflightImport(raw);
+    result = await isolated.preflightImport(raw);
   } finally {
-    Object.defineProperty(NativeTextEncoder.prototype, 'encode', encodeDescriptor);
+    Object.defineProperty(CachedTextEncoder.prototype, 'encode', encodeDescriptor);
     Object.defineProperty(typedArrayPrototype, Symbol.toStringTag, tagDescriptor);
     Object.defineProperty(typedArrayPrototype, 'byteLength', byteLengthDescriptor);
   }
