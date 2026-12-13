@@ -1,6 +1,6 @@
 # V7-6 M25 Character Portability — bounded implementation slice
 
-Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v54 pins String and RegExp primitives).
+Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v55 fixes wrapper-scope M20 contract resolution).
 
 ## Baseline and implementation
 
@@ -438,3 +438,16 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - The negative accessor regression remains in place and continues to prove arbitrary own crypto/subtle accessors are not invoked. Platform-branded `Crypto.prototype.subtle` and `SubtleCrypto.prototype.digest` checks remain mandatory.
 - The package exact-key regression now expects the established `PACKAGE_FIELDS_INVALID` contract token used by the existing envelope validation path.
 - This changes only the Node test fixture and its expected error token. No package format, runtime authority, NO NOSE status, export/import capability, or lifecycle write policy is relaxed. M20 remains deny-only; NO NOSE remains `REVIEW_REQUIRED`; writes remain disabled.
+
+
+## M25 v55 wrapper-scope-safe M20 contract resolution
+
+- The outer UMD wrapper now captures its own `Object.getOwnPropertyDescriptor`, `Object.hasOwn`, and `Object.defineProperty` references before resolving or publishing globals.
+- The wrapper no longer references `ownDescriptor()` or `hasOwn()` helpers that exist only inside the factory scope. A valid own data-property M20 contract is therefore read correctly; accessor-backed M20 contracts remain uninvoked and unavailable.
+- Regression coverage retains the accessor rejection/publication-setter checks and adds a positive own-data contract check that requires M20 to report as present.
+- No authorization or lifecycle capability is granted. M20 owner/license/entitlement authority remains deny-only; NO NOSE remains `REVIEW_REQUIRED`; export/import commits and project writes remain disabled.
+
+## QA v62 — wrapper M20 data-contract regression
+
+- The Node test harness uses the trusted `node:crypto.webcrypto` data-property fixture from QA v61, and the package schema regression expects the existing `PACKAGE_FIELDS_INVALID` token.
+- Adds a positive regression for wrapper-local descriptor capture while preserving the negative accessor and setter non-invocation coverage.
