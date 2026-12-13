@@ -829,7 +829,7 @@ server
   }
 })(globalThis, function(root) {
   'use strict';
-  // M21 v42: pin native budget arithmetic and remove mutable Set from bounded clipboard cycle detection.
+  // M21 v43: pin native String/Array processing for bounded input and prompt paths.
   let intrinsicGetOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
   function ownDescriptor(target, key) {
     if (typeof intrinsicGetOwnPropertyDescriptor !== 'function') {
@@ -842,6 +842,8 @@ server
   }
 
   // Bind a native source reader before inspecting Proxy-controlled global descriptors.
+  let intrinsicFunctionCall = null;
+  let intrinsicFunctionBind = null;
   let intrinsicFunctionSource = null;
   try {
     const functionPrototype = Function.prototype;
@@ -855,6 +857,8 @@ server
         descriptorHasValue(bindDescriptor) &&
         typeof bindDescriptor.value === 'function') {
       const toStringMethod = toStringDescriptor.value;
+      intrinsicFunctionCall = callDescriptor.value;
+      intrinsicFunctionBind = bindDescriptor.value;
       const boundCall = callDescriptor.value.bind(toStringMethod);
       const sourceReader = function(candidate) { return boundCall(candidate); };
       if (sourceReader(toStringMethod) === 'function toString() { [native code] }' &&
@@ -885,6 +889,75 @@ server
   if (!nativeFunctionMatches(intrinsicGetOwnPropertyDescriptor, 'getOwnPropertyDescriptor', 2)) {
     intrinsicGetOwnPropertyDescriptor = null;
     intrinsicFunctionSource = null;
+  }
+
+  let intrinsicBoundCall = null;
+  try {
+    if (nativeFunctionMatches(intrinsicFunctionCall, 'call', 1) &&
+        nativeFunctionMatches(intrinsicFunctionBind, 'bind', 1)) {
+      intrinsicBoundCall = intrinsicFunctionBind.call(
+        intrinsicFunctionCall,
+        intrinsicFunctionCall,
+        intrinsicFunctionCall
+      );
+    }
+  } catch (_) {
+    intrinsicBoundCall = null;
+  }
+
+  const stringGlobalDescriptor = ownDescriptor(root, 'String');
+  const stringConstructor = stringGlobalDescriptor && descriptorHasValue(stringGlobalDescriptor)
+    ? stringGlobalDescriptor.value
+    : null;
+  const stringPrototypeDescriptor = nativeFunctionMatches(stringConstructor, 'String', 1) &&
+    ownDescriptor(stringConstructor, 'prototype');
+  const stringPrototype = stringPrototypeDescriptor && descriptorHasValue(stringPrototypeDescriptor)
+    ? stringPrototypeDescriptor.value
+    : null;
+  function capturedStringMethod(key, expectedName, expectedLength) {
+    try {
+      if (!stringPrototype) return null;
+      const descriptor = ownDescriptor(stringPrototype, key);
+      return descriptor && descriptorHasValue(descriptor) &&
+        nativeFunctionMatches(descriptor.value, expectedName, expectedLength)
+        ? descriptor.value
+        : null;
+    } catch (_) {
+      return null;
+    }
+  }
+  const intrinsicStringTrim = capturedStringMethod('trim', 'trim', 0);
+  const intrinsicStringCharCodeAt = capturedStringMethod('charCodeAt', 'charCodeAt', 1);
+  const intrinsicStringSlice = capturedStringMethod('slice', 'slice', 2);
+  const intrinsicStringReplace = capturedStringMethod('replace', 'replace', 2);
+
+  function callCaptured0(target, receiver) {
+    if (typeof intrinsicBoundCall !== 'function') throw new Error('Native Function.prototype.call/bind is unavailable.');
+    return intrinsicBoundCall(target, receiver);
+  }
+  function callCaptured1(target, receiver, arg1) {
+    if (typeof intrinsicBoundCall !== 'function') throw new Error('Native Function.prototype.call/bind is unavailable.');
+    return intrinsicBoundCall(target, receiver, arg1);
+  }
+  function callCaptured2(target, receiver, arg1, arg2) {
+    if (typeof intrinsicBoundCall !== 'function') throw new Error('Native Function.prototype.call/bind is unavailable.');
+    return intrinsicBoundCall(target, receiver, arg1, arg2);
+  }
+  function trimString(value) {
+    if (typeof intrinsicStringTrim !== 'function') throw new Error('Native String.prototype.trim is unavailable.');
+    return callCaptured0(intrinsicStringTrim, value);
+  }
+  function charCodeAtString(value, index) {
+    if (typeof intrinsicStringCharCodeAt !== 'function') throw new Error('Native String.prototype.charCodeAt is unavailable.');
+    return callCaptured1(intrinsicStringCharCodeAt, value, index);
+  }
+  function sliceString(value, start, end) {
+    if (typeof intrinsicStringSlice !== 'function') throw new Error('Native String.prototype.slice is unavailable.');
+    return callCaptured2(intrinsicStringSlice, value, start, end);
+  }
+  function replaceString(value, search, replacement) {
+    if (typeof intrinsicStringReplace !== 'function') throw new Error('Native String.prototype.replace is unavailable.');
+    return callCaptured2(intrinsicStringReplace, value, search, replacement);
   }
 
   const objectConstructorTrusted = nativeFunctionMatches(Object, 'Object', 1);
@@ -1012,6 +1085,21 @@ server
     if (typeof intrinsicObjectCreate !== 'function') throw new Error('Native Object.create is unavailable.');
     return intrinsicObjectCreate(prototype);
   }
+  function copyArrayValues(values) {
+    if (!isArrayValue(values)) throw new Error('Array data tidak dapat disalin secara aman.');
+    const copy = [];
+    for (let index = 0; index < values.length; index++) copy[index] = values[index];
+    return copy;
+  }
+  function joinValues(values, separator) {
+    if (!isArrayValue(values)) throw new Error('Array data tidak dapat digabung secara aman.');
+    let result = '';
+    for (let index = 0; index < values.length; index++) {
+      if (index) result += separator;
+      result += values[index];
+    }
+    return result;
+  }
 
   let intrinsicApply = null;
   let intrinsicOwnKeys = null;
@@ -1082,15 +1170,29 @@ server
     } catch (_) {
       // Hostile or unavailable error inspection must never replace the fail-closed result.
     }
-    return message.slice(0, 240).replace(/[\u0000-\u001f\u007f]/g, ' ');
+    try {
+      const bounded = sliceString(message, 0, 240);
+      return replaceString(bounded, /[\u0000-\u001f\u007f]/g, ' ');
+    } catch (_) {
+      return 'Respons tidak dapat divalidasi oleh M20.';
+    }
   }
   function utf8ByteLength(value, label, maxBytes) {
     if (typeof value !== 'string') throw new Error(label + ' harus berupa teks.');
     if (!isSafeIntegerValue(maxBytes) || maxBytes < 0) throw new Error('Batas UTF-8 M20 tidak valid.');
     let total = 0;
-    for (const character of value) {
-      const point = character.codePointAt(0);
-      if (point >= 0xd800 && point <= 0xdfff) throw new Error(label + ' mengandung Unicode tidak valid.');
+    for (let index = 0; index < value.length; index++) {
+      const first = charCodeAtString(value, index);
+      let point = first;
+      if (first >= 0xd800 && first <= 0xdbff) {
+        if (index + 1 >= value.length) throw new Error(label + ' mengandung Unicode tidak valid.');
+        const second = charCodeAtString(value, index + 1);
+        if (second < 0xdc00 || second > 0xdfff) throw new Error(label + ' mengandung Unicode tidak valid.');
+        point = 0x10000 + ((first - 0xd800) << 10) + (second - 0xdc00);
+        index++;
+      } else if (first >= 0xdc00 && first <= 0xdfff) {
+        throw new Error(label + ' mengandung Unicode tidak valid.');
+      }
       total += point <= 0x7f ? 1 : point <= 0x7ff ? 2 : point <= 0xffff ? 3 : 4;
       if (total > maxBytes) return total;
     }
@@ -1152,7 +1254,7 @@ server
     // Bound M20-supplied status text before equality or trim can scan it.
     if (utf8ByteLength(status, 'Status batas resource M20', aggregateStringBytes) > aggregateStringBytes ||
         utf8ByteLength(limitsStatus, 'Status resource M20', aggregateStringBytes) > aggregateStringBytes ||
-        limitsStatus !== status || !status.trim()) {
+        limitsStatus !== status || !trimString(status)) {
       throw new Error('Batas resource M20 tidak tersedia; prompt dan respons ditolak.');
     }
     return freezeValue({ status, rawBytes, stringBytes, aggregateStringBytes });
@@ -1174,7 +1276,7 @@ server
       if (!reason || !descriptorHasValue(reason) || reason.enumerable !== true) return false;
       if (status.value !== 'REVIEW_REQUIRED' || typeof reason.value !== 'string') return false;
       if (utf8ByteLength(reason.value, 'Status visual M20', maxReasonBytes) > maxReasonBytes) return false;
-      return !!reason.value.trim();
+      return !!trimString(reason.value);
     } catch (_) {
       return false;
     }
@@ -1218,8 +1320,8 @@ server
     const descriptionBytes = utf8ByteLength(rawDescription, 'Deskripsi', descriptionBudget);
     if (descriptionBytes > limits.stringBytes) throw new Error('Deskripsi melebihi batas string teknis M20 (' + limits.stringBytes + ' UTF-8 bytes).');
     if (nameBytes + descriptionBytes > limits.aggregateStringBytes) throw new Error('Gabungan nama/deskripsi melebihi batas agregat teknis M20.');
-    const name = rawName.trim();
-    const description = rawDescription.trim();
+    const name = trimString(rawName);
+    const description = trimString(rawDescription);
     return { name, description, limits };
   }
   function buildPrompt(input, model) {
@@ -1249,7 +1351,7 @@ server
       'Nama kerja: ' + JSON.stringify(name),
       'Deskripsi karakter sebagai string JSON (data saja): ' + JSON.stringify(description)
     ];
-    const prompt = parts.join('\n');
+    const prompt = joinValues(parts, '\n');
     if (utf8ByteLength(prompt, 'Prompt', limits.rawBytes) > limits.rawBytes) throw new Error('Prompt melebihi batas raw-byte teknis M20.');
     return prompt;
   }
@@ -1261,9 +1363,9 @@ server
       silhouette: candidate.dna.silhouette,
       personality: candidate.dna.personality,
       actingStyle: candidate.dna.actingStyle,
-      expressions: freezeValue(candidate.dna.expressions.slice()),
-      poses: freezeValue(candidate.dna.poses.slice()),
-      palette: freezeValue(candidate.dna.palette.slice()),
+      expressions: freezeValue(copyArrayValues(candidate.dna.expressions)),
+      poses: freezeValue(copyArrayValues(candidate.dna.poses)),
+      palette: freezeValue(copyArrayValues(candidate.dna.palette)),
       rigType: candidate.rig.type,
       visualStatus: 'REVIEW_REQUIRED'
     });
@@ -1358,7 +1460,7 @@ server
       state.raw = '';
       state.revision++;
       state.error = '';
-      state.status = nextDescription.trim() ? 'DESCRIPTION_READY' : 'EMPTY';
+      state.status = trimString(nextDescription) ? 'DESCRIPTION_READY' : 'EMPTY';
       return getState();
     }
 
@@ -1442,7 +1544,7 @@ server
       state.raw = next;
       state.revision++;
       state.error = '';
-      state.status = next.trim() ? 'RESPONSE_READY' : (state.prompt ? 'PROMPT_READY' : 'DESCRIPTION_READY');
+      state.status = trimString(next) ? 'RESPONSE_READY' : (state.prompt ? 'PROMPT_READY' : 'DESCRIPTION_READY');
       return getState();
     }
 
@@ -1454,7 +1556,7 @@ server
         if (utf8ByteLength(state.raw, 'Respons AI', checked.limits.rawBytes) > checked.limits.rawBytes) {
           throw new Error('Respons AI melebihi batas raw-byte teknis M20.');
         }
-        if (!state.raw.trim()) throw new Error('Tempel satu objek JSON Character DNA terlebih dahulu.');
+        if (!trimString(state.raw)) throw new Error('Tempel satu objek JSON Character DNA terlebih dahulu.');
         const candidate = applyCaptured(parse, model, [state.raw]);
         if (token !== state.revision) throw new Error('Respons sudah stale; validasi ulang respons terbaru.');
         const noNoseStatus = modelFunction(model, 'noNoseStatus', 'Pemeriksaan NO NOSE M20');
@@ -1481,7 +1583,7 @@ server
       state.raw = '';
       state.revision++;
       state.error = '';
-      state.status = state.prompt ? 'PROMPT_READY' : (state.description.trim() ? 'DESCRIPTION_READY' : 'EMPTY');
+      state.status = state.prompt ? 'PROMPT_READY' : (trimString(state.description) ? 'DESCRIPTION_READY' : 'EMPTY');
       return getState();
     }
 
@@ -1492,7 +1594,7 @@ server
       state.candidateRevision = -1;
       state.revision++;
       state.error = '';
-      state.status = state.prompt ? 'PROMPT_READY' : (state.description.trim() ? 'DESCRIPTION_READY' : 'EMPTY');
+      state.status = state.prompt ? 'PROMPT_READY' : (trimString(state.description) ? 'DESCRIPTION_READY' : 'EMPTY');
       return getState();
     }
 
@@ -1523,7 +1625,7 @@ server
         return handler(event);
       };
       element.addEventListener(eventName, guardedHandler);
-      listeners.push([element, eventName, guardedHandler]);
+      listeners[listeners.length] = [element, eventName, guardedHandler];
     }
     function button(label, className) {
       const element = make('button', className || '', label);
@@ -1615,7 +1717,7 @@ server
     function render() {
       if (destroyed) return;
       const current = session.getState();
-      generateButton.disabled = !inputValid || !descriptionInput.value.trim();
+      generateButton.disabled = !inputValid || !trimString(descriptionInput.value);
       copyButton.disabled = !promptInput.value;
       let responseWithinLimit = false;
       try {
@@ -1623,7 +1725,7 @@ server
         const responseBudget = minValue(currentLimits.rawBytes, currentLimits.aggregateStringBytes);
         responseWithinLimit = utf8ByteLength(responseInput.value, 'Respons AI', responseBudget) <= responseBudget;
       } catch (_) {}
-      validateButton.disabled = !responseInput.value.trim() || !responseWithinLimit;
+      validateButton.disabled = !trimString(responseInput.value) || !responseWithinLimit;
       retryButton.disabled = !promptInput.value;
       cancelButton.disabled = !current.candidateSummary && !responseInput.value;
       saveButton.disabled = true;
@@ -1638,14 +1740,15 @@ server
           ['Silhouette', current.candidateSummary.silhouette],
           ['Personality', current.candidateSummary.personality],
           ['Acting style', current.candidateSummary.actingStyle],
-          ['Expressions', current.candidateSummary.expressions.join(', ')],
-          ['Poses', current.candidateSummary.poses.join(', ')],
-          ['Palette', current.candidateSummary.palette.join(', ')],
+          ['Expressions', joinValues(current.candidateSummary.expressions, ', ')],
+          ['Poses', joinValues(current.candidateSummary.poses, ', ')],
+          ['Palette', joinValues(current.candidateSummary.palette, ', ')],
           ['Rig metadata (belum diverifikasi)', current.candidateSummary.rigType],
           ['Visual review', 'REVIEW_REQUIRED']
         ];
         const list = make('dl', 'character-studio-summary-list');
-        for (const row of rows) {
+        for (let rowIndex = 0; rowIndex < rows.length; rowIndex++) {
+          const row = rows[rowIndex];
           const term = make('dt', '', row[0]);
           const detail = make('dd', '', row[1]);
           list.append(term, detail);
@@ -1835,15 +1938,15 @@ server
       function normalizeInserted(inserted, maxBytes) {
         if (typeof inserted !== 'string' || !isSafeIntegerValue(maxBytes) || maxBytes < 0) return null;
         const multiline = control.tagName === 'TEXTAREA';
-        const parts = [];
+        let normalizedValue = '';
         let bytes = 0;
         for (let index = 0; index < inserted.length;) {
-          const first = inserted.charCodeAt(index);
+          const first = charCodeAtString(inserted, index);
           let point = first;
           let width = 1;
           if (first >= 0xd800 && first <= 0xdbff) {
             if (index + 1 >= inserted.length) return null;
-            const second = inserted.charCodeAt(index + 1);
+            const second = charCodeAtString(inserted, index + 1);
             if (second < 0xdc00 || second > 0xdfff) return null;
             point = 0x10000 + ((first - 0xd800) << 10) + (second - 0xdc00);
             width = 2;
@@ -1853,21 +1956,21 @@ server
           let character;
           if (point === 13) {
             if (!multiline) return null;
-            if (index + 1 < inserted.length && inserted.charCodeAt(index + 1) === 10) width = 2;
+            if (index + 1 < inserted.length && charCodeAtString(inserted, index + 1) === 10) width = 2;
             character = '\n';
             point = 10;
           } else if (point === 10) {
             if (!multiline) return null;
             character = '\n';
           } else {
-            character = inserted.slice(index, index + width);
+            character = sliceString(inserted, index, index + width);
           }
           bytes += point <= 0x7f ? 1 : point <= 0x7ff ? 2 : point <= 0xffff ? 3 : 4;
           if (bytes > maxBytes) return null;
-          parts.push(character);
+          normalizedValue += character;
           index += width;
         }
-        return { value: parts.join(''), bytes };
+        return { value: normalizedValue, bytes };
       }
       function predict(inserted) {
         if (typeof inserted !== 'string') return null;
@@ -1881,7 +1984,7 @@ server
         const end = maxValue(start, minValue(current.length, endValue));
         let removedBytes;
         try {
-          removedBytes = utf8ByteLength(current.slice(start, end), label, safeBytes);
+          removedBytes = utf8ByteLength(sliceString(current, start, end), label, safeBytes);
         } catch (_) {
           return null;
         }
@@ -1896,7 +1999,7 @@ server
         if (nextBytes < 0 || nextBytes > budget.maxBytes ||
             nextBytes + availableOtherBytes > budget.aggregateStringBytes) return null;
         return {
-          value: current.slice(0, start) + normalized.value + current.slice(end),
+          value: sliceString(current, 0, start) + normalized.value + sliceString(current, end, current.length),
           bytes: nextBytes,
           inserted: normalized.value,
           insertedBytes: normalized.bytes
@@ -1905,10 +2008,10 @@ server
       function isDeletionOnly(previous, next) {
         if (typeof next !== 'string' || next.length > previous.length) return false;
         let prefix = 0;
-        while (prefix < next.length && previous.charCodeAt(prefix) === next.charCodeAt(prefix)) prefix++;
+        while (prefix < next.length && charCodeAtString(previous, prefix) === charCodeAtString(next, prefix)) prefix++;
         let suffix = 0;
         while (suffix < next.length - prefix &&
-               previous.charCodeAt(previous.length - suffix - 1) === next.charCodeAt(next.length - suffix - 1)) {
+               charCodeAtString(previous, previous.length - suffix - 1) === charCodeAtString(next, next.length - suffix - 1)) {
           suffix++;
         }
         return prefix + suffix === next.length;
@@ -1926,7 +2029,7 @@ server
           reject(event, false);
           return;
         }
-        if (inputType.startsWith('delete')) {
+        if (isDeletionInputType(inputType)) {
           pending = null;
           pendingText = null;
           allowDeletion = true;
@@ -2149,7 +2252,7 @@ server
       clearResponse();
       try {
         session.setDescription(nameInput.value, descriptionInput.value);
-        inputValid = !!descriptionInput.value.trim();
+        inputValid = !!trimString(descriptionInput.value);
         uiMessage = 'Deskripsi berubah. Buat prompt baru; candidate sebelumnya menjadi stale.';
       } catch (error) {
         inputValid = false;
@@ -2174,11 +2277,15 @@ server
       catch (_) { responseGuard.disposeAdmission(); }
     }
 
-    for (const [control, guard] of [
+    const guardedControls = [
       [nameInput, nameGuard],
       [descriptionInput, descriptionGuard],
       [responseInput, responseGuard]
-    ]) {
+    ];
+    for (let guardIndex = 0; guardIndex < guardedControls.length; guardIndex++) {
+      const pair = guardedControls[guardIndex];
+      const control = pair[0];
+      const guard = pair[1];
       listen(control, 'beforeinput', guard.beforeInput);
       listen(control, 'paste', guard.onPaste);
       listen(control, 'drop', guard.onDrop);
@@ -2203,7 +2310,7 @@ server
         promptInput.value = '';
         clearResponse();
         session.invalidatePrompt(nameInput.value, descriptionInput.value);
-        inputValid = !!descriptionInput.value.trim();
+        inputValid = !!trimString(descriptionInput.value);
         uiMessage = 'Pembuatan prompt dibatalkan karena input berubah di luar jalur yang telah diterima atau batas resource M20 berubah.';
         render();
         return;
@@ -2213,7 +2320,7 @@ server
       clearResponse();
       try {
         session.setDescription(nameInput.value, descriptionInput.value);
-        inputValid = !!descriptionInput.value.trim();
+        inputValid = !!trimString(descriptionInput.value);
         promptInput.value = session.generatePrompt();
         uiMessage = 'Prompt siap. Salin dan jalankan sendiri pada AI eksternal; tidak ada auto-send.';
       } catch (error) {
@@ -2245,7 +2352,7 @@ server
         descriptionInput.value = current.description;
         try { nameGuard.reset(current.name); } catch (_) { nameGuard.disposeAdmission(); }
         try { descriptionGuard.reset(current.description); } catch (_) { descriptionGuard.disposeAdmission(); }
-        inputValid = !!current.description.trim();
+        inputValid = !!trimString(current.description);
         uiMessage = 'Validasi dibatalkan karena respons berubah di luar jalur yang telah diterima atau batas resource M20 berubah. Prompt dan candidate sebelumnya menjadi stale; buat prompt baru setelah input aman.';
         render();
         return;
@@ -2315,15 +2422,17 @@ server
         copyEpoch++;
         pendingCopyPrompt = '';
         session.dispose();
-        for (const [element, eventName, handler] of listeners) {
-          element.removeEventListener(eventName, handler);
+        for (let listenerIndex = 0; listenerIndex < listeners.length; listenerIndex++) {
+          const listener = listeners[listenerIndex];
+          listener[0].removeEventListener(listener[1], listener[2]);
         }
         nameGuard.disposeAdmission();
         descriptionGuard.disposeAdmission();
         responseGuard.disposeAdmission();
         listeners.length = 0;
-        for (const control of [nameInput, descriptionInput, promptInput, responseInput]) {
-          control.value = '';
+        const controlsToClear = [nameInput, descriptionInput, promptInput, responseInput];
+        for (let controlIndex = 0; controlIndex < controlsToClear.length; controlIndex++) {
+          controlsToClear[controlIndex].value = '';
         }
         summary.replaceChildren();
         status.textContent = '';

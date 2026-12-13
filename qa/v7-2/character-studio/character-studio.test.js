@@ -1,5 +1,5 @@
 'use strict';
-// V7-2 QA v59: cover native M21 Math budget primitives and Set-free clipboard cycle detection.
+// V7-2 QA v60: cover native M21 string and Array processing after post-load substitution.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -3060,4 +3060,43 @@ test('V72-84 clipboard cycle detection does not depend on mutable global Set', (
   assert.equal(validPaste.defaultPrevented, false);
   assert.equal(cyclicPaste.defaultPrevented, true, 'cyclic prototype chains fail closed');
   assert.equal(cycleReads, 1, 'the repeated Proxy is rejected without repeated traversal');
+});
+
+test('V72-85 M21 pins native String methods and avoids mutable Array helpers on input paths', () => {
+  const targets = [
+    [String.prototype, 'trim'], [String.prototype, 'charCodeAt'],
+    [String.prototype, 'slice'], [String.prototype, 'replace'],
+    [String.prototype, 'startsWith'], [String.prototype, 'codePointAt'],
+    [String.prototype, Symbol.iterator], [Function.prototype, 'call'],
+    [Function.prototype, 'bind'], [Array.prototype, 'push'],
+    [Array.prototype, 'join'], [Array.prototype, 'slice']
+  ];
+  const saved = targets.map(([target, key]) => ({
+    target, key, descriptor: Object.getOwnPropertyDescriptor(target, key)
+  }));
+  const { app, elements } = mounted();
+  let getterCalls = 0, prompt = '', sanitizedError = '';
+  let admitted = null, deletion = null;
+  try {
+    for (const { target, key, descriptor } of saved) {
+      Object.defineProperty(target, key, {
+        configurable: true, enumerable: descriptor.enumerable,
+        get() { getterCalls++; throw new Error('post-load mutable intrinsic accessor must not run'); }
+      });
+    }
+    prompt = Studio.buildPrompt({ name: '  Pinned  ', description: '  A safe character description.  ' }, DNA);
+    const errorSession = Studio.createSession(DNA);
+    try { errorSession.setRawResponse(42); } catch (_) {}
+    sanitizedError = errorSession.getState().error;
+    admitted = elements.descriptionInput.dispatch('beforeinput', { inputType: 'insertText', data: 'é' });
+    deletion = elements.descriptionInput.dispatch('beforeinput', { inputType: 'deleteContentBackward', data: null });
+  } finally {
+    for (const { target, key, descriptor } of saved) Object.defineProperty(target, key, descriptor);
+    app.destroy();
+  }
+  assert.equal(getterCalls, 0, 'captured String/Function methods and indexed Array processing avoid replacement accessors');
+  assert.match(prompt, /Nama kerja: "Pinned"/);
+  assert.equal(sanitizedError, 'Respons AI harus berupa teks JSON mentah.');
+  assert.equal(admitted.defaultPrevented, false, 'valid multibyte insertion remains admitted');
+  assert.equal(deletion.defaultPrevented, false, 'deletion classification does not use String.startsWith');
 });
