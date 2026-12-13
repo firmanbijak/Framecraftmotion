@@ -1,0 +1,401 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const os = require('node:os');
+const preflight = require('./integration-preflight');
+const report = preflight.createReport(preflight.ROOT);
+const DNA = require('../../js/character-model.js');
+
+test('official Python assembler ORDER assignment is parsed', () => {
+  const source = fs.readFileSync(path.join(preflight.ROOT, 'tools/assemble-v6-s1.py'), 'utf8');
+  const entries = preflight.parseAssemblerOrder(source);
+  assert.ok(entries.length > 0);
+  assert.equal(entries.filter(entry => entry.path === 'js/character-model.js').length, 1);
+});
+
+test('M20 exposes the canonical DNA and project-reference surface', () => {
+  assert.equal(report.m20.status, 'AVAILABLE');
+  assert.deepEqual(report.m20.missing, []);
+  assert.equal(report.m20.compatibility, 'unavailable');
+  assert.equal(report.m20.limitsStatus, 'PROPOSED_NOT_RATIFIED');
+  assert.equal(report.m20.noNoseStatus, 'REVIEW_REQUIRED');
+  assert.equal(report.m20.noNoseStatusOk, true);
+  assert.equal(report.m20.authorityStatus, 'DENIED');
+});
+
+test('assembler ORDER consumes every source-pack byte exactly', () => {
+  assert.equal(report.sourcePacks.ok, true,
+    JSON.stringify(report.sourcePacks.files.filter(file => file.status !== 'MATCH'), null, 2));
+});
+
+test('official assembler rebuild is byte-identical to committed distribution', () => {
+  assert.equal(report.assemblerParity.ok, true, JSON.stringify(report.assemblerParity));
+  assert.equal(report.assemblerParity.committedBytes, report.assemblerParity.rebuiltBytes);
+});
+
+test('missing upstream modules remain BLOCKED and never become acceptance PASS', () => {
+  assert.equal(report.acceptanceStatus, 'NOT_RUN');
+  assert.notEqual(report.status, 'PASS');
+  assert.equal(report.safety.noNose, 'REVIEW_REQUIRED');
+  assert.equal(report.safety.paidProvider, 'OFF');
+  assert.equal(report.safety.writesPerformed, false);
+  assert.equal(report.safety.upstreamBranchCodeImported, false);
+  const incomplete = report.modules.filter(module => module.status !== 'REGISTERED');
+  if (incomplete.length) {
+    assert.equal(report.status, 'BLOCKED');
+    assert.ok(report.blockers.length > 0);
+  } else {
+    assert.equal(report.status, 'READY_FOR_E2E_NOT_ACCEPTANCE');
+  }
+});
+
+test('14-step user journey stays blocked/not-run until real modules are integrated', () => {
+  assert.equal(report.journey.length, 14);
+  assert.ok(report.journey.every(step =>
+    step.acceptance === 'NOT_RUN' &&
+    ['BLOCKED_MISSING_MODULES', 'NOT_RUN'].includes(step.status)
+  ));
+  assert.ok(report.journey.some(step => step.status === 'BLOCKED_MISSING_MODULES'));
+});
+
+test('registered module requires file, IDENTITY, assembler entry, source global and one dist global', () => {
+  const m20 = report.modules.find(module => module.id === 'M20');
+  assert.equal(m20.status, 'REGISTERED');
+  assert.ok(m20.identityVersion);
+  assert.ok(m20.assemblerEntries > 0);
+  assert.equal(m20.sourceExportsExpectedGlobal, true);
+  assert.equal(m20.distributionSymbols, 1);
+  for (const module of report.modules.filter(item => item.status === 'MISSING_UPSTREAM')) {
+    assert.equal(module.identityVersion, null);
+    assert.equal(module.assemblerEntries, 0);
+    assert.equal(module.distributionSymbols, null);
+    assert.equal(module.sourceExportsExpectedGlobal, null);
+  }
+});
+
+
+function characterAsset(id, owner = 'qa-owner', assetVersion = 1) {
+  return {
+    format: 'framecraft.character', schemaVersion: 1, id, assetVersion,
+    name: 'V7-7 QA Character ' + id,
+    sourceClass: 'personal', owner, namespace: 'personal:' + owner,
+    license: { id: 'custom-license', version: '1', reference: 'license:custom-v1' },
+    dna: {
+      silhouette: 'Rounded head, compact torso, tapered limbs',
+      proportions: { headToBody: 3.2, torsoToLegs: 0.8, shoulderToHip: 1.1, armToTorso: 0.9 },
+      anatomy: {
+        hands: 'Hands with clear palm structure',
+        fingers: 'Five fingers per hand',
+        wrists: 'Continuous narrow wrists'
+      },
+      face: {
+        eyes: 'Large expressive eyes',
+        eyebrows: 'Soft curved brows',
+        mouth: 'Small expressive mouth',
+        expressionNotes: 'No additional facial protrusion'
+      },
+      clothingAccessories: ['Blue jacket', 'Simple boots'],
+      palette: ['#123456', '#ABCDEF'],
+      personality: 'Curious and thoughtful',
+      actingStyle: 'Eye-led gestures with deliberate holds',
+      poses: ['Neutral standing', 'Three-quarter turn'],
+      expressions: ['Calm', 'Surprised'],
+      references: []
+    },
+    rig: {
+      id: 'rig-2d-basic', version: 1, type: '2d articulated',
+      contractVersion: '2d-rig/1',
+      parameters: { arm_bend: 0.5, hand_mode: 'five-finger' }
+    },
+    dependencies: []
+  };
+}
+
+test('module API probe is static, exact and leaves M24 contract explicitly unverified', () => {
+  const api = report.apiReports;
+  assert.equal(api.find(item => item.id === 'M20').status, 'API_SURFACE_PRESENT');
+  for (const id of ['M21', 'M22', 'M23', 'M25']) {
+    assert.equal(api.find(item => item.id === id).status, 'MISSING_UPSTREAM');
+  }
+  const m24 = api.find(item => item.id === 'M24');
+  assert.equal(m24.status, 'MISSING_UPSTREAM');
+  assert.equal(m24.contractStatus, 'UNSPECIFIED');
+  assert.deepEqual(m24.required, []);
+});
+
+
+test('candidate API inspection reads only a public UMD export and never executes candidate code', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'framecraft-v7-7-static-api-'));
+  const marker = '__framecraft_v77_candidate_was_executed__';
+  try {
+    fs.mkdirSync(path.join(root, 'js'), { recursive: true });
+    delete globalThis[marker];
+    fs.writeFileSync(
+      path.join(root, 'js/character-studio.js'),
+      [
+        '(function (root, factory) {',
+        '  const api = factory();',
+        '  root.FramecraftCharacterStudio = api;',
+        '})(globalThis, function () {',
+        '  globalThis.' + marker + ' = true;',
+        '  return Object.freeze({ buildPrompt, createSession, mount });',
+        '});',
+        ''
+      ].join('\n')
+    );
+    const m21 = preflight.inspectModuleApis(root).find(item => item.id === 'M21');
+    assert.equal(m21.status, 'API_SURFACE_PRESENT');
+    assert.equal(globalThis[marker], undefined);
+  } finally {
+    delete globalThis[marker];
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('static API probe ignores comments, strings and nested object properties', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'framecraft-v7-7-api-decoys-'));
+  try {
+    fs.mkdirSync(path.join(root, 'js'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'js/character-studio.js'), [
+      '(function (root, factory) { const api = factory(); root.FramecraftCharacterStudio = api; })',
+      '(globalThis, function () {',
+      '  return Object.freeze({',
+      '    nested: { buildPrompt },',
+      '    createSession,',
+      "    note: 'mount'",
+      '  });',
+      '});'
+    ].join('\n'));
+    const m21 = preflight.inspectModuleApis(root).find(item => item.id === 'M21');
+    assert.equal(m21.status, 'API_INCOMPLETE');
+    assert.deepEqual(m21.missing, ['buildPrompt', 'mount']);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('static API probe recognizes direct method, quoted and shorthand export keys', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'framecraft-v7-7-api-keys-'));
+  try {
+    fs.mkdirSync(path.join(root, 'js'), { recursive: true });
+    fs.writeFileSync(
+      path.join(root, 'js/character-studio.js'),
+      [
+        '(function (root, factory) { const api = factory(); root.FramecraftCharacterStudio = api; })',
+        '(globalThis, function () {',
+        '  return Object.freeze({ buildPrompt() {}, "createSession": function () {}, mount });',
+        '});'
+      ].join('\n')
+    );
+    const m21 = preflight.inspectModuleApis(root).find(item => item.id === 'M21');
+    assert.equal(m21.status, 'API_SURFACE_PRESENT');
+    assert.deepEqual(m21.missing, []);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('static API probe ignores frozen-object lookalikes in comments, strings and regex literals', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'framecraft-v7-7-api-marker-decoys-'));
+  try {
+    fs.mkdirSync(path.join(root, 'js'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'js/character-studio.js'), [
+      '// return Object.freeze({ buildPrompt, createSession, mount });',
+      'const quoted = "return Object.freeze({ buildPrompt, createSession, mount })";',
+      'const pattern = /return Object\\\\.freeze\\\\(\\\\{ buildPrompt, createSession, mount \\\\}\\\\)/;'
+    ].join('\n'));
+    const m21 = preflight.inspectModuleApis(root).find(item => item.id === 'M21');
+    assert.equal(m21.status, 'API_EXPORT_NOT_FOUND');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+
+test('static API probe reads const api Object.freeze exports from the opening brace', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'framecraft-v7-7-api-const-'));
+  try {
+    fs.mkdirSync(path.join(root, 'js'), { recursive: true });
+    fs.writeFileSync(
+      path.join(root, 'js/character-studio.js'),
+      [
+        '(function (root, factory) {',
+        '  const api = factory();',
+        '  root.FramecraftCharacterStudio = api;',
+        '})(globalThis, function () {',
+        '  const api = Object.freeze({ buildPrompt, "createSession": function () {}, mount });',
+        '  return api;',
+        '});'
+      ].join('\n')
+    );
+    const m21 = preflight.inspectModuleApis(root).find(item => item.id === 'M21');
+    assert.equal(m21.status, 'API_SURFACE_PRESENT');
+    assert.deepEqual(m21.missing, []);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('nested helper return is not mistaken for the exported API object', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'framecraft-v7-7-api-nested-return-'));
+  try {
+    fs.mkdirSync(path.join(root, 'js'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'js/character-studio.js'), [
+      '(function (root, factory) { const api = factory(); root.FramecraftCharacterStudio = api; })',
+      '(globalThis, function () {',
+      '  function helper() {',
+      '    return Object.freeze({ buildPrompt, createSession, mount });',
+      '  }',
+      '  return Object.freeze({ helper });',
+      '});'
+    ].join('\n'));
+    const m21 = preflight.inspectModuleApis(root).find(item => item.id === 'M21');
+    assert.equal(m21.status, 'API_INCOMPLETE');
+    assert.deepEqual(m21.missing, ['buildPrompt', 'createSession', 'mount']);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('duplicate IDENTITY paths are rejected instead of silently overwritten', () => {
+  assert.throws(
+    () => preflight.parseIdentity('js/one.js — v1\njs/one.js — v2'),
+    /Duplicate IDENTITY entry/
+  );
+});
+
+test('duplicate assembler registration is rejected even when the source global exists', () => {
+  const identitySource = fs.readFileSync(path.join(preflight.ROOT, 'IDENTITY.txt'), 'utf8');
+  const assemblerSource = fs.readFileSync(path.join(preflight.ROOT, 'tools/assemble-v6-s1.py'), 'utf8');
+  const distribution = fs.readFileSync(path.join(preflight.ROOT, 'dist/index.html'), 'utf8');
+  const entries = preflight.parseAssemblerOrder(assemblerSource);
+  entries.push({ path: 'js/character-model.js', bytes: 0 });
+  const modules = preflight.inspectModules(
+    preflight.ROOT, preflight.parseIdentity(identitySource), entries, distribution, report.apiReports
+  );
+  assert.equal(modules.find(item => item.id === 'M20').status, 'DUPLICATE_ASSEMBLER_REGISTRATION');
+});
+
+test('a present upstream module cannot pass registration before Scans remaps its merged contract', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'framecraft-v7-7-contract-'));
+  try {
+    fs.mkdirSync(path.join(root, 'js'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'js/character-studio.js'), 'module.exports = Object.freeze({ buildPrompt, createSession, mount });');
+    const modules = preflight.inspectModules(
+      root,
+      new Map([['js/character-studio.js', '1']]),
+      [{ path: 'js/character-studio.js', bytes: 1 }],
+      '',
+      report.apiReports
+    );
+    const m21 = modules.find(item => item.id === 'M21');
+    assert.equal(m21.status, 'SCANS_REMAP_REQUIRED');
+    assert.equal(m21.registrationAuthority, 'POST_MERGE_SCANS_REMAP');
+    assert.equal(m21.sourceExportsExpectedGlobal, null);
+    assert.equal(m21.distributionSymbols, null);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('dependency and classic-script order stays NOT MAPPED until Scans provides the post-merge map', () => {
+  assert.equal(report.dependencyOrder.status, 'NOT_MAPPED');
+  assert.match(report.dependencyOrder.source, /Scans post-merge/);
+  assert.ok(report.blockers.some(item => item.includes('dependency/classic-script order map')));
+});
+
+test('M20 NO NOSE probe reads the real method result and detects policy drift', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'framecraft-v7-7-m20-drift-'));
+  try {
+    fs.mkdirSync(path.join(root, 'js'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'js/character-model.js'), [
+      'module.exports = {',
+      '  parse() {}, validate() { return {}; }, serialize() {},',
+      '  authorize() { return { allowed: false, status: "authority-unavailable" }; },',
+      '  createProjectReference() {}, normalizeProjectContract() {},',
+      '  validateProjectContract() {}, resolveProjectReference() {},',
+      '  noNoseStatus() { return { status: "PASS", reason: "test-only drift" }; },',
+      '  compatibility: "unavailable", limitsStatus: "PROPOSED_NOT_RATIFIED"',
+      '};',
+      ''
+    ].join('\n'));
+    const result = preflight.inspectM20(root);
+    assert.equal(result.noNoseStatus, 'PASS');
+    assert.equal(result.noNoseStatusOk, false);
+    assert.equal(result.authorityStatus, 'DENIED');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('M20 access authority stays denied and NO NOSE stays REVIEW_REQUIRED', () => {
+  const candidate = DNA.validate(JSON.stringify(characterAsset('char_v7_7_authority')));
+  assert.equal(DNA.noNoseStatus(candidate).status, 'REVIEW_REQUIRED');
+  for (const action of ['read', 'use', 'modify', 'revise', 'delete']) {
+    const result = DNA.authorize(candidate, action);
+    assert.equal(result.allowed, false, action);
+    assert.equal(result.status, 'authority-unavailable', action);
+  }
+  const reference = DNA.createProjectReference(candidate);
+  assert.equal(DNA.resolveProjectReference(reference).status, 'unavailable');
+  assert.equal(DNA.compatibility, 'unavailable');
+  assert.equal(DNA.limitsStatus, 'PROPOSED_NOT_RATIFIED');
+});
+
+test('M20 project references preserve exact versions and reject silent version substitution', () => {
+  const versionOne = DNA.validate(JSON.stringify(characterAsset('char_v7_7_pin', 'qa-owner', 1)));
+  const versionTwo = DNA.validate(JSON.stringify(characterAsset('char_v7_7_pin', 'qa-owner', 2)));
+  const referenceOne = DNA.createProjectReference(versionOne);
+  assert.equal(referenceOne.id, 'char_v7_7_pin');
+  assert.equal(referenceOne.assetVersion, 1);
+
+  const project = DNA.addCharacterReference('{}', versionOne);
+  assert.equal(project.characterRefs[0].assetVersion, 1);
+  assert.throws(
+    () => DNA.addCharacterReference(JSON.stringify(project), versionTwo),
+    /already pins this character ID/
+  );
+
+  const pairForVersionTwo = DNA.createComposition(versionTwo, 'livingtoon-classic@2');
+  assert.throws(
+    () => DNA.normalizeProjectContract(JSON.stringify({
+      characterRefs: [referenceOne],
+      characterStylePairs: [pairForVersionTwo]
+    })),
+    /missing or unpinned character version/
+  );
+  assert.equal(DNA.normalizeProjectContract('{}'), null);
+});
+
+test('V7-7 workflow is SHA-pinned, least-privilege and exact-head only', () => {
+  assert.equal(report.workflow.ok, true, JSON.stringify(report.workflow, null, 2));
+  assert.equal(report.workflow.status, 'SAFE');
+  assert.deepEqual(report.workflow.permissions, ['contents: read']);
+  assert.equal(report.workflow.actions.length, 3);
+  assert.ok(report.workflow.actions.every(action => action.pinned));
+});
+
+test('workflow inspector fails closed on mutable actions, write permissions, credential persistence and non-PR triggers', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'framecraft-v7-7-workflow-policy-'));
+  try {
+    const workflowPath = path.join(root, preflight.WORKFLOW_PATH);
+    fs.mkdirSync(path.dirname(workflowPath), { recursive: true });
+    const source = fs.readFileSync(path.join(preflight.ROOT, preflight.WORKFLOW_PATH), 'utf8')
+      .replace('actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683', 'actions/checkout@v4')
+      .replace('contents: read', 'contents: write')
+      .replace('persist-credentials: false', 'persist-credentials: true')
+      .replace('  pull_request:', '  push:');
+    fs.writeFileSync(workflowPath, source);
+    const result = preflight.inspectWorkflow(root);
+    assert.equal(result.ok, false);
+    assert.ok(result.errors.some(error => error.includes('full-SHA')));
+    assert.ok(result.errors.some(error => error.includes('contents: read')));
+    assert.ok(result.errors.some(error => error.includes('credential persistence')));
+    assert.ok(result.errors.some(error => error.includes('only on pull_request')));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
