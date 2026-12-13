@@ -1,6 +1,6 @@
 # V7-6 M25 Character Portability — bounded implementation slice
 
-Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v68 revalidates the captured Web Crypto provider instances and prototype descriptors before digest use; lifecycle writes remain disabled).
+Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v69 requires native Web Crypto constructors/getter/digest intrinsics at capture and revalidates them before use; lifecycle writes remain disabled).
 
 ## Baseline and implementation
 
@@ -595,3 +595,12 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - `status()` now reflects a compromised provider immediately: inspection and preflight capabilities become false and the M25 integrity blocker is returned. Package inspection/preflight rejects with `INTEGRITY_UNAVAILABLE`; no write occurs.
 - QA v78 mutates the captured Crypto getter and SubtleCrypto digest descriptor after module initialization in isolated cases. It verifies the replacement getter/method is never invoked, status capability flags close, and package preflight rejects.
 - This is read-only integrity-provider hardening. M20 authority remains deny-only; NO NOSE remains `REVIEW_REQUIRED`; export, import commit, dependency resolution, persistence and lifecycle writes remain disabled. Paid/payment/provider/backend remain OFF.
+
+
+## M25 v69 — reject pre-initialization Web Crypto prototype poisoning
+
+- Provider admission now verifies the captured `Crypto` and `SubtleCrypto` constructors, `Crypto.prototype.subtle` getter, and `SubtleCrypto.prototype.digest` method against the captured native function source, intrinsic name and arity before invoking the getter or accepting SHA-256.
+- A host that replaces a prototype getter/method before M25 initializes can no longer establish that replacement as the integrity trust root. Lookalike constructors that borrow the genuine platform prototypes are also rejected.
+- Any mismatch leaves inspection/preflight capabilities unavailable and package preflight rejects with `INTEGRITY_UNAVAILABLE`; forged getter/digest functions are not invoked and no write occurs.
+- QA v79 covers pre-initialization getter poisoning, digest poisoning, and both borrowed-prototype constructor variants.
+- This remains read-only integrity-provider hardening. M20 authority remains deny-only; NO NOSE remains `REVIEW_REQUIRED`; export, import commit, dependency resolution, persistence and lifecycle writes remain disabled. Paid/payment/provider/backend remain OFF.
