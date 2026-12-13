@@ -51,6 +51,18 @@ function candidate(value) {
   };
 }
 
+function authorizedModel(overrides) {
+  return Object.assign({}, DNA, {
+    authorize: function (_snapshot, action) {
+      return {
+        allowed: action === 'read' || action === 'use',
+        status: 'AUTHORIZED',
+        reason: 'Fixture authority grant.'
+      };
+    }
+  }, overrides || {});
+}
+
 test('M22 revalidates candidate with M20 and labels identity as unverified claims', function () {
   const controller = Preview.createController({ model: DNA });
   const result = controller.setCandidate(candidate());
@@ -210,7 +222,7 @@ test('M22 rejects non-string M20 authorization reasons and reason accessors fail
 });
 
 test('M22 builds only a blocked pose/expression matrix and never invokes a renderer', async function () {
-  const controller = Preview.createController({ model: DNA });
+  const controller = Preview.createController({ model: authorizedModel() });
   assert.equal(controller.setCandidate(candidate()).ok, true);
   assert.equal(Object.prototype.hasOwnProperty.call(controller, 'configureRuntime'), false);
   const result = await controller.preview();
@@ -224,7 +236,11 @@ test('M22 builds only a blocked pose/expression matrix and never invokes a rende
   }));
   assert.equal(result.state.visualStatus, 'REVIEW_REQUIRED');
   assert.ok(result.state.readiness.blockers.some(function (x) { return /M20 rig compatibility/.test(x); }));
-  assert.ok(result.state.readiness.blockers.some(function (x) { return /M20 read\/use authority/.test(x); }));
+  const useAuthority = result.state.readiness.diagnostics.find(function (x) {
+    return x.label === 'M20 read/use authority';
+  });
+  assert.equal(useAuthority.status, 'AUTHORIZED');
+  assert.equal(useAuthority.blocking, false);
   assert.ok(result.state.readiness.blockers.some(function (x) { return /M21 candidate\/session bridge/.test(x); }));
   const m21Bridge = result.state.readiness.diagnostics.find(function (x) { return x.label === 'M21 candidate/session bridge'; });
   assert.match(m21Bridge.detail, /M21 Character Studio v7 sudah ada di develop/);
@@ -377,6 +393,97 @@ test('M22 handles thrown accessor-backed errors without invoking their fields', 
   candidateController.close();
 });
 
+
+test('M22 denies metadata planning when M20 use authority is unavailable', async function () {
+  const controller = Preview.createController({ model: DNA });
+  assert.equal(controller.setCandidate(candidate()).ok, true);
+  const result = await controller.preview();
+  assert.equal(result.ok, false);
+  assert.equal(result.code, 'USE_AUTHORITY_DENIED');
+  assert.equal(result.renderInvoked, false);
+  assert.equal(result.state.status, Preview.statuses.DEPENDENCY_UNAVAILABLE);
+  assert.equal(result.state.renderStatus, 'BLOCKED_DEPENDENCY');
+  assert.equal(result.state.tileCount, 0);
+  assert.deepEqual(result.state.tiles, []);
+  const authority = result.state.readiness.diagnostics.find(function (item) {
+    return item.label === 'M20 read/use authority';
+  });
+  assert.equal(authority.status, 'authority-unavailable');
+  assert.equal(authority.blocking, true);
+  controller.close();
+});
+
+test('M22 rechecks use authority at planning time and clears stale tiles on revocation', async function () {
+  let allowed = true;
+  let calls = 0;
+  const model = authorizedModel({
+    authorize: function (_snapshot, action) {
+      calls++;
+      assert.equal(action, 'use');
+      return allowed
+        ? { allowed: true, status: 'AUTHORIZED', reason: 'Fixture authority grant.' }
+        : { allowed: false, status: 'DENIED', reason: 'Fixture authority revoked.' };
+    }
+  });
+  const controller = Preview.createController({ model: model });
+  assert.equal(controller.setCandidate(candidate()).ok, true);
+  calls = 0;
+
+  const planned = await controller.preview();
+  assert.equal(calls, 1);
+  assert.equal(planned.state.tileCount, 4);
+  assert.ok(planned.state.tiles.every(function (tile) {
+    return tile.status === 'BLOCKED' && tile.url === null;
+  }));
+
+  allowed = false;
+  calls = 0;
+  const denied = await controller.preview();
+  assert.equal(calls, 1);
+  assert.equal(denied.ok, false);
+  assert.equal(denied.code, 'USE_AUTHORITY_DENIED');
+  assert.equal(denied.renderInvoked, false);
+  assert.equal(denied.state.tileCount, 0);
+  assert.deepEqual(denied.state.tiles, []);
+  const authority = denied.state.readiness.diagnostics.find(function (item) {
+    return item.label === 'M20 read/use authority';
+  });
+  assert.equal(authority.status, 'DENIED');
+  assert.equal(authority.blocking, true);
+  controller.close();
+});
+
+test('M22 rejects accessor-backed use authority before creating metadata tiles', async function () {
+  let getterReads = 0;
+  const decision = { status: 'AUTHORIZED', reason: 'Accessor must not authorize.' };
+  Object.defineProperty(decision, 'allowed', {
+    enumerable: true,
+    get: function () {
+      getterReads++;
+      return true;
+    }
+  });
+  const model = Object.assign({}, DNA, {
+    authorize: function () { return decision; }
+  });
+  const controller = Preview.createController({ model: model });
+  assert.equal(controller.setCandidate(candidate()).ok, true);
+  getterReads = 0;
+  const result = await controller.preview();
+  assert.equal(result.ok, false);
+  assert.equal(result.code, 'USE_AUTHORITY_DENIED');
+  assert.equal(result.renderInvoked, false);
+  assert.equal(result.state.tileCount, 0);
+  assert.deepEqual(result.state.tiles, []);
+  assert.equal(getterReads, 0);
+  const authority = result.state.readiness.diagnostics.find(function (item) {
+    return item.label === 'M20 read/use authority';
+  });
+  assert.equal(authority.status, 'MALFORMED');
+  assert.equal(authority.blocking, true);
+  controller.close();
+});
+
 test('M22 refuses to truncate a pose sheet above its explicit technical bound', async function () {
   const value = asset();
   value.dna.poses = [
@@ -386,7 +493,7 @@ test('M22 refuses to truncate a pose sheet above its explicit technical bound', 
     'Sitting',
     'Neutral standing'
   ];
-  const controller = Preview.createController({ model: DNA });
+  const controller = Preview.createController({ model: authorizedModel() });
   assert.equal(controller.setCandidate(candidate(value)).ok, true);
   const result = await controller.preview();
   assert.equal(result.ok, false);
@@ -398,7 +505,7 @@ test('M22 refuses to truncate a pose sheet above its explicit technical bound', 
 
 test('M22 cancellation and disposal do not mutate the input DNA', async function () {
   const raw = JSON.stringify(asset());
-  const controller = Preview.createController({ model: DNA });
+  const controller = Preview.createController({ model: authorizedModel() });
   assert.equal(controller.setCandidate({
     candidateId: 'candidate-qa-1',
     sessionId: 'session-qa-1',
@@ -505,7 +612,7 @@ test('M22 applies strict NO NOSE evidence to exact saved-version intake', functi
 
 test('M22 revalidates strict NO NOSE evidence immediately before metadata planning', async function () {
   let noNoseStatus = 'REVIEW_REQUIRED';
-  const model = Object.assign({}, DNA, {
+  const model = authorizedModel({
     noNoseStatus: function () {
       return { status: noNoseStatus, reason: 'Visual review remains pending.' };
     }
@@ -550,7 +657,7 @@ test('M22 exposes six DNA inspection descriptors without claiming render or visu
 });
 
 test('M22 binds every planned tile to the exact candidate claim and generation', async function () {
-  const controller = Preview.createController({ model: DNA });
+  const controller = Preview.createController({ model: authorizedModel() });
   const ready = controller.setCandidate(candidate()).state;
   const result = await controller.preview();
   assert.equal(result.ok, false);
@@ -570,7 +677,7 @@ test('M22 binds every planned tile to the exact candidate claim and generation',
 });
 
 test('M22 input replacement invalidates every tile from the previous candidate', async function () {
-  const controller = Preview.createController({ model: DNA });
+  const controller = Preview.createController({ model: authorizedModel() });
   const first = controller.setCandidate(candidate()).state;
   const planned = await controller.preview();
   assert.equal(planned.state.tiles.length, 4);
@@ -591,7 +698,7 @@ test('M22 input replacement invalidates every tile from the previous candidate',
 });
 
 test('M22 cancellation changes technical render status but never changes visual review status', async function () {
-  const controller = Preview.createController({ model: DNA });
+  const controller = Preview.createController({ model: authorizedModel() });
   assert.equal(controller.setCandidate(candidate()).ok, true);
   const blocked = await controller.preview();
   assert.equal(blocked.state.renderStatus, 'BLOCKED_DEPENDENCY');
@@ -654,7 +761,7 @@ test('M22 close clears candidate-derived metadata and permanently rejects later 
 test('M22 reports an empty pose sheet as unsupported input, not a dependency outage', async function () {
   const value = asset();
   value.dna.poses = [];
-  const controller = Preview.createController({ model: DNA });
+  const controller = Preview.createController({ model: authorizedModel() });
   assert.equal(controller.setCandidate(candidate(value)).ok, true);
   const result = await controller.preview();
   assert.equal(result.ok, false);
@@ -666,7 +773,7 @@ test('M22 reports an empty pose sheet as unsupported input, not a dependency out
 });
 
 test('M22 refresh invalidates the old generation and clears the stale metadata matrix', async function () {
-  const controller = Preview.createController({ model: DNA });
+  const controller = Preview.createController({ model: authorizedModel() });
   assert.equal(controller.setCandidate(candidate()).ok, true);
   const planned = await controller.preview();
   assert.equal(planned.state.tileCount, 4);
@@ -764,7 +871,7 @@ test('M22 panel enables matrix cancellation only while metadata tiles exist and 
 
 
 test('M22 cancel is inert without an active matrix and idempotent after cancellation', async function () {
-  const controller = Preview.createController({ model: DNA });
+  const controller = Preview.createController({ model: authorizedModel() });
 
   const initial = controller.getState();
   const idleCancel = controller.cancel();

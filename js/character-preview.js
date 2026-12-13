@@ -5,7 +5,7 @@
 })(globalThis, function (root) {
   'use strict';
 
-  const VERSION = '1.16.0';
+  const VERSION = '1.17.0';
   const MAX_POSES = 4;
   const MAX_EXPRESSIONS = 6;
   const MAX_TILES = 24;
@@ -352,7 +352,7 @@
       };
     }
 
-    function readiness() {
+    function readiness(authorizationOverride) {
       const validatorAvailable = !!(model &&
         typeof model.parse === 'function' &&
         typeof model.serialize === 'function' &&
@@ -360,7 +360,7 @@
       const compatibility = model && typeof model.compatibility === 'string'
         ? model.compatibility : 'unavailable';
       const facts = runtimeFacts();
-      const auth = authorization();
+      const auth = authorizationOverride || authorization();
       const diagnostics = [
         {
           label: 'M20 strict validator',
@@ -434,7 +434,7 @@
       return { previewReady: false, diagnostics: diagnostics, blockers: blockers };
     }
 
-    function state() {
+    function state(authorizationOverride) {
       const identity = candidate ? {
         kind: 'candidate-claim',
         candidateId: candidate.candidateId,
@@ -452,7 +452,7 @@
       } : null;
       const palette = candidate ? candidate.palette.slice() :
         savedVersion ? savedVersion.palette.slice() : [];
-      const check = readiness();
+      const check = readiness(authorizationOverride);
       const diagnostics = check.diagnostics.map(function (item) {
         return Object.freeze(Object.assign({}, item));
       });
@@ -496,8 +496,8 @@
       });
     }
 
-    function emit() {
-      const current = state();
+    function emit(authorizationOverride) {
+      const current = state(authorizationOverride);
       for (const listener of Array.from(listeners)) {
         try { listener(current); } catch (_) {}
       }
@@ -690,6 +690,7 @@
     }
 
     async function preview() {
+      let authorizationForState = null;
       try {
         requireOpen();
         requireModel();
@@ -702,6 +703,20 @@
         const snapshot = candidate ? candidate.snapshot : savedVersion.snapshot;
         const asset = model.parse(snapshot);
         requireNoNoseReview(snapshot);
+        authorizationForState = readAuthorization(snapshot, 'use');
+        if (!authorizationForState.valid || !authorizationForState.allowed) {
+          tiles = [];
+          status = STATUS.DEPENDENCY_UNAVAILABLE;
+          message = authorizationForState.valid
+            ? 'M20 menolak use authority; matriks metadata tidak dibuat.'
+            : 'M20 use authorization tidak valid/tersedia; matriks metadata tidak dibuat.';
+          return {
+            ok: false,
+            code: 'USE_AUTHORITY_DENIED',
+            renderInvoked: false,
+            state: emit(authorizationForState)
+          };
+        }
         const sourceIdentity = candidate ? {
           kind: 'candidate-claim',
           candidateId: candidate.candidateId,
@@ -720,7 +735,7 @@
           generation: generation
         };
         const plan = makePlan(asset, sourceIdentity);
-        const check = readiness();
+        const check = readiness(authorizationForState);
         const reason = check.blockers.join(' | ') ||
           'Tidak ada adapter DNA→M11 rig tepercaya yang tersedia.';
         tiles = plan.map(function (tile) {
@@ -728,17 +743,26 @@
         });
         status = STATUS.DEPENDENCY_UNAVAILABLE;
         message = 'Matriks pose/expression hanya disiapkan sebagai metadata. Tidak ada render dijalankan. ' + reason;
-        return { ok: false, code: 'DEPENDENCY_UNAVAILABLE', renderInvoked: false, state: emit() };
+        return {
+          ok: false,
+          code: 'DEPENDENCY_UNAVAILABLE',
+          renderInvoked: false,
+          state: emit(authorizationForState)
+        };
       } catch (cause) {
         const code = errorCode(cause);
         tiles = [];
         status = ['SHEET_LIMIT_EXCEEDED', 'SHEET_EMPTY'].includes(code) ? STATUS.UNSUPPORTED :
           code === 'CLOSED' ? STATUS.CLOSED : STATUS.DEPENDENCY_UNAVAILABLE;
         message = safeMessage(cause);
-        return { ok: false, code: code || 'DEPENDENCY_UNAVAILABLE', renderInvoked: false, state: emit() };
+        return {
+          ok: false,
+          code: code || 'DEPENDENCY_UNAVAILABLE',
+          renderInvoked: false,
+          state: emit(authorizationForState)
+        };
       }
     }
-
     function refresh() {
       if (closed) return state();
       generation++;
@@ -797,7 +821,7 @@
       refresh: refresh,
       cancel: cancel,
       subscribe: subscribe,
-      getState: state,
+      getState: function () { return state(); },
       close: close
     });
   }

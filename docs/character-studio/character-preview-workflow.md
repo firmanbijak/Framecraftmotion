@@ -170,3 +170,10 @@ Untrusted M20 authorization, exact-version resolver, and NO NOSE text fields are
 DNA descriptor summaries and thrown-error diagnostics now take their 220-code-unit prefix before control-character sanitization, so an oversized tail is not copied or scanned during presentation. UTF-8 accounting retains supplementary-code-point and replacement-equivalent surrogate handling.
 
 This is bounded-input hardening only. It does not grant M20 authority, add a candidate/session bridge or rig adapter, enable actual-rig rendering, or promote NO NOSE beyond `REVIEW_REQUIRED`. Paid/provider/backend/payment remain OFF.
+
+
+## M22 use-authority gate before metadata planning (v1.17.0)
+
+M22 now rechecks M20 `use` authorization immediately before constructing a pose × expression metadata plan. A denied, unavailable, or malformed response clears any previous tiles, returns `USE_AUTHORITY_DENIED`, and emits no metadata tile. The validated authorization result is reused for that operation's readiness snapshot so one planning attempt does not observe inconsistent repeated authorization reads.
+
+An explicit allow still does not authorize rendering: every prepared tile remains `BLOCKED`, has a null URL, and reports `renderInvoked: false` while M20 compatibility, the immutable M21 handoff, the DNA→M11 adapter, the M12 character-rig lifecycle, and NO NOSE visual review remain unresolved. NO NOSE stays `REVIEW_REQUIRED`; paid/provider/backend/payment remain OFF.
