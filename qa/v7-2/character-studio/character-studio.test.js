@@ -2129,6 +2129,29 @@ test('V72-63 re-reads live M20 budgets across UI admission and action gates', ()
     assert.equal(elements.promptInput.value, '', 'Generate stays blocked after the live ceiling shrinks');
     assert.match(elements.status.textContent, /batas resource M20 berubah/);
 
+    mutableLimits.stringBytes = 20;
+    assert.equal(admitValue(elements.descriptionInput, '1234567890'), true);
+    mutableLimits.stringBytes = 5;
+    const deletion = elements.descriptionInput.dispatch('beforeinput', {
+      inputType: 'deleteContentBackward',
+      data: null
+    });
+    assert.equal(deletion.defaultPrevented, false, 'deletion remains available after a live ceiling shrinks');
+    elements.descriptionInput.value = '12345';
+    elements.descriptionInput.dispatch('input', { inputType: 'deleteContentBackward' });
+    assert.equal(elements.descriptionInput.value, '12345', 'a deletion that brings the value within the new ceiling is admitted');
+    assert.equal(app.getState().description, '12345');
+
+    const clearDeletion = elements.descriptionInput.dispatch('beforeinput', {
+      inputType: 'deleteContentBackward',
+      data: null
+    });
+    assert.equal(clearDeletion.defaultPrevented, false);
+    elements.descriptionInput.value = '';
+    elements.descriptionInput.dispatch('input', { inputType: 'deleteContentBackward' });
+    assert.equal(elements.descriptionInput.value, '');
+    assert.equal(app.getState().description, '');
+
     function assertBoundedPaste(control, expectedReads, label) {
       const payload = 'x'.repeat(1000000);
       const originalCharCodeAt = String.prototype.charCodeAt;
