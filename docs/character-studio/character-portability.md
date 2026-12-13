@@ -1,6 +1,6 @@
 # V7-6 M25 Character Portability — bounded implementation slice
 
-Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v67 binds SHA-256 to the captured Crypto/SubtleCrypto instance prototype chain; lifecycle writes remain disabled).
+Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v68 revalidates the captured Web Crypto provider instances and prototype descriptors before digest use; lifecycle writes remain disabled).
 
 ## Baseline and implementation
 
@@ -586,3 +586,12 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - Replacing either global constructor with a lookalike can no longer nominate a custom getter or digest method for an otherwise genuine crypto object. A mismatch makes the provider unavailable; inspection/preflight capabilities are reported false and package checks reject with `INTEGRITY_UNAVAILABLE`.
 - QA v77 covers substituted Crypto and SubtleCrypto constructors, verifies neither forged getter nor digest method is invoked, and asserts both capability flags remain false.
 - This remains a read-only integrity-provider trust check. No alternate crypto provider, authority, export, import commit, dependency resolution, persistence or lifecycle write is enabled.
+
+
+## M25 v68 — revalidate the pinned Web Crypto provider at use time
+
+- M25 now retains the exact Crypto instance, SubtleCrypto instance, their prototypes, the captured `subtle` getter and the captured `digest` method.
+- Before each SHA-256 operation, it rechecks both instance prototype links and confirms the original prototype descriptors still point to the captured getter/method. Replacing either descriptor or reparenting either instance after module initialization makes integrity unavailable.
+- `status()` now reflects a compromised provider immediately: inspection and preflight capabilities become false and the M25 integrity blocker is returned. Package inspection/preflight rejects with `INTEGRITY_UNAVAILABLE`; no write occurs.
+- QA v78 mutates the captured Crypto getter and SubtleCrypto digest descriptor after module initialization in isolated cases. It verifies the replacement getter/method is never invoked, status capability flags close, and package preflight rejects.
+- This is read-only integrity-provider hardening. M20 authority remains deny-only; NO NOSE remains `REVIEW_REQUIRED`; export, import commit, dependency resolution, persistence and lifecycle writes remain disabled. Paid/payment/provider/backend remain OFF.
