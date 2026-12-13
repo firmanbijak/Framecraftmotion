@@ -512,8 +512,8 @@ test('oversized M20 NO NOSE and authorization reasons are rejected before trim s
 
   // The oversized byte bound must short-circuit before trim for both external
   // reason channels. The runtime fixture above verifies both bounded fallbacks.
-  const noNoseGuard = source.match(/function noNoseReview\\(asset\\) \\{[\\s\\S]*?\\n  \\}/);
-  const authorizationGuard = source.match(/function authorizationReason\\(decision\\) \\{[\\s\\S]*?\\n  \\}/);
+  const noNoseGuard = source.match(/function noNoseReview\(asset\) \{[\s\S]*?\n  \}/);
+  const authorizationGuard = source.match(/function authorizationReason\(decision\) \{[\s\S]*?\n  \}/);
   assert.ok(noNoseGuard, 'NO NOSE reason validator must be present');
   assert.ok(authorizationGuard, 'authorization reason validator must be present');
   for (const [label, guard] of [['NO NOSE', noNoseGuard[0]], ['authorization', authorizationGuard[0]]]) {
