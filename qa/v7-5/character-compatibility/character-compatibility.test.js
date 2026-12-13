@@ -1,6 +1,6 @@
 'use strict';
 
-// QA v60 — M23 catalog dispatch rechecks live WeakSet.add/Object.freeze.
+// QA v61 — native Object.prototype methods are bound to canonical property names.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -2408,4 +2408,29 @@ test('M24 skips M23 diagnostics when live WeakSet.add or Object.freeze is replac
       Object.defineProperty(target, entry.key, original);
     }
   }
+});
+
+test('M24 rejects symmetric cross-realm native method swaps with forged function names', () => {
+  const { api, context } = load();
+  const foreignContext = vm.createContext({});
+  const poison = `
+    Object.prototype.toString = Object.prototype.hasOwnProperty;
+    Object.defineProperty(Object.prototype.toString, 'name', {
+      configurable: true,
+      value: 'toString'
+    });
+  `;
+
+  // Both realms have the same native method at the wrong key and a forged own name.
+  // Function#toString must still identify the underlying hasOwnProperty intrinsic.
+  vm.runInContext(poison, context);
+  vm.runInContext(poison, foreignContext);
+
+  const consent = vm.runInContext(
+    '({ action: "m24.test", approved: true })',
+    foreignContext
+  );
+  const result = api.requestAdaptation('m24.test', consent);
+  assert.equal(result.code, 'M24_ADAPTATION_CONSENT_REQUIRED');
+  assert.equal(result.changed, false);
 });

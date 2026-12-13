@@ -2,7 +2,7 @@
 
 ## Status
 
-**M24 v42 is a read-only, fail-closed assessment slice. Overall V7-5 remains HOLD / PARTIAL.** This PR is stacked on the latest V7-4 candidate branch commit `848ed895163972207e21ccb16acbd392fcc0f61a`. PR #79 remains OPEN / DRAFT / NOT MERGED; V7-5 was rebased onto that candidate without merging either PR.
+**M24 v43 is a read-only, fail-closed assessment slice. Overall V7-5 remains HOLD / PARTIAL.** This PR is stacked on the latest V7-4 candidate branch commit `848ed895163972207e21ccb16acbd392fcc0f61a`. PR #79 remains OPEN / DRAFT / NOT MERGED; V7-5 was rebased onto that candidate without merging either PR.
 
 ## Base synchronization
 
@@ -185,3 +185,11 @@ NO NOSE = `REVIEW_REQUIRED` · fail-closed · paid/provider OFF · no merge.
 - This closes the post-load replacement gap: M23 resolves Object.freeze and WeakSet.add dynamically inside catalog(null), so a captured M24 intrinsic alone does not make that dependency safe to call.
 - If either live descriptor is replaced or accessor-backed, M24 skips the catalog call and retains the explicit blocked-selection reason. No selection authority is lost because M23 catalog/selection remains unavailable on this candidate.
 - QA v60 covers post-load WeakSet.add and Object.freeze replacement; the pre-load WeakSet.add counter regression remains. Production M24 v42; 64 test declarations.
+
+
+## Canonical native Object.prototype method identity — M24 v43
+
+- Runtime descriptor matching now binds each native Object.prototype method/accessor to the canonical function name derived from its property key. The constructor is checked as `Object`; accessors are checked as `get __proto__` / `set __proto__`.
+- Matching native source/name/arity across two realms is insufficient if both prototypes have been changed to the same different native method and its configurable own `name` is forged (for example, `toString` replaced with `hasOwnProperty`). The intrinsic source prefix must also match the canonical property-derived name.
+- QA v61 adds a paired current/foreign-realm regression for this symmetric native-method swap and forged-name case; consent remains rejected and adaptation remains unavailable.
+- Production M24 v43; QA v61 (65 test declarations); assembler v99; dist v86.

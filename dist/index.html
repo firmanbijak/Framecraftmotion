@@ -4239,33 +4239,35 @@ function mountStyleStudioPersistenceQA(run) {
 
   // Cross-realm built-ins are distinct function objects, so compare their
   // native source/name/arity through the already trusted bootstrap dispatcher.
-  function nativePrototypeFunctionMatches(value, expected) {
-    if (typeof value !== 'function' || typeof expected !== 'function') return false;
+  function nativePrototypeFunctionMatches(value, expected, expectedFunctionName) {
+    if (typeof value !== 'function' || typeof expected !== 'function' ||
+        typeof expectedFunctionName !== 'string' || !expectedFunctionName) return false;
     try {
       const expectedName = getOwnPropertyDescriptor(expected, 'name');
       const expectedLength = getOwnPropertyDescriptor(expected, 'length');
       if (!expectedName || !hasOwn(expectedName, 'value') ||
           !expectedLength || !hasOwn(expectedLength, 'value')) return false;
-      const name = expectedName.value;
       const length = expectedLength.value;
-      if (typeof name !== 'string' || !name ||
+      if (expectedName.value !== expectedFunctionName ||
           typeof length !== 'number' || length < 0 || length > 64 || length % 1 !== 0) return false;
       const actualName = getOwnPropertyDescriptor(value, 'name');
       const actualLength = getOwnPropertyDescriptor(value, 'length');
       if (!actualName || !hasOwn(actualName, 'value') ||
           !actualLength || !hasOwn(actualLength, 'value') ||
-          actualName.value !== name || actualLength.value !== length) return false;
+          actualName.value !== expectedFunctionName || actualLength.value !== length) return false;
       const expectedSource = functionToString(expected);
       const actualSource = functionToString(value);
+      const nativePrefix = 'function ' + expectedFunctionName + '(';
       const nativeSuffix = ' { [native code] }';
       return actualSource === expectedSource &&
+        stringSlice(expectedSource, 0, nativePrefix.length) === nativePrefix &&
         stringSlice(expectedSource, -nativeSuffix.length) === nativeSuffix;
     } catch (_) {
       return false;
     }
   }
 
-  function nativePrototypeDescriptorMatches(actual, expected) {
+  function nativePrototypeDescriptorMatches(actual, expected, propertyName) {
     if (!actual || !expected ||
         actual.enumerable !== expected.enumerable ||
         actual.configurable !== expected.configurable) return false;
@@ -4276,19 +4278,20 @@ function mountStyleStudioPersistenceQA(run) {
     if (expectedData) {
       if (actual.writable !== expected.writable) return false;
       if (typeof expected.value === 'function') {
-        return nativePrototypeFunctionMatches(actual.value, expected.value);
+        const expectedFunctionName = propertyName === 'constructor' ? 'Object' : propertyName;
+        return nativePrototypeFunctionMatches(actual.value, expected.value, expectedFunctionName);
       }
       return actual.value === expected.value;
     }
 
     if (expected.get === undefined) {
       if (actual.get !== undefined) return false;
-    } else if (!nativePrototypeFunctionMatches(actual.get, expected.get)) {
+    } else if (!nativePrototypeFunctionMatches(actual.get, expected.get, 'get ' + propertyName)) {
       return false;
     }
     if (expected.set === undefined) {
       if (actual.set !== undefined) return false;
-    } else if (!nativePrototypeFunctionMatches(actual.set, expected.set)) {
+    } else if (!nativePrototypeFunctionMatches(actual.set, expected.set, 'set ' + propertyName)) {
       return false;
     }
     return true;
@@ -4318,7 +4321,7 @@ function mountStyleStudioPersistenceQA(run) {
       const name = sortedExpectedNames[index];
       const expected = getOwnPropertyDescriptor(nativeObjectPrototype, name);
       const actual = getOwnPropertyDescriptor(prototype, name);
-      if (!nativePrototypeDescriptorMatches(actual, expected)) return false;
+      if (!nativePrototypeDescriptorMatches(actual, expected, name)) return false;
     }
 
     const constructor = getOwnPropertyDescriptor(prototype, 'constructor');
@@ -5412,7 +5415,7 @@ function mountStyleStudioPersistenceQA(run) {
 
   function getState() {
     return freeze({
-      version: 42,
+      version: 43,
       status: 'READ_ONLY_FAIL_CLOSED',
       compatibility: 'unknown',
       selection: selectionAvailability(),
@@ -5454,7 +5457,7 @@ function mountStyleStudioPersistenceQA(run) {
   }
 
   const api = freezeObject({
-    version: 42,
+    version: 43,
     status: 'READ_ONLY_FAIL_CLOSED',
     assess,
     assessProject,
