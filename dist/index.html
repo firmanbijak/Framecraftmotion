@@ -3947,6 +3947,24 @@ function mountStyleStudioPersistenceQA(run) {
     );
   }
 
+  function isNativeObjectConstructor(value, prototype) {
+    if (typeof value !== 'function') return false;
+    try {
+      const source = Function.prototype.toString.call(value);
+      const name = Object.getOwnPropertyDescriptor(value, 'name');
+      const constructorPrototype = Object.getOwnPropertyDescriptor(value, 'prototype');
+      return /^function Object\b[^{}]*\{\s*\[native code\]\s*\}$/.test(source) &&
+        name && Object.hasOwn(name, 'value') && name.value === 'Object' &&
+        constructorPrototype && Object.hasOwn(constructorPrototype, 'value') &&
+        constructorPrototype.value === prototype &&
+        constructorPrototype.writable === false &&
+        constructorPrototype.enumerable === false &&
+        constructorPrototype.configurable === false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   function hasSpecificConsent(actionId, consent) {
     if (!consent || typeof consent !== 'object' || Array.isArray(consent)) return false;
     try {
@@ -3962,8 +3980,7 @@ function mountStyleStudioPersistenceQA(run) {
           actualNames.length === expectedNames.length &&
           actualNames.every((name, index) => name === expectedNames[index]) &&
           constructor && !constructor.enumerable && Object.hasOwn(constructor, 'value') &&
-          typeof constructor.value === 'function' && constructor.value.name === 'Object' &&
-          constructor.value.prototype === prototype;
+          isNativeObjectConstructor(constructor.value, prototype);
       }
       if (!plainPrototype) return false;
       const keys = Reflect.ownKeys(consent);
@@ -3997,7 +4014,7 @@ function mountStyleStudioPersistenceQA(run) {
 
   function getState() {
     return freeze({
-      version: 4,
+      version: 5,
       status: 'READ_ONLY_FAIL_CLOSED',
       compatibility: 'unknown',
       selection: selectionAvailability(),
@@ -4035,7 +4052,7 @@ function mountStyleStudioPersistenceQA(run) {
   }
 
   const api = Object.freeze({
-    version: 4,
+    version: 5,
     status: 'READ_ONLY_FAIL_CLOSED',
     assess,
     assessProject,

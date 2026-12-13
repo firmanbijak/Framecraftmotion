@@ -252,6 +252,42 @@ test('adaptation consent requires a plain enumerable data record and rejects acc
   assert.equal(api.requestAdaptation('adapt-arm-v1', nullPrototype).code, 'M24_ADAPTATION_UNAVAILABLE');
 });
 
+test('cross-realm consent requires the native Object intrinsic and rejects forged prototype lookalikes', () => {
+  const { api } = load();
+  const foreignConsent = vm.runInNewContext(
+    '({ action: "adapt-arm-v1", approved: true })'
+  );
+  const foreignResult = api.requestAdaptation('adapt-arm-v1', foreignConsent);
+  assert.equal(foreignResult.status, 'blocked');
+  assert.equal(foreignResult.code, 'M24_ADAPTATION_UNAVAILABLE');
+
+  const fakePrototype = Object.create(null);
+  for (const name of Object.getOwnPropertyNames(Object.prototype)) {
+    Object.defineProperty(
+      fakePrototype,
+      name,
+      Object.getOwnPropertyDescriptor(Object.prototype, name)
+    );
+  }
+  const FakeObject = function Object() {};
+  FakeObject.prototype = fakePrototype;
+  Object.defineProperty(FakeObject, 'prototype', { writable: false });
+  Object.defineProperty(fakePrototype, 'constructor', {
+    value: FakeObject,
+    enumerable: false,
+    writable: true,
+    configurable: true
+  });
+  const forgedConsent = Object.create(fakePrototype);
+  Object.defineProperties(forgedConsent, {
+    action: { value: 'adapt-arm-v1', enumerable: true },
+    approved: { value: true, enumerable: true }
+  });
+  const forgedResult = api.requestAdaptation('adapt-arm-v1', forgedConsent);
+  assert.equal(forgedResult.status, 'consent_required');
+  assert.equal(forgedResult.changed, false);
+});
+
 test('engine/runtime labels reject markup, control characters and executable URLs', () => {
   const { api } = load();
   const result = api.assess(JSON.stringify(reference()), 'livingtoon-classic@2', 'javascript:alert(1)');
@@ -263,9 +299,9 @@ test('engine/runtime labels reject markup, control characters and executable URL
 test('M24 state keeps NO NOSE REVIEW_REQUIRED and all unavailable boundaries explicit', () => {
   const { api } = load();
   const state = api.getState();
-  assert.equal(api.version, 4);
+  assert.equal(api.version, 5);
 
-  assert.equal(state.version, 4);
+  assert.equal(state.version, 5);
   assert.equal(state.status, 'READ_ONLY_FAIL_CLOSED');
   assert.equal(state.compatibility, 'unknown');
   assert.equal(state.selection.status, 'blocked');
