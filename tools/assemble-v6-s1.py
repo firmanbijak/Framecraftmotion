@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v92)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v93)."""
 import argparse
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
-# v92: reject pre-load Array helper substitution at the M22 trust boundary.
+# v93: admit implementation-defined native parameter lists for M22 intrinsic trust checks.
 # v91: snapshot M22 host validation, serialization, collection, and traversal intrinsics.
 # v90: correct bounded M22 descriptor sanitization and isolate its hostile-intrinsic fixture.
 # v89: remove mutable numeric/string/sort dispatch from bounded M22 descriptor inspection.
@@ -156,7 +156,7 @@ ORDER = (
     # SS1 foundation: append declarations in dependency order before closing script.
     ("js/project-model.js", 9209),
     ("js/storage.js", 12095),
-    ("js/character-preview.js", 70057),
+    ("js/character-preview.js", 72327),
     ("src/index.html", 130),
 )
 

@@ -5,7 +5,7 @@
 })(globalThis, function (root) {
   'use strict';
 
-  const VERSION = '1.41.0';
+  const VERSION = '1.42.0';
   const NativeObject = Object;
   const NativeArray = Array;
   const NativeString = String;
@@ -47,6 +47,57 @@
   function invoke(method, receiver, args) {
     return reflectApply(method, receiver, args);
   }
+  function nativeFunctionSourceMatches(source, expectedName) {
+    if (typeof source !== 'string' || source.length > 160) return false;
+    let index = 0;
+    const keyword = 'function';
+    for (let keywordIndex = 0; keywordIndex < keyword.length; keywordIndex++) {
+      if (source[index] !== keyword[keywordIndex]) return false;
+      index++;
+    }
+    if (source[index] !== ' ' && source[index] !== '\t' &&
+        source[index] !== '\r' && source[index] !== '\n') return false;
+    while (source[index] === ' ' || source[index] === '\t' ||
+           source[index] === '\r' || source[index] === '\n') index++;
+    for (let nameIndex = 0; nameIndex < expectedName.length; nameIndex++) {
+      if (source[index] !== expectedName[nameIndex]) return false;
+      index++;
+    }
+    if (source[index] !== '(') return false;
+    index++;
+    let parameterLength = 0;
+    while (index < source.length && source[index] !== ')') {
+      const character = source[index];
+      const identifierCharacter =
+        (character >= 'a' && character <= 'z') ||
+        (character >= 'A' && character <= 'Z') ||
+        (character >= '0' && character <= '9') ||
+        character === '_' || character === '$' || character === '.' ||
+        character === ',' || character === ' ' || character === '\t' ||
+        character === '\r' || character === '\n';
+      if (!identifierCharacter) return false;
+      index++;
+      if (++parameterLength > 64) return false;
+    }
+    if (source[index] !== ')') return false;
+    index++;
+    while (source[index] === ' ' || source[index] === '\t' ||
+           source[index] === '\r' || source[index] === '\n') index++;
+    if (source[index++] !== '{') return false;
+    while (source[index] === ' ' || source[index] === '\t' ||
+           source[index] === '\r' || source[index] === '\n') index++;
+    const marker = '[native code]';
+    for (let markerIndex = 0; markerIndex < marker.length; markerIndex++) {
+      if (source[index] !== marker[markerIndex]) return false;
+      index++;
+    }
+    while (source[index] === ' ' || source[index] === '\t' ||
+           source[index] === '\r' || source[index] === '\n') index++;
+    if (source[index++] !== '}') return false;
+    while (source[index] === ' ' || source[index] === '\t' ||
+           source[index] === '\r' || source[index] === '\n') index++;
+    return index === source.length;
+  }
   const arrayConstructorFacts = (function () {
     if (typeof NativeArray !== 'function') return null;
     try {
@@ -72,9 +123,9 @@
     }
   })();
   const arrayIsArrayReady = !!arrayConstructorFacts && !!arrayIsArrayFacts &&
-    arrayConstructorFacts.source === 'function Array() { [native code] }' &&
+    nativeFunctionSourceMatches(arrayConstructorFacts.source, 'Array') &&
     arrayConstructorFacts.name === 'Array' && arrayConstructorFacts.length === 1 &&
-    arrayIsArrayFacts.source === 'function isArray() { [native code] }' &&
+    nativeFunctionSourceMatches(arrayIsArrayFacts.source, 'isArray') &&
     arrayIsArrayFacts.name === 'isArray' && arrayIsArrayFacts.length === 1;
   const stringCharCodeAtDescriptor = (function () {
     try {
@@ -99,7 +150,7 @@
     }
   })();
   const stringCharCodeAtReady = !!stringCharCodeAtFacts &&
-    stringCharCodeAtFacts.source === 'function charCodeAt() { [native code] }' &&
+    nativeFunctionSourceMatches(stringCharCodeAtFacts.source, 'charCodeAt') &&
     stringCharCodeAtFacts.name === 'charCodeAt' &&
     stringCharCodeAtFacts.length === 1;
   // Snapshot collection and invocation primitives before external callbacks can run.
@@ -178,7 +229,6 @@
   function regexTest(pattern, value) {
     return invoke(regexpTestMethod, pattern, [value]);
   }
-  const nativeObjectConstructorSource = /^function Object\(\)\s*\{\s*\[native code\]\s*\}$/;
   const MAX_POSES = 4;
   const MAX_EXPRESSIONS = 6;
   const MAX_TILES = 24;
@@ -334,7 +384,7 @@
             !!constructorPrototype && hasOwn(constructorPrototype, 'value') &&
             constructorPrototype.value === prototype &&
             typeof constructorSource === 'string' &&
-            regexTest(nativeObjectConstructorSource, constructorSource);
+            nativeFunctionSourceMatches(constructorSource, 'Object');
         }
       }
       if (!plain) return rejected;

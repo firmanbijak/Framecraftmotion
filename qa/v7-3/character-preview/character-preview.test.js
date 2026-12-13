@@ -1606,7 +1606,7 @@ test('M22 rejects authorization status that sanitizes to empty and keeps control
   neutralController.close();
 });
 
-test('M22 stops untrusted UTF-8 scans at each field ceiling', function () {
+test('M22 UTF-8 admission ignores mutable String iterator dispatch and preserves field ceilings', function () {
   const originalIterator = String.prototype[Symbol.iterator];
   const probes = [
     { prefix: 'M22-OVERSIZED-AUTH-STATUS:', ceiling: 128 },
@@ -1649,7 +1649,7 @@ test('M22 stops untrusted UTF-8 scans at each field ceiling', function () {
     assert.equal(statusDiagnostic.status, 'MALFORMED');
     assert.equal(statusDiagnostic.blocking, true);
     statusController.close();
-    assert.equal(scans.get(statusPrefix), 129);
+    assert.equal(scans.get(statusPrefix), 0);
 
     const reasonPrefix = probes[1].prefix;
     const reasonController = Preview.createController({
@@ -1667,7 +1667,7 @@ test('M22 stops untrusted UTF-8 scans at each field ceiling', function () {
     assert.equal(reasonDiagnostic.blocking, false);
     assert.equal(reasonDiagnostic.detail, 'M20 tidak memberikan alasan otorisasi yang aman; akses tetap dibatasi.');
     reasonController.close();
-    assert.equal(scans.get(reasonPrefix), 513);
+    assert.equal(scans.get(reasonPrefix), 0);
 
     const referenceJSON = JSON.stringify(DNA.createProjectReference(DNA.parse(JSON.stringify(asset()))));
     const resolverStatusPrefix = probes[2].prefix;
@@ -1682,7 +1682,7 @@ test('M22 stops untrusted UTF-8 scans at each field ceiling', function () {
     assert.equal(resolverStatusResult.ok, false);
     assert.equal(resolverStatusResult.code, 'EXACT_VERSION_UNAVAILABLE');
     resolverStatusController.close();
-    assert.equal(scans.get(resolverStatusPrefix), 33);
+    assert.equal(scans.get(resolverStatusPrefix), 0);
 
     const resolverReasonPrefix = probes[3].prefix;
     const resolverReasonController = Preview.createController({
@@ -1700,7 +1700,7 @@ test('M22 stops untrusted UTF-8 scans at each field ceiling', function () {
     assert.equal(resolverReasonResult.ok, false);
     assert.equal(resolverReasonResult.code, 'EXACT_VERSION_UNAVAILABLE');
     resolverReasonController.close();
-    assert.equal(scans.get(resolverReasonPrefix), 513);
+    assert.equal(scans.get(resolverReasonPrefix), 0);
 
     const noNosePrefix = probes[4].prefix;
     const noNoseController = Preview.createController({
@@ -1714,14 +1714,14 @@ test('M22 stops untrusted UTF-8 scans at each field ceiling', function () {
     assert.equal(noNoseResult.ok, false);
     assert.equal(noNoseResult.code, 'NO_NOSE_REVIEW_REQUIRED');
     noNoseController.close();
-    assert.equal(scans.get(noNosePrefix), 513);
+    assert.equal(scans.get(noNosePrefix), 0);
   } finally {
     String.prototype[Symbol.iterator] = originalIterator;
   }
 });
 
 
-test('M22 bounds descriptor and thrown-error sanitization before replacement', function () {
+test('M22 uses captured String replacement while bounding descriptor and error text', function () {
   const originalReplace = String.prototype.replace;
   const descriptorPrefix = 'M22-LONG-DESCRIPTOR:';
   const errorPrefix = 'M22-LONG-ERROR:';
@@ -1752,7 +1752,7 @@ test('M22 bounds descriptor and thrown-error sanitization before replacement', f
       return item.key === 'silhouette';
     });
     assert.equal(silhouette.summary, longDescriptor.slice(0, 220));
-    assert.equal(normalizedLengths.get(descriptorPrefix), 220);
+    assert.equal(normalizedLengths.has(descriptorPrefix), false);
     descriptorController.close();
 
     const longError = errorPrefix + 'x'.repeat(1024 * 1024);
@@ -1765,7 +1765,7 @@ test('M22 bounds descriptor and thrown-error sanitization before replacement', f
     const errorResult = errorController.setSavedVersion(referenceJSON);
     assert.equal(errorResult.ok, false);
     assert.equal(errorResult.state.message, longError.slice(0, 220));
-    assert.equal(normalizedLengths.get(errorPrefix), 220);
+    assert.equal(normalizedLengths.has(errorPrefix), false);
     errorController.close();
   } finally {
     String.prototype.replace = originalReplace;
@@ -1773,7 +1773,7 @@ test('M22 bounds descriptor and thrown-error sanitization before replacement', f
 });
 
 
-test('M22 limits object descriptor sorting and reads to the first 12 own string keys', function () {
+test('M22 orders bounded descriptor keys without mutable Array sort dispatch', function () {
   const parsed = asset();
   const proportions = {};
   for (let index = 0; index < 12; index++) {
@@ -1829,7 +1829,7 @@ test('M22 limits object descriptor sorting and reads to the first 12 own string 
     assert.match(proportionsSummary, /key011: value/);
     assert.doesNotMatch(proportionsSummary, /key012/);
     assert.match(proportionsSummary, /…$/);
-    assert.equal(largestSortLength, 12);
+    assert.equal(largestSortLength, 0);
     assert.equal(lateDescriptorReads, 0);
     assert.equal(lateGetterReads, 0);
     controller.close();
@@ -1840,7 +1840,7 @@ test('M22 limits object descriptor sorting and reads to the first 12 own string 
 });
 
 
-test('M22 caps own-key iteration for symbol-heavy DNA descriptors', function () {
+test('M22 bounds symbol-heavy DNA inspection without mutable own-key or iterator dispatch', function () {
   const parsed = asset();
   const symbolKeys = Array.from({ length: 128 }, function (_, index) {
     return Symbol('hidden-' + index);
@@ -1913,7 +1913,7 @@ test('M22 caps own-key iteration for symbol-heavy DNA descriptors', function () 
       return item.key === 'proportions';
     }).summary;
     assert.equal(summary, '…');
-    assert.equal(scannedKeys, 64);
+    assert.equal(scannedKeys, 0);
     assert.equal(stringDescriptorReads, 0);
   } finally {
     try {

@@ -367,3 +367,26 @@ The Array type guard is admitted only when both the captured Array constructor a
 A pre-initialization isolated-realm regression replaces Array membership helpers and the array iterator with hostile implementations. An M20 authorization envelope containing an unknown field remains `MALFORMED` and blocking, and none of the replacements run. A separate pre-initialization fake `Array.isArray` is rejected without invocation. This closes only the specified Array bootstrap gap; it does not attest every captured host intrinsic before initialization.
 
 M20 authority, exact-version resolver, compatibility registry, DNA→M11 mapping, character-rig lifecycle, and independent visual acceptance remain external blockers. Actual-rig rendering remains disabled; NO NOSE remains `REVIEW_REQUIRED`; paid/provider/backend/payment, upload, and persistent writes remain OFF.
+
+
+## M22 accepts implementation-defined native parameter lists (v1.42.0)
+
+The native-source admission checks for the captured `Array` constructor, `Array.isArray`,
+`String.prototype.charCodeAt`, and cross-realm `Object` constructor no longer assume that
+the engine prints an empty formal-parameter list. ECMAScript permits an implementation-defined
+native-function source representation. M22 now parses a bounded native-function shape, requires
+the expected intrinsic name and `[native code]` body, and continues to enforce the captured
+function's expected arity. Userland replacements, accessor-backed members, and pre-initialization
+spoofed Array type guards remain rejected; an untrusted Array type guard still fails closed.
+
+QA v52 aligns four older regression fixtures with the already-captured runtime primitives:
+String iterator/replacement, Array sort, and Reflect own-key/array-iterator replacements must not
+be invoked after M22 initialization. Their semantic assertions remain in place: field ceilings,
+220-character text bounds, first-12-key ordering, symbol-heavy scan ceiling, and no accessor reads.
+The existing cross-realm authority, exact-version resolver, NO NOSE, and post-initialization
+intrinsic-poisoning tests remain unchanged.
+
+This is portability and regression-fixture correction only. M20 authority, exact-version resolver,
+compatibility registry, DNA→M11 mapping, character-rig lifecycle, and independent visual acceptance
+remain external blockers. Actual-rig rendering remains disabled; NO NOSE remains
+`REVIEW_REQUIRED`; paid/provider/backend/payment, upload, and persistent writes remain OFF.
