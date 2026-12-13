@@ -138,7 +138,7 @@ function inspectModuleApis(root) {
     }
     const exportSource = source.slice(markers[markers.length - 1].index);
     const missing = required.filter(name =>
-      !new RegExp('\\\\b' + name + '\\\\s*(?=:|,|\\\\()').test(exportSource)
+      !new RegExp('\\b' + name + '\\s*(?=:|,|\\()').test(exportSource)
     );
     return Object.freeze({
       id: module.id,
