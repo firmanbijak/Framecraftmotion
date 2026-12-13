@@ -202,3 +202,10 @@ The cap applies after ECMAScript `Reflect.ownKeys` has returned its key array; i
 ## M22 v1.20.0 QA fixture isolation
 
 The 12-key and 64-own-key descriptor regressions serialize a separate canonical DNA fixture while returning the hostile nested descriptor only from the controlled test parser. This keeps JSON serialization and M20 schema/NO NOSE validation from traversing the synthetic accessor or proxy before M22's own read-only inspector runs. The assertions therefore isolate M22's bounded descriptor walk; production M20 validation and runtime behavior are unchanged.
+
+
+## M22 cross-realm authorization prototype validation (v1.21.0)
+
+M20 authorization envelopes may be ordinary objects from another JavaScript realm, so their prototype is accepted only when its own constructor is the genuine native `Object` constructor for that exact prototype. A custom null-rooted prototype cannot authorize merely by supplying a function named `Object`; constructor identity, prototype identity, and native-function source are checked without invoking getters. Same-realm plain objects and genuine cross-realm plain objects remain supported; malformed/custom-prototype envelopes fail closed.
+
+This is response-shape validation only. It does not grant M20 authority, create a trusted candidate handoff, enable actual-rig rendering, or change NO NOSE `REVIEW_REQUIRED`. Actual-rig acceptance remains HOLD; paid/provider/backend/payment remain OFF.

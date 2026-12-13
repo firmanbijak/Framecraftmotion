@@ -5,7 +5,9 @@
 })(globalThis, function (root) {
   'use strict';
 
-  const VERSION = '1.20.0';
+  const VERSION = '1.21.0';
+  const functionToString = Function.prototype.toString;
+  const nativeObjectConstructorSource = /^function Object\(\)\s*\{\s*\[native code\]\s*\}$/;
   const MAX_POSES = 4;
   const MAX_EXPRESSIONS = 6;
   const MAX_TILES = 24;
@@ -120,8 +122,18 @@
         if (constructor && Object.hasOwn(constructor, 'value') &&
             typeof constructor.value === 'function') {
           const constructorName = Object.getOwnPropertyDescriptor(constructor.value, 'name');
+          const constructorPrototype = Object.getOwnPropertyDescriptor(constructor.value, 'prototype');
+          let constructorSource = '';
+          try {
+            constructorSource = functionToString.call(constructor.value);
+          } catch (_) {}
+          // Accept genuine cross-realm Object prototypes, not spoofed custom prototypes.
           plain = !!constructorName && Object.hasOwn(constructorName, 'value') &&
-            constructorName.value === 'Object';
+            constructorName.value === 'Object' &&
+            !!constructorPrototype && Object.hasOwn(constructorPrototype, 'value') &&
+            constructorPrototype.value === prototype &&
+            typeof constructorSource === 'string' &&
+            nativeObjectConstructorSource.test(constructorSource);
         }
       }
       if (!plain) return rejected;

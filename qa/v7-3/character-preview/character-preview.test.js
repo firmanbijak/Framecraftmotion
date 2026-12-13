@@ -98,6 +98,35 @@ test('M22 accepts cross-realm plain-data M20 authorization for read and use', fu
   controller.close();
 });
 
+test('M22 rejects custom-prototype authorization envelopes that spoof the Object constructor', function () {
+  const fakeObjectConstructor = function Object() {};
+  const fakePrototype = globalThis.Object.create(null);
+  globalThis.Object.defineProperty(fakePrototype, 'constructor', {
+    value: fakeObjectConstructor,
+    enumerable: false,
+    writable: true,
+    configurable: true
+  });
+  fakeObjectConstructor.prototype = fakePrototype;
+  const decision = globalThis.Object.create(fakePrototype);
+  globalThis.Object.defineProperties(decision, {
+    allowed: { value: true, enumerable: true, configurable: true },
+    status: { value: 'AUTHORIZED', enumerable: true, configurable: true },
+    reason: { value: 'Forged custom prototype must not authorize.', enumerable: true, configurable: true }
+  });
+  const model = globalThis.Object.assign({}, DNA, {
+    authorize: function () { return decision; }
+  });
+  const controller = Preview.createController({ model: model });
+  const result = controller.setCandidate(candidate());
+  const diagnostic = result.state.readiness.diagnostics.find(function (item) {
+    return item.label === 'M20 read/use authority';
+  });
+  assert.equal(diagnostic.status, 'MALFORMED');
+  assert.equal(diagnostic.blocking, true);
+  controller.close();
+});
+
 test('M22 rejects accessor and proxy M20 authorization responses without reading them', function () {
   let accessorReads = 0;
   const accessorDecision = { status: 'AUTHORIZED', reason: 'Unsafe accessor fixture.' };
