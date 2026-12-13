@@ -3441,6 +3441,7 @@ function mountStyleStudioPersistenceQA(run) {
   const M20_AVAILABLE = M20_FORMAT === 'framecraft.character' &&
     typeof M20_PARSE === 'function' && typeof M20_SERIALIZE === 'function' &&
     typeof M20_AUTHORIZE === 'function' && typeof M20_NO_NOSE_STATUS === 'function';
+  // M25 v73: require native function source names to match own intrinsic names; reject Proxy wrappers.
   // M25 v72: recognize native built-in getter function-name grammar across browser engines.
   // M25 v71: recognize the standard accessor source grammar used by browser-native Web Crypto getters.
   // M25 v70: accept verified Node platform implementations without weakening browser native checks.
@@ -3556,7 +3557,12 @@ function mountStyleStudioPersistenceQA(run) {
       // and the captured intrinsic Function#toString still reject userland/Proxy lookalikes.
       return regexTest(/^(?:function get subtle|get subtle)\(\)\s*\{\s*\[native code\]\s*\}$/, source);
     }
-    return regexTest(/^function\b[\s\S]*\{\s*\[native code\]\s*\}$/, source);
+    // A Proxy around a native function forwards own name/length/prototype descriptors,
+    // but Function#toString returns an anonymous native wrapper. Require the source's
+    // declared name to match the pinned own name so descriptor forwarding cannot pass.
+    const nativePrefix = 'function ' + expectedName + '(';
+    return startsWithText(source, nativePrefix) &&
+      regexTest(/^function\b[\s\S]*\{\s*\[native code\]\s*\}$/, source);
   }
   // Node exposes its genuine Web Crypto classes and methods as platform-owned JavaScript
   // implementations, whereas browsers commonly expose native-code source strings. Accept
