@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v96)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v97)."""
 import argparse
 from pathlib import Path
 
@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # v92: pin exact-key package schema enumeration at module initialization.
 # v93: pin Reflect invocation and own-key enumeration across M25 runtime paths.
 # v96: pin String/RegExp validation and indexed UTF-8/diagnostic scans in M25.
+# v97: capture wrapper-local Object descriptors before resolving the global M20 contract.
 # v95: pin Object validation/reflection intrinsics and remove mutable array dispatch from M25.
 # v94: require platform-branded Web Crypto accessors and digest methods.
 # v86: verify UTF-8 encoder byte content before parsing or integrity hashing.
@@ -149,7 +150,7 @@ ORDER = (
     # SS1 foundation: append declarations in dependency order before closing script.
     ("js/project-model.js", 9209),
     ("js/storage.js", 12095),
-    ("js/character-portability.js", 37343),
+    ("js/character-portability.js", 37703),
     ("src/index.html", 130),
 )
 
