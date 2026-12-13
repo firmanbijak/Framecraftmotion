@@ -1161,9 +1161,9 @@ function inspectWorkflow(root = ROOT) {
   if (!/timeout-minutes:\s*5\b/.test(configSource)) {
     errors.push('Workflow job must have a five-minute timeout.');
   }
-  if (!configSource.includes('github.event.pull_request.number') ||
-      !configSource.includes('cancel-in-progress: true')) {
-    errors.push('Workflow concurrency must be scoped to the PR and cancel superseded runs.');
+  if (!concurrencyBlock.includes('  group: v7-7-preflight-${{ github.event.pull_request.number }}') ||
+      !concurrencyBlock.includes('  cancel-in-progress: true')) {
+    errors.push('Workflow concurrency must use the reviewed PR-scoped group and cancel superseded runs.');
   }
   if (!source.includes('git diff --check "${{ github.event.pull_request.base.sha }}...HEAD"')) {
     errors.push('Workflow must check the exact PR diff for whitespace errors.');
