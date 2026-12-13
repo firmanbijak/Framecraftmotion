@@ -1720,6 +1720,40 @@ test('V72-54 mounted teardown disposes input admission state and releases listen
 });
 
 
+
+test('V72-56 unsupported insertion inputTypes fail closed even when event data is present', () => {
+  const { app, elements } = mounted();
+  const control = elements.descriptionInput;
+  assert.equal(admitValue(control, 'Admitted description.'), true);
+
+  for (const inputType of ['insertMystery', '']) {
+    const before = control.dispatch('beforeinput', {
+      inputType,
+      data: 'untrusted replacement',
+      cancelable: true
+    });
+    assert.equal(before.defaultPrevented, true, inputType + ' must be rejected before payload inspection');
+
+    control.value = 'Admitted description.untrusted replacement';
+    control.dispatch('input', { inputType, cancelable: false });
+    assert.equal(control.value, 'Admitted description.');
+    assert.equal(app.getState().description, 'Admitted description.');
+  }
+
+  const replacement = control.dispatch('beforeinput', {
+    inputType: 'insertReplacementText',
+    data: ' corrected'
+  });
+  assert.equal(replacement.defaultPrevented, false, 'explicitly supported replacement text remains available');
+  control.value = 'Admitted description. corrected';
+  control.selectionStart = control.value.length;
+  control.selectionEnd = control.value.length;
+  control.dispatch('input', { inputType: 'insertReplacementText' });
+  assert.equal(app.getState().description, 'Admitted description. corrected');
+
+  app.destroy();
+});
+
 test('V72-55 hostile clipboard and DataTransfer inspection fails closed', () => {
   const { app, elements } = mounted();
   const control = elements.descriptionInput;
