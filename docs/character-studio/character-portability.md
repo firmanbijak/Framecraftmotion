@@ -299,3 +299,11 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - These code points become separators so they cannot silently join, split or visually disguise words in a denial or review reason. Variation selectors are deliberately preserved to avoid changing visible emoji/text presentation.
 - Regression coverage verifies readable authorization text remains DENIED, controls-only NO NOSE reasons fail closed, and readable NO NOSE reasons remain REVIEW_REQUIRED with no writes.
 - This is display-diagnostic hardening only. It grants no owner/license authority and enables no export, import commit, dependency resolution, persistence or lifecycle writes. NO NOSE remains REVIEW_REQUIRED.
+
+
+## M25 v39 invisible filler and historic format-control sanitization
+
+- Bounded M20 authorization and NO NOSE diagnostics now neutralize additional invisible fillers and historical format controls: Hangul fillers, Khmer invisible vowels, Mongolian free variation selectors, shorthand-format controls, musical-format controls and the remaining Unicode tag-block range.
+- These characters become separators before diagnostic display; standardized variation selectors used for visible emoji/text presentation remain preserved.
+- Regression coverage verifies authorization remains DENIED, controls-only NO NOSE reasons are rejected, readable NO NOSE reasons remain REVIEW_REQUIRED, and no writes occur.
+- This is diagnostic hardening only. It does not establish owner/license authority or enable package export, import commit, dependency resolution, persistence or lifecycle writes. NO NOSE remains REVIEW_REQUIRED.
