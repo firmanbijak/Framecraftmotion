@@ -1,12 +1,31 @@
 'use strict';
-// M25 QA v60: post-init RegExp/String intrinsic poisoning regression.
+// M25 QA v61: trusted Node Web Crypto data fixture and package error-token alignment.
 // M25 QA v59: post-init reflection and collection intrinsic poisoning regressions.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createHash, webcrypto } = require('node:crypto');
 const fs = require('node:fs');
 const vm = require('node:vm');
-if (!globalThis.crypto) globalThis.crypto = webcrypto;
+// Node 20 exposes globalThis.crypto as an own accessor. M25 intentionally rejects
+// own accessors without invoking them, so the QA host supplies the trusted node:crypto
+// Web Crypto object through an explicit data property before loading the module.
+const cryptoDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'crypto');
+if (!cryptoDescriptor || !Object.hasOwn(cryptoDescriptor, 'value') || cryptoDescriptor.value !== webcrypto) {
+  if (cryptoDescriptor && !cryptoDescriptor.configurable) {
+    throw new Error('Node global crypto cannot be normalized to the trusted QA data fixture.');
+  }
+  Object.defineProperty(globalThis, 'crypto', {
+    configurable: true,
+    enumerable: cryptoDescriptor ? cryptoDescriptor.enumerable : true,
+    writable: true,
+    value: webcrypto
+  });
+}
+const trustedCryptoDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'crypto');
+if (!trustedCryptoDescriptor || !Object.hasOwn(trustedCryptoDescriptor, 'value') ||
+    trustedCryptoDescriptor.value !== webcrypto) {
+  throw new Error('Trusted Node Web Crypto data fixture was not installed.');
+}
 const dna = require('../../../js/character-model.js');
 const portability = require('../../../js/character-portability.js');
 const portabilitySource = fs.readFileSync(require.resolve('../../../js/character-portability.js'), 'utf8');
@@ -1675,7 +1694,7 @@ test('pins package exact-key enumeration against later Object.keys replacement',
 
   assert.equal(forgedEnumerationCalls, 0);
   assert.equal(result.status, 'REJECTED');
-  assert.equal(result.code, 'PACKAGE_ENVELOPE_INVALID');
+  assert.equal(result.code, 'PACKAGE_FIELDS_INVALID');
   assert.equal(result.writesPerformed, false);
 });
 
