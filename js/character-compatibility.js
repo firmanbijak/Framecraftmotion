@@ -439,6 +439,34 @@
     return value;
   }
 
+  const MAX_PLAIN_OBJECT_PROTOTYPE_KEYS = 64;
+
+  // Cross-realm ordinary objects are accepted only when their prototype shape
+  // matches this realm's native Object.prototype. Bound both lists before the
+  // insertion sort so polluted/hostile prototypes cannot trigger quadratic work.
+  function matchesNativeObjectPrototype(prototype) {
+    if (prototype === nativeObjectPrototype || prototype === null) return true;
+    if (!nativeObjectPrototype || !prototype || typeof prototype !== 'object') return false;
+    if (getPrototypeOf(prototype) !== null) return false;
+    if (getOwnPropertySymbols(prototype).length !== 0) return false;
+
+    const expectedNames = getOwnPropertyNames(nativeObjectPrototype);
+    if (expectedNames.length > MAX_PLAIN_OBJECT_PROTOTYPE_KEYS) return false;
+    const actualNames = getOwnPropertyNames(prototype);
+    if (actualNames.length > MAX_PLAIN_OBJECT_PROTOTYPE_KEYS ||
+        actualNames.length !== expectedNames.length) return false;
+
+    const sortedActualNames = arraySort(actualNames);
+    const sortedExpectedNames = arraySort(expectedNames);
+    if (!arrayEvery(sortedActualNames, (name, index) => name === sortedExpectedNames[index])) {
+      return false;
+    }
+
+    const constructor = getOwnPropertyDescriptor(prototype, 'constructor');
+    return !!(constructor && !constructor.enumerable && hasOwn(constructor, 'value') &&
+      isNativeObjectConstructor(constructor.value, prototype));
+  }
+
   function arrayPush(value, item) {
     const index = value.length;
     defineProperty(value, stringFrom(index), {
@@ -1094,21 +1122,7 @@
         return { ok: true, value: copy };
       }
 
-      const prototype = getPrototypeOf(value);
-      let plain = prototype === nativeObjectPrototype || prototype === null;
-      if (!plain && nativeObjectPrototype && prototype && typeof prototype === 'object') {
-        const parent = getPrototypeOf(prototype);
-        const actualNames = arraySort(getOwnPropertyNames(prototype));
-        const expectedNames = arraySort(getOwnPropertyNames(nativeObjectPrototype));
-        const constructor = getOwnPropertyDescriptor(prototype, 'constructor');
-        plain = parent === null &&
-          getOwnPropertySymbols(prototype).length === 0 &&
-          actualNames.length === expectedNames.length &&
-          arrayEvery(actualNames, (name, index) => name === expectedNames[index]) &&
-          constructor && !constructor.enumerable && hasOwn(constructor, 'value') &&
-          isNativeObjectConstructor(constructor.value, prototype);
-      }
-      if (!plain) return { ok: false };
+      if (!matchesNativeObjectPrototype(getPrototypeOf(value))) return { ok: false };
 
       const keys = reflectOwnKeys(value);
       if (keys.length > 128 || arraySome(keys, key => typeof key !== 'string')) {
@@ -1467,21 +1481,7 @@
     if (!consent || typeof consent !== 'object') return false;
     try {
       if (isArray(consent)) return false;
-      const prototype = getPrototypeOf(consent);
-      let plainPrototype = prototype === nativeObjectPrototype || prototype === null;
-      if (!plainPrototype && nativeObjectPrototype && prototype && typeof prototype === 'object') {
-        const parent = getPrototypeOf(prototype);
-        const actualNames = arraySort(getOwnPropertyNames(prototype));
-        const expectedNames = arraySort(getOwnPropertyNames(nativeObjectPrototype));
-        const constructor = getOwnPropertyDescriptor(prototype, 'constructor');
-        plainPrototype = parent === null &&
-          getOwnPropertySymbols(prototype).length === 0 &&
-          actualNames.length === expectedNames.length &&
-          arrayEvery(actualNames, (name, index) => name === expectedNames[index]) &&
-          constructor && !constructor.enumerable && hasOwn(constructor, 'value') &&
-          isNativeObjectConstructor(constructor.value, prototype);
-      }
-      if (!plainPrototype) return false;
+      if (!matchesNativeObjectPrototype(getPrototypeOf(consent))) return false;
       const keys = reflectOwnKeys(consent);
       if (keys.length !== 2 || arraySome(keys, key => typeof key !== 'string')) return false;
       const action = getOwnPropertyDescriptor(consent, 'action');
@@ -1513,7 +1513,7 @@
 
   function getState() {
     return freeze({
-      version: 35,
+      version: 36,
       status: 'READ_ONLY_FAIL_CLOSED',
       compatibility: 'unknown',
       selection: selectionAvailability(),
@@ -1555,7 +1555,7 @@
   }
 
   const api = freezeObject({
-    version: 35,
+    version: 36,
     status: 'READ_ONLY_FAIL_CLOSED',
     assess,
     assessProject,

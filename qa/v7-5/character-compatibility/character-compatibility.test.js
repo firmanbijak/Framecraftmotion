@@ -1,6 +1,6 @@
 'use strict';
 
-// QA v52 — same-name validator spoofing, native Proxy rejection and VM counter isolation.
+// QA v53 — bounded cross-realm Object.prototype validation; prior spoof/Proxy cases retained.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -413,9 +413,9 @@ test('engine/runtime labels reject markup, control characters and executable URL
 test('M24 state keeps NO NOSE REVIEW_REQUIRED and all unavailable boundaries explicit', () => {
   const { api } = load();
   const state = api.getState();
-  assert.equal(api.version, 35);
+  assert.equal(api.version, 36);
 
-  assert.equal(state.version, 35);
+  assert.equal(state.version, 36);
   assert.equal(state.status, 'READ_ONLY_FAIL_CLOSED');
   assert.equal(state.compatibility, 'unknown');
   assert.equal(state.selection.status, 'blocked');
@@ -779,7 +779,7 @@ test('M24 reads global M20/M23 dependencies as own data values and publishes wit
   assert.equal(libraryGetterCalls, 0);
   assert.equal(publicationSetterCalls, 0);
   assert.equal(typeof published.value, 'object');
-  assert.equal(published.value.version, 35);
+  assert.equal(published.value.version, 36);
   assert.equal(published.value.getState().selection.status, 'blocked');
 });
 
@@ -2210,3 +2210,45 @@ test('M24 rejects Proxy-wrapped native validators before invoking their apply tr
   }
 });
 
+
+
+
+test('M24 bounds cross-realm Object.prototype shape validation before sorting', () => {
+  const { api, context } = load();
+  const addPrototypeNoise = `
+    for (let index = 0; index < 96; index++) {
+      Object.defineProperty(Object.prototype, 'm24PrototypeNoise' + index, {
+        configurable: true,
+        enumerable: false,
+        writable: true,
+        value: index
+      });
+    }
+  `;
+  vm.runInContext(addPrototypeNoise, context);
+
+  const foreignContext = vm.createContext({});
+  vm.runInContext(addPrototypeNoise, foreignContext);
+  const consent = vm.runInContext(`
+    (() => {
+      const value = Object.create(Object.prototype);
+      Object.defineProperty(value, 'action', {
+        configurable: true,
+        enumerable: true,
+        writable: true,
+        value: 'm24.test'
+      });
+      Object.defineProperty(value, 'approved', {
+        configurable: true,
+        enumerable: true,
+        writable: true,
+        value: true
+      });
+      return value;
+    })()
+  `, foreignContext);
+
+  const result = api.requestAdaptation('m24.test', consent);
+  assert.equal(result.code, 'M24_ADAPTATION_CONSENT_REQUIRED');
+  assert.equal(result.changed, false);
+});

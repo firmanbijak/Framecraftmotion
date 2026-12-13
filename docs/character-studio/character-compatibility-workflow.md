@@ -2,7 +2,7 @@
 
 ## Status
 
-**M24 v35 is a read-only, fail-closed assessment slice. Overall V7-5 remains HOLD / PARTIAL.** This PR is stacked on the latest V7-4 candidate branch commit `848ed895163972207e21ccb16acbd392fcc0f61a`. PR #79 remains OPEN / DRAFT / NOT MERGED; V7-5 was rebased onto that candidate without merging either PR.
+**M24 v36 is a read-only, fail-closed assessment slice. Overall V7-5 remains HOLD / PARTIAL.** This PR is stacked on the latest V7-4 candidate branch commit `848ed895163972207e21ccb16acbd392fcc0f61a`. PR #79 remains OPEN / DRAFT / NOT MERGED; V7-5 was rebased onto that candidate without merging either PR.
 
 ## Base synchronization
 
@@ -125,3 +125,12 @@ NO NOSE = `REVIEW_REQUIRED` · fail-closed · paid/provider OFF · no merge.
 
 - Corrected the pre-load native-helper replacement regression to read its invocation counter directly from the host-held VM context object. The test now asserts zero calls immediately after module load and again after assessment, avoiding a second VM evaluation merely to read the counter.
 - The trimEnd regression uses the same host-side counter observation. Runtime M24 remains v35; the test count remains 58. No production source, assembler, distribution or acceptance boundary changed.
+
+
+
+## Bounded cross-realm prototype validation — M24 v36
+
+- Consolidates cross-realm ordinary-object prototype checks into one shared predicate used by M20 snapshot inspection and action-specific consent validation.
+- Caps both the current and foreign `Object.prototype` own-property name lists at 64 before insertion sorting. Oversized or polluted prototype shapes fail closed; small canonical cross-realm records and null-prototype records remain supported.
+- Adds QA v53 coverage using matching cross-realm prototype shapes with 96 extra own names. The record is rejected before the quadratic sort path; the existing valid small cross-realm consent regression remains.
+- Source v36; QA v53 (59 test declarations); assembler v92; dist v79. The exact M24 source remains embedded once.

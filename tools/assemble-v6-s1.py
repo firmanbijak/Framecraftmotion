@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v91)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v92)."""
 import argparse
 from pathlib import Path
 
@@ -29,6 +29,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # v89: M24 admits native Map/Set/WeakSet constructors and methods; WeakSet failure uses local freeze tracking.
 # v90: M24 admits native Object.keys/Reflect.ownKeys; untrusted Object.keys falls back to one native own-key snapshot.
 # v91: M24 admits captured native validation intrinsics and uses bounded local Array helper loops.
+# v92: bound cross-realm Object.prototype name lists before sorting.
 # v79: dispatch M02 lifecycle hooks via Reflect.apply without reading host-function apply accessors.
 # v75: revalidate complete canonical M20 character-reference and style-pair envelopes.
 # v70: reject invisible/bidirectional display controls in diagnostics and engine labels.
@@ -151,7 +152,7 @@ ORDER = (
     ("js/project-model.js", 9209),
     ("js/storage.js", 12095),
     ("js/character-library.js", 23844),
-    ("js/character-compatibility.js", 65597),
+    ("js/character-compatibility.js", 65306),
     ("src/index.html", 130),
 )
 
