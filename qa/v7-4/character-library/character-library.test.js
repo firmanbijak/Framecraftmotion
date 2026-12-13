@@ -1374,3 +1374,39 @@ test('dialog close descriptor trap is contained and fallback restores opener foc
   assert.equal(fixture.dialog.attributes.open, undefined);
   assert.equal(fixture.opener.focused, true);
 });
+
+
+// M23 v22 — unsafe external container append methods must be rejected before UI creation.
+test('mount preflights external container append methods without invoking accessors', () => {
+  for (const targetName of ['navSummary', 'head', 'body']) {
+    let getterCalls = 0;
+    let created = 0;
+    const navSummary = { children: [], append(...nodes) { this.children.push(...nodes); } };
+    const head = { children: [], append(...nodes) { this.children.push(...nodes); } };
+    const body = { children: [], append(...nodes) { this.children.push(...nodes); } };
+    const target = targetName === 'navSummary' ? navSummary : targetName === 'head' ? head : body;
+    Object.defineProperty(target, 'append', {
+      configurable: true,
+      get() {
+        getterCalls++;
+        return function (...nodes) { this.children.push(...nodes); };
+      }
+    });
+    const document = {
+      readyState: 'complete',
+      head,
+      body,
+      createElement() { created++; return {}; },
+      querySelector(selector) { return selector === '.nav-summary' ? navSummary : null; },
+      getElementById() { return null; }
+    };
+    const library = load(fakeModel(), undefined, document);
+    assert.ok(library);
+    assert.equal(library.mount(), false, targetName);
+    assert.equal(getterCalls, 0, targetName);
+    assert.equal(created, 0, targetName);
+    assert.equal(navSummary.children.length, 0, targetName);
+    assert.equal(head.children.length, 0, targetName);
+    assert.equal(body.children.length, 0, targetName);
+  }
+});

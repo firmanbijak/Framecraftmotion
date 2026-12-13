@@ -1,4 +1,4 @@
-// M23 v21: contain hostile Proxy traps during descriptor-safe host method lookup.
+// M23 v22: contain hostile Proxy traps during descriptor-safe host method lookup.
 (function (root, factory) {
   let model = null;
   try {
@@ -513,6 +513,25 @@
       return false;
     }
 
+    // Preflight all external insertion points before creating or attaching any UI.
+    // Accessor-backed append methods are never invoked; an unsafe host container
+    // leaves the document, navigation summary, and Library mount untouched.
+    let headNode;
+    let bodyNode;
+    let appendHead;
+    let appendBody;
+    let appendNavSummary;
+    try {
+      headNode = doc.head;
+      bodyNode = doc.body;
+      appendHead = safeDataMethod(headNode, 'append');
+      appendBody = safeDataMethod(bodyNode, 'append');
+      appendNavSummary = safeDataMethod(navSummary, 'append');
+      if (!appendHead || !appendBody || !appendNavSummary) return false;
+    } catch (_) {
+      return false;
+    }
+
     let style;
     try {
       // Preflight the factory before the first host DOM mutation.
@@ -535,14 +554,14 @@
       '.fc-library-state{padding:14px;border:1px dashed #485064;border-radius:10px;color:#c3cad8;font-size:13px}' +
       '.fc-library-dialog button{min-height:36px}' +
       '@media(max-width:600px){.fc-library-shell{padding:14px}.fc-library-head{align-items:flex-start}}';
-    doc.head.append(style);
+    Reflect.apply(appendHead, headNode, [style]);
 
     const opener = element(doc, 'button', 'small full', 'Character Library');
     opener.type = 'button';
     opener.id = 'fcCharacterLibraryOpen';
     opener.setAttribute('aria-haspopup', 'dialog');
     opener.setAttribute('aria-controls', 'fcCharacterLibraryDialog');
-    navSummary.append(opener);
+    Reflect.apply(appendNavSummary, navSummary, [opener]);
 
     const dialog = element(doc, 'dialog', 'fc-library-dialog');
     dialog.id = 'fcCharacterLibraryDialog';
@@ -615,7 +634,7 @@
       'Kategori/tag, status arsip, dependency, dan kompatibilitas tidak tersedia pada kontrak ini. License hanya metadata, bukan bukti hak. Preview M22 belum tersedia. NO NOSE tetap REVIEW_REQUIRED; seleksi dinonaktifkan dan verifikasi visual/rig belum tersedia pada kontrak ini.');
     shell.append(head, tabs, searchWrap, metadataNote, status, list);
     dialog.append(shell);
-    doc.body.append(dialog);
+    Reflect.apply(appendBody, bodyNode, [dialog]);
     dialog.addEventListener('close', () => {
       try {
         const focusOpener = safeDataMethod(opener, 'focus');
@@ -731,7 +750,7 @@
   }
 
   const api = Object.freeze({
-    version: 21,
+    version: 22,
     status: 'READ_ONLY_FAIL_CLOSED',
     sourceClasses: SOURCE_CLASSES,
     catalog,
