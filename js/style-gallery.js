@@ -538,7 +538,8 @@ if(window.FramecraftMediaIntake&&typeof window.FramecraftMediaIntake.mount==='fu
 }
 
 // SS7 — JSON portability preflight. No account persistence or localStorage fallback.
-const ss7Model = createStyleStudioModel({patterns:[]});
+let ss7Model=null;
+function ss7GetModel(){if(!ss7Model)ss7Model=createStyleStudioModel({patterns:[]});return ss7Model;}
 let ss7ImportEpoch = 0;
 const ss7Panel = document.createElement('section');
 ss7Panel.className = 'section panel ss7-panel';
@@ -560,11 +561,11 @@ function ss7UpdateExportButton(){$('ss7ExportCandidate').disabled=!ss3Candidate;
 function ss7ExportCandidate(){
  if(!ss3Candidate){ss7SetStatus('Tidak ada kandidat SS3 tervalidasi untuk diekspor.','error');return;}
  try{
-  const candidate=ss7Model.parse(JSON.stringify(ss3Candidate));
+  const candidate=ss7GetModel().parse(JSON.stringify(ss3Candidate));
   const nose=ss3ClassifyNoNose(candidate);
   if(nose.status!=='COMPLIANT')throw Error(nose.status==='AMBIGUOUS'?'NO NOSE REVIEW REQUIRED: '+nose.reason:'NO NOSE text/structure rejected: '+nose.reason);
   const raw=JSON.stringify(candidate,null,2);
-  ss7Model.parse(raw);
+  ss7GetModel().parse(raw);
   download(ss7SafeFilename(candidate.name),raw,'application/json;charset=utf-8');
   ss7SetStatus('JSON kandidat berhasil diminta untuk diunduh. Ini kandidat sementara, bukan gaya akun yang tersimpan; export tidak mengubah data, kuota, proyek, atau preview.','warning');
  }catch(error){ss7SetStatus('Ekspor diblokir — '+String(error?.message||'validation-failed').slice(0,220)+'. Tidak ada data yang diubah.','error');}
@@ -582,22 +583,22 @@ async function ss7PreflightFile(file){
  if(!file){ss7SetStatus('Pemilihan dibatalkan; tidak ada perubahan.');return;}
  try{
   if(typeof file.name!=='string'||!file.name.toLowerCase().endsWith('.json'))throw Error('Pilih satu file dengan ekstensi .json.');
-  if(!Number.isSafeInteger(file.size)||file.size<1||file.size>ss7Model.limits.rawBytes)throw Error('Ukuran file harus 1–'+ss7Model.limits.rawBytes+' byte.');
+  if(!Number.isSafeInteger(file.size)||file.size<1||file.size>ss7GetModel().limits.rawBytes)throw Error('Ukuran file harus 1–'+ss7GetModel().limits.rawBytes+' byte.');
   const buffer=await file.arrayBuffer();
   if(epoch!==ss7ImportEpoch||ss3Panel.hidden)return;
-  if(buffer.byteLength!==file.size||buffer.byteLength>ss7Model.limits.rawBytes)throw Error('Ukuran file berubah atau melewati batas.');
+  if(buffer.byteLength!==file.size||buffer.byteLength>ss7GetModel().limits.rawBytes)throw Error('Ukuran file berubah atau melewati batas.');
   const bytes=new Uint8Array(buffer);
   if(bytes.length>=3&&bytes[0]===0xef&&bytes[1]===0xbb&&bytes[2]===0xbf)throw Error('BOM UTF-8 tidak didukung; pilih raw UTF-8 JSON.');
   const raw=new TextDecoder('utf-8',{fatal:true}).decode(bytes);
   if(raw.trim().startsWith(String.fromCharCode(96,96,96)))throw Error('File harus raw JSON, bukan fenced block.');
   if(raw.trim().charCodeAt(0)!==123)throw Error('File harus berisi tepat satu objek JSON.');
-  const candidate=ss7Model.parse(raw);
+  const candidate=ss7GetModel().parse(raw);
   const canonical=JSON.stringify(candidate);
-  const roundTrip=ss7Model.parse(canonical);
+  const roundTrip=ss7GetModel().parse(canonical);
   if(JSON.stringify(roundTrip)!==canonical)throw Error('Canonical round-trip tidak identik.');
   const nose=ss3ClassifyNoNose(candidate);
   if(nose.status!=='COMPLIANT')throw Error(nose.status==='AMBIGUOUS'?'NO NOSE REVIEW REQUIRED: '+nose.reason:'NO NOSE text/structure rejected: '+nose.reason);
-  const sfx=ss7Model.demoSfxStatus(canonical);
+  const sfx=ss7GetModel().demoSfxStatus(canonical);
   const warning=sfx.status==='INCOMPLETE'?' SFX: INCOMPLETE/WARNING; tidak ada SFX produksi yang diaktifkan.':'';
   ss7SetStatus('PREFLIGHT PASS (schema/canonical saja): empat demo lolos validasi struktur. NO NOSE visual: REVIEW REQUIRED / NOT RUN.'+warning+' BELUM DIIMPOR: backend akun otoritatif tidak tersedia; owner, quota, collision, atomic commit/read-back, rollback, dan sinkronisasi belum dapat dibuktikan. Tidak ada localStorage fallback atau perubahan data.','warning');
  }catch(error){
