@@ -1166,7 +1166,7 @@ test('normalizes C1 control characters in M20 authorization diagnostics', async 
 test('rejects NO NOSE reasons that contain only normalized-away controls', async () => {
   const invisibleOnly = isolatedPortability(() => noNoseResult(
     'REVIEW_REQUIRED',
-    '\\u202e\\u2066\\u2069\\u200b\\u008b\\u009b\\u009c'
+    '\u202e\u2066\u2069\u200b\u008b\u009b\u009c'
   ));
   const rejected = await invisibleOnly.preflightImport(validPackage());
   assert.equal(rejected.status, 'REJECTED');
@@ -1175,7 +1175,7 @@ test('rejects NO NOSE reasons that contain only normalized-away controls', async
 
   const visibleWithControls = isolatedPortability(() => noNoseResult(
     'REVIEW_REQUIRED',
-    '\\u202eVisual\\u2066 review\\u2069 remains pending.\\u200b'
+    '\u202eVisual\u2066 review\u2069 remains pending.\u200b'
   ));
   const pending = await visibleWithControls.preflightImport(validPackage());
   assert.equal(pending.status, 'BLOCKED');
