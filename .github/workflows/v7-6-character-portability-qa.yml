@@ -50,19 +50,30 @@ jobs:
       - name: Diagnose pinned Node Web Crypto source signatures
         run: |
           node - <<'NODE'
+          const fs = require('node:fs');
           const { webcrypto } = require('node:crypto');
+          const source = fs.readFileSync('js/character-portability.js', 'utf8');
           const cryptoPrototype = Object.getPrototypeOf(webcrypto);
           const subtlePrototype = Object.getPrototypeOf(webcrypto.subtle);
           const entries = [
-            ['Crypto constructor', Object.getOwnPropertyDescriptor(cryptoPrototype, 'constructor').value],
-            ['SubtleCrypto constructor', Object.getOwnPropertyDescriptor(subtlePrototype, 'constructor').value],
-            ['Crypto.subtle getter', Object.getOwnPropertyDescriptor(cryptoPrototype, 'subtle').get],
-            ['SubtleCrypto.digest', Object.getOwnPropertyDescriptor(subtlePrototype, 'digest').value],
+            ['NODE_CRYPTO_CONSTRUCTOR_SOURCE', Object.getOwnPropertyDescriptor(cryptoPrototype, 'constructor').value],
+            ['NODE_SUBTLE_CONSTRUCTOR_SOURCE', Object.getOwnPropertyDescriptor(subtlePrototype, 'constructor').value],
+            ['NODE_CRYPTO_GETTER_SOURCE', Object.getOwnPropertyDescriptor(cryptoPrototype, 'subtle').get],
+            ['NODE_SUBTLE_DIGEST_SOURCE', Object.getOwnPropertyDescriptor(subtlePrototype, 'digest').value],
           ];
-          for (const [label, value] of entries) {
-            console.log('--- ' + label + ' ---');
-            console.log('name=' + value.name + ' length=' + value.length);
-            console.log(Function.prototype.toString.call(value));
+          for (const [constant, value] of entries) {
+            const prefix = '  const ' + constant + ' = ';
+            const line = source.split('\n').find(item => item.startsWith(prefix));
+            const expected = line ? JSON.parse(line.slice(prefix.length, -1)) : null;
+            const actual = Function.prototype.toString.call(value);
+            let firstDifference = 0;
+            while (firstDifference < actual.length && firstDifference < (expected || '').length &&
+                   actual[firstDifference] === expected[firstDifference]) firstDifference += 1;
+            console.log(constant + ': exact=' + (actual === expected) +
+              ' actualLength=' + actual.length + ' expectedLength=' + (expected || '').length +
+              ' firstDifference=' + firstDifference +
+              ' actualAtDifference=' + JSON.stringify(actual.slice(firstDifference, firstDifference + 36)) +
+              ' expectedAtDifference=' + JSON.stringify((expected || '').slice(firstDifference, firstDifference + 36)));
           }
           NODE
       - name: Syntax checks
