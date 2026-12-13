@@ -630,3 +630,39 @@ test('does not invoke thrown NO NOSE error accessors while normalizing proxy fai
   assert.equal(result.writesPerformed, false);
   assert.equal(codeGetterCalls, 0);
 });
+
+
+test('rejects oversized export DNA before calling the canonical M20 parser', () => {
+  let parseCalls = 0;
+  const isolated = isolatedPortability(isolatedNoNoseStatus, isolatedAuthorize, {
+    parse() {
+      parseCalls += 1;
+      throw new Error('oversized input must not reach M20 parse');
+    }
+  });
+  const oversized = '😀'.repeat(Math.floor(dna.limits.rawBytes / 4) + 1);
+  const result = isolated.exportPackage(oversized);
+  assert.equal(result.status, 'REJECTED');
+  assert.equal(result.code, 'PACKAGE_TOO_LARGE');
+  assert.equal(result.writesPerformed, false);
+  assert.equal(parseCalls, 0);
+
+  const missing = isolated.exportPackage(null);
+  assert.equal(missing.status, 'REJECTED');
+  assert.equal(missing.code, 'PACKAGE_INPUT_REQUIRED');
+  assert.equal(missing.writesPerformed, false);
+  assert.equal(parseCalls, 0);
+});
+
+test('bounds parser rejection text while normalizing controls and preserving UTF-8 code points', async () => {
+  const longMessage = String.fromCharCode(32, 9, 65, 10, 66, 0, 67, 32) + '😀'.repeat(200);
+  const isolated = isolatedPortability(isolatedNoNoseStatus, isolatedAuthorize, {
+    parse() { throw new Error(longMessage); }
+  });
+  const result = await isolated.preflightImport(validPackage());
+  assert.equal(result.status, 'REJECTED');
+  assert.equal(result.code, 'PACKAGE_INVALID');
+  assert.equal(result.reason, 'A B C ' + '😀'.repeat(126));
+  assert.equal(Buffer.byteLength(result.reason, 'utf8'), 510);
+  assert.equal(result.writesPerformed, false);
+});

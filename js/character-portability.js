@@ -53,17 +53,28 @@
   }
   function boundedText(value, maxBytes = 512) {
     if (typeof value !== 'string') return '';
-    const normalized = value.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
-    let output = '';
+    const limit = Number.isSafeInteger(maxBytes) && maxBytes >= 0 ? maxBytes : 512;
+    const output = [];
     let bytes = 0;
-    for (const character of normalized) {
+    let pendingSpace = false;
+    for (const character of value) {
       const point = character.codePointAt(0);
+      if (point <= 0x1f || point === 0x7f || /\s/u.test(character)) {
+        if (output.length) pendingSpace = true;
+        continue;
+      }
       const size = point <= 0x7f ? 1 : point <= 0x7ff ? 2 : point <= 0xffff ? 3 : 4;
-      if (bytes + size > maxBytes) break;
-      output += character;
+      const separatorBytes = pendingSpace ? 1 : 0;
+      if (bytes + separatorBytes + size > limit) break;
+      if (pendingSpace) {
+        output.push(' ');
+        bytes += 1;
+        pendingSpace = false;
+      }
+      output.push(character);
       bytes += size;
     }
-    return output;
+    return output.join('');
   }
   function ownDataValue(value, key) {
     if (value === null || (typeof value !== 'object' && typeof value !== 'function')) return null;
@@ -269,8 +280,17 @@
   function exportPackage(assetJson) {
     requireM20();
     let asset;
-    try { asset = dna.parse(assetJson); }
-    catch (error) { return rejection(error); }
+    try {
+      if (typeof assetJson !== 'string') {
+        fail('PACKAGE_INPUT_REQUIRED', 'Export requires the original M20 JSON text.');
+      }
+      if (utf8ByteLength(assetJson, PACKAGE_MAX_BYTES) > PACKAGE_MAX_BYTES) {
+        fail('PACKAGE_TOO_LARGE', 'Character DNA exceeds the current defensive M20 byte ceiling.');
+      }
+      asset = dna.parse(assetJson);
+    } catch (error) {
+      return rejection(error);
+    }
     const authorization = authorizationDecision(asset, 'read');
     const blockers = [];
     if (!authorization.allowed) {

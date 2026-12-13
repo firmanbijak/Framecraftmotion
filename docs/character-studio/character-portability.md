@@ -160,3 +160,10 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - NO NOSE verifier failures are classified through an own data-property descriptor instead of reading `error.code` directly.
 - A hostile object thrown from a verifier-result Proxy cannot execute an accessor while M25 normalizes the failure; malformed reports remain `REJECTED` and no-write.
 - This preserves the exact `REVIEW_REQUIRED` requirement and does not promote visual/rig acceptance or enable lifecycle operations.
+
+
+## M25 v21 bounded diagnostics and export-input guard
+
+- Rejection-message normalization now streams through the input and retains only a 512-byte UTF-8 result; it collapses whitespace/control characters without creating full-size normalized copies or splitting supplementary Unicode code points.
+- The disabled export path now rejects non-string and oversized canonical DNA JSON before invoking M20 parsing. The byte ceiling remains defensive and `PROPOSED_NOT_RATIFIED`; export still returns BLOCKED for valid input while M20 denies read authority and M23 export policy is unavailable.
+- Added regressions for multibyte export-size enforcement before parser invocation and bounded Unicode-safe parser-error output. No export package, authority, dependency resolution or lifecycle write capability is enabled.
