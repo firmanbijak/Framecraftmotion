@@ -734,6 +734,8 @@ test('V72-14h failed prompt rebuild clears stale UI prompt and disables copy', (
   assert.equal(elements.copyButton.disabled, true);
   assert.equal(app.getState().prompt, '');
   assert.equal(app.getState().candidateCurrent, false);
+  assert.equal(app.getState().name, '', 'an unavailable M20 contract clears unverified working-name state');
+  assert.equal(app.getState().description, '', 'an unavailable M20 contract clears unverified description state');
   assert.equal(app.getState().status, 'INVALID');
 });
 
@@ -2184,7 +2186,9 @@ test('V72-63 re-reads live M20 budgets across UI admission and action gates', ()
 
   const nameCase = liveMount();
   try {
-    nameCase.limits.aggregateStringBytes = 5;
+    nameCase.limits.stringBytes = 27;
+    nameCase.limits.aggregateStringBytes = 32;
+    assert.equal(admitValue(nameCase.elements.descriptionInput, 'd'.repeat(27)), true);
     assertBoundedPaste(nameCase.elements.nameInput, 6, 'working-name aggregate ceiling');
   } finally {
     nameCase.app.destroy();

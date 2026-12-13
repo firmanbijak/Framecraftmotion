@@ -1131,6 +1131,28 @@ server
       return getState();
     }
 
+    function invalidatePrompt(name, description) {
+      assertActive();
+      let nextName = '';
+      let nextDescription = '';
+      try {
+        const checked = checkedWorkingInput({ name, description }, model);
+        nextName = checked.name;
+        nextDescription = checked.description;
+      } catch (_) {
+        // If M20 is unavailable or the admitted values no longer fit, retain no input state.
+      }
+      state.name = nextName;
+      state.description = nextDescription;
+      state.prompt = '';
+      state.raw = '';
+      state.revision++;
+      state.candidateRevision = -1;
+      state.error = '';
+      state.status = 'INVALID';
+      return getState();
+    }
+
     function generatePrompt() {
       assertActive();
       try {
@@ -1243,7 +1265,7 @@ server
       return getState();
     }
 
-    return Object.freeze({ getState, setDescription, generatePrompt, setRawResponse, validate, retry, cancel, dispose });
+    return Object.freeze({ getState, setDescription, invalidatePrompt, generatePrompt, setRawResponse, validate, retry, cancel, dispose });
   }
 
   function mount(rootElement, model, documentOverride, hostOverride) {
@@ -1404,6 +1426,7 @@ server
       }
     }
 
+    // M21 v31: preserve only current M20-admitted input while invalidating stale prompt after a failed action gate.
     // M21 v30: failed live-budget gates clear stale prompt/response and invalidate the candidate.
     // M21 v29: re-read live M20 budgets at every UI admission and action boundary.
     // M21 v27: normalize insertions only within the remaining M20 UTF-8 budget.
@@ -1534,7 +1557,8 @@ server
         const unchanged = control.value === safeValue &&
           pending === null && pendingText === null && !allowDeletion && !restoreNextInput;
         if (budget && refreshSafeValueBudget(budget) && unchanged) return true;
-        if (control.value !== safeValue) restoreSafeValue();
+        if (!budget) clearAdmissionValue();
+        else if (control.value !== safeValue) restoreSafeValue();
         pending = null;
         pendingText = null;
         rejectedAfterInput = false;
@@ -1914,12 +1938,8 @@ server
         invalidateCopy();
         promptInput.value = '';
         clearResponse();
-        let sessionReset = false;
-        try {
-          session.setDescription('', '');
-          sessionReset = true;
-        } catch (_) {}
-        if (sessionReset) session.cancel();
+        session.invalidatePrompt(nameInput.value, descriptionInput.value);
+        inputValid = !!descriptionInput.value.trim();
         uiMessage = 'Pembuatan prompt dibatalkan karena input berubah di luar jalur yang telah diterima atau batas resource M20 berubah.';
         render();
         return;
