@@ -257,6 +257,8 @@
   const nativeSetAdd = isNativeFunction(capturedSetAdd, 'add', 1) ? capturedSetAdd : null;
   const nativeWeakSetHas = isNativeFunction(capturedWeakSetHas, 'has', 1) ? capturedWeakSetHas : null;
   const nativeWeakSetAdd = isNativeFunction(capturedWeakSetAdd, 'add', 1) ? capturedWeakSetAdd : null;
+  const nativeObjectKeys = isNativeFunction(capturedObjectKeys, 'keys', 1) ? capturedObjectKeys : null;
+  const nativeReflectOwnKeys = isNativeFunction(capturedReflectOwnKeys, 'ownKeys', 1) ? capturedReflectOwnKeys : null;
 
   function invokeCaptured(method, receiver, args, label) {
     if (!method) throw new Error('Native ' + label + ' is unavailable.');
@@ -411,13 +413,22 @@
   }
 
   function objectKeys(value) {
-    if (!capturedObjectKeys) throw new Error('Native Object.keys is unavailable.');
-    return capturedObjectKeys(value);
+    if (nativeObjectKeys) return applyCaptured(nativeObjectKeys, objectConstructor, [value]);
+    if (!nativeReflectOwnKeys) throw new Error('Native Object.keys and Reflect.ownKeys are unavailable.');
+    const keys = applyCaptured(nativeReflectOwnKeys, reflectObject, [value]);
+    const result = [];
+    for (let index = 0; index < keys.length; index++) {
+      const key = keys[index];
+      if (typeof key !== 'string') continue;
+      const descriptor = getOwnPropertyDescriptor(value, key);
+      if (descriptor && descriptor.enumerable) arrayPush(result, key);
+    }
+    return result;
   }
 
   function reflectOwnKeys(value) {
-    if (!capturedReflectOwnKeys) throw new Error('Native Reflect.ownKeys is unavailable.');
-    return capturedReflectOwnKeys(value);
+    if (!nativeReflectOwnKeys) throw new Error('Native Reflect.ownKeys is unavailable or untrusted.');
+    return applyCaptured(nativeReflectOwnKeys, reflectObject, [value]);
   }
 
   let mounted = false;
@@ -1376,7 +1387,7 @@
 
   function getState() {
     return freeze({
-      version: 33,
+      version: 34,
       status: 'READ_ONLY_FAIL_CLOSED',
       compatibility: 'unknown',
       selection: selectionAvailability(),
@@ -1418,7 +1429,7 @@
   }
 
   const api = freezeObject({
-    version: 33,
+    version: 34,
     status: 'READ_ONLY_FAIL_CLOSED',
     assess,
     assessProject,

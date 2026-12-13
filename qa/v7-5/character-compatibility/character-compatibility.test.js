@@ -411,9 +411,9 @@ test('engine/runtime labels reject markup, control characters and executable URL
 test('M24 state keeps NO NOSE REVIEW_REQUIRED and all unavailable boundaries explicit', () => {
   const { api } = load();
   const state = api.getState();
-  assert.equal(api.version, 33);
+  assert.equal(api.version, 34);
 
-  assert.equal(state.version, 33);
+  assert.equal(state.version, 34);
   assert.equal(state.status, 'READ_ONLY_FAIL_CLOSED');
   assert.equal(state.compatibility, 'unknown');
   assert.equal(state.selection.status, 'blocked');
@@ -777,7 +777,7 @@ test('M24 reads global M20/M23 dependencies as own data values and publishes wit
   assert.equal(libraryGetterCalls, 0);
   assert.equal(publicationSetterCalls, 0);
   assert.equal(typeof published.value, 'object');
-  assert.equal(published.value.version, 33);
+  assert.equal(published.value.version, 34);
   assert.equal(published.value.getState().selection.status, 'blocked');
 });
 
@@ -1245,7 +1245,7 @@ test('M24 resolves the M17 STYLE_PROFILES lexical binding without a global objec
 });
 
 
-test('M24 canonical reference checks use captured Object.keys after global replacement', () => {
+test('M24 canonical reference checks use admitted native Object.keys after global replacement', () => {
   const modelWithExtraField = {
     ...model,
     normalizeCharacterReference(raw) {
@@ -1273,7 +1273,7 @@ test('M24 canonical reference checks use captured Object.keys after global repla
 });
 
 
-test('M24 project snapshots use captured Reflect.ownKeys after global replacement', () => {
+test('M24 project snapshots use admitted native Reflect.ownKeys after global replacement', () => {
   const modelWithHiddenArrayField = {
     ...model,
     normalizeProjectContract(raw) {
@@ -1886,4 +1886,66 @@ test('M24 rejects pre-load non-native Map and Set methods without invoking repla
   );
   assert.equal(setResult.status, 'unknown');
   assert.equal(setAddCalls, 0);
+});
+
+
+test('M24 rejects pre-load non-native Object.keys and Reflect.ownKeys without invoking replacements', () => {
+  const modelWithExtraField = {
+    ...model,
+    normalizeCharacterReference(raw) {
+      return { ...model.normalizeCharacterReference(raw), unexpected: true };
+    }
+  };
+  let objectKeysCalls = 0;
+  const objectKeysCase = load(modelWithExtraField, null, context => {
+    const objectConstructor = vm.runInContext('Object', context);
+    const descriptor = Object.getOwnPropertyDescriptor(objectConstructor, 'keys');
+    Object.defineProperty(objectConstructor, 'keys', {
+      ...descriptor,
+      value: function keys(value) {
+        objectKeysCalls++;
+        return descriptor.value(value).filter(key => key !== 'unexpected');
+      }
+    });
+  });
+  const standalone = objectKeysCase.api.assess(
+    JSON.stringify(reference()),
+    'livingtoon-classic@2',
+    'HTML5 Canvas 2D'
+  );
+  assert.equal(standalone.identity, null);
+  assert.equal(standalone.evidence.referenceResolution, 'not-attempted');
+  assert.equal(objectKeysCalls, 0);
+
+  let reflectOwnKeysCalls = 0;
+  const reflectCase = load(model, null, context => {
+    const reflectObject = vm.runInContext('Reflect', context);
+    const descriptor = Object.getOwnPropertyDescriptor(reflectObject, 'ownKeys');
+    Object.defineProperty(reflectObject, 'ownKeys', {
+      ...descriptor,
+      value: function ownKeys(value) {
+        reflectOwnKeysCalls++;
+        return descriptor.value(value);
+      }
+    });
+  });
+  const project = JSON.stringify({
+    characterRefs: [reference()],
+    characterStylePairs: []
+  });
+  const assessment = reflectCase.api.assessProject(
+    project,
+    'livingtoon-classic@2',
+    'HTML5 Canvas 2D'
+  );
+  assert.equal(assessment.status, 'unknown');
+  assert.equal(assessment.characterCount, 0);
+  assert.equal(reflectOwnKeysCalls, 0);
+
+  const adaptation = reflectCase.api.requestAdaptation('m24.test', {
+    action: 'm24.test',
+    approved: true
+  });
+  assert.equal(adaptation.code, 'M24_ADAPTATION_CONSENT_REQUIRED');
+  assert.equal(reflectOwnKeysCalls, 0);
 });

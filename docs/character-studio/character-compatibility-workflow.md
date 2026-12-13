@@ -2,7 +2,7 @@
 
 ## Status
 
-**M24 v33 is a read-only, fail-closed assessment slice. Overall V7-5 remains HOLD / PARTIAL.** This PR is stacked on the latest V7-4 candidate branch commit `848ed895163972207e21ccb16acbd392fcc0f61a`. PR #79 remains OPEN / DRAFT / NOT MERGED; V7-5 was rebased onto that candidate without merging either PR.
+**M24 v34 is a read-only, fail-closed assessment slice. Overall V7-5 remains HOLD / PARTIAL.** This PR is stacked on the latest V7-4 candidate branch commit `848ed895163972207e21ccb16acbd392fcc0f61a`. PR #79 remains OPEN / DRAFT / NOT MERGED; V7-5 was rebased onto that candidate without merging either PR.
 
 ## Base synchronization
 
@@ -32,7 +32,7 @@
 - Captures global M20/M23 dependencies and their callable API members only through own data-property descriptors; accessor-backed dependencies fail closed without invoking getters. Publishes the M24 global API without invoking a pre-existing host setter.
 - Own-data reads of M20 resolver and M23 catalog result records also fail closed for revoked proxies; `Array.isArray()` is kept inside the exception boundary because it can throw on a revoked proxy.
 - Captures the global `Reflect` object only from its own data descriptor, then snapshots native `Reflect.apply` from that object's own data descriptor during M24 initialization; all captured M20/M23 dependency calls use that immutable dispatch function, preserving the dependency receiver without consulting a mutable global `Reflect.apply` slot or method-owned `.call` accessors.
-- Captures native `Object.keys` and `Reflect.ownKeys` from own data descriptors at M24 initialization; later host replacement cannot hide extra canonical fields or non-index array properties during bounded snapshots and exact-envelope validation.
+- Admits captured `Object.keys` and `Reflect.ownKeys` only when native function source, own name and arity match. Pre-load same-name replacements are never invoked; if `Object.keys` is untrusted but `Reflect.ownKeys` is native, enumerable string keys are derived from one own-key snapshot plus own descriptors. If `Reflect.ownKeys` is untrusted, project snapshots and action-consent inspection fail closed.
 - Captures the own-data descriptor, prototype, object-shape, array, number, JSON serialization, function-source and object-freezing intrinsics used by M24 validation; later host replacement cannot redirect those checks.
 - Captures Array, String, RegExp, Map, Set and WeakSet intrinsics after initialization. Array map/filter/slice/append helpers use own-data indexed loops and captured Object.defineProperty, avoiding mutable Array species/constructor hooks and inherited numeric setters. Regex checks call captured RegExp.prototype.exec directly, avoiding the mutable RegExpExec lookup performed by native RegExp.prototype.test. UTF-16 validation and collection traversal use indexed loops rather than mutable iterators.
 - Admits captured Map/Set/WeakSet constructors and the methods M24 uses only when native function source, name and arity match. Pre-load non-native replacements are not invoked; unavailable Map/Set blocks project assessment, while unavailable WeakSet switches output freezing to a local identity-list tracker.
@@ -87,3 +87,11 @@ NO NOSE = `REVIEW_REQUIRED` · fail-closed · paid/provider OFF · no merge.
 - The exact-HEAD workflow on `5b53982586280e2157da86034101c3d2439e547e` (run `49165662220`) passed M24 syntax but failed the focused suite at 47/49 because three QA expectations still asserted API/state version `31` after the M24 v32 increment. Two test cases reported failures; the state test stopped at its first stale assertion.
 - Updated all three version assertions to `32` without weakening or removing the checks. No M24 runtime behavior changed.
 - The follow-up exact-HEAD workflow is the authority for syntax, focused tests, canonical distribution rebuild/parity and whitespace. Until that run completes successfully, CI PASS is not claimed.
+
+
+## Native own-key admission — M24 v34
+
+- `Object.keys` and `Reflect.ownKeys` are checked for native function source, own name and arity before use; pre-load non-native replacements are rejected without invocation.
+- When only `Object.keys` is untrusted, the enumerable string-key fallback uses one admitted `Reflect.ownKeys` snapshot and captured own-property descriptors, preserving exact canonical-envelope checks without trusting the replacement.
+- When `Reflect.ownKeys` is untrusted, normalized project snapshots and action-specific consent inspection fail closed; no replacement is invoked.
+- Added a regression for pre-load replacement of both own-key functions. QA now contains 52 test declarations; the dedicated workflow remains the single exact-HEAD authority for syntax, focused tests, canonical distribution parity and whitespace.
