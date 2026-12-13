@@ -210,6 +210,7 @@
   const M20_AVAILABLE = M20_FORMAT === 'framecraft.character' &&
     typeof M20_PARSE === 'function' && typeof M20_SERIALIZE === 'function' &&
     typeof M20_AUTHORIZE === 'function' && typeof M20_NO_NOSE_STATUS === 'function';
+  // M25 v72: recognize native built-in getter function-name grammar across browser engines.
   // M25 v71: recognize the standard accessor source grammar used by browser-native Web Crypto getters.
   // M25 v70: accept verified Node platform implementations without weakening browser native checks.
   // M25 v69: require trusted Web Crypto constructors, getter and digest method at capture.
@@ -319,7 +320,10 @@
     if (!source) return false;
     // Accessor Function#toString uses the accessor grammar, not "function get ...".
     if (expectedName === 'get subtle') {
-      return regexTest(/^get subtle\(\)\s*\{\s*\[native code\]\s*\}$/, source);
+      // Native built-in accessors stringify as "function get name() { [native code] }".
+      // Also accept engines exposing accessor-method grammar directly; exact name/arity
+      // and the captured intrinsic Function#toString still reject userland/Proxy lookalikes.
+      return regexTest(/^(?:function get subtle|get subtle)\(\)\s*\{\s*\[native code\]\s*\}$/, source);
     }
     return regexTest(/^function\b[\s\S]*\{\s*\[native code\]\s*\}$/, source);
   }
