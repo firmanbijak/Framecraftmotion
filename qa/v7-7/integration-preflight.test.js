@@ -399,4 +399,3 @@ test('workflow inspector fails closed on mutable actions, write permissions, cre
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
-
