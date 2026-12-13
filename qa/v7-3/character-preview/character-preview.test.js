@@ -838,7 +838,7 @@ test('M22 panel enables matrix cancellation only while metadata tiles exist and 
   let destroyed = false;
   try {
     const container = new FakeElement('main');
-    panel = Preview.mount(container, { model: DNA });
+    panel = Preview.mount(container, { model: authorizedModel() });
     const buttons = [];
     function visit(node) {
       if (node.tagName === 'button') buttons.push(node);
