@@ -3441,6 +3441,7 @@ function mountStyleStudioPersistenceQA(run) {
   const M20_AVAILABLE = M20_FORMAT === 'framecraft.character' &&
     typeof M20_PARSE === 'function' && typeof M20_SERIALIZE === 'function' &&
     typeof M20_AUTHORIZE === 'function' && typeof M20_NO_NOSE_STATUS === 'function';
+  // M25 v74: pin exact Node Web Crypto constructor/getter/digest source; reject substring lookalikes.
   // M25 v73: require native function source names to match own intrinsic names; reject Proxy wrappers.
   // M25 v72: recognize native built-in getter function-name grammar across browser engines.
   // M25 v71: recognize the standard accessor source grammar used by browser-native Web Crypto getters.
@@ -3568,32 +3569,28 @@ function mountStyleStudioPersistenceQA(run) {
   // implementations, whereas browsers commonly expose native-code source strings. Accept
   // only the pinned Node implementation signatures, and only when constructor prototypes
   // are the exact prototypes inherited by the captured platform instances.
+  // Pin the exact Node 20 Web Crypto platform source shipped by the QA runtime.
+  // Substring/shape checks are insufficient: poisoned methods can append attacker code
+  // while retaining every expected fragment. Any runtime source drift fails closed.
+  const NODE_CRYPTO_CONSTRUCTOR_SOURCE = "class Crypto {\n  constructor() {\n    throw new ERR_ILLEGAL_CONSTRUCTOR();\n  }\n\n  get subtle() {\n    if (this !== crypto) throw new ERR_INVALID_THIS('Crypto');\n    return subtle;\n  }\n}";
+  const NODE_SUBTLE_CONSTRUCTOR_SOURCE = "class SubtleCrypto {\n  constructor() {\n    throw new ERR_ILLEGAL_CONSTRUCTOR();\n  }\n}";
+  const NODE_CRYPTO_GETTER_SOURCE = "get subtle() {\n    if (this !== crypto) throw new ERR_INVALID_THIS('Crypto');\n    return subtle;\n  }";
+  const NODE_SUBTLE_DIGEST_SOURCE = "async function digest(algorithm, data) {\n  if (this !== subtle) throw new ERR_INVALID_THIS('SubtleCrypto');\n\n  webidl ??= require('internal/crypto/webidl');\n  const prefix = \"Failed to execute 'digest' on 'SubtleCrypto'\";\n  webidl.requiredArguments(arguments.length, 2, { prefix });\n  algorithm = webidl.converters.AlgorithmIdentifier(algorithm, {\n    prefix,\n    context: '1st argument',\n  });\n  data = webidl.converters.BufferSource(data, {\n    prefix,\n    context: '2nd argument',\n  });\n\n  algorithm = normalizeAlgorithm(algorithm, 'digest');\n\n  return ReflectApply(asyncDigest, this, [algorithm, data]);\n}";
   function nodeCryptoConstructor(value, expectedName, expectedPrototype) {
     const source = functionSource(value, expectedName, 0);
-    return !!source && startsWithText(source, 'class ' + expectedName + ' {') &&
+    const expectedSource = expectedName === 'Crypto'
+      ? NODE_CRYPTO_CONSTRUCTOR_SOURCE
+      : expectedName === 'SubtleCrypto' ? NODE_SUBTLE_CONSTRUCTOR_SOURCE : null;
+    return !!source && source === expectedSource &&
       ownDataValue(value, 'prototype') === expectedPrototype;
   }
   function nodeCryptoGetter(value) {
     const source = functionSource(value, 'get subtle', 0);
-    return !!source && startsWithText(source, 'get subtle() {') &&
-      containsText(source, "if (this !== crypto) throw new ERR_INVALID_THIS('Crypto');") &&
-      containsText(source, 'return subtle;');
+    return !!source && source === NODE_CRYPTO_GETTER_SOURCE;
   }
   function nodeSubtleDigest(value) {
     const source = functionSource(value, 'digest', 2);
-    if (!source || !startsWithText(source, 'async function digest(algorithm, data) {')) return false;
-    const required = [
-      "if (this !== subtle) throw new ERR_INVALID_THIS('SubtleCrypto');",
-      'webidl.requiredArguments(arguments.length, 2',
-      'webidl.converters.AlgorithmIdentifier',
-      'webidl.converters.BufferSource',
-      "normalizeAlgorithm(algorithm, 'digest')",
-      'ReflectApply(asyncDigest, this, [algorithm, data])'
-    ];
-    for (let index = 0; index < required.length; index += 1) {
-      if (!containsText(source, required[index])) return false;
-    }
-    return true;
+    return !!source && source === NODE_SUBTLE_DIGEST_SOURCE;
   }
   function ownDescriptor(value, key) {
     if (typeof OBJECT_GET_OWN_PROPERTY_DESCRIPTOR !== 'function') return null;
