@@ -758,7 +758,7 @@ test('M24 reads global M20/M23 dependencies as own data values and publishes wit
   assert.equal(libraryGetterCalls, 0);
   assert.equal(publicationSetterCalls, 0);
   assert.equal(typeof published.value, 'object');
-  assert.equal(published.value.version, 16);
+  assert.equal(published.value.version, 17);
   assert.equal(published.value.getState().selection.status, 'blocked');
 });
 
@@ -961,4 +961,36 @@ test('M24 rejects accessor-backed and malformed M20 project-normalizer outputs w
   assert.equal(getterCalls, 0);
   assert.equal(malformedResult.status, 'unknown');
   assert.match(malformedResult.reason, /uninspectable or malformed contract/i);
+});
+
+test('M24 treats revoked M20 resolver and M23 catalog result proxies as unavailable', () => {
+  const revokedResolution = Proxy.revocable({}, {});
+  revokedResolution.revoke();
+  const resolverModel = {
+    ...model,
+    resolveProjectReference() {
+      return revokedResolution.proxy;
+    }
+  };
+
+  const assessment = load(resolverModel).api.assess(
+    JSON.stringify(reference()),
+    'livingtoon-classic@2',
+    'HTML5 Canvas 2D'
+  );
+  assert.equal(assessment.status, 'unknown');
+  assert.equal(assessment.identity.id, 'char_official_1');
+  assert.equal(assessment.evidence.referenceResolution, 'unavailable');
+  assert.equal(assessment.evidence.noNoseStatus, 'REVIEW_REQUIRED');
+
+  const revokedCatalog = Proxy.revocable({}, {});
+  revokedCatalog.revoke();
+  const availability = load(model, {
+    catalog() {
+      return revokedCatalog.proxy;
+    }
+  }).api.selectionAvailability();
+  assert.equal(availability.status, 'blocked');
+  assert.equal(availability.available, false);
+  assert.match(availability.reason, /M23 has no trusted catalog\/selection source/i);
 });

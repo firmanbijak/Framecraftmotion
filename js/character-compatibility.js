@@ -66,6 +66,7 @@
   function ownEnumerableDataValue(value, key) {
     if (!value || typeof value !== 'object') return undefined;
     try {
+      // Array.isArray can throw for a revoked Proxy; keep it inside this fail-closed boundary.
       if (Array.isArray(value)) return undefined;
       const descriptor = Object.getOwnPropertyDescriptor(value, key);
       if (!descriptor || descriptor.enumerable !== true || !Object.hasOwn(descriptor, 'value')) {
@@ -723,7 +724,7 @@
 
   function getState() {
     return freeze({
-      version: 16,
+      version: 17,
       status: 'READ_ONLY_FAIL_CLOSED',
       compatibility: 'unknown',
       selection: selectionAvailability(),
@@ -765,7 +766,7 @@
   }
 
   const api = Object.freeze({
-    version: 16,
+    version: 17,
     status: 'READ_ONLY_FAIL_CLOSED',
     assess,
     assessProject,
