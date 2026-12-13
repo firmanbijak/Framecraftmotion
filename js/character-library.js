@@ -1,4 +1,4 @@
-// M23 v19: bound host prototype lookup and reject cyclic DOM proxies.
+// M23 v20: resolve dialog methods through descriptor-safe host lookup.
 (function (root, factory) {
   let model = null;
   try {
@@ -555,17 +555,30 @@
     close.type = 'button';
     let fallbackDialogMode = false;
     function closeDialog() {
-      if (typeof dialog.close === 'function') {
+      const closeMethod = safeDataMethod(dialog, 'close');
+      if (closeMethod) {
         try {
-          dialog.close();
+          Reflect.apply(closeMethod, dialog, []);
           return;
         } catch (_) {
           // Native close failure falls back to the non-modal close path.
         }
       }
       fallbackDialogMode = true;
-      dialog.removeAttribute('open');
-      opener.focus();
+      const removeAttribute = safeDataMethod(dialog, 'removeAttribute');
+      if (removeAttribute) {
+        try {
+          Reflect.apply(removeAttribute, dialog, ['open']);
+        } catch (_) {
+          // An unsafe fallback DOM method leaves the dialog closed only when possible.
+        }
+      }
+      try {
+        const focusOpener = safeDataMethod(opener, 'focus');
+        if (focusOpener) Reflect.apply(focusOpener, opener, []);
+      } catch (_) {
+        // Focus restoration is best-effort for an untrusted host DOM.
+      }
     }
     close.addEventListener('click', closeDialog);
     dialog.addEventListener('keydown', event => {
@@ -598,7 +611,14 @@
     shell.append(head, tabs, searchWrap, metadataNote, status, list);
     dialog.append(shell);
     doc.body.append(dialog);
-    dialog.addEventListener('close', () => opener.focus());
+    dialog.addEventListener('close', () => {
+      try {
+        const focusOpener = safeDataMethod(opener, 'focus');
+        if (focusOpener) Reflect.apply(focusOpener, opener, []);
+      } catch (_) {
+        // Native close must not be disrupted by a hostile focus method.
+      }
+    });
 
     const snapshot = catalog(null);
     let activeClass = 'official';
@@ -677,9 +697,10 @@
     search.addEventListener('input', render);
     opener.addEventListener('click', () => {
       render();
-      if (typeof dialog.showModal === 'function') {
+      const showModal = safeDataMethod(dialog, 'showModal');
+      if (showModal) {
         try {
-          dialog.showModal();
+          Reflect.apply(showModal, dialog, []);
           fallbackDialogMode = false;
           return;
         } catch (_) {
@@ -687,15 +708,25 @@
         }
       }
       fallbackDialogMode = true;
-      dialog.setAttribute('open', '');
-      close.focus();
+      try {
+        const setAttribute = safeDataMethod(dialog, 'setAttribute');
+        if (setAttribute) Reflect.apply(setAttribute, dialog, ['open', '']);
+      } catch (_) {
+        // A host DOM that cannot expose a safe open-state method remains inert.
+      }
+      try {
+        const focusClose = safeDataMethod(close, 'focus');
+        if (focusClose) Reflect.apply(focusClose, close, []);
+      } catch (_) {
+        // Focus is best-effort in the non-modal fallback.
+      }
     });
     mounted = true;
     return true;
   }
 
   const api = Object.freeze({
-    version: 19,
+    version: 20,
     status: 'READ_ONLY_FAIL_CLOSED',
     sourceClasses: SOURCE_CLASSES,
     catalog,
