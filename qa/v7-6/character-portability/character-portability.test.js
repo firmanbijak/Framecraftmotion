@@ -1,4 +1,5 @@
 'use strict';
+// M25 QA v80: use valid named-function fixtures to exercise native-source admission.
 // M25 QA v79: reject pre-initialization Web Crypto prototype poisoning and borrowed-prototype constructors.
 // M25 QA v78: fail closed when captured Web Crypto prototypes change after initialization.
 // M25 QA v77: reject substituted Crypto/SubtleCrypto constructors before digest invocation.
@@ -1905,9 +1906,9 @@ test('fails closed when captured Web Crypto prototype descriptors change after i
     const digestIsolated = isolatedPortability();
     Object.defineProperty(nativeSubtlePrototype, 'digest', {
       ...originalDigestDescriptor,
-      value: async function digest() {
+      value: function digest(algorithm, data) {
         forgedDigestCalls += 1;
-        return new ArrayBuffer(32);
+        return Promise.resolve(new ArrayBuffer(32));
       }
     });
     const digestStatus = digestIsolated.status();
@@ -1933,10 +1934,10 @@ test('rejects pre-initialization Web Crypto prototype poisoning and borrowed-pro
   try {
     Object.defineProperty(nativeCryptoPrototype, 'subtle', {
       ...originalSubtleDescriptor,
-      get: function get subtle() {
+      get: Object.defineProperty(function forgedSubtleGetter() {
         forgedSubtleGetterCalls += 1;
         return webcrypto.subtle;
-      }
+      }, 'name', { value: 'get subtle' })
     });
     const isolated = isolatedPortability();
     assert.equal(isolated.status().capabilities.inspectPackage, false);
