@@ -106,3 +106,10 @@ M22 now reads M20 `authorize(snapshot, action)` results through a strict plain-d
 Status text is bounded before it enters diagnostics. A missing, blank, or oversized reason is replaced with a neutral bounded message; a malformed decision never grants access. The saved-version path uses the same reader as candidate readiness, so a getter or proxy cannot turn a denied read into an accepted saved version.
 
 This is defensive response validation only. It does not change M20 policy, grant read/use authority, add a candidate bridge, enable a renderer, or alter the actual-rig HOLD. NO NOSE remains `REVIEW_REQUIRED`; paid/provider/backend/payment remain OFF.
+
+
+## M22 M20 exact-version resolver response boundary (v1.8.0)
+
+The exact-version resolver result is treated as untrusted data before any field is read. It must be a plain same-realm or null-prototype record with an own enumerable data `status` field. Only `status`, optional bounded text `reason`, and one payload field (`assetJSON`, `assetJson`, or an M20-issued `asset`) are accepted. Accessors, symbols, unknown fields, custom prototypes, proxy inspection failures, malformed status/reason values, missing payloads, and multiple payload aliases are rejected fail-closed without invoking property getters.
+
+An unavailable status remains unavailable and never falls back to a latest asset. This validates only the resolver response shape; it does not grant M20 read/use authority, establish exact-version ownership, enable a renderer, or alter the actual-rig HOLD. NO NOSE remains `REVIEW_REQUIRED`; paid/provider/backend/payment remain OFF.
