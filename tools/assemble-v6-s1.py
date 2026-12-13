@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v73)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v74)."""
 import argparse
 from pathlib import Path
 
@@ -7,6 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 # v33: SS4 mutation-removal history, section ownership and pre-handoff context validation.
 
+# v74: resolve clipboard getData through data descriptors; reject accessors without invocation.
 # v73: check the live M20 raw-response budget before trimming during M21 validation.
 # v72: bound M21 insertion normalization before scanning beyond existing M20 budgets.
 # v71: normalize textarea line endings and reject line breaks in single-line M21 controls.
@@ -53,7 +54,7 @@ ORDER = (
     ("src/index.html", 3350),
     ("js/core.js", 537),
     ("js/character-model.js", 30001),
-    ("js/character-studio.js", 46740),
+    ("js/character-studio.js", 47476),
     ("js/project-model.js", 4991),
     ("js/demos.js", 4085),
     ("js/project-model.js", 555),

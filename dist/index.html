@@ -1440,12 +1440,29 @@ server
         if (event && !prevented) restoreNextInput = true;
         if (!afterInput) render();
       }
-      // M21 v27: clipboard admission compares bounded normalized payloads.
-      function readPlainText(transfer) {
+      // M21 v28: resolve clipboard methods without invoking accessor properties.
+      function readDataMethod(record, key) {
         try {
-          if (!transfer) return null;
-          const getData = transfer.getData;
-          if (typeof getData !== 'function') return null;
+          if (!record || (typeof record !== 'object' && typeof record !== 'function')) return null;
+          let current = record;
+          while (current !== null) {
+            const descriptor = Object.getOwnPropertyDescriptor(current, key);
+            if (descriptor) {
+              if (!Object.prototype.hasOwnProperty.call(descriptor, 'value') ||
+                  typeof descriptor.value !== 'function') return null;
+              return descriptor.value;
+            }
+            current = Object.getPrototypeOf(current);
+          }
+        } catch (_) {
+          // Proxy traps and unavailable prototype/descriptor inspection fail closed.
+        }
+        return null;
+      }
+      function readPlainText(transfer) {
+        const getData = readDataMethod(transfer, 'getData');
+        if (typeof getData !== 'function') return null;
+        try {
           const value = Reflect.apply(getData, transfer, ['text/plain']);
           return typeof value === 'string' ? value : null;
         } catch (_) {

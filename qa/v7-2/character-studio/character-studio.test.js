@@ -1721,6 +1721,61 @@ test('V72-54 mounted teardown disposes input admission state and releases listen
 
 
 
+test('V72-62 clipboard getData rejects own and inherited accessors without invoking them', () => {
+  const ownCase = mounted();
+  let ownGetterCalls = 0;
+  const ownAccessor = {};
+  Object.defineProperty(ownAccessor, 'getData', {
+    get() {
+      ownGetterCalls++;
+      return () => 'must not be read';
+    }
+  });
+  const ownPaste = ownCase.elements.descriptionInput.dispatch('paste', {
+    clipboardData: ownAccessor
+  });
+  assert.equal(ownPaste.defaultPrevented, true, 'own accessor-backed getData must be rejected');
+  assert.equal(ownGetterCalls, 0, 'own getData getter must not run');
+  ownCase.app.destroy();
+
+  const inheritedCase = mounted();
+  let inheritedGetterCalls = 0;
+  const accessorPrototype = {};
+  Object.defineProperty(accessorPrototype, 'getData', {
+    get() {
+      inheritedGetterCalls++;
+      return () => 'must not be read';
+    }
+  });
+  const inheritedAccessor = Object.create(accessorPrototype);
+  const inheritedPaste = inheritedCase.elements.descriptionInput.dispatch('paste', {
+    clipboardData: inheritedAccessor
+  });
+  assert.equal(inheritedPaste.defaultPrevented, true, 'inherited accessor-backed getData must be rejected');
+  assert.equal(inheritedGetterCalls, 0, 'inherited getData getter must not run');
+  inheritedCase.app.destroy();
+
+  const methodCase = mounted();
+  let methodCalls = 0;
+  let inheritedMethod;
+  const methodPrototype = {
+    getData(type) {
+      methodCalls++;
+      assert.equal(this, inheritedMethod, 'native-style inherited method keeps its receiver');
+      assert.equal(type, 'text/plain');
+      return 'Inherited data method payload.';
+    }
+  };
+  inheritedMethod = Object.create(methodPrototype);
+  const inheritedMethodPaste = methodCase.elements.descriptionInput.dispatch('paste', {
+    clipboardData: inheritedMethod
+  });
+  assert.equal(inheritedMethodPaste.defaultPrevented, false, 'inherited data-property methods remain supported');
+  assert.equal(methodCalls, 1);
+  methodCase.app.destroy();
+});
+
+
 test('V72-56 unsupported insertion inputTypes fail closed even when event data is present', () => {
   const { app, elements } = mounted();
   const control = elements.descriptionInput;
