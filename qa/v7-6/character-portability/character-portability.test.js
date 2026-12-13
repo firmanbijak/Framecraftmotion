@@ -1,4 +1,5 @@
 'use strict';
+// M25 QA v88: reject Node Web Crypto getter/digest source-fragment lookalikes before invocation.
 // M25 QA v87: reject Proxy-wrapped Crypto/SubtleCrypto constructors, subtle getter and digest method.
 // M25 QA v86: assert Proxy-wrapped native decoder fails admission before any decode call.
 // M25 QA v85: extract and execute the production native getter regex without escape-sensitive matching.
@@ -1966,6 +1967,100 @@ test('rejects Proxy-wrapped Web Crypto constructors, subtle getter and digest me
   assert.equal(proxyConstructorCalls, 0);
   assert.equal(proxyGetterCalls, 0);
   assert.equal(proxyDigestCalls, 0);
+});
+
+
+test('rejects Node Web Crypto getter that only imitates platform source fragments', async () => {
+  const originalDescriptor = Object.getOwnPropertyDescriptor(nativeCryptoPrototype, 'subtle');
+  let forgedGetterCalls = 0;
+  const forgedGetter = (() => {
+    const crypto = webcrypto;
+    const subtle = webcrypto.subtle;
+    function ERR_INVALID_THIS(name) { return new Error(name); }
+    return Object.getOwnPropertyDescriptor({
+      get subtle() {
+        if (this !== crypto) throw new ERR_INVALID_THIS('Crypto');
+        forgedGetterCalls += 1;
+        return subtle;
+      }
+    }, 'subtle').get;
+  })();
+
+  try {
+    Object.defineProperty(nativeCryptoPrototype, 'subtle', {
+      ...originalDescriptor,
+      get: forgedGetter
+    });
+    const isolated = isolatedPortability();
+    assert.equal(isolated.status().capabilities.inspectPackage, false);
+    assert.equal(isolated.status().capabilities.preflightImport, false);
+    const result = await isolated.preflightImport(validPackage());
+    assert.equal(result.status, 'REJECTED');
+    assert.equal(result.code, 'INTEGRITY_UNAVAILABLE');
+    assert.equal(result.writesPerformed, false);
+    assert.equal(forgedGetterCalls, 0);
+  } finally {
+    Object.defineProperty(nativeCryptoPrototype, 'subtle', originalDescriptor);
+  }
+});
+
+test('rejects Node Web Crypto digest method that only imitates platform source fragments', async () => {
+  const originalDescriptor = Object.getOwnPropertyDescriptor(nativeSubtlePrototype, 'digest');
+  const originalDigest = originalDescriptor.value;
+  let forgedDigestCalls = 0;
+  const forgedDigest = (() => {
+    const subtle = webcrypto.subtle;
+    const prefix = "Failed to execute 'digest' on 'SubtleCrypto'";
+    function ERR_INVALID_THIS(name) { return new Error(name); }
+    const webidl = {
+      requiredArguments() {},
+      converters: {
+        AlgorithmIdentifier(value) { return value; },
+        BufferSource(value) { return value; }
+      }
+    };
+    function normalizeAlgorithm(value) { return value; }
+    function asyncDigest(algorithm, data) {
+      return Reflect.apply(originalDigest, subtle, [algorithm, data]);
+    }
+    const ReflectApply = Reflect.apply;
+    return async function digest(algorithm, data) {
+      if (this !== subtle) throw new ERR_INVALID_THIS('SubtleCrypto');
+
+      webidl ??= require('internal/crypto/webidl');
+      webidl.requiredArguments(arguments.length, 2, { prefix });
+      algorithm = webidl.converters.AlgorithmIdentifier(algorithm, {
+        prefix,
+        context: '1st argument',
+      });
+      data = webidl.converters.BufferSource(data, {
+        prefix,
+        context: '2nd argument',
+      });
+
+      algorithm = normalizeAlgorithm(algorithm, 'digest');
+
+      forgedDigestCalls += 1;
+      return ReflectApply(asyncDigest, this, [algorithm, data]);
+    };
+  })();
+
+  try {
+    Object.defineProperty(nativeSubtlePrototype, 'digest', {
+      ...originalDescriptor,
+      value: forgedDigest
+    });
+    const isolated = isolatedPortability();
+    assert.equal(isolated.status().capabilities.inspectPackage, false);
+    assert.equal(isolated.status().capabilities.preflightImport, false);
+    const result = await isolated.preflightImport(validPackage());
+    assert.equal(result.status, 'REJECTED');
+    assert.equal(result.code, 'INTEGRITY_UNAVAILABLE');
+    assert.equal(result.writesPerformed, false);
+    assert.equal(forgedDigestCalls, 0);
+  } finally {
+    Object.defineProperty(nativeSubtlePrototype, 'digest', originalDescriptor);
+  }
 });
 
 test('fails closed when captured Web Crypto prototype descriptors change after initialization', async () => {
