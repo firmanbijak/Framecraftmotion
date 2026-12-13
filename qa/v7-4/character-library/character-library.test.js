@@ -1866,3 +1866,63 @@ test('render does not read host tab children or dataset accessors', () => {
   assert.equal(childrenGetterCalls, 0);
   assert.equal(datasetGetterCalls, 0);
 });
+
+
+// M23 v29 — DOM dispatch remains bound to the captured native Reflect.apply.
+test('DOM dispatch remains functional after the host replaces global Reflect.apply', () => {
+  const context = vm.createContext({ FramecraftCharacterDNA: fakeModel(), __poisonCalls: 0 });
+  vm.runInContext(source, context, { filename: 'character-library.js' });
+  const library = context.FramecraftCharacterLibrary;
+  assert.ok(library);
+  vm.runInContext(
+    "Reflect.apply = function () { __poisonCalls += 1; throw new Error('poisoned Reflect.apply must not run'); };",
+    context
+  );
+
+  class FakeNode {
+    constructor(tag) {
+      this.tagName = tag;
+      this.children = [];
+      this.listeners = Object.create(null);
+      this.attributes = Object.create(null);
+      this.textContent = '';
+      this.value = '';
+    }
+    append(...nodes) { this.children.push(...nodes); }
+    replaceChildren(...nodes) { this.children = [...nodes]; }
+    setAttribute(name, value) { this.attributes[name] = String(value); }
+    removeAttribute(name) { delete this.attributes[name]; }
+    addEventListener(type, listener) { this.listeners[type] = listener; }
+    showModal() { this.opened = true; }
+    close() { this.opened = false; if (this.listeners.close) this.listeners.close(); }
+    focus() { this.focused = true; }
+  }
+
+  const navSummary = new FakeNode('nav');
+  const head = new FakeNode('head');
+  const body = new FakeNode('body');
+  const document = {
+    head,
+    body,
+    createElement(tag) { return new FakeNode(tag); },
+    querySelector(selector) {
+      if (selector === '.nav-summary') return navSummary;
+      if (selector === 'head') return head;
+      if (selector === 'body') return body;
+      return null;
+    },
+    getElementById() { return null; }
+  };
+
+  assert.equal(library.mount(document), true);
+  const opener = navSummary.children[0];
+  const dialog = body.children[0];
+  const shell = dialog.children[0];
+  const close = shell.children[0].children[1];
+  assert.doesNotThrow(() => opener.listeners.click());
+  assert.equal(dialog.opened, true);
+  assert.doesNotThrow(() => close.listeners.click());
+  assert.equal(dialog.opened, false);
+  assert.equal(opener.focused, true);
+  assert.equal(context.__poisonCalls, 0);
+});
