@@ -167,6 +167,12 @@
       subtleGetter: null, digestMethod: null
     });
     try {
+      // M25 v69: native source/name/arity checks prevent pre-initialization prototype
+      // poisoning and lookalike constructors borrowing the genuine platform prototypes.
+      if (!nativeFunction(CRYPTO_CONSTRUCTOR, 'Crypto', 0) ||
+          !nativeFunction(SUBTLE_CRYPTO_CONSTRUCTOR, 'SubtleCrypto', 0) ||
+          !nativeFunction(CRYPTO_SUBTLE_GETTER, 'get subtle', 0) ||
+          !nativeFunction(SUBTLE_DIGEST_METHOD, 'digest', 2)) return unavailable();
       const cryptoObject = globalCryptoObject();
       // A substituted global Crypto constructor must not nominate an arbitrary getter.
       // The actual platform crypto instance must inherit from the captured prototype.
@@ -177,13 +183,11 @@
       if (!subtleDescriptor || subtleDescriptor.get !== CRYPTO_SUBTLE_GETTER ||
           !digestDescriptor || !hasOwn(digestDescriptor, 'value') ||
           digestDescriptor.value !== SUBTLE_DIGEST_METHOD) return unavailable();
-      const subtle = typeof CRYPTO_SUBTLE_GETTER === 'function'
-        ? REFLECT_APPLY(CRYPTO_SUBTLE_GETTER, cryptoObject, []) : null;
+      const subtle = REFLECT_APPLY(CRYPTO_SUBTLE_GETTER, cryptoObject, []);
       // A substituted SubtleCrypto constructor must not nominate an attacker-controlled
       // digest method for the genuine platform subtle object.
       if (!subtle || !SUBTLE_CRYPTO_PROTOTYPE ||
-          getPrototypeOf(subtle) !== SUBTLE_CRYPTO_PROTOTYPE ||
-          typeof SUBTLE_DIGEST_METHOD !== 'function') return unavailable();
+          getPrototypeOf(subtle) !== SUBTLE_CRYPTO_PROTOTYPE) return unavailable();
       return freezeObject({
         cryptoObject, cryptoPrototype: CRYPTO_PROTOTYPE, subtle,
         subtlePrototype: SUBTLE_CRYPTO_PROTOTYPE, subtleGetter: CRYPTO_SUBTLE_GETTER,
@@ -197,6 +201,7 @@
   const M20_AVAILABLE = M20_FORMAT === 'framecraft.character' &&
     typeof M20_PARSE === 'function' && typeof M20_SERIALIZE === 'function' &&
     typeof M20_AUTHORIZE === 'function' && typeof M20_NO_NOSE_STATUS === 'function';
+  // M25 v69: require native Web Crypto constructors, getter and digest method at capture.
   // M25 v68: revalidate pinned Web Crypto provider prototypes/descriptors at use time.
   // M25 v67: require the actual Crypto and SubtleCrypto instance prototype chain.
   // M25 v65: advertise inspection only when every required integrity primitive
