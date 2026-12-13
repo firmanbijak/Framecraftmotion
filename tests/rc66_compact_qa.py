@@ -30,10 +30,11 @@ try:
             clean.on("page",lambda tab:tab.on("pageerror",lambda e:r["page_errors"].append(str(e))))
             clean.tracing.start(snapshots=True)
             ui=clean.new_page()
-            ui.on("dialog",lambda d:d.accept())
+            consent=[True]
+            ui.on("dialog",lambda d:d.accept() if consent[0] else d.dismiss())
             verify(ui.goto(url))
             assert ui.evaluate("isSecureContext")
-            names=["project","localProjects","originalNormalize","normalizeDecodedProject","packForStorage","compactLocalProject",
+            names=["project","editorProject","candidateGraphs","checkProjectGraph","registerCandidate","localProjects","originalNormalize","normalizeDecodedProject","packForStorage","compactLocalProject",
                    "characterContract","requireLocalProject","normalize","packLocalProject","parseProjectRaw",
                    "serializeProject","replace","replaceLocalProject","resetProject","freshProject","commitImportedProject",
                    "oldReplace","oldReplace45","rcReplace","envReplace","v5Replace","save","requestNewProject"]
@@ -58,6 +59,27 @@ try:
             pair={"format":"framecraft.character-style-pair","schemaVersion":1,"characterId":"char_a","assetVersion":3,
                   "styleRef":{"format":"framecraft.style-ref","schemaVersion":1,"id":"livingtoon-classic@2"}}
             fixture.update(characterRefs=[ref],characterStylePairs=[pair])
+            # Duplicate direct and pair IDs must be rejected before overwrite consent.
+            dialogs=[]
+            ui.on("dialog",lambda dialog:dialogs.append(dialog.message))
+            before_name=ui.input_value("#projectName")
+            for field,escaped in [("id",r"i\u0064"),("characterId",r"characterI\u0064")]:
+                token=json.dumps(field)+': "char_a"'
+                for duplicate in (field,escaped):
+                    bad=json.dumps(fixture).replace(token,'"'+duplicate+'": "other", '+token,1)
+                    assert bad!=json.dumps(fixture)
+                    ui.evaluate("document.getElementById('toast').textContent=''")
+                    upload(bad.encode())
+                    assert "duplikat" in ui.inner_text("#toast")
+                    assert not dialogs and ui.input_value("#projectName")==before_name
+                    assert ui.evaluate("key=>localStorage.getItem(key)",key)==prior and ui.evaluate("writes===0")
+            ui.wait_for_timeout(400)
+            assert ui.evaluate("writes===0") and not ui.locator("iframe").count()
+            consent[0]=False
+            upload(json.dumps(fixture).encode())
+            assert len(dialogs)==1 and ui.input_value("#projectName")==before_name
+            assert ui.evaluate("writes===0") and ui.evaluate("key=>localStorage.getItem(key)",key)==prior
+            consent[0]=True
             upload(json.dumps(fixture).encode())
             assert ui.evaluate("writes===1") and ui.locator("iframe").count()==0
             ui.evaluate("""()=>{const n=document.getElementById('projectName');n.value='Edited';n.dispatchEvent(new Event('input',{bubbles:true}))}""")
@@ -80,6 +102,26 @@ try:
             ui.evaluate("document.getElementById('newBtn').click()")
             reset=ui.evaluate("key=>JSON.parse(localStorage.getItem(key))",key)
             assert reset["name"]=="Proyek baru" and "characterRefs" not in reset and "characterStylePairs" not in reset
+            # Real File UI for legacy and expanded v4. Scene duplication builds
+            # new editor objects and must survive the detached-candidate guard.
+            for version in [None,4]:
+                source={"name":"Legacy","scenes":[{"id":"one","code":""}]}
+                if version:source.update(version=version,characterRefs=[ref],characterStylePairs=[pair])
+                upload(json.dumps(source).encode())
+                assert ui.input_value("#projectName")=="Legacy"
+                ui.evaluate("document.getElementById('dupBtn').click()")
+                ui.wait_for_function("key=>JSON.parse(localStorage.getItem(key)).scenes.length===2",arg=key)
+                verify(ui.reload())
+                with ui.expect_download() as dl:ui.evaluate("document.getElementById('exportBtn').click()")
+                backup=dl.value.path().read_bytes()
+                restored=json.loads(backup)
+                assert len(restored["scenes"])==2 and restored["name"]=="Legacy"
+                if version:assert restored["characterRefs"]==[ref] and restored["characterStylePairs"]==[pair]
+                else:assert "characterRefs" not in restored and "characterStylePairs" not in restored
+                upload(backup)
+                assert "berhasil diimpor" in ui.inner_text("#toast")
+                ui.evaluate("document.getElementById('newBtn').click()")
+                assert ui.input_value("#projectName")=="Proyek baru"
             clean.tracing.stop(path=out/"dist-trace.zip")
             r["distribution"]="PASS"
         # Private fault injection only. Strip exactly the two shell markers in
@@ -104,6 +146,32 @@ try:
         assert page.evaluate("isSecureContext")
         r["rows"]=page.evaluate((root/"tests"/"rc66_compact_guard.js").read_text());save()
         assert all(x["status"]=="PASS" for x in r["rows"])
+        # Separate profile for positive explicit and default expectedRaw controls.
+        with private_context() as controls:
+            probe=controls.new_page()
+            probe.on("pageerror",lambda e:r["page_errors"].append(str(e)))
+            probe.goto(private_url)
+            assert probe.evaluate("""()=>{
+              const set=Storage.prototype.setItem;
+              let writes=0;
+              Storage.prototype.setItem=function(k,v){if(k===KEY)writes++;return set.call(this,k,v)};
+              try{
+                for(const make of [freshProject,()=>parseProjectRaw(serializeProject(project))]){
+                  for(const explicit of [true,false]){
+                    const candidate=make(), name='Control '+writes, before=writes;
+                    candidate.name=name;
+                    const saved=explicit?commitImportedProject(candidate,lastPersistedRaw):commitImportedProject(candidate);
+                    Object.defineProperty(candidate.scenes[0],'code',{get(){throw Error('live alias')}});
+                    if(!saved||writes!==before+1||project===candidate||project.name!==name||
+                       serializeProject(project)!==localStorage.getItem(KEY))return false;
+                  }
+                }
+                return writes===4;
+              }finally{Storage.prototype.setItem=set}
+            }""")
+            probe.reload()
+            assert probe.input_value("#projectName")=="Control 3"
+            passed("fresh and parsed commit explicit/default baseline, one write each and detached reload")
         fixture=page.evaluate("""()=>{const s='<!doctype html><html><head><meta name="framecraft-batch" content="1,2"></head><body><canvas></canvas><scr'+'ipt>window.renderScene=()=>{};</scr'+'ipt></body></html>';return {...freshProject(),name:'FC019 valid',sharedStorageVersion:1,sharedSources:[s],scenes:[1,2].map(n=>({...makeScene(n),sharedCode:{index:0,scene:n}}))}}""")
         malformed={**fixture,"name":"FC019 invalid","scenes":fixture["scenes"]+[{"code":9}]}
         huge={**fixture,"name":"FC019 over budget","sharedSources":["x"*200000+"</body></html>"],"scenes":[{"sharedCode":{"index":0,"scene":1}} for _ in range(200)]}
@@ -177,7 +245,7 @@ try:
         # Save failure must not overwrite the last good stored bytes.
         # Test the guard through save(), using a synthetic in-memory project; restore immediately.
         good=page.evaluate("localStorage.getItem(KEY)")
-        res=page.evaluate("""()=>{const old=project;try{const src='<!doctype html><html><head><meta name="framecraft-batch" content="1"></head><body>'+('x'.repeat(200000))+'</body></html>';project=freshProject();project.scenes=Array.from({length:200},(_,i)=>({...makeScene(i+1),code:src.replace('</body>',sharedAdapter(i+1)+'</body>')}));save();return document.getElementById('saveState').textContent;}finally{project=old;}}""")
+        res=page.evaluate("""()=>{const old=project;try{const src='<!doctype html><html><head><meta name="framecraft-batch" content="1"></head><body>'+('x'.repeat(200000))+'</body></html>';project=editorProject(freshProject());project.scenes=Array.from({length:200},(_,i)=>({...makeScene(i+1),code:src.replace('</body>',sharedAdapter(i+1)+'</body>')}));save();return document.getElementById('saveState').textContent;}finally{project=old;}}""")
         assert "batas backup compact" in res and page.evaluate("localStorage.getItem(KEY)")==good
         passed("oversized autosave preserves prior stored bytes")
         # R52-QA04: no old writer in startup recovery fixtures. Keep both original

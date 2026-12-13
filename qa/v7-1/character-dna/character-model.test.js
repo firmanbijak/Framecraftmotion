@@ -432,13 +432,21 @@ test('F-02 M02 rejects foreign roots without inspecting any part of their graph'
   const values=[local.scenes,JSON.parse(JSON.stringify(local)),new Proxy(local,handler),revoked.proxy,
     Object.create({get scenes(){return touched();}}),{get scenes(){return touched();}},
     {toJSON:touched,[Symbol.toPrimitive]:touched},new String('{}'),getter];
-  for(const root of [{scenes:[{}]},[]]){
-    for(const h of [handler,Object.fromEntries(traps.map(k=>[k,(...args)=>{hits++;return Reflect[k](...args);}]))]){
-      const proxy=new Proxy(root,h);
-      try{Reflect.ownKeys(proxy);}catch{}
-      assert.equal(hits,1);hits=0;
-      values.push(proxy);
+  const operations={
+    apply:[null,[]],construct:[[],Object],defineProperty:['x',{value:1}],deleteProperty:['x'],
+    get:['x'],getOwnPropertyDescriptor:['x'],getPrototypeOf:[],has:['x'],isExtensible:[],
+    ownKeys:[],preventExtensions:[],set:['x',1,{}],setPrototypeOf:[null]
+  };
+  const forwarding=Object.fromEntries(traps.map(k=>[k,(...args)=>{hits++;return Reflect[k](...args);}]));
+  for(const h of [handler,forwarding]){
+    for(const k of traps){
+      // A fresh callable target supports all 13 operations, even after preventExtensions.
+      const probe=new Proxy(function(){},h);
+      const call=()=>Reflect[k](probe,...operations[k]);
+      if(h===handler)assert.throws(call,/foreign hook/);else call();
+      assert.equal(hits,1,k);hits=0;
     }
+    for(const root of [{scenes:[{}]},[],function(){}])values.push(new Proxy(root,h));
   }
   for(const child of [...values]){
     for(const key of ['characterRefs','characterStylePairs','scenes']){
@@ -460,4 +468,31 @@ test('F-02 M02 rejects foreign roots without inspecting any part of their graph'
   assert.equal(Object.hasOwn(restored,'characterRefs'),false);
   assert.throws(()=>ctx.normalize('{"scenes":[],"scen\\u0065s":[]}'),/duplikat/);
   assert.equal(hits,0);
+});
+
+test('N06 live scene aliases reject getters, changed prototypes and unknown descendants without observation',()=>{
+  const ctx=vm.createContext({engines:['x'],ratios:[],styles:['x'],uid:()=> 'id',pick:(_,v)=>v||'x',
+    str:(v,d='')=>typeof v==='string'?v:d,clamp:Number});
+  vm.runInContext(source+'\n'+projectModel,ctx);
+  let hits=0;
+  const get=()=>{hits++;return 'changed'};
+  const proxy=new Proxy({},new Proxy({},{get(){hits++;throw Error('observed')}}));
+  for(const fn of ['packLocalProject','serializeProject']){
+    for(const change of [
+      p=>Object.defineProperty(p.scenes[0],'code',{get,enumerable:true}),
+      p=>Object.defineProperty(p.scenes,0,{get}),
+      p=>Object.setPrototypeOf(p.scenes[0],proxy),
+      p=>{p.scenes[0]=proxy},
+      p=>{p.creative.custom.nested=proxy},
+      p=>{p.scenes[0].toJSON=get}
+    ]){
+      const p=ctx.parseProjectRaw('{"scenes":[{"code":"legacy"}]}');
+      change(p);
+      assert.throws(()=>ctx[fn](p),/Proyek asing/);
+      assert.equal(hits,0,fn);
+    }
+  }
+  const valid=ctx.parseProjectRaw('{"scenes":[{"code":"legacy"}]}');
+  valid.scenes[0].code='edited';
+  assert.equal(ctx.packLocalProject(valid).scenes[0].code,'edited');
 });

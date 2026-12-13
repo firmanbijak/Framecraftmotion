@@ -1,4 +1,6 @@
 
+// Startup restore is complete. Keep editor mutations separate from parsed input.
+project=editorProject(project);
 // The existing overwrite confirmation precedes this transaction. A quota failure
 // must not replace the in-memory project. Recovery bytes remain protected.
 function commitImportedProject(p,expectedRaw=lastPersistedRaw){
@@ -10,6 +12,7 @@ function commitImportedProject(p,expectedRaw=lastPersistedRaw){
  // Never write a candidate before all fallible UI preparation has succeeded.
  // No rollback setItem/removeItem, no extra key or format change.
  serializeProject(p);
+ p=editorProject(p);
  const previous=project, priorSelected=selected, priorTime=globalTime, priorStep=uxStep;
  let canPersist=!storageLocked();
  if(canPersist&&!checkStorageRaw(expectedRaw))throw Error(storageStatus());
@@ -56,7 +59,7 @@ refreshBatchUI();updateVideoSummary();if(storageLocked()){showStorageState();if(
 const replaceLocalProject=replace;
 replace=function(p){
  requireLocalProject(p);
- return replaceLocalProject(p);
+ return replaceLocalProject(editorProject(p));
 };
 // Cycle98: both entrypoints share one durable reset transaction. No new key or rollback write.
 const newProjectBtn=document.createElement('button');
@@ -109,7 +112,7 @@ function requestNewProject(){
    if(!confirm(storedBackup!==null?'Pastikan KEDUA file backup JSON (aktif dan lokal) sudah tersimpan dan bisa dibuka. Lanjut mengganti proyek lama?':'Pastikan file backup JSON sudah tersimpan dan bisa dibuka. Lanjut mengganti proyek lama?'))return;
   }
   if(!checkStorageRaw(priorRaw)||project!==old||JSON.stringify(old)!==exact||resetBusy())throw Error('Proyek atau penyimpanan berubah. Ulangi dari backup terbaru.');
-  const candidate=freshProject();const raw=serializeProject(candidate);
+  const candidate=editorProject(freshProject());const raw=serializeProject(candidate);
   // Suppress all save paths during fallible preparation. Do not destroy old preview or ready download yet.
   importApplying=true;prepared=true;project=candidate;selected=0;globalTime=0;batchIndex=0;uxStep=0;
   refresh();syncCreative();goStep(0,false);refreshBatchUI();updateVideoSummary();

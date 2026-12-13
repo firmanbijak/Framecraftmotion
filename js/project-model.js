@@ -1,9 +1,44 @@
-/* V7-1 M02 v6 project reference bridge START */
-// Only blank() and normalization of primitive JSON create live project roots.
-// Keep these roots and their mutable descendants inside the application closure.
-const localProjects=new WeakSet();
+/* V7-1 M02 v7 project reference bridge START */
+// Detached candidates may receive scalar edits. Record each original node before
+// returning it. Never inspect a replacement object (it could be a revoked Proxy).
+const localProjects=new WeakSet(),candidateGraphs=new WeakMap();
+function foreignProject(){throw Error('Proyek asing ditolak. Gunakan teks JSON.');}
+function checkProjectGraph(root,nodes,register){
+ const pending=[root],seen=new WeakSet();
+ while(pending.length){
+  const node=pending.pop();
+  if(seen.has(node))continue;
+  seen.add(node);
+  if(register)nodes.set(node,Object.getPrototypeOf(node));
+  else if(!nodes.has(node)||Object.getPrototypeOf(node)!==nodes.get(node))foreignProject();
+  for(const key of Reflect.ownKeys(node)){
+   const d=Object.getOwnPropertyDescriptor(node,key);
+   if(!Object.hasOwn(d,'value')||typeof key==='symbol')foreignProject();
+   const v=d.value;
+   if(v!==null&&typeof v==='object')pending.push(v);
+   else if(typeof v==='function'||typeof v==='symbol'||typeof v==='bigint')foreignProject();
+  }
+ }
+}
+function registerCandidate(p){
+ const nodes=new WeakMap();
+ checkProjectGraph(p,nodes,true);
+ candidateGraphs.set(p,nodes);
+ return p;
+}
 function requireLocalProject(p){
- if(!localProjects.has(p))throw Error('Proyek asing ditolak. Gunakan teks JSON.');
+ const nodes=candidateGraphs.get(p);
+ if(nodes)checkProjectGraph(p,nodes,false);
+ else if(!localProjects.has(p))foreignProject();
+}
+// Editing can create new scenes and other branches. Transfer ownership by copy
+// only after validation. No candidate alias is retained by the private editor.
+function editorProject(p){
+ requireLocalProject(p);
+ if(!candidateGraphs.has(p))return p;
+ const owned=structuredClone(p);
+ localProjects.add(owned);
+ return owned;
 }
 const projectDNA=globalThis.FramecraftCharacterDNA;
 if(!projectDNA)throw new Error('M20 Character DNA model must load before M02.');
@@ -19,8 +54,7 @@ const input=decodeProjectRaw(raw);
 const normalized=normalizeDecodedProject(input);
 const contract=characterContract(input);
 if(contract){normalized.characterRefs=contract.characterRefs;normalized.characterStylePairs=contract.characterStylePairs;}
-localProjects.add(normalized);
-return normalized;
+return registerCandidate(normalized);
 }
 function packForStorage(input){
 requireLocalProject(input);
@@ -36,12 +70,12 @@ function serializeProject(input){
  return raw;
 }
 function packLocalProject(input){return JSON.parse(serializeProject(input));}
-/* V7-1 M02 v6 project reference bridge END */
+/* V7-1 M02 v7 project reference bridge END */
 function makeScene(n=1){return {id:uid(),role:'',startState:'',endState:'',camera:'',name:'Scene '+String(n).padStart(2,'0'),duration:6,tempo:'Normal / balanced',transition:'Hard cut',engine:engines[0],description:'',narration:'',motion:'',prompt:'',code:''};}
 function blank(){const p={version:4,storyMode:'off',storyText:'',storyBible:{},storyboardImported:false,batchSize:3,name:'Untitled animation',contentType:'Short film / storytelling',palette:'Auto / sesuai gaya',customPalette:'',ratio:'16:9',style:'Cinematic',global:'',scenes:[makeScene(1)]};localProjects.add(p);return p;}
 function normalizeLegacy(p){if(!p||!Array.isArray(p.scenes)||!p.scenes.length)throw Error('JSON tidak memiliki scene yang valid.');if(p.scenes.length>200)throw Error('Maksimal 200 scene.');return {version:4,storyMode:['off','story','scene'].includes(p.storyMode)?p.storyMode:'off',storyText:str(p.storyText),storyBible:normalizeBible(p.storyBible),storyboardImported:!!p.storyboardImported,batchSize:clamp(Math.round(Number(p.batchSize)||3),1,10),name:str(p.name,'Untitled animation'),contentType:pick('contentType',p.contentType),palette:pick('palette',p.palette),customPalette:str(p.customPalette),ratio:ratios.includes(p.ratio)?p.ratio:'16:9',style:styles.includes(p.style)?p.style:styles[0],global:str(p.global),scenes:p.scenes.map((s,i)=>({id:typeof s?.id==='string'?s.id:uid(),role:str(s?.role),startState:str(s?.startState),endState:str(s?.endState),camera:str(s?.camera),name:str(s?.name,'Scene '+(i+1)),duration:clamp(Number(s?.duration)||6,1,120),tempo:pick('tempo',s?.tempo),transition:pick('transition',s?.transition),engine:engines.includes(s?.engine)?s.engine:engines[0],description:str(s?.description),narration:str(s?.narration),motion:str(s?.motion),prompt:str(s?.prompt),code:str(s?.code)}))};}
 function creativeDefaults(){return {brief:'',mode:'ai',language:'Indonesia',targetDuration:'60',sceneMode:'Otomatis',fixedCount:15,ideaCount:3,template:'Otomatis',character:'Otomatis',creativeTempo:'Otomatis',creativeTransition:'Otomatis',cta:'Otomatis',attentionMode:'Adaptif',qualityEnabled:true,visualQuality:'Otomatis',animationEnergy:'Otomatis',compareA:'',compareB:'',compareLayout:'Otomatis',compareTone:'Otomatis',custom:{},ideas:[],chosen:'',draft:'',ideasSignature:'',storyboardSignature:'',effective:{},autoLockSignature:'',attentionPlan:{}};}
-function freshProject(){let p=blank();p.name='Proyek baru';p.contentType='Otomatis (diatur AI)';p.style='Otomatis';p.scenes[0].duration=4;p.creative=creativeDefaults();p.creative.styleProfile=STYLE_AUTO;return p;}
+function freshProject(){let p=blank();p.name='Proyek baru';p.contentType='Otomatis (diatur AI)';p.style='Otomatis';p.scenes[0].duration=4;p.creative=creativeDefaults();p.creative.styleProfile=STYLE_AUTO;return registerCandidate(p);}
 function legacyCreative(p){return {...creativeDefaults(),qualityEnabled:false,mode:p.storyMode==='off'?'off':'manual',brief:p.storyText||p.scenes.map(s=>s.description).filter(Boolean).join('\n'),targetDuration:'Bebas (legacy)',fixedCount:p.scenes.length};}
 // RC.1: compact local storage only. Expanded JSON exports remain compatible with older versions.
 function sharedAdapter(n){return '<scr'+'ipt>(function(){let last=0;window.renderAt = function(seconds,size){last=seconds;return window.renderScene('+n+',seconds,size);};window.renderAt(0);window.addEventListener("resize",function(){window.renderAt(last);});})();</scr'+'ipt>';}
