@@ -11,8 +11,8 @@ const model = require(path.join(root, 'js/character-model.js'));
 const librarySource = fs.readFileSync(path.join(root, 'js/character-library.js'), 'utf8');
 const source = fs.readFileSync(path.join(root, 'js/character-compatibility.js'), 'utf8');
 
-function load() {
-  const context = { FramecraftCharacterDNA: model };
+function load(modelOverride = model) {
+  const context = { FramecraftCharacterDNA: modelOverride };
   vm.runInNewContext(librarySource, context, { filename: 'character-library.js' });
   vm.runInNewContext(source, context, { filename: 'character-compatibility.js' });
   return { api: context.FramecraftCharacterCompatibility, context };
@@ -72,6 +72,57 @@ test('M24 reports UNKNOWN rather than inferring compatibility from labels', () =
   assert.match(result.reasons.join(' '), /engine-capability registry/i);
 });
 
+
+test('M24 reads M20 resolver status only from own enumerable data properties', () => {
+  const referenceJSON = JSON.stringify(reference());
+  const style = 'livingtoon-classic@2';
+  const engine = 'HTML5 Canvas 2D';
+  const withResolution = resolution => new Proxy(model, {
+    get(target, key, receiver) {
+      if (key === 'resolveProjectReference') return () => resolution;
+      return Reflect.get(target, key, receiver);
+    }
+  });
+
+  const resolved = load(withResolution({ status: 'resolved' })).api.assess(referenceJSON, style, engine);
+  assert.equal(resolved.evidence.referenceResolution, 'resolved');
+  assert.equal(resolved.status, 'unknown');
+
+  const missing = load(withResolution({ status: 'missing' })).api.assess(referenceJSON, style, engine);
+  assert.equal(missing.evidence.referenceResolution, 'missing');
+  assert.match(missing.reasons.join(' '), /pinned asset missing/i);
+
+  const restricted = load(withResolution({ status: 'restricted' })).api.assess(referenceJSON, style, engine);
+  assert.equal(restricted.evidence.referenceResolution, 'restricted');
+  assert.match(restricted.reasons.join(' '), /resolution is restricted/i);
+
+  let getterCalled = false;
+  const accessor = {};
+  Object.defineProperty(accessor, 'status', {
+    enumerable: true,
+    get() {
+      getterCalled = true;
+      return 'resolved';
+    }
+  });
+  const accessorResult = load(withResolution(accessor)).api.assess(referenceJSON, style, engine);
+  assert.equal(getterCalled, false);
+  assert.equal(accessorResult.evidence.referenceResolution, 'unavailable');
+  assert.equal(accessorResult.status, 'unknown');
+
+  const inherited = Object.create({ status: 'resolved' });
+  const inheritedResult = load(withResolution(inherited)).api.assess(referenceJSON, style, engine);
+  assert.equal(inheritedResult.evidence.referenceResolution, 'unavailable');
+
+  const hostile = new Proxy({}, {
+    getOwnPropertyDescriptor() {
+      throw new Error('uninspectable M20 resolver response');
+    }
+  });
+  const hostileResult = load(withResolution(hostile)).api.assess(referenceJSON, style, engine);
+  assert.equal(hostileResult.evidence.referenceResolution, 'unavailable');
+  assert.equal(hostileResult.status, 'unknown');
+});
 
 test('M24 preserves the complete canonical M20 pin identity for compatibility consumers', () => {
   const { api } = load();
@@ -317,9 +368,9 @@ test('engine/runtime labels reject markup, control characters and executable URL
 test('M24 state keeps NO NOSE REVIEW_REQUIRED and all unavailable boundaries explicit', () => {
   const { api } = load();
   const state = api.getState();
-  assert.equal(api.version, 6);
+  assert.equal(api.version, 7);
 
-  assert.equal(state.version, 6);
+  assert.equal(state.version, 7);
   assert.equal(state.status, 'READ_ONLY_FAIL_CLOSED');
   assert.equal(state.compatibility, 'unknown');
   assert.equal(state.selection.status, 'blocked');

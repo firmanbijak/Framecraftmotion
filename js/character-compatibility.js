@@ -18,6 +18,27 @@
     return freeze({ status: 'blocked', code, reason, changed: false });
   }
 
+  function ownEnumerableDataValue(value, key) {
+    if (!value || typeof value !== 'object') return undefined;
+    try {
+      if (Array.isArray(value)) return undefined;
+      const descriptor = Object.getOwnPropertyDescriptor(value, key);
+      if (!descriptor || descriptor.enumerable !== true || !Object.hasOwn(descriptor, 'value')) {
+        return undefined;
+      }
+      return descriptor.value;
+    } catch (_) {
+      return undefined;
+    }
+  }
+
+  function safeResolutionStatus(value) {
+    const status = ownEnumerableDataValue(value, 'status');
+    return ['resolved', 'missing', 'restricted', 'unavailable'].includes(status)
+      ? status
+      : 'unavailable';
+  }
+
   function selectionAvailability() {
     let snapshot = null;
     try {
@@ -106,6 +127,7 @@
       resolution = null;
     }
 
+    const referenceResolution = safeResolutionStatus(resolution);
     const selection = selectionAvailability();
     const reasons = [];
     if (!style) {
@@ -115,7 +137,11 @@
     }
     if (!engine) reasons.push('A bounded engine/runtime target was not supplied.');
     reasons.push('M20 compatibility registry is unavailable; rig/dependency compatibility cannot be inferred.');
-    if (!resolution || resolution.status !== 'resolved') {
+    if (referenceResolution === 'missing') {
+      reasons.push('M20 exact-version project-reference resolution reports the pinned asset missing; the original pin remains unchanged.');
+    } else if (referenceResolution === 'restricted') {
+      reasons.push('M20 exact-version project-reference resolution is restricted; the original pin remains unchanged.');
+    } else if (referenceResolution !== 'resolved') {
       reasons.push('M20 exact-version project-reference resolution is unavailable; the pinned asset cannot be verified as present.');
     }
     reasons.push(selection.reason);
@@ -139,7 +165,7 @@
       reasons,
       evidence: {
         m20Compatibility: model && model.compatibility || 'unavailable',
-        referenceResolution: resolution && typeof resolution.status === 'string' ? resolution.status : 'unavailable',
+        referenceResolution,
         librarySelection: 'blocked',
         noNoseStatus: 'REVIEW_REQUIRED'
       }
@@ -305,7 +331,7 @@
 
   function getState() {
     return freeze({
-      version: 6,
+      version: 7,
       status: 'READ_ONLY_FAIL_CLOSED',
       compatibility: 'unknown',
       selection: selectionAvailability(),
@@ -343,7 +369,7 @@
   }
 
   const api = Object.freeze({
-    version: 6,
+    version: 7,
     status: 'READ_ONLY_FAIL_CLOSED',
     assess,
     assessProject,
