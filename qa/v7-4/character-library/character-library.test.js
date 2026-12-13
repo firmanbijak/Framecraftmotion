@@ -953,3 +953,68 @@ test('dialog falls back when native showModal and close methods throw', () => {
   assert.equal(Object.hasOwn(dialog.attributes, 'open'), false);
   assert.equal(opener.focused, true, 'the close button also uses the fallback after native failure');
 });
+
+
+// M23 v15 — repeated script evaluation must not duplicate Character Library DOM.
+test('mount remains idempotent when the Library module is evaluated twice', () => {
+  class FakeNode {
+    constructor(tag) {
+      this.tagName = tag;
+      this.children = [];
+      this.listeners = Object.create(null);
+      this.dataset = Object.create(null);
+      this.attributes = Object.create(null);
+      this.textContent = '';
+      this.value = '';
+    }
+    append(...nodes) { this.children.push(...nodes); }
+    replaceChildren(...nodes) { this.children = [...nodes]; }
+    setAttribute(name, value) { this.attributes[name] = String(value); }
+    removeAttribute(name) { delete this.attributes[name]; }
+    addEventListener(type, listener) {
+      if (!this.listeners[type]) this.listeners[type] = [];
+      this.listeners[type].push(listener);
+    }
+    focus() { this.focused = true; }
+    showModal() { this.opened = true; }
+    close() { this.opened = false; }
+  }
+  const createElement = tag => new FakeNode(tag);
+  const navSummary = createElement('nav');
+  const head = createElement('head');
+  const body = createElement('body');
+  function findById(node, id) {
+    if (node.id === id) return node;
+    for (const child of node.children) {
+      const found = findById(child, id);
+      if (found) return found;
+    }
+    return null;
+  }
+  const document = {
+    readyState: 'complete',
+    head,
+    body,
+    createElement,
+    querySelector(selector) { return selector === '.nav-summary' ? navSummary : null; },
+    getElementById(id) {
+      return findById(navSummary, id) || findById(head, id) || findById(body, id);
+    }
+  };
+
+  const first = load(fakeModel(), undefined, document);
+  const firstOpener = findById(navSummary, 'fcCharacterLibraryOpen');
+  const firstDialog = findById(body, 'fcCharacterLibraryDialog');
+  assert.ok(firstOpener);
+  assert.ok(firstDialog);
+  assert.equal(head.children.filter(node => node.tagName === 'style').length, 1);
+
+  const second = load(fakeModel(), undefined, document);
+  assert.ok(second);
+  assert.equal(second.mount(), false, 'a second module instance must leave the existing mount untouched');
+  assert.equal(navSummary.children.filter(node => node.id === 'fcCharacterLibraryOpen').length, 1);
+  assert.equal(body.children.filter(node => node.id === 'fcCharacterLibraryDialog').length, 1);
+  assert.equal(head.children.filter(node => node.tagName === 'style').length, 1);
+  assert.equal(findById(navSummary, 'fcCharacterLibraryOpen'), firstOpener);
+  assert.equal(findById(body, 'fcCharacterLibraryDialog'), firstDialog);
+});

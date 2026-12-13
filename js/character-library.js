@@ -1,4 +1,4 @@
-// M23 v14: fall back when native dialog methods fail.
+// M23 v15: prevent duplicate DOM mounting on repeated evaluation.
 (function (root, factory) {
   let model = null;
   try {
@@ -456,6 +456,17 @@
     if (!doc || mounted) return false;
     const navSummary = doc.querySelector('.nav-summary');
     if (!navSummary) return false;
+    try {
+      const getElementById = doc.getElementById;
+      if (typeof getElementById === 'function' &&
+          (getElementById.call(doc, 'fcCharacterLibraryOpen') ||
+           getElementById.call(doc, 'fcCharacterLibraryDialog'))) {
+        return false;
+      }
+    } catch (_) {
+      // Existing mount state cannot be inspected safely; do not create duplicate controls.
+      return false;
+    }
 
     const style = element(doc, 'style');
     style.textContent =
@@ -638,7 +649,7 @@
   }
 
   const api = Object.freeze({
-    version: 14,
+    version: 15,
     status: 'READ_ONLY_FAIL_CLOSED',
     sourceClasses: SOURCE_CLASSES,
     catalog,
