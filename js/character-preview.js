@@ -5,8 +5,14 @@
 })(globalThis, function (root) {
   'use strict';
 
-  const VERSION = '1.36.0';
+  const VERSION = '1.37.0';
   const functionToString = Function.prototype.toString;
+  // Snapshot collection and invocation primitives before external callbacks can run.
+  const NativeWeakSet = WeakSet;
+  const weakSetHas = NativeWeakSet.prototype.has;
+  const weakSetAdd = NativeWeakSet.prototype.add;
+  const weakSetDelete = NativeWeakSet.prototype.delete;
+  const reflectApply = Reflect.apply;
   const nativeObjectConstructorSource = /^function Object\(\)\s*\{\s*\[native code\]\s*\}$/;
   const MAX_POSES = 4;
   const MAX_EXPRESSIONS = 6;
@@ -56,14 +62,23 @@
       if (prototype !== Object.prototype && prototype !== null) {
         throw error('INVALID_RECORD', label + ' harus memiliki plain prototype.');
       }
-      const allowed = new Set(allowedKeys);
       const output = Object.create(null);
       const keys = Reflect.ownKeys(value);
       if (keys.length > allowedKeys.length) {
         throw error('INVALID_RECORD', label + ' memiliki terlalu banyak key.');
       }
       for (const key of keys) {
-        if (typeof key !== 'string' || !allowed.has(key)) {
+        if (typeof key !== 'string') {
+          throw error('INVALID_RECORD', label + ' memiliki key yang tidak dikenal.');
+        }
+        let allowedKey = false;
+        for (let index = 0; index < allowedKeys.length; index++) {
+          if (allowedKeys[index] === key) {
+            allowedKey = true;
+            break;
+          }
+        }
+        if (!allowedKey) {
           throw error('INVALID_RECORD', label + ' memiliki key yang tidak dikenal.');
         }
         const descriptor = Object.getOwnPropertyDescriptor(value, key);
@@ -130,7 +145,7 @@
           const constructorPrototype = Object.getOwnPropertyDescriptor(constructor.value, 'prototype');
           let constructorSource = '';
           try {
-            constructorSource = functionToString.call(constructor.value);
+            constructorSource = reflectApply(functionToString, constructor.value, []);
           } catch (_) {}
           // Accept genuine cross-realm Object prototypes, not spoofed custom prototypes.
           plain = !!constructorName && Object.hasOwn(constructorName, 'value') &&
@@ -214,7 +229,7 @@
 
   function descriptorText(value, depth, seen, budget) {
     const level = Number.isInteger(depth) && depth > 0 ? depth : 0;
-    const visited = seen || new WeakSet();
+    const visited = seen || new NativeWeakSet();
     const limits = budget || { remaining: MAX_DESCRIPTOR_NODES };
     if (typeof value === 'string') {
       return value.slice(0, 220).replace(/[\u0000-\u001f\u007f]/g, ' ').trim() || '—';
@@ -223,10 +238,10 @@
     if (!value || typeof value !== 'object') return '—';
     if (level >= MAX_DESCRIPTOR_DEPTH) return '[depth limit]';
     try {
-      if (visited.has(value)) return '[circular]';
+      if (reflectApply(weakSetHas, visited, [value])) return '[circular]';
       if (limits.remaining <= 0) return '[item limit]';
       limits.remaining--;
-      visited.add(value);
+      reflectApply(weakSetAdd, visited, [value]);
       try {
         if (Array.isArray(value)) {
           const length = readOwnDataField(value, 'length');
@@ -275,7 +290,7 @@
         if (hasMoreKeys) parts.push('…');
         return parts.join('; ').slice(0, 220) || '—';
       } finally {
-        visited.delete(value);
+        reflectApply(weakSetDelete, visited, [value]);
       }
     } catch (_) {
       return '[unavailable]';
@@ -352,7 +367,24 @@
     let inspectionCoverage = [];
     let generation = 0;
     let closed = false;
-    const listeners = new Set();
+    const listeners = [];
+    function listenerIndex(listener) {
+      for (let index = 0; index < listeners.length; index++) {
+        if (listeners[index] === listener) return index;
+      }
+      return -1;
+    }
+    function addListener(listener) {
+      if (listenerIndex(listener) < 0) listeners[listeners.length] = listener;
+    }
+    function removeListener(listener) {
+      const index = listenerIndex(listener);
+      if (index < 0) return;
+      for (let cursor = index; cursor < listeners.length - 1; cursor++) {
+        listeners[cursor] = listeners[cursor + 1];
+      }
+      listeners.length = listeners.length - 1;
+    }
     let authorizationCheckInProgress = false;
 
     function requireOpen() {
@@ -371,7 +403,7 @@
     function requireNoNoseReview(snapshot) {
       let result;
       try {
-        result = Reflect.apply(modelMethods.noNoseStatus, model, [snapshot]);
+        result = reflectApply(modelMethods.noNoseStatus, model, [snapshot]);
       } catch (_) {
         throw error('NO_NOSE_REVIEW_REQUIRED', 'M20 NO NOSE verifier tidak tersedia; status tetap REVIEW_REQUIRED.');
       }
@@ -391,7 +423,7 @@
         };
       }
       try {
-        return authorizationDecision(Reflect.apply(modelMethods.authorize, model, [snapshot, action]));
+        return authorizationDecision(reflectApply(modelMethods.authorize, model, [snapshot, action]));
       } catch (_) {
         return {
           valid: false,
@@ -609,7 +641,12 @@
       // re-enters M22, the nested operation already emitted the current state;
       // never publish the stale outer snapshot afterward.
       if (generation !== emissionGeneration) return current;
-      for (const listener of Array.from(listeners)) {
+      const snapshot = [];
+      for (let index = 0; index < listeners.length; index++) {
+        snapshot[index] = listeners[index];
+      }
+      for (let index = 0; index < snapshot.length; index++) {
+        const listener = snapshot[index];
         try { listener(current); } catch (_) {}
         // A nested operation emits its newer snapshot synchronously. Stop this
         // outer fan-out immediately so later listeners cannot receive an older
@@ -663,11 +700,11 @@
         if (typeof record.assetJSON !== 'string') {
           throw error('INVALID_CANDIDATE', 'Snapshot DNA harus berupa JSON mentah hasil M20; objek eksternal tidak diterima.');
         }
-        const normalized = Reflect.apply(modelMethods.parse, model, [record.assetJSON]);
+        const normalized = reflectApply(modelMethods.parse, model, [record.assetJSON]);
         assertOperationCurrent(operationGeneration);
-        const snapshot = Reflect.apply(modelMethods.serialize, model, [normalized]);
+        const snapshot = reflectApply(modelMethods.serialize, model, [normalized]);
         assertOperationCurrent(operationGeneration);
-        const rechecked = Reflect.apply(modelMethods.parse, model, [snapshot]);
+        const rechecked = reflectApply(modelMethods.parse, model, [snapshot]);
         assertOperationCurrent(operationGeneration);
         requireNoNoseReview(snapshot);
         assertOperationCurrent(operationGeneration);
@@ -732,9 +769,9 @@
             typeof modelMethods.createProjectReference !== 'function') {
           throw error('EXACT_VERSION_UNAVAILABLE', 'M20 exact-version resolver, authority, atau canonical reference API tidak tersedia.');
         }
-        const requestedReference = Reflect.apply(modelMethods.normalizeCharacterReference, model, [referenceJSON]);
+        const requestedReference = reflectApply(modelMethods.normalizeCharacterReference, model, [referenceJSON]);
         assertOperationCurrent(operationGeneration);
-        const rawResolution = Reflect.apply(modelMethods.resolveProjectReference, model, [referenceJSON]);
+        const rawResolution = reflectApply(modelMethods.resolveProjectReference, model, [referenceJSON]);
         assertOperationCurrent(operationGeneration);
         const resolution = dataRecord(
           rawResolution,
@@ -787,11 +824,11 @@
             (!value || typeof value !== 'object' || Array.isArray(value))) {
           throw error('EXACT_VERSION_UNAVAILABLE', 'Field asset resolver M20 harus berupa object DNA atau string JSON.');
         }
-        const raw = typeof value === 'string' ? value : Reflect.apply(modelMethods.serialize, model, [value]);
+        const raw = typeof value === 'string' ? value : reflectApply(modelMethods.serialize, model, [value]);
         assertOperationCurrent(operationGeneration);
-        const asset = Reflect.apply(modelMethods.parse, model, [raw]);
+        const asset = reflectApply(modelMethods.parse, model, [raw]);
         assertOperationCurrent(operationGeneration);
-        const resolvedReference = Reflect.apply(modelMethods.createProjectReference, model, [asset]);
+        const resolvedReference = reflectApply(modelMethods.createProjectReference, model, [asset]);
         assertOperationCurrent(operationGeneration);
         if (JSON.stringify(resolvedReference) !== JSON.stringify(requestedReference)) {
           throw error('EXACT_VERSION_MISMATCH',
@@ -811,7 +848,7 @@
         }
         requireNoNoseReview(raw);
         assertOperationCurrent(operationGeneration);
-        const serialized = Reflect.apply(modelMethods.serialize, model, [asset]);
+        const serialized = reflectApply(modelMethods.serialize, model, [asset]);
         assertOperationCurrent(operationGeneration);
         const nextSavedVersion = Object.freeze({
           snapshot: serialized,
@@ -895,7 +932,7 @@
         }
         const selected = candidate || savedVersion;
         const snapshot = selected.snapshot;
-        const asset = Reflect.apply(modelMethods.parse, model, [snapshot]);
+        const asset = reflectApply(modelMethods.parse, model, [snapshot]);
         assertOperationCurrent(operationGeneration);
         requireNoNoseReview(snapshot);
         assertOperationCurrent(operationGeneration);
@@ -1007,9 +1044,9 @@
     function subscribe(listener) {
       if (closed) throw error('CLOSED', 'Controller preview sudah ditutup.');
       if (typeof listener !== 'function') throw error('INVALID_LISTENER', 'Listener harus berupa fungsi.');
-      listeners.add(listener);
+      addListener(listener);
       try { listener(state()); } catch (_) {}
-      return function () { listeners.delete(listener); };
+      return function () { removeListener(listener); };
     }
 
     function close() {
@@ -1024,7 +1061,7 @@
       status = STATUS.CLOSED;
       message = 'Preview ditutup; state sesi sementara dibersihkan.';
       const current = emit();
-      listeners.clear();
+      listeners.length = 0;
       return current;
     }
 
@@ -1197,7 +1234,7 @@
           controller.clearCandidate();
           statusNode.textContent = 'State M21 berubah; snapshot M22 sebelumnya dibersihkan. Ambil ulang candidate terbaru jika masih valid.';
         };
-        const stop = Reflect.apply(subscribe, studioPanel, [onSessionChange]);
+        const stop = reflectApply(subscribe, studioPanel, [onSessionChange]);
         if (typeof stop !== 'function') {
           controller.clearCandidate();
           statusNode.textContent = 'M21 subscription tidak mengembalikan unsubscribe; import ditahan secara fail-closed.';
@@ -1240,7 +1277,7 @@
       }
       let envelope;
       try {
-        envelope = Reflect.apply(getPreviewCandidate, studioPanel, []);
+        envelope = reflectApply(getPreviewCandidate, studioPanel, []);
       } catch (_) {
         controller.clearCandidate();
         statusNode.textContent = 'M21 candidate tidak dapat dibaca; snapshot lama dibersihkan.';
