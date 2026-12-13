@@ -144,19 +144,15 @@
   const weakSetPrototype = readOwnDataValue(weakSetConstructor, 'prototype');
 
   const capturedArrayIncludes = captureOwnDataFunction(arrayPrototype, 'includes');
-  const capturedArrayMap = captureOwnDataFunction(arrayPrototype, 'map');
-  const capturedArrayFilter = captureOwnDataFunction(arrayPrototype, 'filter');
-  const capturedArraySlice = captureOwnDataFunction(arrayPrototype, 'slice');
   const capturedArrayJoin = captureOwnDataFunction(arrayPrototype, 'join');
   const capturedArraySome = captureOwnDataFunction(arrayPrototype, 'some');
   const capturedArrayEvery = captureOwnDataFunction(arrayPrototype, 'every');
   const capturedArraySort = captureOwnDataFunction(arrayPrototype, 'sort');
-  const capturedArrayPush = captureOwnDataFunction(arrayPrototype, 'push');
   const capturedStringSlice = captureOwnDataFunction(stringPrototype, 'slice');
   const capturedStringTrim = captureOwnDataFunction(stringPrototype, 'trim');
   const capturedStringTrimEnd = captureOwnDataFunction(stringPrototype, 'trimEnd');
   const capturedStringCharCodeAt = captureOwnDataFunction(stringPrototype, 'charCodeAt');
-  const capturedRegExpTest = captureOwnDataFunction(regexpPrototype, 'test');
+  const capturedRegExpExec = captureOwnDataFunction(regexpPrototype, 'exec');
   const capturedMapHas = captureOwnDataFunction(mapPrototype, 'has');
   const capturedMapGet = captureOwnDataFunction(mapPrototype, 'get');
   const capturedMapSet = captureOwnDataFunction(mapPrototype, 'set');
@@ -245,15 +241,41 @@
   }
 
   function arrayMap(value, callback) {
-    return invokeCaptured(capturedArrayMap, value, [callback], 'Array.prototype.map');
+    const result = [];
+    for (let index = 0; index < value.length; index++) {
+      const key = stringFrom(index);
+      if (hasOwn(value, key)) arrayPush(result, callback(value[index], index, value));
+    }
+    return result;
   }
 
   function arrayFilter(value, callback) {
-    return invokeCaptured(capturedArrayFilter, value, [callback], 'Array.prototype.filter');
+    const result = [];
+    for (let index = 0; index < value.length; index++) {
+      const key = stringFrom(index);
+      if (hasOwn(value, key) && callback(value[index], index, value)) {
+        arrayPush(result, value[index]);
+      }
+    }
+    return result;
   }
 
   function arraySlice(value, start, end) {
-    return invokeCaptured(capturedArraySlice, value, [start, end], 'Array.prototype.slice');
+    const length = value.length;
+    let from = typeof start === 'number' ? start : 0;
+    let to = typeof end === 'number' ? end : length;
+    if (from < 0) from = length + from;
+    if (to < 0) to = length + to;
+    if (from < 0) from = 0;
+    if (to < 0) to = 0;
+    if (from > length) from = length;
+    if (to > length) to = length;
+    const result = [];
+    for (let index = from; index < to; index++) {
+      const key = stringFrom(index);
+      if (hasOwn(value, key)) arrayPush(result, value[index]);
+    }
+    return result;
   }
 
   function arrayJoin(value, separator) {
@@ -273,7 +295,14 @@
   }
 
   function arrayPush(value, item) {
-    return invokeCaptured(capturedArrayPush, value, [item], 'Array.prototype.push');
+    const index = value.length;
+    defineProperty(value, stringFrom(index), {
+      configurable: true,
+      enumerable: true,
+      writable: true,
+      value: item
+    });
+    return index + 1;
   }
 
   function stringSlice(value, start, end) {
@@ -297,7 +326,7 @@
   }
 
   function regexpTest(expression, value) {
-    return invokeCaptured(capturedRegExpTest, expression, [value], 'RegExp.prototype.test');
+    return invokeCaptured(capturedRegExpExec, expression, [value], 'RegExp.prototype.exec') !== null;
   }
 
   function createMap() {
@@ -1295,7 +1324,7 @@
 
   function getState() {
     return freeze({
-      version: 30,
+      version: 31
       status: 'READ_ONLY_FAIL_CLOSED',
       compatibility: 'unknown',
       selection: selectionAvailability(),
@@ -1337,7 +1366,7 @@
   }
 
   const api = freezeObject({
-    version: 30,
+    version: 31
     status: 'READ_ONLY_FAIL_CLOSED',
     assess,
     assessProject,

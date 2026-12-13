@@ -2,7 +2,7 @@
 
 ## Status
 
-**M24 v30 is a read-only, fail-closed assessment slice. Overall V7-5 remains HOLD / PARTIAL.** This PR is stacked on the latest V7-4 candidate branch commit `848ed895163972207e21ccb16acbd392fcc0f61a`. PR #79 remains OPEN / DRAFT / NOT MERGED; V7-5 was rebased onto that candidate without merging either PR.
+**M24 v31 is a read-only, fail-closed assessment slice. Overall V7-5 remains HOLD / PARTIAL.** This PR is stacked on the latest V7-4 candidate branch commit `848ed895163972207e21ccb16acbd392fcc0f61a`. PR #79 remains OPEN / DRAFT / NOT MERGED; V7-5 was rebased onto that candidate without merging either PR.
 
 ## Base synchronization
 
@@ -34,7 +34,7 @@
 - Captures the global `Reflect` object only from its own data descriptor, then snapshots native `Reflect.apply` from that object's own data descriptor during M24 initialization; all captured M20/M23 dependency calls use that immutable dispatch function, preserving the dependency receiver without consulting a mutable global `Reflect.apply` slot or method-owned `.call` accessors.
 - Captures native `Object.keys` and `Reflect.ownKeys` from own data descriptors at M24 initialization; later host replacement cannot hide extra canonical fields or non-index array properties during bounded snapshots and exact-envelope validation.
 - Captures the own-data descriptor, prototype, object-shape, array, number, JSON serialization, function-source and object-freezing intrinsics used by M24 validation; later host replacement cannot redirect those checks.
-- Captures the Array, String, RegExp, Map, Set and WeakSet methods used by M24 after initialization. Assessment, consent validation and panel formatting dispatch through those captured methods; UTF-16 validation and collection traversal use indexed loops rather than mutable string/array iterators. Replacing these host prototypes or global collection constructors after M24 loads cannot redirect the checks.
+- Captures Array, String, RegExp, Map, Set and WeakSet intrinsics after initialization. Array map/filter/slice/append helpers use own-data indexed loops and captured Object.defineProperty, avoiding mutable Array species/constructor hooks and inherited numeric setters. Regex checks call captured RegExp.prototype.exec directly, avoiding the mutable RegExpExec lookup performed by native RegExp.prototype.test. UTF-16 validation and collection traversal use indexed loops rather than mutable iterators.
 - Resolves M17 `STYLE_PROFILES` through an own data descriptor or the production classic-script lexical binding only after rejecting own/inherited accessor interception; accessor-backed global catalog bindings fail closed without invoking getters.
 - Invokes captured M02 project lifecycle hooks through the captured native dispatcher, preserving receiver/arguments without consulting a mutable global `Reflect.apply` slot or reading host-function `.apply` accessors; regression covers save, replacement, and scene-selection hooks. Hook discovery uses guarded global-binding reads, preserving lexical declarations while rejecting own/inherited accessors and prototype interceptors; replacement occurs only after the binding passes the same descriptor checks.
 - Snapshots M20-normalized character-reference, style-reference, and project-contract outputs through bounded own-data inspection before reading their fields. The original M20-issued character reference is retained for resolver handoff; proxy/accessor/malformed normalized outputs fail closed without invoking property getters.

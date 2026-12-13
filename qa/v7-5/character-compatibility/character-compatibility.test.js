@@ -410,9 +410,9 @@ test('engine/runtime labels reject markup, control characters and executable URL
 test('M24 state keeps NO NOSE REVIEW_REQUIRED and all unavailable boundaries explicit', () => {
   const { api } = load();
   const state = api.getState();
-  assert.equal(api.version, 30);
+  assert.equal(api.version, 31);
 
-  assert.equal(state.version, 30);
+  assert.equal(state.version, 31);
   assert.equal(state.status, 'READ_ONLY_FAIL_CLOSED');
   assert.equal(state.compatibility, 'unknown');
   assert.equal(state.selection.status, 'blocked');
@@ -776,7 +776,7 @@ test('M24 reads global M20/M23 dependencies as own data values and publishes wit
   assert.equal(libraryGetterCalls, 0);
   assert.equal(publicationSetterCalls, 0);
   assert.equal(typeof published.value, 'object');
-  assert.equal(published.value.version, 30);
+  assert.equal(published.value.version, 31);
   assert.equal(published.value.getState().selection.status, 'blocked');
 });
 
@@ -1563,6 +1563,7 @@ test('M24 uses captured collection, string and RegExp intrinsics after host prot
     [stringPrototype, 'codePointAt'],
     [stringPrototype, Symbol.iterator],
     [regexpPrototype, 'test'],
+    [regexpPrototype, 'exec'],
     [mapPrototype, 'has'],
     [mapPrototype, 'get'],
     [mapPrototype, 'set'],
@@ -1663,3 +1664,97 @@ test('M24 uses captured collection, string and RegExp intrinsics after host prot
   }
 });
 
+
+
+test('M24 array transforms and regex matching bypass mutable species, index setters and RegExpExec hooks', () => {
+  const { api, context } = load();
+  const arrayConstructor = vm.runInContext('Array', context);
+  const arrayPrototype = vm.runInContext('Array.prototype', context);
+  const regexpPrototype = vm.runInContext('RegExp.prototype', context);
+  const species = vm.runInContext('Symbol.species', context);
+  const arrayConstructorDescriptor = Object.getOwnPropertyDescriptor(arrayPrototype, 'constructor');
+  const speciesDescriptor = Object.getOwnPropertyDescriptor(arrayConstructor, species);
+  const indexZeroDescriptor = Object.getOwnPropertyDescriptor(arrayPrototype, '0');
+  const execDescriptor = Object.getOwnPropertyDescriptor(regexpPrototype, 'exec');
+  let replacementCalls = 0;
+  function hostileReplacement() {
+    replacementCalls++;
+    throw new Error('mutable Array species/index setter or RegExpExec must not intercept M24');
+  }
+
+  Object.defineProperty(arrayPrototype, 'constructor', {
+    ...arrayConstructorDescriptor,
+    value: hostileReplacement
+  });
+  Object.defineProperty(arrayConstructor, species, {
+    configurable: speciesDescriptor.configurable,
+    enumerable: speciesDescriptor.enumerable,
+    get: hostileReplacement
+  });
+  Object.defineProperty(arrayPrototype, '0', {
+    configurable: true,
+    enumerable: false,
+    get: hostileReplacement,
+    set: hostileReplacement
+  });
+  Object.defineProperty(regexpPrototype, 'exec', {
+    ...execDescriptor,
+    value: hostileReplacement
+  });
+
+  try {
+    const asset = validAsset();
+    const ref = reference(asset);
+    const projectJSON = JSON.stringify({
+      characterRefs: [ref],
+      characterStylePairs: [
+        model.createComposition(JSON.stringify(asset), 'livingtoon-classic@2')
+      ]
+    });
+    const assessment = api.assessProject(
+      projectJSON,
+      'livingtoon-classic@2',
+      'HTML5 Canvas 2D'
+    );
+    assert.equal(assessment.status, 'unknown');
+    assert.equal(assessment.characterCount, 1);
+    assert.equal(assessment.items[0].styleAssessments.length, 1);
+    assert.equal(assessment.items[0].styleAssessments[0].pinned, true);
+
+    const project = JSON.parse(projectJSON);
+    project.creative = { styleProfile: 'livingtoon-classic@2' };
+    project.scenes = [{ engine: 'HTML5 Canvas 2D' }];
+    context.project = project;
+    context.selected = 0;
+    const host = { children: [], append(node) { this.children.push(node); } };
+    context.document = {
+      readyState: 'complete',
+      querySelector() { return host; },
+      getElementById() { return null; },
+      createElement(tagName) {
+        return {
+          tagName,
+          children: [],
+          setAttribute() {},
+          append(...nodes) { this.children.push(...nodes); },
+          textContent: ''
+        };
+      }
+    };
+    assert.equal(api.mount(), true);
+    assert.match(host.children[0].children[1].textContent, /UNKNOWN \/ NOT CHECKED/);
+
+    const adaptation = api.requestAdaptation('m24.test', {
+      action: 'm24.test',
+      approved: true
+    });
+    assert.equal(adaptation.code, 'M24_ADAPTATION_UNAVAILABLE');
+    assert.equal(replacementCalls, 0);
+  } finally {
+    Object.defineProperty(arrayPrototype, 'constructor', arrayConstructorDescriptor);
+    Object.defineProperty(arrayConstructor, species, speciesDescriptor);
+    if (indexZeroDescriptor) Object.defineProperty(arrayPrototype, '0', indexZeroDescriptor);
+    else delete arrayPrototype[0];
+    Object.defineProperty(regexpPrototype, 'exec', execDescriptor);
+  }
+});
