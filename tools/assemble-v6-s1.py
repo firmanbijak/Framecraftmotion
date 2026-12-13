@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v101)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v102)."""
 import argparse
 from pathlib import Path
 
@@ -7,6 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 # v33: SS4 mutation-removal history, section ownership and pre-handoff context validation.
 
+# v102: use null-prototype descriptors for M21 host publication and cleanup against Object.prototype pollution.
 # v101: publish M21 host panel through captured native Object.defineProperty; inherited accessors cannot intercept handoff.
 # v100: pin M20 NO NOSE review at validation and keep session sequence independent of mutable Number intrinsics.
 # v99: add immutable M21-to-M22 candidate handoff and session lifecycle notifications.
@@ -78,7 +79,7 @@ ORDER = (
     ("src/index.html", 3350),
     ("js/core.js", 537),
     ("js/character-model.js", 30001),
-    ("js/character-studio.js", 84163),
+    ("js/character-studio.js", 84613),
     ("js/project-model.js", 4991),
     ("js/demos.js", 4085),
     ("js/project-model.js", 555),

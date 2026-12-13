@@ -1,5 +1,5 @@
 'use strict';
-// V7-2 QA v74: cover safe M21 panel publication and inherited/own host accessor boundaries.
+// V7-2 QA v75: verify null-prototype publication descriptors resist Object.prototype pollution.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -1533,6 +1533,45 @@ test('V72-100 M21 panel publication and cleanup use the captured native definePr
   }
   assert.equal(replacementCalls, 0);
   assert.equal(STUDIO_SOURCE.includes('root.FramecraftCharacterStudioPanel = panel'), false);
+});
+
+
+test('V72-101 M21 publication descriptors ignore poisoned Object.prototype descriptor fields', () => {
+  const keys = ['configurable', 'enumerable', 'writable', 'value'];
+  const nativeDefineProperty = Object.defineProperty;
+  const originals = keys.map(key => Object.getOwnPropertyDescriptor(Object.prototype, key));
+  let getterCalls = 0;
+  const host = Object.create(null);
+  let app;
+  try {
+    for (const key of keys) {
+      const descriptor = Object.create(null);
+      descriptor.configurable = true;
+      descriptor.enumerable = false;
+      descriptor.get = function () {
+        getterCalls++;
+        throw new Error('poisoned descriptor field must not be read: ' + key);
+      };
+      nativeDefineProperty(Object.prototype, key, descriptor);
+    }
+
+    const mountedPanel = mounted(host);
+    app = mountedPanel.app;
+    assert.ok(app);
+    const published = Object.getOwnPropertyDescriptor(host, 'FramecraftCharacterStudioPanel');
+    assert.equal(published.value, app);
+    app.destroy();
+    assert.equal(Object.getOwnPropertyDescriptor(host, 'FramecraftCharacterStudioPanel').value, null);
+  } finally {
+    for (let index = 0; index < keys.length; index++) {
+      const key = keys[index];
+      const descriptor = originals[index];
+      if (descriptor) nativeDefineProperty(Object.prototype, key, descriptor);
+      else delete Object.prototype[key];
+    }
+    if (app && app.getState().status !== 'DISPOSED') app.destroy();
+  }
+  assert.equal(getterCalls, 0);
 });
 
 test('V72-96 M21 exposes only a current immutable canonical DNA snapshot to M22', function () {

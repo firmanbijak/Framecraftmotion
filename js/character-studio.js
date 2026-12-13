@@ -10,6 +10,7 @@
 })(globalThis, function(root) {
   'use strict';
   let nextPreviewSessionSequence = 0;
+  // M21 v55: use null-prototype native defineProperty descriptors against Object.prototype pollution.
   // M21 v54: publish the panel through a captured native defineProperty; inherited accessors cannot intercept M22 handoff.
   // M21 v53: retain the M20 review method without extra descriptor reads at session creation.
   // M21 v52: expose a read-only, canonical M20-checked candidate/session handoff to M22.
@@ -419,17 +420,18 @@
         if (existing.value === panel) return true;
         if (existing.value !== null ||
             (existing.configurable !== true && existing.writable !== true)) return false;
-        const replacement = { value: panel };
+        const replacement = createObject(null);
+        replacement.value = panel;
         if (existing.configurable === true) replacement.writable = true;
         intrinsicObjectDefineProperty(host, PANEL_HOST_PROPERTY, replacement);
       } else {
         // Define an own data property. This shadows inherited accessors without invoking them.
-        intrinsicObjectDefineProperty(host, PANEL_HOST_PROPERTY, {
-          configurable: true,
-          enumerable: false,
-          writable: true,
-          value: panel
-        });
+        const newDescriptor = createObject(null);
+        newDescriptor.configurable = true;
+        newDescriptor.enumerable = false;
+        newDescriptor.writable = true;
+        newDescriptor.value = panel;
+        intrinsicObjectDefineProperty(host, PANEL_HOST_PROPERTY, newDescriptor);
       }
       const published = ownDescriptor(host, PANEL_HOST_PROPERTY);
       return descriptorHasValue(published) && published.value === panel;
@@ -443,9 +445,14 @@
       const descriptor = ownDescriptor(host, PANEL_HOST_PROPERTY);
       if (!descriptor || !descriptorHasValue(descriptor) || descriptor.value !== panel) return;
       if (descriptor.writable === true) {
-        intrinsicObjectDefineProperty(host, PANEL_HOST_PROPERTY, { value: null });
+        const clearDescriptor = createObject(null);
+        clearDescriptor.value = null;
+        intrinsicObjectDefineProperty(host, PANEL_HOST_PROPERTY, clearDescriptor);
       } else if (descriptor.configurable === true) {
-        intrinsicObjectDefineProperty(host, PANEL_HOST_PROPERTY, { writable: true, value: null });
+        const clearDescriptor = createObject(null);
+        clearDescriptor.writable = true;
+        clearDescriptor.value = null;
+        intrinsicObjectDefineProperty(host, PANEL_HOST_PROPERTY, clearDescriptor);
       }
     } catch (_) {
       // A host descriptor that cannot be safely cleared is left untouched; M22 checks identity.

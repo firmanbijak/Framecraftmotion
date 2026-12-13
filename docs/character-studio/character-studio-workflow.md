@@ -1,6 +1,6 @@
 # M21 — Character Studio / External Prompt Workflow
 
-Status: implementation candidate, draft-only. Contract revision: M21 v54 / QA v74. This document describes only the V7-2 M21 boundary.
+Status: implementation candidate, draft-only. Contract revision: M21 v55 / QA v75. This document describes only the V7-2 M21 boundary.
 
 ## User flow
 
@@ -40,7 +40,7 @@ Status: implementation candidate, draft-only. Contract revision: M21 v54 / QA v7
 - `createSession` exposes `getPreviewCandidate()` and `subscribe(listener)` as read-only lifecycle APIs. Subscribers receive an immutable state snapshot immediately and after session transitions; unsubscribe is idempotent. Disposal publishes one final `DISPOSED` snapshot, clears transient state and releases subscriber references.
 - A handoff exists only while a validated candidate is current at the same session revision. M21 captures M20's own-data `serialize` and `parse` functions at session creation and pins `noNoseStatus` at the successful validation boundary; it serializes and reparses the candidate, requires a byte-identical canonical round trip within the existing M20 raw-byte ceiling, and rechecks the exact two-field `NO NOSE: REVIEW_REQUIRED` record. Missing, malformed, over-bound, or unstable evidence fails closed.
 - The immutable envelope contains only `candidateId`, `sessionId`, and canonical `assetJSON`. A changed response, description, retry, cancel, failed validation, or disposal makes an earlier envelope unavailable. Session identifiers are monotonic within the module and do not claim identity, ownership, licence, visual approval, or persistence.
-- The mounted M21 panel exposes the same `getPreviewCandidate` and `subscribe` methods through an own data-property `FramecraftCharacterStudioPanel` host reference for M22. Publication uses a captured native `Object.defineProperty`; an inherited getter/setter is shadowed without invocation, while an existing own accessor or a foreign non-null owner is left untouched and publication fails closed. Destroy changes the host slot to `null` only if its own data descriptor still points to that exact panel; it never invokes a host accessor or deletes a foreign replacement. M22 reads only the own data descriptor and therefore sees no panel when publication is unavailable. M22 may inspect metadata only; no commit, storage, upload, provider, project mutation, or rig rendering authority is introduced.
+- The mounted M21 panel exposes the same `getPreviewCandidate` and `subscribe` methods through an own data-property `FramecraftCharacterStudioPanel` host reference for M22. Publication uses a captured native `Object.defineProperty` with null-prototype descriptor records; inherited descriptor-field pollution cannot inject accessors. An inherited host getter/setter is shadowed without invocation, while an existing own accessor or a foreign non-null owner is left untouched and publication fails closed. Destroy changes the host slot to `null` only if its own data descriptor still points to that exact panel; it never invokes a host accessor or deletes a foreign replacement. M22 reads only the own data descriptor and therefore sees no panel when publication is unavailable. M22 may inspect metadata only; no commit, storage, upload, provider, project mutation, or rig rendering authority is introduced.
 
 ## Failure and lifecycle behavior
 
