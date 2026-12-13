@@ -3996,7 +3996,7 @@ function mountStyleStudioPersistenceQA(run) {
 })(globalThis, function (root) {
   'use strict';
 
-  const VERSION = '1.6.0';
+  const VERSION = '1.7.0';
   const MAX_POSES = 4;
   const MAX_EXPRESSIONS = 6;
   const MAX_TILES = 24;
@@ -4068,6 +4068,63 @@ function mountStyleStudioPersistenceQA(run) {
       bytes += point <= 0x7f ? 1 : point <= 0x7ff ? 2 : point <= 0xffff ? 3 : 4;
     }
     return bytes;
+  }
+
+
+  function authorizationDecision(value) {
+    const rejected = {
+      valid: false,
+      allowed: false,
+      status: 'MALFORMED',
+      reason: 'M20 authorization response tidak valid; akses ditahan.'
+    };
+    try {
+      if (!value || typeof value !== 'object' || Array.isArray(value)) return rejected;
+      const prototype = Object.getPrototypeOf(value);
+      let plain = prototype === null || prototype === Object.prototype;
+      if (!plain && prototype && Object.getPrototypeOf(prototype) === null) {
+        const constructor = Object.getOwnPropertyDescriptor(prototype, 'constructor');
+        if (constructor && Object.hasOwn(constructor, 'value') &&
+            typeof constructor.value === 'function') {
+          const constructorName = Object.getOwnPropertyDescriptor(constructor.value, 'name');
+          plain = !!constructorName && Object.hasOwn(constructorName, 'value') &&
+            constructorName.value === 'Object';
+        }
+      }
+      if (!plain) return rejected;
+      const keys = Reflect.ownKeys(value);
+      if (!keys.includes('allowed') ||
+          keys.some(function (key) {
+            return typeof key !== 'string' || !['allowed', 'status', 'reason'].includes(key);
+          })) return rejected;
+      const record = Object.create(null);
+      for (const key of keys) {
+        const descriptor = Object.getOwnPropertyDescriptor(value, key);
+        if (!descriptor || !descriptor.enumerable || !Object.hasOwn(descriptor, 'value')) {
+          return rejected;
+        }
+        record[key] = descriptor.value;
+      }
+      if (typeof record.allowed !== 'boolean') return rejected;
+      let status = record.allowed ? 'ALLOWED' : 'DENIED';
+      if (Object.hasOwn(record, 'status')) {
+        if (typeof record.status !== 'string') return rejected;
+        const statusBytes = utf8ByteLength(record.status);
+        if (statusBytes <= 128 && record.status.trim()) {
+          status = safeMessage(record.status).trim().slice(0, 64);
+        }
+      }
+      let reason = 'M20 tidak memberikan alasan otorisasi yang aman; akses tetap dibatasi.';
+      if (Object.hasOwn(record, 'reason') && typeof record.reason === 'string') {
+        const reasonBytes = utf8ByteLength(record.reason);
+        if (reasonBytes > 0 && reasonBytes <= 512 && record.reason.trim()) {
+          reason = safeMessage(record.reason);
+        }
+      }
+      return { valid: true, allowed: record.allowed, status: status, reason: reason };
+    } catch (_) {
+      return rejected;
+    }
   }
 
   function isStrictNoNoseReview(value) {
@@ -4187,22 +4244,36 @@ function mountStyleStudioPersistenceQA(run) {
       return result;
     }
 
+    function readAuthorization(snapshot, action) {
+      if (!model || typeof model.authorize !== 'function') {
+        return {
+          valid: false,
+          allowed: false,
+          status: 'UNAVAILABLE',
+          reason: 'M20 authority API tidak tersedia; akses ditahan.'
+        };
+      }
+      try {
+        return authorizationDecision(model.authorize(snapshot, action));
+      } catch (_) {
+        return {
+          valid: false,
+          allowed: false,
+          status: 'UNAVAILABLE',
+          reason: 'M20 authorization gagal; akses ditahan.'
+        };
+      }
+    }
+
     function authorization() {
       const selected = candidate || savedVersion;
       if (!selected) return { status: 'NOT_CHECKED', allowed: false, reason: 'Belum ada input DNA.' };
-      if (!model || typeof model.authorize !== 'function') {
-        return { status: 'UNAVAILABLE', allowed: false, reason: 'M20 authority API tidak tersedia.' };
-      }
-      try {
-        const result = model.authorize(selected.snapshot, 'use');
-        return {
-          status: result && result.allowed === true ? 'ALLOWED' : String(result && result.status || 'DENIED'),
-          allowed: !!(result && result.allowed === true),
-          reason: safeMessage(result && result.reason || 'M20 belum memberikan izin read/use.')
-        };
-      } catch (cause) {
-        return { status: 'UNAVAILABLE', allowed: false, reason: safeMessage(cause) };
-      }
+      const result = readAuthorization(selected.snapshot, 'use');
+      return {
+        status: result.status,
+        allowed: result.valid && result.allowed,
+        reason: result.reason
+      };
     }
 
     function readiness() {
@@ -4431,11 +4502,13 @@ function mountStyleStudioPersistenceQA(run) {
         if (!value) throw error('EXACT_VERSION_UNAVAILABLE', 'Resolver tidak mengembalikan snapshot DNA exact-version.');
         const raw = typeof value === 'string' ? value : model.serialize(value);
         const asset = model.parse(raw);
-        const authorizationResult = model.authorize(raw, 'read');
-        if (!authorizationResult || authorizationResult.allowed !== true) {
+        const authorizationResult = readAuthorization(raw, 'read');
+        if (!authorizationResult.valid || !authorizationResult.allowed) {
           savedResolverStatus = 'AUTHORITY_DENIED';
           status = STATUS.DEPENDENCY_UNAVAILABLE;
-          message = 'M20 menolak read authority untuk versi tersimpan. Preview diblokir.';
+          message = authorizationResult.valid
+            ? 'M20 menolak read authority untuk versi tersimpan. Preview diblokir.'
+            : 'M20 authorization response tidak valid/tersedia; read versi tersimpan diblokir secara fail-closed.';
           return { ok: false, code: 'READ_AUTHORITY_DENIED', state: emit() };
         }
         requireNoNoseReview(raw);

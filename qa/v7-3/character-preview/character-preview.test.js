@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
 const DNA = require('../../../js/character-model.js');
 const Preview = require('../../../js/character-preview.js');
 
@@ -61,6 +62,82 @@ test('M22 revalidates candidate with M20 and labels identity as unverified claim
   assert.equal(result.state.visualStatus, 'REVIEW_REQUIRED');
   assert.deepEqual(result.state.palette, ['#112233']);
   controller.close();
+});
+
+test('M22 accepts cross-realm plain-data M20 authorization for read and use', function () {
+  const decision = vm.runInNewContext(
+    '({ allowed: true, status: "AUTHORIZED", reason: "Fixture authority grant." })'
+  );
+  const model = Object.assign({}, DNA, {
+    authorize: function () { return decision; },
+    resolveProjectReference: function () {
+      return { status: 'available', assetJSON: JSON.stringify(asset()) };
+    }
+  });
+  const reference = DNA.createProjectReference(DNA.parse(JSON.stringify(asset())));
+  const controller = Preview.createController({ model: model });
+  const result = controller.setSavedVersion(JSON.stringify(reference));
+  assert.equal(result.ok, true);
+  const authorization = result.state.readiness.diagnostics.find(function (item) {
+    return item.label === 'M20 read/use authority';
+  });
+  assert.equal(authorization.status, 'AUTHORIZED');
+  assert.equal(authorization.blocking, false);
+  controller.close();
+});
+
+test('M22 rejects accessor and proxy M20 authorization responses without reading them', function () {
+  let accessorReads = 0;
+  const accessorDecision = { status: 'AUTHORIZED', reason: 'Unsafe accessor fixture.' };
+  Object.defineProperty(accessorDecision, 'allowed', {
+    enumerable: true,
+    get: function () {
+      accessorReads++;
+      return true;
+    }
+  });
+  const accessorModel = Object.assign({}, DNA, {
+    authorize: function () { return accessorDecision; }
+  });
+  const accessorController = Preview.createController({ model: accessorModel });
+  const candidateResult = accessorController.setCandidate(candidate());
+  assert.equal(candidateResult.ok, true);
+  const accessorDiagnostic = candidateResult.state.readiness.diagnostics.find(function (item) {
+    return item.label === 'M20 read/use authority';
+  });
+  assert.equal(accessorDiagnostic.status, 'MALFORMED');
+  assert.equal(accessorDiagnostic.blocking, true);
+  assert.equal(accessorReads, 0);
+  accessorController.close();
+
+  let proxyReads = 0;
+  const proxyDecision = new Proxy(
+    { allowed: true, status: 'AUTHORIZED', reason: 'Proxy must not authorize.' },
+    {
+      get: function () {
+        proxyReads++;
+        return true;
+      },
+      getOwnPropertyDescriptor: function (target, key) {
+        if (key === 'allowed') throw new Error('Authorization descriptor trap failed.');
+        return Reflect.getOwnPropertyDescriptor(target, key);
+      }
+    }
+  );
+  const proxyModel = Object.assign({}, DNA, {
+    authorize: function () { return proxyDecision; },
+    resolveProjectReference: function () {
+      return { status: 'available', assetJSON: JSON.stringify(asset()) };
+    }
+  });
+  const reference = DNA.createProjectReference(DNA.parse(JSON.stringify(asset())));
+  const proxyController = Preview.createController({ model: proxyModel });
+  const savedResult = proxyController.setSavedVersion(JSON.stringify(reference));
+  assert.equal(savedResult.ok, false);
+  assert.equal(savedResult.code, 'READ_AUTHORITY_DENIED');
+  assert.equal(savedResult.state.identity, null);
+  assert.equal(proxyReads, 0);
+  proxyController.close();
 });
 
 test('M22 builds only a blocked pose/expression matrix and never invokes a renderer', async function () {
