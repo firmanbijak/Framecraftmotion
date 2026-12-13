@@ -971,6 +971,32 @@ test('M22 panel gates metadata planning on use authority, limits cancellation to
     deniedPanel.destroy();
     deniedPanel = null;
 
+    // Older/partial M21 panels must not hand off candidates without a
+    // working lifecycle subscription that can invalidate stale snapshots.
+    Object.defineProperty(globalThis, 'FramecraftCharacterStudioPanel', {
+      configurable: true,
+      writable: true,
+      value: Object.freeze({
+        getPreviewCandidate: function () { return candidate(); }
+      })
+    });
+    const legacyContainer = new FakeElement('main');
+    panel = Preview.mount(legacyContainer, { model: authorizedModel() });
+    const legacyButtons = [];
+    function visitLegacy(node) {
+      if (node.tagName === 'button') legacyButtons.push(node);
+      for (const child of node.children) visitLegacy(child);
+    }
+    visitLegacy(legacyContainer);
+    const legacyImportButton = legacyButtons.find(button => button.textContent === 'Ambil candidate M21');
+    const legacyPlanButton = legacyButtons.find(button => button.textContent === 'Susun matriks pose / expression');
+    assert.ok(legacyImportButton && legacyPlanButton);
+    legacyImportButton.click();
+    assert.equal(panel.controller.getState().identity, null);
+    assert.equal(legacyPlanButton.disabled, true);
+    panel.destroy();
+    panel = null;
+
     Object.defineProperty(globalThis, 'FramecraftCharacterStudioPanel', {
       configurable: true,
       writable: true,

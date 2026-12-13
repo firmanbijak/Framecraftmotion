@@ -4067,7 +4067,7 @@ function mountStyleStudioPersistenceQA(run) {
 })(globalThis, function (root) {
   'use strict';
 
-  const VERSION = '1.29.0';
+  const VERSION = '1.30.0';
   const functionToString = Function.prototype.toString;
   const nativeObjectConstructorSource = /^function Object\(\)\s*\{\s*\[native code\]\s*\}$/;
   const MAX_POSES = 4;
@@ -5111,15 +5111,23 @@ function mountStyleStudioPersistenceQA(run) {
     let observedStudioPanel = null;
     let unsubscribeStudio = null;
     function observeM21Panel(studioPanel) {
-      if (studioPanel === observedStudioPanel) return;
+      if (studioPanel === observedStudioPanel) return typeof unsubscribeStudio === 'function';
       if (typeof unsubscribeStudio === 'function') {
         try { unsubscribeStudio(); } catch (_) {}
       }
       unsubscribeStudio = null;
       observedStudioPanel = studioPanel || null;
-      if (!studioPanel) return;
+      if (!studioPanel) {
+        controller.clearCandidate();
+        statusNode.textContent = 'M21 panel tidak tersedia; candidate dibersihkan.';
+        return false;
+      }
       const subscribe = readOwnDataField(studioPanel, 'subscribe');
-      if (typeof subscribe !== 'function') return;
+      if (typeof subscribe !== 'function') {
+        controller.clearCandidate();
+        statusNode.textContent = 'M21 tidak menyediakan subscription lifecycle; import ditahan dan candidate dibersihkan.';
+        return false;
+      }
       try {
         const onSessionChange = function () {
           // Ignore notifications from a panel that has already been replaced.
@@ -5128,15 +5136,22 @@ function mountStyleStudioPersistenceQA(run) {
           statusNode.textContent = 'State M21 berubah; snapshot M22 sebelumnya dibersihkan. Ambil ulang candidate terbaru jika masih valid.';
         };
         const stop = Reflect.apply(subscribe, studioPanel, [onSessionChange]);
-        if (typeof stop === 'function') unsubscribeStudio = stop;
+        if (typeof stop !== 'function') {
+          controller.clearCandidate();
+          statusNode.textContent = 'M21 subscription tidak mengembalikan unsubscribe; import ditahan secara fail-closed.';
+          return false;
+        }
+        unsubscribeStudio = stop;
+        return true;
       } catch (_) {
         controller.clearCandidate();
         statusNode.textContent = 'Langganan status M21 gagal; snapshot M22 dibersihkan secara fail-closed.';
+        return false;
       }
     }
     function syncM21Candidate() {
       const studioPanel = readOwnDataField(root, 'FramecraftCharacterStudioPanel');
-      observeM21Panel(studioPanel);
+      if (!observeM21Panel(studioPanel)) return false;
       const getPreviewCandidate = readOwnDataField(studioPanel, 'getPreviewCandidate');
       if (typeof getPreviewCandidate !== 'function') {
         controller.clearCandidate();

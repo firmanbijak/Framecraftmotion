@@ -269,3 +269,10 @@ This closes the stale-display/session-transition gap only; it does not establish
 The M22 session-change callback captures the M21 panel instance it subscribed to and checks that it is still the currently observed panel before invalidating candidate state. If a panel is replaced, M22 unsubscribes from the previous panel and ignores any delayed callback that was already queued by that old panel. The current panel's candidate remains intact.
 
 This protects the panel handoff lifecycle from stale notifications; it does not grant identity, ownership, licensing, or use authority. Actual-rig rendering remains disabled, metadata tiles remain BLOCKED, NO NOSE remains `REVIEW_REQUIRED`, and paid/provider/backend/payment remain OFF.
+
+
+## M22 requires an active M21 lifecycle subscription before candidate import (M22 v1.30.0)
+
+M22 now accepts a candidate envelope only when the current M21 panel exposes a `subscribe(listener)` lifecycle API and returns a callable unsubscribe function. A missing subscription API, missing unsubscribe function, or subscription error clears any prior M22 candidate and prevents import. This keeps compatibility with older/partial M21 panels fail-closed rather than accepting a snapshot that cannot be invalidated when its source session changes.
+
+A successful subscription remains bound to the exact observed M21 panel; delayed notifications from replaced panels are ignored. Actual-rig rendering remains disabled, metadata tiles remain BLOCKED, NO NOSE remains `REVIEW_REQUIRED`, and paid/provider/backend/payment remain OFF.
