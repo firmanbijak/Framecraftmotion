@@ -41,6 +41,45 @@
     return value;
   }
 
+  function dataRecord(value, label, allowedKeys, requiredKeys) {
+    try {
+      if (!value || typeof value !== 'object' || Array.isArray(value)) {
+        throw error('INVALID_RECORD', label + ' harus berupa plain data object.');
+      }
+      const prototype = Object.getPrototypeOf(value);
+      if (prototype !== Object.prototype && prototype !== null) {
+        throw error('INVALID_RECORD', label + ' harus memiliki plain prototype.');
+      }
+      const allowed = new Set(allowedKeys);
+      const output = Object.create(null);
+      for (const key of Reflect.ownKeys(value)) {
+        if (typeof key !== 'string' || !allowed.has(key)) {
+          throw error('INVALID_RECORD', label + ' memiliki key yang tidak dikenal.');
+        }
+        const descriptor = Object.getOwnPropertyDescriptor(value, key);
+        if (!descriptor || !descriptor.enumerable || !Object.hasOwn(descriptor, 'value')) {
+          throw error('INVALID_RECORD', label + ' tidak boleh berisi getter/setter.');
+        }
+        output[key] = descriptor.value;
+      }
+      for (const key of requiredKeys || []) {
+        if (!Object.hasOwn(output, key)) throw error('INVALID_RECORD', label + ' kehilangan field ' + key + '.');
+      }
+      return output;
+    } catch (cause) {
+      if (cause && cause.code) throw cause;
+      throw error('INVALID_RECORD', label + ' tidak dapat dibaca sebagai plain data.');
+    }
+  }
+
+  function safeText(value, label) {
+    if (typeof value !== 'string' || value.length < 1 || value.length > 128 ||
+        /[\\u0000-\\u001f\\u007f]/.test(value)) {
+      throw error('INVALID_RUNTIME', label + ' tidak valid.');
+    }
+    return value;
+  }
+
   function safeMessage(value) {
     const message = String(value && value.message ? value.message : value || 'Kegagalan preview.');
     return message.replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 180);
@@ -170,15 +209,14 @@
 
     function normalizeCandidate(input) {
       requireModel();
-      if (!input || typeof input !== 'object' || Array.isArray(input)) {
-        throw error('INVALID_CANDIDATE', 'Candidate/session M21 wajib diberikan sebagai objek.');
-      }
-      const candidateId = token(input.candidateId, 'candidateId');
-      const sessionId = token(input.sessionId, 'sessionId');
-      let raw = input.assetJSON;
+      const record = dataRecord(input, 'M21 candidate envelope',
+        ['candidateId', 'sessionId', 'assetJSON', 'asset'], ['candidateId', 'sessionId']);
+      const candidateId = token(record.candidateId, 'candidateId');
+      const sessionId = token(record.sessionId, 'sessionId');
+      let raw = record.assetJSON;
       if (typeof raw !== 'string') {
-        if (!input.asset) throw error('INVALID_CANDIDATE', 'assetJSON M20 atau objek hasil M20 wajib tersedia.');
-        raw = model.serialize(input.asset);
+        if (!record.asset) throw error('INVALID_CANDIDATE', 'assetJSON M20 atau objek hasil M20 wajib tersedia.');
+        raw = model.serialize(record.asset);
       }
       if (typeof raw !== 'string') throw error('INVALID_CANDIDATE', 'Snapshot DNA harus berupa JSON M20.');
       const normalized = model.parse(raw);
@@ -268,21 +306,24 @@
     function configureRuntime(adapter) {
       try {
         requireOpen();
-        if (!adapter || typeof adapter !== 'object' ||
-            adapter.source !== 'M11' ||
-            typeof adapter.runtimeVersion !== 'string' || !adapter.runtimeVersion ||
-            typeof adapter.rigId !== 'string' || !adapter.rigId ||
-            !Number.isSafeInteger(adapter.rigVersion) || adapter.rigVersion < 1 ||
-            typeof adapter.rigType !== 'string' || !adapter.rigType ||
-            typeof adapter.contractVersion !== 'string' || !adapter.contractVersion ||
-            adapter.compatibilityStatus !== 'SUPPORTED' ||
-            typeof adapter.supports !== 'function' ||
-            typeof adapter.renderTile !== 'function') {
+        const record = dataRecord(adapter, 'M11 runtime adapter',
+          ['source', 'runtimeVersion', 'rigId', 'rigVersion', 'rigType', 'contractVersion', 'compatibilityStatus', 'supports', 'renderTile', 'disposeTile'],
+          ['source', 'runtimeVersion', 'rigId', 'rigVersion', 'rigType', 'contractVersion', 'compatibilityStatus', 'supports', 'renderTile']);
+        if (record.source !== 'M11' ||
+            !Number.isSafeInteger(record.rigVersion) || record.rigVersion < 1 ||
+            record.compatibilityStatus !== 'SUPPORTED' ||
+            typeof record.supports !== 'function' ||
+            typeof record.renderTile !== 'function' ||
+            (Object.hasOwn(record, 'disposeTile') && typeof record.disposeTile !== 'function')) {
           throw error('RUNTIME_ADAPTER_INVALID', 'Adapter M11 harus menyatakan source/version/rig contract dan compatibilityStatus SUPPORTED.');
         }
+        safeText(record.runtimeVersion, 'runtimeVersion');
+        token(record.rigId, 'rigId');
+        safeText(record.rigType, 'rigType');
+        safeText(record.contractVersion, 'contractVersion');
         abortActive();
         revokeTiles();
-        runtime = adapter;
+        runtime = Object.freeze(record);
         status = candidate || savedVersion ? STATUS.CANDIDATE_READY : STATUS.EMPTY;
         message = 'Adapter M11 terpasang; preview tetap menunggu kandidat dan exact rig contract.';
         return { ok: true, state: emit() };
@@ -418,12 +459,19 @@
             runtime.contractVersion !== asset.rig.contractVersion) {
           return unsupportedPlan(plan, 'DEPENDENCY_UNAVAILABLE: rig type/contract tidak cocok dengan adapter M11 yang aktif.');
         }
-        const support = await waitFor(runtime.supports(asset), aborter.signal, null);
+        const supportRaw = await waitFor(runtime.supports(asset), aborter.signal, null);
         if (requestId !== generation) {
           return staleResult('Hasil runtime menjadi stale; state kandidat terbaru tidak diubah.');
         }
-        if (support !== true && (!support || support.status !== 'SUPPORTED')) {
-          return unsupportedPlan(plan, safeMessage(support && support.reason || 'Adapter M11 tidak mendukung DNA ini.'));
+        let supportStatus = supportRaw === true ? 'SUPPORTED' : supportRaw;
+        let supportReason = 'Adapter M11 tidak mendukung DNA ini.';
+        if (supportRaw && typeof supportRaw === 'object') {
+          const support = dataRecord(supportRaw, 'M11 support result', ['status', 'reason'], ['status']);
+          supportStatus = support.status;
+          supportReason = support.reason || supportReason;
+        }
+        if (supportStatus !== 'SUPPORTED') {
+          return unsupportedPlan(plan, safeMessage(supportReason));
         }
         tiles = plan;
         status = STATUS.RENDERING;
@@ -470,25 +518,36 @@
             disposeLate(result);
             return staleResult('Request lama dibatalkan; hasil tidak boleh menimpa kandidat/versi terbaru.');
           }
-          if (result && result.status === 'UNSUPPORTED') {
+          let tileRecord;
+          try {
+            tileRecord = dataRecord(result, 'M11 tile result',
+              ['status', 'reason', 'candidateId', 'sessionId', 'assetId', 'assetVersion', 'schemaVersion', 'rigId', 'rigVersion', 'runtimeVersion', 'pose', 'expression', 'requestId', 'blob'],
+              ['status']);
+          } catch (cause) {
+            tile.status = 'FAILED';
+            tile.reason = safeMessage(cause);
+            emit();
+            continue;
+          }
+          if (tileRecord.status === 'UNSUPPORTED') {
             tile.status = 'UNSUPPORTED';
-            tile.reason = safeMessage(result.reason || 'Pose/ekspresi tidak didukung runtime.');
+            tile.reason = safeMessage(tileRecord.reason || 'Pose/ekspresi tidak didukung runtime.');
             emit();
             continue;
           }
           const BlobType = root.Blob;
           const expectedCandidateId = candidate ? candidate.candidateId : null;
           const expectedSessionId = candidate ? candidate.sessionId : null;
-          const metadataMatches = result && result.candidateId === expectedCandidateId &&
-            result.sessionId === expectedSessionId && result.assetId === asset.id &&
-            result.assetVersion === asset.assetVersion && result.schemaVersion === asset.schemaVersion &&
-            result.rigId === asset.rig.id && result.rigVersion === asset.rig.version &&
-            result.runtimeVersion === runtime.runtimeVersion && result.pose === tile.pose &&
-            result.expression === tile.expression && result.requestId === requestId;
-          if (!result || result.status !== 'RENDERED' || !metadataMatches || !BlobType ||
-              !(result.blob instanceof BlobType) ||
-              !ALLOWED_IMAGE_TYPES.has(result.blob.type) ||
-              result.blob.size < 1 || result.blob.size > MAX_TILE_BYTES) {
+          const metadataMatches = tileRecord.candidateId === expectedCandidateId &&
+            tileRecord.sessionId === expectedSessionId && tileRecord.assetId === asset.id &&
+            tileRecord.assetVersion === asset.assetVersion && tileRecord.schemaVersion === asset.schemaVersion &&
+            tileRecord.rigId === asset.rig.id && tileRecord.rigVersion === asset.rig.version &&
+            tileRecord.runtimeVersion === runtime.runtimeVersion && tileRecord.pose === tile.pose &&
+            tileRecord.expression === tile.expression && tileRecord.requestId === requestId;
+          if (tileRecord.status !== 'RENDERED' || !metadataMatches || !BlobType ||
+              !(tileRecord.blob instanceof BlobType) ||
+              !ALLOWED_IMAGE_TYPES.has(tileRecord.blob.type) ||
+              tileRecord.blob.size < 1 || tileRecord.blob.size > MAX_TILE_BYTES) {
             disposeLate(result);
             tile.status = 'FAILED';
             tile.reason = 'Runtime tidak mengembalikan Blob gambar PNG/WebP yang bounded.';
@@ -502,7 +561,7 @@
             emit();
             continue;
           }
-          tile.url = root.URL.createObjectURL(result.blob);
+          tile.url = root.URL.createObjectURL(tileRecord.blob);
           tile.status = 'RENDERED';
           tile.reason = '';
           emit();
