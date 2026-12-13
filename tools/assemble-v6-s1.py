@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v110)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v111)."""
 import argparse
 from pathlib import Path
 
@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # v108: isolate QA v74 UTF-8 fixtures for both raw envelope and canonical digest payload.
 # v109: isolate QA v75 typed-array poisoning from the host Web Crypto realm.
 # v110: reject shared typed-array backing stores in M25 UTF-8 integrity buffers.
+# v111: bind SHA-256 provider to captured Crypto/SubtleCrypto instance prototypes.
 
 # v65: cap diagnostic input scans and check M20 reason byte bounds before trim.
 # v87: bound canonical M20 export serialization before JSON parsing.
@@ -164,7 +165,7 @@ ORDER = (
     # SS1 foundation: append declarations in dependency order before closing script.
     ("js/project-model.js", 9209),
     ("js/storage.js", 12095),
-    ("js/character-portability.js", 45185),
+    ("js/character-portability.js", 45899),
     ("src/index.html", 130),
 )
 
