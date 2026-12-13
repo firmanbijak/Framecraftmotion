@@ -426,8 +426,28 @@ test('M24 bounds M23 diagnostics before panel formatting and preserves the fail-
   assert.ok(availability.reason.length <= 600);
   assert.ok(availability.reason.endsWith('…'));
 
-  vm.runInNewContext(
+  const host = {
+    children: [],
+    append(node) { this.children.push(node); }
+  };
+  context.document = {
+    querySelector(selector) { return selector === '.nav-summary' ? host : null; },
+    getElementById() { return null; },
+    createElement(tag) {
+      return {
+        tag, id: '', className: '', textContent: '', attributes: {}, children: [],
+        setAttribute(name, value) { this.attributes[name] = value; },
+        append(...nodes) { this.children.push(...nodes); }
+      };
+    }
+  };
 
+  assert.equal(api.mount(), true);
+  const detail = host.children[0].children[2].textContent;
+  assert.ok(detail.length <= 1200);
+  assert.ok(detail.endsWith('No project, scene, batch, or asset data is changed. NO NOSE: REVIEW_REQUIRED.'));
+  assert.ok(detail.includes('dependency diagnostic'));
+});
 
 test('M24 invokes captured M20/M23 methods without reading method-owned call accessors', () => {
   const callGetterCalls = { character: 0, style: 0, resolver: 0, project: 0, catalog: 0 };
@@ -694,7 +714,7 @@ test('M24 reads global M20/M23 dependencies as own data values and publishes wit
   assert.equal(libraryGetterCalls, 0);
   assert.equal(publicationSetterCalls, 0);
   assert.equal(typeof published.value, 'object');
-  assert.equal(published.value.version, 12);
+  assert.equal(published.value.version, 13);
   assert.equal(published.value.getState().selection.status, 'blocked');
 });
 
