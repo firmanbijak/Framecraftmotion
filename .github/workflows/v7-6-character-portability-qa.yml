@@ -47,6 +47,24 @@ jobs:
           node-version: '20.19.0'
       - name: Verify pinned Node runtime
         run: test "$(node --version)" = "v20.19.0"
+      - name: Diagnose pinned Node Web Crypto source signatures
+        run: |
+          node - <<'NODE'
+          const { webcrypto } = require('node:crypto');
+          const cryptoPrototype = Object.getPrototypeOf(webcrypto);
+          const subtlePrototype = Object.getPrototypeOf(webcrypto.subtle);
+          const entries = [
+            ['Crypto constructor', Object.getOwnPropertyDescriptor(cryptoPrototype, 'constructor').value],
+            ['SubtleCrypto constructor', Object.getOwnPropertyDescriptor(subtlePrototype, 'constructor').value],
+            ['Crypto.subtle getter', Object.getOwnPropertyDescriptor(cryptoPrototype, 'subtle').get],
+            ['SubtleCrypto.digest', Object.getOwnPropertyDescriptor(subtlePrototype, 'digest').value],
+          ];
+          for (const [label, value] of entries) {
+            console.log('--- ' + label + ' ---');
+            console.log('name=' + value.name + ' length=' + value.length);
+            console.log(Function.prototype.toString.call(value));
+          }
+          NODE
       - name: Syntax checks
         run: |
           node --check js/character-portability.js
