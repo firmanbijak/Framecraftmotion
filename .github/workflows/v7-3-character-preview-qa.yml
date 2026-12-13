@@ -53,4 +53,7 @@ jobs:
       - name: Verify committed distribution
         run: cmp /tmp/framecraft-v7-3.html dist/index.html
       - name: Whitespace validation
-        run: git diff --check HEAD^ HEAD
+        run: |
+          base="$(git merge-base HEAD origin/develop)"
+          test -n "$base"
+          git diff --check "$base"...HEAD
