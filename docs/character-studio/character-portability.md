@@ -1,6 +1,6 @@
 # V7-6 M25 Character Portability — bounded implementation slice
 
-Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v70 validates browser-native Web Crypto intrinsics or pinned Node platform implementation signatures at capture and revalidates them before use; lifecycle writes remain disabled).
+Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v71 validates browser-native Web Crypto intrinsics, including accessor source grammar, or pinned Node platform implementation signatures at capture and revalidates them before use; lifecycle writes remain disabled).
 
 ## Baseline and implementation
 
@@ -613,3 +613,10 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - The Node `get subtle` getter and `digest(algorithm, data)` method must match their platform implementation signatures and required brand-check/algorithm/buffer/digest call structure. Arbitrary lookalike functions and constructors borrowing the genuine prototypes remain rejected.
 - QA v81 explicitly proves the genuine Node provider can inspect and preflight a package with verified SHA-256, while the existing v79 poisoning/borrowed-prototype cases remain fail-closed.
 - This changes provider admission only. M20 authority remains deny-only; NO NOSE remains `REVIEW_REQUIRED`; export, import commit, dependency resolution, persistence and lifecycle writes remain disabled. Paid/payment/provider/backend remain OFF.
+
+
+## M25 v71 — recognize native accessor source grammar
+
+- Browser-native accessor functions stringify using the accessor grammar (`get subtle() { [native code] }`), not the ordinary function grammar (`function get subtle() ...`).
+- Native Web Crypto getter admission now validates the correct accessor source form. Node's pinned JavaScript implementation path remains unchanged.
+- No provider is accepted based on name/arity alone; prototype identity, descriptor pinning, source checks and runtime revalidation remain in force.
