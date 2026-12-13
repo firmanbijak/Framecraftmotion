@@ -1,0 +1,206 @@
+'use strict';
+
+const fs = require('node:fs');
+const path = require('node:path');
+const os = require('node:os');
+const { spawnSync } = require('node:child_process');
+
+const ROOT = path.resolve(__dirname, '../..');
+const MODULES = Object.freeze([
+  Object.freeze({ id: 'M20', path: 'js/character-model.js', global: 'FramecraftCharacterDNA' }),
+  Object.freeze({ id: 'M21', path: 'js/character-studio.js', global: 'FramecraftCharacterStudio' }),
+  Object.freeze({ id: 'M22', path: 'js/character-preview.js', global: 'FramecraftCharacterPreview' }),
+  Object.freeze({ id: 'M23', path: 'js/character-library.js', global: 'FramecraftCharacterLibrary' }),
+  Object.freeze({ id: 'M24', path: 'js/character-compatibility.js', global: 'FramecraftCharacterCompatibility' }),
+  Object.freeze({ id: 'M25', path: 'js/character-portability.js', global: 'FramecraftCharacterPortability' })
+]);
+
+function parseIdentity(source) {
+  const result = new Map();
+  for (const line of source.split(/\r?\n/)) {
+    const match = line.match(/^(\S+)\s+—\s+v([A-Za-z0-9._-]+)\s*$/);
+    if (match) result.set(match[1], match[2]);
+  }
+  return result;
+}
+
+function parseAssemblerOrder(source) {
+  const match = source.match(/const\s+ORDER\s*=\s*\(([\s\S]*?)\n\);/);
+  if (!match) throw new Error('Official assembler ORDER declaration was not found.');
+  const entries = Array.from(match[1].matchAll(/\(\s*["']([^"']+)["']\s*,\s*(\d+)\s*\)/g), item => ({
+    path: item[1],
+    bytes: Number(item[2])
+  }));
+  if (!entries.length) throw new Error('Official assembler ORDER contains no source fragments.');
+  return entries;
+}
+
+function countMatches(source, expression) {
+  return Array.from(source.matchAll(expression)).length;
+}
+
+function inspectSourcePacks(root, entries) {
+  const totals = new Map();
+  for (const entry of entries) {
+    totals.set(entry.path, (totals.get(entry.path) || 0) + entry.bytes);
+  }
+  const files = [];
+  for (const [relative, expectedBytes] of totals) {
+    const absolute = path.join(root, relative);
+    if (!fs.existsSync(absolute)) {
+      files.push({ path: relative, status: 'MISSING', expectedBytes, actualBytes: null });
+      continue;
+    }
+    const actualBytes = fs.statSync(absolute).size;
+    files.push({
+      path: relative,
+      status: actualBytes === expectedBytes ? 'MATCH' : 'BYTE_MISMATCH',
+      expectedBytes,
+      actualBytes
+    });
+  }
+  return Object.freeze({
+    ok: files.every(item => item.status === 'MATCH'),
+    files: Object.freeze(files)
+  });
+}
+
+function inspectModules(root, identity, entries, distribution) {
+  return Object.freeze(MODULES.map(module => {
+    const absolute = path.join(root, module.path);
+    const present = fs.existsSync(absolute);
+    const identityVersion = identity.get(module.path) || null;
+    const assemblerEntries = entries.filter(entry => entry.path === module.path).length;
+    const symbolPattern = new RegExp('root\\.' + module.global + '\\s*=\\s*api\\b', 'g');
+    const distributionSymbols = countMatches(distribution, symbolPattern);
+    const sourceExportsExpectedGlobal = present
+      ? symbolPattern.test(fs.readFileSync(absolute, 'utf8'))
+      : false;
+    const complete = present && !!identityVersion && assemblerEntries > 0 &&
+      sourceExportsExpectedGlobal && distributionSymbols === 1;
+    let status = 'REGISTERED';
+    if (!present) status = 'MISSING_UPSTREAM';
+    else if (!identityVersion || assemblerEntries === 0 || !sourceExportsExpectedGlobal || distributionSymbols !== 1) {
+      status = 'INTEGRATION_INCOMPLETE';
+    }
+    return Object.freeze({
+      id: module.id,
+      path: module.path,
+      status: complete ? 'REGISTERED' : status,
+      identityVersion,
+      assemblerEntries,
+      distributionSymbols,
+      sourceExportsExpectedGlobal
+    });
+  }));
+}
+
+function inspectM20(root) {
+  const file = path.join(root, 'js/character-model.js');
+  if (!fs.existsSync(file)) return Object.freeze({ status: 'MISSING' });
+  let model;
+  try {
+    model = require(file);
+  } catch (error) {
+    return Object.freeze({ status: 'LOAD_ERROR', reason: String(error.message || error).slice(0, 220) });
+  }
+  const required = [
+    'parse', 'validate', 'serialize', 'authorize',
+    'createProjectReference', 'normalizeProjectContract',
+    'validateProjectContract', 'resolveProjectReference', 'noNoseStatus'
+  ];
+  const missing = required.filter(name => typeof model[name] !== 'function');
+  return Object.freeze({
+    status: missing.length ? 'API_INCOMPLETE' : 'AVAILABLE',
+    missing,
+    compatibility: model.compatibility,
+    limitsStatus: model.limitsStatus,
+    noNoseStatus: 'REVIEW_REQUIRED'
+  });
+}
+
+function rebuildDistribution(root) {
+  const temporaryDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'framecraft-v7-7-'));
+  const output = path.join(temporaryDirectory, 'dist.index.html');
+  try {
+    const assembler = path.join(root, 'tools/assemble-v6-s1.py');
+    const python = process.env.PYTHON || 'python3';
+    const result = spawnSync(python, [assembler, '--output', output], {
+      cwd: root,
+      encoding: 'utf8',
+      timeout: 30000
+    });
+    if (result.error) {
+      return Object.freeze({ ok: false, reason: String(result.error.message || result.error).slice(0, 220) });
+    }
+    if (result.status !== 0 || !fs.existsSync(output)) {
+      return Object.freeze({
+        ok: false,
+        reason: String(result.stderr || result.stdout || 'Official assembler failed.').trim().slice(0, 500)
+      });
+    }
+    const committed = fs.readFileSync(path.join(root, 'dist/index.html'));
+    const rebuilt = fs.readFileSync(output);
+    return Object.freeze({
+      ok: committed.equals(rebuilt),
+      committedBytes: committed.length,
+      rebuiltBytes: rebuilt.length,
+      reason: committed.equals(rebuilt) ? 'Exact byte match.' : 'Generated output differs from committed dist/index.html.'
+    });
+  } finally {
+    fs.rmSync(temporaryDirectory, { recursive: true, force: true });
+  }
+}
+
+function createReport(root = ROOT) {
+  const identity = parseIdentity(fs.readFileSync(path.join(root, 'IDENTITY.txt'), 'utf8'));
+  const assembler = fs.readFileSync(path.join(root, 'tools/assemble-v6-s1.py'), 'utf8');
+  const entries = parseAssemblerOrder(assembler);
+  const distribution = fs.readFileSync(path.join(root, 'dist/index.html'), 'utf8');
+  const modules = inspectModules(root, identity, entries, distribution);
+  const sourcePacks = inspectSourcePacks(root, entries);
+  const assemblerParity = rebuildDistribution(root);
+  const m20 = inspectM20(root);
+  const blockers = [];
+  for (const module of modules) {
+    if (module.status !== 'REGISTERED') blockers.push(module.id + ': ' + module.status);
+  }
+  if (!sourcePacks.ok) blockers.push('Assembler source-pack byte coverage is incomplete.');
+  if (!assemblerParity.ok) blockers.push('Official assembler output does not match committed dist.');
+  if (m20.status !== 'AVAILABLE') blockers.push('M20 public API is unavailable or incomplete.');
+  const ready = blockers.length === 0;
+  return Object.freeze({
+    scope: 'V7-7 integration preflight only',
+    status: ready ? 'READY_FOR_E2E_NOT_ACCEPTANCE' : 'BLOCKED',
+    acceptanceStatus: 'NOT_RUN',
+    modules,
+    m20,
+    sourcePacks,
+    assemblerParity,
+    blockers: Object.freeze(blockers),
+    safety: Object.freeze({
+      noNose: 'REVIEW_REQUIRED',
+      paidProvider: 'OFF',
+      backendPayment: 'OFF',
+      writesPerformed: false,
+      upstreamBranchCodeImported: false,
+      generatedDistributionHandEdited: false
+    })
+  });
+}
+
+module.exports = Object.freeze({
+  ROOT,
+  MODULES,
+  parseIdentity,
+  parseAssemblerOrder,
+  inspectSourcePacks,
+  inspectModules,
+  inspectM20,
+  rebuildDistribution,
+  createReport
+});
+
+if (require.main === module) {
+  process.stdout.write(JSON.stringify(createReport(), null, 2) + '\n');
+}
