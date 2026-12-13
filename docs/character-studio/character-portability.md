@@ -1,6 +1,6 @@
 # V7-6 M25 Character Portability — bounded implementation slice
 
-Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v73 validates browser-native Web Crypto intrinsics by exact native function source name, including getter grammar, or pinned Node platform implementation signatures at capture and revalidates them before use; QA v86 proves Proxy-wrapped native digest decoders fail admission before invocation; lifecycle writes remain disabled).
+Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v73 validates browser-native Web Crypto intrinsics by exact native function source name, including getter grammar, or pinned Node platform implementation signatures at capture and revalidates them before use; QA v87 proves Proxy-wrapped Web Crypto constructors, the subtle getter and digest method fail admission before invocation, while QA v86 covers the native digest decoder; lifecycle writes remain disabled).
 
 ## Baseline and implementation
 
@@ -651,3 +651,11 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - The getter remains on its separate exact native accessor grammar; Node's pinned platform implementation path remains unchanged.
 - QA v86 strengthens the existing Proxy-wrapped Uint8Array decoder regression: inspection and preflight capabilities must be unavailable immediately at module initialization, and the Proxy construct trap must never execute.
 - This is integrity-provider hardening only. M20 authority remains deny-only; NO NOSE remains REVIEW_REQUIRED; export, import commit, dependency resolution, persistence and lifecycle writes remain disabled. Paid/add-on/payment/provider/backend remain OFF.
+
+
+## QA v87 — Proxy-wrapped Web Crypto provider entry points
+
+- Adds isolated negative fixtures for Proxy-wrapped Crypto and SubtleCrypto constructors, the captured Crypto.subtle getter, and SubtleCrypto.digest.
+- Each fixture must close inspection and preflight capabilities at initialization, reject preflight as INTEGRITY_UNAVAILABLE, and perform no writes.
+- Construct/apply traps are counted and must remain at zero, proving the rejected wrappers are not invoked.
+- No production provider behavior or authority boundary is changed by this QA-only increment.
