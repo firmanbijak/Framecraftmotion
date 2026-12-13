@@ -156,3 +156,76 @@ test('M22 contains no dynamic execution, network, storage, upload, or public run
   const source = fs.readFileSync(path.join(__dirname, '../../../js/character-preview.js'), 'utf8');
   assert.doesNotMatch(source, /\beval\s*\(|new Function|fetch\s*\(|XMLHttpRequest|WebSocket|localStorage|indexedDB|sendBeacon|upload|configureRuntime/);
 });
+
+
+test('M22 exposes six DNA inspection descriptors without claiming render or visual approval', function () {
+  const controller = Preview.createController({ model: DNA });
+  const state = controller.setCandidate(candidate()).state;
+  assert.deepEqual(state.inspectionCoverage.map(function (item) { return item.key; }), [
+    'silhouette', 'proportions', 'face', 'clothingAccessories', 'hands', 'palette'
+  ]);
+  assert.equal(state.inspectionCoverage[0].summary, 'Round');
+  assert.match(state.inspectionCoverage[1].summary, /headToBody/);
+  assert.ok(state.inspectionCoverage.every(function (item) {
+    return item.descriptorStatus === 'AVAILABLE' &&
+      item.renderStatus === 'NOT_RENDERED' &&
+      item.visualReviewStatus === 'REVIEW_REQUIRED';
+  }));
+  assert.equal(state.renderStatus, 'NOT_STARTED');
+  assert.equal(state.artisticReviewStatus, 'REVIEW_REQUIRED');
+  controller.close();
+});
+
+test('M22 binds every planned tile to the exact candidate claim and generation', async function () {
+  const controller = Preview.createController({ model: DNA });
+  const ready = controller.setCandidate(candidate()).state;
+  const result = await controller.preview();
+  assert.equal(result.ok, false);
+  assert.equal(result.state.renderStatus, 'BLOCKED_DEPENDENCY');
+  assert.ok(result.state.tiles.every(function (tile) {
+    return tile.source.kind === 'candidate-claim' &&
+      tile.source.candidateId === ready.identity.candidateId &&
+      tile.source.sessionId === ready.identity.sessionId &&
+      tile.source.claimedAssetId === ready.identity.claimedAssetId &&
+      tile.source.claimedAssetVersion === ready.identity.claimedAssetVersion &&
+      tile.source.schemaVersion === ready.identity.schemaVersion &&
+      tile.source.identityTrust === 'UNVERIFIED' &&
+      tile.source.generation === result.state.generation &&
+      tile.url === null;
+  }));
+  controller.close();
+});
+
+test('M22 input replacement invalidates every tile from the previous candidate', async function () {
+  const controller = Preview.createController({ model: DNA });
+  const first = controller.setCandidate(candidate()).state;
+  const planned = await controller.preview();
+  assert.equal(planned.state.tiles.length, 4);
+  const secondAsset = asset({ id: 'char-qa-2', assetVersion: 2 });
+  const second = candidate(secondAsset);
+  second.candidateId = 'candidate-qa-2';
+  second.sessionId = 'session-qa-2';
+  const replaced = controller.setCandidate(second).state;
+  assert.ok(replaced.generation > first.generation);
+  assert.equal(replaced.identity.candidateId, 'candidate-qa-2');
+  assert.equal(replaced.identity.sessionId, 'session-qa-2');
+  assert.equal(replaced.tileCount, 0);
+  assert.equal(replaced.tiles.length, 0);
+  assert.ok(replaced.inspectionCoverage.every(function (item) {
+    return item.renderStatus === 'NOT_RENDERED';
+  }));
+  controller.close();
+});
+
+test('M22 cancellation changes technical render status but never changes visual review status', async function () {
+  const controller = Preview.createController({ model: DNA });
+  assert.equal(controller.setCandidate(candidate()).ok, true);
+  const blocked = await controller.preview();
+  assert.equal(blocked.state.renderStatus, 'BLOCKED_DEPENDENCY');
+  assert.equal(blocked.state.artisticReviewStatus, 'REVIEW_REQUIRED');
+  const cancelled = controller.cancel();
+  assert.equal(cancelled.renderStatus, 'CANCELLED');
+  assert.equal(cancelled.artisticReviewStatus, 'REVIEW_REQUIRED');
+  assert.ok(cancelled.tiles.every(function (tile) { return tile.status === 'CANCELLED'; }));
+  controller.close();
+});

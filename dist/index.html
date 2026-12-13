@@ -3236,7 +3236,7 @@ function mountStyleStudioPersistenceQA(run) {
 })(globalThis, function (root) {
   'use strict';
 
-  const VERSION = '1.1.0';
+  const VERSION = '1.2.0';
   const MAX_POSES = 4;
   const MAX_EXPRESSIONS = 6;
   const MAX_TILES = 24;
@@ -3312,6 +3312,51 @@ function mountStyleStudioPersistenceQA(run) {
     return { m11Source: m11Source, m12SceneSurface: m12SceneSurface };
   }
 
+
+  function descriptorText(value) {
+    if (typeof value === 'string') return value.trim().slice(0, 220) || '—';
+    if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+    if (Array.isArray(value)) {
+      const parts = value.map(descriptorText).filter(function (part) { return part !== '—'; });
+      return parts.join(', ').slice(0, 220) || '—';
+    }
+    if (value && typeof value === 'object') {
+      const parts = [];
+      for (const key of Object.keys(value).sort()) {
+        const part = descriptorText(value[key]);
+        if (part !== '—') parts.push(key + ': ' + part);
+      }
+      return parts.join('; ').slice(0, 220) || '—';
+    }
+    return '—';
+  }
+
+  function buildInspection(asset) {
+    const dna = asset && asset.dna && typeof asset.dna === 'object' ? asset.dna : {};
+    const anatomy = dna.anatomy && typeof dna.anatomy === 'object' ? dna.anatomy : {};
+    const fields = [
+      { key: 'silhouette', label: 'Siluet', value: dna.silhouette },
+      { key: 'proportions', label: 'Proporsi', value: dna.proportions },
+      { key: 'face', label: 'Wajah', value: dna.face },
+      { key: 'clothingAccessories', label: 'Pakaian & aksesori', value: dna.clothingAccessories },
+      { key: 'hands', label: 'Tangan, jari & pergelangan', value: {
+        hands: anatomy.hands, fingers: anatomy.fingers, wrists: anatomy.wrists
+      } },
+      { key: 'palette', label: 'Palet warna', value: dna.palette }
+    ];
+    return fields.map(function (field) {
+      const summary = descriptorText(field.value);
+      return Object.freeze({
+        key: field.key,
+        label: field.label,
+        descriptorStatus: summary === '—' ? 'MISSING' : 'AVAILABLE',
+        summary: summary,
+        renderStatus: 'NOT_RENDERED',
+        visualReviewStatus: 'REVIEW_REQUIRED'
+      });
+    });
+  }
+
   function createController(options) {
     options = options || {};
     const model = options.model || root.FramecraftCharacterDNA;
@@ -3321,6 +3366,7 @@ function mountStyleStudioPersistenceQA(run) {
     let status = STATUS.EMPTY;
     let message = 'Menunggu candidate M21 atau versi tersimpan yang dipilih.';
     let tiles = [];
+    let inspectionCoverage = [];
     let generation = 0;
     let closed = false;
     const listeners = new Set();
@@ -3459,15 +3505,33 @@ function mountStyleStudioPersistenceQA(run) {
       const diagnostics = check.diagnostics.map(function (item) {
         return Object.freeze(Object.assign({}, item));
       });
-      const frozenTiles = tiles.map(function (tile) {
-        return Object.freeze(Object.assign({}, tile));
+      const frozenInspection = inspectionCoverage.map(function (item) {
+        return Object.freeze(Object.assign({}, item));
       });
+      const frozenTiles = tiles.map(function (tile) {
+        const copy = Object.assign({}, tile);
+        if (tile.source && typeof tile.source === 'object') {
+          copy.source = Object.freeze(Object.assign({}, tile.source));
+        }
+        return Object.freeze(copy);
+      });
+      let renderStatus = 'NOT_STARTED';
+      if (status === STATUS.CANCELLED) renderStatus = 'CANCELLED';
+      else if (status === STATUS.CLOSED) renderStatus = 'CLOSED';
+      else if (status === STATUS.INVALID_CANDIDATE) renderStatus = 'BLOCKED_INPUT';
+      else if (status === STATUS.UNSUPPORTED) renderStatus = 'UNSUPPORTED';
+      else if (status === STATUS.DEPENDENCY_UNAVAILABLE || tiles.some(function (tile) {
+        return tile.status === 'BLOCKED';
+      })) renderStatus = 'BLOCKED_DEPENDENCY';
       return Object.freeze({
         version: VERSION,
         status: status,
+        renderStatus: renderStatus,
+        artisticReviewStatus: 'REVIEW_REQUIRED',
         message: message,
         identity: identity ? Object.freeze(identity) : null,
         palette: Object.freeze(palette),
+        inspectionCoverage: Object.freeze(frozenInspection),
         visualStatus: 'REVIEW_REQUIRED',
         noNoseStatus: 'REVIEW_REQUIRED',
         readiness: Object.freeze({
@@ -3494,6 +3558,7 @@ function mountStyleStudioPersistenceQA(run) {
       candidate = null;
       savedVersion = null;
       tiles = [];
+      inspectionCoverage = [];
     }
 
     function setCandidate(input) {
@@ -3525,6 +3590,7 @@ function mountStyleStudioPersistenceQA(run) {
           schemaVersion: rechecked.schemaVersion,
           palette: Object.freeze(rechecked.dna.palette.slice())
         });
+        inspectionCoverage = buildInspection(rechecked);
         status = STATUS.CANDIDATE_READY;
         message = 'M20 strict parse berhasil. Candidate/session identity masih klaim; bridge M21 belum tersedia dan preview tetap fail-closed.';
         return { ok: true, state: emit() };
@@ -3532,6 +3598,7 @@ function mountStyleStudioPersistenceQA(run) {
         candidate = null;
         savedVersion = null;
         tiles = [];
+        inspectionCoverage = [];
         status = STATUS.INVALID_CANDIDATE;
         message = safeMessage(cause);
         return { ok: false, code: cause && cause.code || 'INVALID_CANDIDATE', state: emit() };
@@ -3577,6 +3644,7 @@ function mountStyleStudioPersistenceQA(run) {
           schemaVersion: asset.schemaVersion,
           palette: Object.freeze(asset.dna.palette.slice())
         });
+        inspectionCoverage = buildInspection(asset);
         savedResolverStatus = 'AVAILABLE';
         status = STATUS.CANDIDATE_READY;
         message = 'Exact saved version resolved; M20 use authority, compatibility, dan adapter rig tetap wajib.';
@@ -3588,7 +3656,7 @@ function mountStyleStudioPersistenceQA(run) {
       }
     }
 
-    function makePlan(asset) {
+    function makePlan(asset, sourceIdentity) {
       const poses = asset.dna.poses;
       const expressions = asset.dna.expressions;
       if (!poses.length || !expressions.length) {
@@ -3609,7 +3677,8 @@ function mountStyleStudioPersistenceQA(run) {
             expression: expression,
             status: 'BLOCKED',
             reason: '',
-            url: null
+            url: null,
+            source: Object.freeze(Object.assign({}, sourceIdentity))
           });
         }
       }
@@ -3632,7 +3701,24 @@ function mountStyleStudioPersistenceQA(run) {
         if (!visual || visual.status !== 'REVIEW_REQUIRED') {
           throw error('NO_NOSE_REVIEW_REQUIRED', 'NO NOSE status tidak persis REVIEW_REQUIRED; preview ditolak.');
         }
-        const plan = makePlan(asset);
+        const sourceIdentity = candidate ? {
+          kind: 'candidate-claim',
+          candidateId: candidate.candidateId,
+          sessionId: candidate.sessionId,
+          claimedAssetId: asset.id,
+          claimedAssetVersion: asset.assetVersion,
+          schemaVersion: asset.schemaVersion,
+          identityTrust: 'UNVERIFIED',
+          generation: generation
+        } : {
+          kind: 'stored',
+          assetId: asset.id,
+          assetVersion: asset.assetVersion,
+          schemaVersion: asset.schemaVersion,
+          identityTrust: 'M20_EXACT_VERSION',
+          generation: generation
+        };
+        const plan = makePlan(asset, sourceIdentity);
         const check = readiness();
         const reason = check.blockers.join(' | ') ||
           'Tidak ada adapter DNA→M11 rig tepercaya yang tersedia.';
@@ -3715,7 +3801,7 @@ function mountStyleStudioPersistenceQA(run) {
     section.setAttribute('aria-label', 'Character preview V7-3');
     section.style.cssText = 'margin:16px 0;padding:16px;border:1px solid #3b4050;border-radius:12px;background:#171a22;color:#f3f4f6;min-width:0';
     const style = doc.createElement('style');
-    style.textContent = '.character-preview-m22 .m22-head{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}.character-preview-m22 .m22-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:12px}.character-preview-m22 .m22-tile{min-width:0;padding:10px;border:1px solid #3b4050;border-radius:9px;background:#202430;overflow-wrap:anywhere}.character-preview-m22 .m22-meta{font-size:12px;color:#c4c8d4;overflow-wrap:anywhere}.character-preview-m22 .m22-diagnostics{display:grid;gap:7px;margin:12px 0;padding-left:20px}.character-preview-m22 .m22-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.character-preview-m22 button{min-height:40px;padding:8px 12px}.character-preview-m22 button:disabled{opacity:.55}.character-preview-m22 :focus-visible{outline:2px solid #d4cbff;outline-offset:3px}@media(max-width:600px){.character-preview-m22{padding:12px!important}}';
+    style.textContent = '.character-preview-m22 .m22-head{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}.character-preview-m22 .m22-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:12px}.character-preview-m22 .m22-tile{min-width:0;padding:10px;border:1px solid #3b4050;border-radius:9px;background:#202430;overflow-wrap:anywhere}.character-preview-m22 .m22-meta{font-size:12px;color:#c4c8d4;overflow-wrap:anywhere}.character-preview-m22 .m22-diagnostics{display:grid;gap:7px;margin:12px 0;padding-left:20px}.character-preview-m22 .m22-coverage{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px;margin:12px 0;padding:0;list-style:none}.character-preview-m22 .m22-coverage li{min-width:0;padding:9px;border:1px solid #3b4050;border-radius:8px;background:#202430;overflow-wrap:anywhere}.character-preview-m22 .m22-coverage strong{display:block;margin-bottom:4px}.character-preview-m22 .m22-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.character-preview-m22 button{min-height:40px;padding:8px 12px}.character-preview-m22 button:disabled{opacity:.55}.character-preview-m22 :focus-visible{outline:2px solid #d4cbff;outline-offset:3px}@media(max-width:600px){.character-preview-m22{padding:12px!important}}';
     const head = doc.createElement('div');
     head.className = 'm22-head';
     const title = doc.createElement('h3');
@@ -3737,6 +3823,11 @@ function mountStyleStudioPersistenceQA(run) {
     note.textContent = 'NO NOSE: REVIEW_REQUIRED. Matriks teknis bukan visual PASS, persetujuan artistik, atau hak simpan.';
     const diagnostics = doc.createElement('ul');
     diagnostics.className = 'm22-diagnostics';
+    const coverageHeading = doc.createElement('h4');
+    coverageHeading.textContent = 'Cakupan inspeksi DNA — metadata saja, belum dirender';
+    const coverage = doc.createElement('ul');
+    coverage.className = 'm22-coverage';
+    coverage.setAttribute('aria-label', 'Cakupan deskriptor DNA dan status render');
     const actions = doc.createElement('div');
     actions.className = 'm22-actions';
     const refreshButton = doc.createElement('button');
@@ -3760,11 +3851,12 @@ function mountStyleStudioPersistenceQA(run) {
     const limitation = doc.createElement('p');
     limitation.className = 'm22-meta';
     limitation.textContent = 'Tidak ada gambar stok, promo, mockup, atau placeholder yang ditampilkan sebagai karakter. Tidak ada render dijalankan selama prasyarat belum terpenuhi.';
-    section.append(style, head, statusNode, identity, note, diagnostics, actions, grid, limitation);
+    section.append(style, head, statusNode, identity, note, diagnostics, coverageHeading, coverage, actions, grid, limitation);
     container.append(section);
 
     function renderState(current) {
-      statusNode.textContent = current.status + ' — ' + current.message;
+      statusNode.textContent = current.status + ' · render ' + current.renderStatus +
+        ' · review visual ' + current.artisticReviewStatus + ' — ' + current.message;
       identity.textContent = current.identity
         ? 'Sumber: ' + current.identity.kind +
           ' · Candidate claim: ' + (current.identity.candidateId || '—') +
@@ -3783,6 +3875,17 @@ function mountStyleStudioPersistenceQA(run) {
         line.append(label, detail);
         diagnostics.append(line);
       }
+      coverage.replaceChildren();
+      for (const item of current.inspectionCoverage) {
+        const line = doc.createElement('li');
+        const label = doc.createElement('strong');
+        label.textContent = item.label + ' — descriptor ' + item.descriptorStatus;
+        const detail = doc.createElement('span');
+        detail.textContent = item.summary + ' · render ' + item.renderStatus +
+          ' · review ' + item.visualReviewStatus;
+        line.append(label, detail);
+        coverage.append(line);
+      }
       planButton.disabled = !current.identity;
       renderButton.disabled = true;
       cancelButton.disabled = true;
@@ -3794,7 +3897,15 @@ function mountStyleStudioPersistenceQA(run) {
         heading.textContent = tile.pose + ' · ' + tile.expression;
         const result = doc.createElement('p');
         result.className = 'm22-meta';
-        result.textContent = tile.status + (tile.reason ? ' — ' + tile.reason : '');
+        const source = tile.source;
+        const sourceLabel = source && source.kind === 'candidate-claim'
+          ? 'Candidate ' + source.candidateId + ' / session ' + source.sessionId +
+            ' · claimed DNA v' + source.claimedAssetVersion
+          : source && source.kind === 'stored'
+            ? 'Saved asset ' + source.assetId + ' · DNA v' + source.assetVersion
+            : 'Input source unavailable';
+        result.textContent = tile.status + (tile.reason ? ' — ' + tile.reason : '') +
+          ' · ' + sourceLabel;
         card.append(heading, result);
         grid.append(card);
       }

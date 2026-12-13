@@ -43,9 +43,18 @@ M22 has no dynamic code execution, network, backend/provider, billing, upload, p
 
 These are implementation safeguards only, not account quotas.
 
-## QA and acceptance status
 
-The single final GitHub Actions run on code HEAD c47fc5f642eaa982492f2f3375ce78ff13892682 completed successfully (run 49109960142):
+## M22 metadata inspection coverage and source binding (v1.2.0)
+
+The controller now exposes six DNA inspection categories: silhouette, proportions, face, clothing/accessories, hands/fingers/wrists, and palette. Each category reports descriptor presence separately from rendering: `descriptorStatus` is metadata availability, `renderStatus` remains `NOT_RENDERED`, and `visualReviewStatus` remains `REVIEW_REQUIRED`. The panel labels this section as metadata-only.
+
+The top-level `renderStatus` distinguishes `NOT_STARTED`, `BLOCKED_DEPENDENCY`, `BLOCKED_INPUT`, `UNSUPPORTED`, `CANCELLED`, and `CLOSED` from the independent artistic-review state. Every planned tile carries a frozen source identity and generation: candidate/session claims remain `UNVERIFIED`; saved versions are labelled only when M20 returns an exact version. Replacing an input clears the prior matrix before the new one is shown.
+
+This increment does **not** activate a renderer or satisfy actual-rig acceptance. M20 compatibility/authority, the M21 immutable handoff, the canonical DNA-to-M11 mapping, and an approved M12 character-preview lifecycle remain blockers. NO NOSE remains `REVIEW_REQUIRED`.
+
+## Historical QA baseline (prior code snapshot; not this revision)
+
+The earlier GitHub Actions run on code HEAD c47fc5f642eaa982492f2f3375ce78ff13892682 completed successfully (run 49109960142). It verifies only the earlier seven-test baseline, not the v1.2.0 metadata/provenance increment:
 
 - node --check for M22 source and tests — PASS.
 - M22 unit tests — 7/7 PASS.
@@ -53,6 +62,6 @@ The single final GitHub Actions run on code HEAD c47fc5f642eaa982492f2f3375ce78f
 - Rebuilt output vs committed dist/index.html — exact match.
 - git diff --check — PASS.
 
-The subsequent branch update changes documentation only; no M22 source, tests, assembler, identity, or distribution bytes changed after that QA run.
+The v1.2.0 source, test, assembler, identity, documentation, and distribution changes require the single final verification for the current PR HEAD. Its result is recorded in the PR and Issue #40; the historical run above must not be reused as current acceptance evidence.
 
 Actual browser rendering, visual NO NOSE inspection, responsive/mobile/physical-device testing, M21 integration, exact saved-version authority, and independent security review remain NOT RUN / BLOCKED. Merge remains Firman's decision.
