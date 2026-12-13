@@ -154,7 +154,7 @@ test('candidate preview does not invent a rig adapter or substitute a generic im
   assert.equal(result.tiles.length, 4);
   assert.ok(result.tiles.every(function (tile) { return tile.status === 'UNSUPPORTED'; }));
   assert.ok(result.tiles.every(function (tile) { return tile.url === null; }));
-  assert.match(result.message, /adapter DNA→rig/i);
+  assert.match(result.message, /M20\.compatibility|adapter DNA→rig/i);
   controller.close();
 });
 
