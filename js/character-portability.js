@@ -31,7 +31,7 @@
   'use strict';
   const PACKAGE_FORMAT = 'framecraft.character-package';
   const PACKAGE_VERSION = 1;
-  // M25 v36: normalize C1 control characters in bounded user-facing diagnostics.
+  // M25 v37: require visible NO NOSE reason content after bounded diagnostic normalization.
   // Defensive parser ceiling only. M20 labels its numeric limits PROPOSED_NOT_RATIFIED.
   // Snapshot M20 members as own data; accessor getters are never invoked.
   // Proxy descriptor traps may run, but ownDataValue contains failures as unavailable.
@@ -178,9 +178,9 @@
       if (!status || !Object.hasOwn(status, 'value') || !reason || !Object.hasOwn(reason, 'value')) {
         fail('M20_NO_NOSE_INVALID', 'M20 NO NOSE result fields must be data properties.');
       }
-      // Check the byte ceiling before trim(), which would scan the full untrusted reason.
+      // Bound the scan, then require visible content after diagnostic controls are normalized.
       if (status.value !== 'REVIEW_REQUIRED' || typeof reason.value !== 'string' ||
-          utf8ByteLength(reason.value, 512) > 512 || !reason.value.trim()) {
+          utf8ByteLength(reason.value, 512) > 512 || !boundedText(reason.value, 512)) {
         fail('M20_NO_NOSE_INVALID', 'M20 NO NOSE result must remain REVIEW_REQUIRED with a reason of at most 512 UTF-8 bytes.');
       }
     } catch (error) {

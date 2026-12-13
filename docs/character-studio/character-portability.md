@@ -285,3 +285,9 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - The complete range is treated as a separator before display because ECMAScript whitespace matching does not cover every C1 control.
 - Added a regression using C1 control values in an authority-denial reason; the visible diagnostic remains readable, authorization remains DENIED, and writes remain false.
 - This is diagnostic hardening only. It grants no owner/license authority and enables no export, import commit, dependency resolution, persistence or lifecycle writes. NO NOSE remains REVIEW_REQUIRED.
+## M25 v37 visible NO NOSE reason validation
+
+- NO NOSE reports still require the exact REVIEW_REQUIRED status and a reason within the existing 512-byte defensive ceiling.
+- The reason must now contain visible content after the same bounded diagnostic normalization used for authorization messages. Whitespace-only, C0/C1, bidi and selected zero-width-only reasons fail closed instead of satisfying the non-empty check.
+- Regression coverage rejects a reason made only of normalized-away controls and confirms a readable reason with embedded controls still leaves visual status REVIEW_REQUIRED.
+- This does not approve NO NOSE, grant authority, or enable export/import/lifecycle writes. NO NOSE remains REVIEW_REQUIRED; writes remain false.
