@@ -829,7 +829,7 @@ server
   }
 })(globalThis, function(root) {
   'use strict';
-  // M21 v41: verify all captured descriptor, prototype, array, numeric, construction and Reflect primitives.
+  // M21 v42: pin native budget arithmetic and remove mutable Set from bounded clipboard cycle detection.
   let intrinsicGetOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
   function ownDescriptor(target, key) {
     if (typeof intrinsicGetOwnPropertyDescriptor !== 'function') {
@@ -896,6 +896,9 @@ server
   let intrinsicObjectCreate = null;
   let intrinsicNumberIsSafeInteger = null;
   let intrinsicNumberIsInteger = null;
+  let intrinsicMathMin = null;
+  let intrinsicMathMax = null;
+  const MAX_SAFE_INTEGER = 9007199254740991;
   try {
     if (objectConstructorTrusted) {
       const objectPrototypeDescriptor = ownDescriptor(Object, 'prototype');
@@ -947,6 +950,24 @@ server
         intrinsicNumberIsInteger = integerDescriptor.value;
       }
     }
+    // Trust only native budget arithmetic captured from own data descriptors on the Math object.
+    const mathGlobalDescriptor = ownDescriptor(root, 'Math');
+    const mathObject = mathGlobalDescriptor && descriptorHasValue(mathGlobalDescriptor) &&
+      mathGlobalDescriptor.value && typeof mathGlobalDescriptor.value === 'object'
+      ? mathGlobalDescriptor.value
+      : null;
+    const mathMinDescriptor = mathObject && ownDescriptor(mathObject, 'min');
+    if (mathMinDescriptor &&
+        descriptorHasValue(mathMinDescriptor) &&
+        nativeFunctionMatches(mathMinDescriptor.value, 'min', 2)) {
+      intrinsicMathMin = mathMinDescriptor.value;
+    }
+    const mathMaxDescriptor = mathObject && ownDescriptor(mathObject, 'max');
+    if (mathMaxDescriptor &&
+        descriptorHasValue(mathMaxDescriptor) &&
+        nativeFunctionMatches(mathMaxDescriptor.value, 'max', 2)) {
+      intrinsicMathMax = mathMaxDescriptor.value;
+    }
   } catch (_) {
     intrinsicObjectPrototype = null;
     intrinsicGetPrototypeOf = null;
@@ -955,6 +976,8 @@ server
     intrinsicObjectCreate = null;
     intrinsicNumberIsSafeInteger = null;
     intrinsicNumberIsInteger = null;
+    intrinsicMathMin = null;
+    intrinsicMathMax = null;
   }
 
   function prototypeOf(value) {
@@ -972,6 +995,14 @@ server
   function isIntegerValue(value) {
     return typeof intrinsicNumberIsInteger === 'function' &&
       intrinsicNumberIsInteger(value);
+  }
+  function minValue(left, right) {
+    if (typeof intrinsicMathMin !== 'function') throw new Error('Native Math.min is unavailable.');
+    return intrinsicMathMin(left, right);
+  }
+  function maxValue(left, right) {
+    if (typeof intrinsicMathMax !== 'function') throw new Error('Native Math.max is unavailable.');
+    return intrinsicMathMax(left, right);
   }
   function freezeValue(value) {
     if (typeof intrinsicObjectFreeze !== 'function') throw new Error('Native Object.freeze is unavailable.');
@@ -1183,7 +1214,7 @@ server
     const limits = resourceLimits(model);
     const nameBytes = utf8ByteLength(rawName, 'Nama kerja', 120);
     if (nameBytes > 120) throw new Error('Nama kerja melebihi batas skema M20 120 UTF-8 bytes.');
-    const descriptionBudget = Math.min(limits.stringBytes, Math.max(0, limits.aggregateStringBytes - nameBytes));
+    const descriptionBudget = minValue(limits.stringBytes, maxValue(0, limits.aggregateStringBytes - nameBytes));
     const descriptionBytes = utf8ByteLength(rawDescription, 'Deskripsi', descriptionBudget);
     if (descriptionBytes > limits.stringBytes) throw new Error('Deskripsi melebihi batas string teknis M20 (' + limits.stringBytes + ' UTF-8 bytes).');
     if (nameBytes + descriptionBytes > limits.aggregateStringBytes) throw new Error('Gabungan nama/deskripsi melebihi batas agregat teknis M20.');
@@ -1589,7 +1620,7 @@ server
       let responseWithinLimit = false;
       try {
         const currentLimits = resourceLimits(activeModel);
-        const responseBudget = Math.min(currentLimits.rawBytes, currentLimits.aggregateStringBytes);
+        const responseBudget = minValue(currentLimits.rawBytes, currentLimits.aggregateStringBytes);
         responseWithinLimit = utf8ByteLength(responseInput.value, 'Respons AI', responseBudget) <= responseBudget;
       } catch (_) {}
       validateButton.disabled = !responseInput.value.trim() || !responseWithinLimit;
@@ -1649,16 +1680,16 @@ server
           throw new Error('Batas input M20 tidak valid; input ditolak.');
         }
         return {
-          maxBytes: Math.min(fieldLimit, current.aggregateStringBytes),
+          maxBytes: minValue(fieldLimit, current.aggregateStringBytes),
           aggregateStringBytes: current.aggregateStringBytes
         };
       }
       function otherBytes() {
         try { return typeof additionalBytes === 'function' ? additionalBytes() : 0; }
-        catch (_) { return Number.MAX_SAFE_INTEGER; }
+        catch (_) { return MAX_SAFE_INTEGER; }
       }
       function allowedBytes(budget, extraBytes) {
-        return Math.min(budget.maxBytes, Math.max(0, budget.aggregateStringBytes - extraBytes));
+        return minValue(budget.maxBytes, maxValue(0, budget.aggregateStringBytes - extraBytes));
       }
       function clearAdmissionValue() {
         safeValue = '';
@@ -1719,12 +1750,23 @@ server
           let current = record;
           let nextPrototype = null;
           let nextPrototypeKnown = false;
-          const seen = new Set();
+          // Private bounded identity links avoid mutable global Set/Set.prototype methods.
+          let seen = null;
+          function hasSeen(value) {
+            let entry = seen;
+            let inspected = 0;
+            while (entry && inspected < 64) {
+              if (entry.value === value) return true;
+              entry = entry.next;
+              inspected++;
+            }
+            return false;
+          }
           let depth = 0;
           while (current !== null) {
             // Inspect at most 64 records and never revisit a Proxy-controlled prototype.
-            if (depth >= 64 || seen.has(current) || current === intrinsicObjectPrototype) return null;
-            seen.add(current);
+            if (depth >= 64 || hasSeen(current) || current === intrinsicObjectPrototype) return null;
+            seen = { value: current, next: seen };
             depth++;
             const descriptor = ownDescriptor(current, key);
             if (descriptor) {
@@ -1736,7 +1778,7 @@ server
             const prototype = nextPrototypeKnown
               ? nextPrototype
               : prototypeOf(current);
-            if (prototype === null || prototype === intrinsicObjectPrototype || seen.has(prototype)) return null;
+            if (prototype === null || prototype === intrinsicObjectPrototype || hasSeen(prototype)) return null;
             // A terminal prototype has a null parent. Do not inspect it: in any realm,
             // that object is Object.prototype and must not supply ambient clipboard methods.
             const parentPrototype = prototypeOf(prototype);
@@ -1764,7 +1806,7 @@ server
         const start = isIntegerValue(control.selectionStart) ? control.selectionStart : safeValue.length;
         control.value = safeValue;
         if (typeof control.setSelectionRange === 'function') {
-          const position = Math.max(0, Math.min(safeValue.length, start));
+          const position = maxValue(0, minValue(safeValue.length, start));
           try { control.setSelectionRange(position, position); } catch (_) {}
         }
       }
@@ -1835,8 +1877,8 @@ server
         const current = control.value;
         const startValue = isIntegerValue(control.selectionStart) ? control.selectionStart : current.length;
         const endValue = isIntegerValue(control.selectionEnd) ? control.selectionEnd : startValue;
-        const start = Math.max(0, Math.min(current.length, startValue));
-        const end = Math.max(start, Math.min(current.length, endValue));
+        const start = maxValue(0, minValue(current.length, startValue));
+        const end = maxValue(start, minValue(current.length, endValue));
         let removedBytes;
         try {
           removedBytes = utf8ByteLength(current.slice(start, end), label, safeBytes);
@@ -1844,9 +1886,9 @@ server
           return null;
         }
         const availableOtherBytes = otherBytes();
-        const insertionBudget = Math.min(
-          Math.max(0, budget.maxBytes - safeBytes + removedBytes),
-          Math.max(0, budget.aggregateStringBytes - availableOtherBytes - safeBytes + removedBytes)
+        const insertionBudget = minValue(
+          maxValue(0, budget.maxBytes - safeBytes + removedBytes),
+          maxValue(0, budget.aggregateStringBytes - availableOtherBytes - safeBytes + removedBytes)
         );
         const normalized = normalizeInserted(inserted, insertionBudget);
         if (!normalized) return null;
@@ -2006,7 +2048,7 @@ server
               extraBytes = otherBytes();
             } catch (_) {
               budget = null;
-              extraBytes = Number.MAX_SAFE_INTEGER;
+              extraBytes = MAX_SAFE_INTEGER;
             }
             if (budget && expected.bytes <= budget.maxBytes &&
                 expected.bytes + extraBytes <= budget.aggregateStringBytes) {
@@ -2037,8 +2079,8 @@ server
             bytes = utf8ByteLength(current, label, allowedBytes(budget, extraBytes));
           } catch (_) {
             budget = null;
-            extraBytes = Number.MAX_SAFE_INTEGER;
-            bytes = Number.MAX_SAFE_INTEGER;
+            extraBytes = MAX_SAFE_INTEGER;
+            bytes = MAX_SAFE_INTEGER;
           }
           if (budget && bytes <= budget.maxBytes &&
               bytes + extraBytes <= budget.aggregateStringBytes) {

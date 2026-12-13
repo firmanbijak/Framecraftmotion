@@ -1,5 +1,5 @@
 'use strict';
-// V7-2 QA v58: assert the public fail-closed outcomes for native-intrinsic rejection.
+// V7-2 QA v59: cover native M21 Math budget primitives and Set-free clipboard cycle detection.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -2933,4 +2933,131 @@ test('V72-81 M21 rejects non-native Number.isSafeInteger before resource admissi
   assert.ok(validationError);
   assert.equal(candidateSession.getState().status, 'INVALID');
   assert.equal(candidateSession.getState().candidateCurrent, false);
+});
+
+
+test('V72-82 M21 pins native Math.min/Math.max against post-load budget widening', () => {
+  const { app, elements } = mounted();
+  const mathObject = Math;
+  const minDescriptor = Object.getOwnPropertyDescriptor(mathObject, 'min');
+  const maxDescriptor = Object.getOwnPropertyDescriptor(mathObject, 'max');
+  const aggregateBudget = DNA.limits.aggregateStringBytes;
+  const oversizedName = 'n'.repeat(121);
+  let replacementCalls = 0;
+  let blocked = null;
+  try {
+    Object.defineProperty(mathObject, 'min', {
+      configurable: true,
+      enumerable: minDescriptor.enumerable,
+      value(left, right) {
+        if (left === 120 && right === aggregateBudget) {
+          replacementCalls++;
+          return 9007199254740991;
+        }
+        return minDescriptor.value(left, right);
+      }
+    });
+    Object.defineProperty(mathObject, 'max', {
+      configurable: true,
+      enumerable: maxDescriptor.enumerable,
+      value(left, right) {
+        if (left === 0 && right === aggregateBudget) {
+          replacementCalls++;
+          return 9007199254740991;
+        }
+        return maxDescriptor.value(left, right);
+      }
+    });
+    blocked = elements.nameInput.dispatch('beforeinput', {
+      inputType: 'insertText',
+      data: oversizedName
+    });
+  } finally {
+    Object.defineProperty(mathObject, 'min', minDescriptor);
+    Object.defineProperty(mathObject, 'max', maxDescriptor);
+    app.destroy();
+  }
+
+  assert.ok(aggregateBudget > 120, 'the existing M20 aggregate budget exceeds the 120-byte name ceiling');
+  assert.equal(replacementCalls, 0, 'post-load Math.min/Math.max replacements are never invoked');
+  assert.equal(blocked.defaultPrevented, true, 'the existing 120-byte M20 name ceiling remains enforced');
+});
+
+test('V72-83 M21 live-contract fallback uses a stable numeric sentinel', () => {
+  const mutableModel = Object.assign({}, DNA, {
+    limits: Object.assign({}, DNA.limits)
+  });
+  const { app, elements } = mounted({}, mutableModel);
+  let inputThrew = false;
+  let finalValue = 'not-cleared';
+  try {
+    const before = elements.nameInput.dispatch('beforeinput', {
+      inputType: 'insertText',
+      data: 'N'
+    });
+    assert.equal(before.defaultPrevented, false, 'the initial insertion is admitted under the live M20 contract');
+    mutableModel.limits = null;
+    elements.nameInput.value = 'N';
+    try {
+      elements.nameInput.dispatch('input', { inputType: 'insertText' });
+    } catch (_) {
+      inputThrew = true;
+    }
+    finalValue = elements.nameInput.value;
+  } finally {
+    app.destroy();
+  }
+
+  assert.doesNotMatch(STUDIO_SOURCE, /Number\.MAX_SAFE_INTEGER/, 'fallbacks do not read the mutable global Number binding');
+  assert.match(STUDIO_SOURCE, /const MAX_SAFE_INTEGER = 9007199254740991;/, 'the fallback sentinel is a stable numeric literal');
+  assert.equal(inputThrew, false, 'live M20 contract drift remains contained');
+  assert.equal(finalValue, '', 'the insertion is cleared when the live M20 contract becomes unavailable');
+});
+
+test('V72-84 clipboard cycle detection does not depend on mutable global Set', () => {
+  const { app, elements } = mounted();
+  const setDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'Set');
+  const NativeSet = setDescriptor.value;
+  let getDataCalls = 0;
+  let cycleReads = 0;
+  let cyclicTransfer;
+  const customPrototype = {
+    getData(type) {
+      getDataCalls++;
+      if (type !== 'text/plain') throw new Error('unexpected clipboard type');
+      return 'Bounded custom-prototype clipboard payload.';
+    }
+  };
+  const validTransfer = Object.create(customPrototype);
+  cyclicTransfer = new Proxy({}, {
+    getPrototypeOf() {
+      cycleReads++;
+      return cyclicTransfer;
+    }
+  });
+  let setConstructorCalls = 0;
+  let validPaste = null;
+  let cyclicPaste = null;
+  try {
+    Object.defineProperty(globalThis, 'Set', {
+      configurable: true,
+      enumerable: setDescriptor.enumerable,
+      writable: true,
+      value: function(...args) {
+        setConstructorCalls++;
+        return new NativeSet(...args);
+      }
+    });
+    validPaste = elements.descriptionInput.dispatch('paste', { clipboardData: validTransfer });
+    cyclicPaste = elements.descriptionInput.dispatch('paste', { clipboardData: cyclicTransfer });
+  } finally {
+    Object.defineProperty(globalThis, 'Set', setDescriptor);
+    app.destroy();
+  }
+
+  assert.equal(setConstructorCalls, 0, 'clipboard traversal does not construct or consult global Set');
+  assert.equal(getDataCalls, 1, 'valid custom-prototype clipboard data remains supported');
+  assert.equal(validPaste.defaultPrevented, false);
+  assert.equal(cyclicPaste.defaultPrevented, true, 'cyclic prototype chains fail closed');
+  assert.equal(cycleReads, 1, 'the repeated Proxy is rejected without repeated traversal');
 });
