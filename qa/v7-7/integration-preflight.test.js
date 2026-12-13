@@ -978,14 +978,14 @@ test('workflow inspector rejects YAML composition features that can inject unrev
       name: 'merge key',
       source: original.replace(
         '    timeout-minutes: 5',
-        '    timeout-minutes: 5\\n    <<: { env: { UNREVIEWED: value } }'
+        '    timeout-minutes: 5\n    <<: { env: { UNREVIEWED: value } }'
       )
     },
     {
       name: 'explicit tag',
       source: original.replace("          node-version: '22'", "          node-version: !!str '22'")
     },
-    { name: 'document directive', source: '%YAML 1.2\\n' + original }
+    { name: 'document directive', source: '%YAML 1.2\n' + original }
   ];
 
   for (const fixture of fixtures) {
@@ -999,7 +999,7 @@ test('workflow inspector rejects YAML composition features that can inject unrev
       assert.equal(result.ok, false, fixture.name);
       assert.ok(
         result.errors.some(error => error.includes('YAML anchors, aliases, merge keys, explicit tags and document directives')),
-        fixture.name + ': ' + result.errors.join('\\n')
+        fixture.name + ': ' + result.errors.join('\n')
       );
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
