@@ -1,6 +1,6 @@
 # M21 — Character Studio / External Prompt Workflow
 
-Status: implementation candidate, draft-only. Contract revision: M21 v51 / QA v72. This document describes only the V7-2 M21 boundary.
+Status: implementation candidate, draft-only. Contract revision: M21 v52 / QA v73. This document describes only the V7-2 M21 boundary.
 
 ## User flow
 
@@ -34,6 +34,13 @@ Status: implementation candidate, draft-only. Contract revision: M21 v51 / QA v7
 - M21 pre-admits typing and paste through `beforeinput`/`paste` guards using ceiling-aware UTF-8 byte accounting that stops at the first byte beyond the applicable existing M20 technical budget, including selection replacement and the combined name+description ceiling. The guards re-read the live M20 resource contract at each admission transition and action gate rather than retaining mount-time byte ceilings; if a previously admitted value no longer fits, it is cleared, stale prompt/response surfaces are invalidated, and Generate/Validate remains blocked until valid input is admitted again. Oversized tails are not scanned after rejection. Over-bound insertion is prevented before the value enters the control; drop, unpaired input events, and uninspectable insertion paths are blocked. Unsupported or empty `InputEvent.inputType` values are rejected before reading `event.data`, even when a payload is present; only `insertText`, `insertReplacementText`, `insertCompositionText`, `insertFromComposition`, `insertFromPaste`, `insertLineBreak`, and `insertParagraph` are admitted. `insertFromDrop` remains blocked. Clipboard/DataTransfer property lookup and method invocation failures are treated as uninspectable input, with a last-admitted-value restoration path when default cancellation is unavailable. A non-cancelable, unexpected, or unpaired input fallback immediately restores the last admitted value before session handlers run. Ordinary deletion is admitted only when the resulting value is exactly the prior admitted text with one contiguous range removed. The UI deliberately does not set HTML `maxLength` because it counts UTF-16 code units and can silently truncate before M21's UTF-8 checks. M20 `limitsStatus` remains PROPOSED_NOT_RATIFIED: these are fail-closed technical guards sourced from M20, not ratified product quotas or membership limits. V7-2-S03 remains HOLD pending Firman’s explicit policy disposition.
 - Visual/rig compliance is not proven by prompt text or schema. M20 reports REVIEW_REQUIRED; no visual PASS is claimed.
 - Character Library, gallery, catalog, search and collection UI remain V7-4. Rig editor/renderer remains V7-3. No Style Studio or project mutation is included.
+
+## M21 → M22 read-only candidate/session handoff
+
+- `createSession` exposes `getPreviewCandidate()` and `subscribe(listener)` as read-only lifecycle APIs. Subscribers receive an immutable state snapshot immediately and after session transitions; unsubscribe is idempotent. Disposal publishes one final `DISPOSED` snapshot, clears transient state and releases subscriber references.
+- A handoff exists only while a validated candidate is current at the same session revision. M21 captures M20's own-data `serialize`, `parse`, and `noNoseStatus` functions at session creation; it serializes and reparses the candidate, requires a byte-identical canonical round trip within the existing M20 raw-byte ceiling, and rechecks the exact two-field `NO NOSE: REVIEW_REQUIRED` record. Missing, malformed, over-bound, or unstable evidence fails closed.
+- The immutable envelope contains only `candidateId`, `sessionId`, and canonical `assetJSON`. A changed response, description, retry, cancel, failed validation, or disposal makes an earlier envelope unavailable. Session identifiers are monotonic within the module and do not claim identity, ownership, licence, visual approval, or persistence.
+- The mounted M21 panel exposes the same `getPreviewCandidate` and `subscribe` methods and is published through the read-only `FramecraftCharacterStudioPanel` host reference for M22. Destroy disposes the session and removes only the panel reference it owns. M22 may inspect metadata only; no commit, storage, upload, provider, project mutation, or rig rendering authority is introduced.
 
 ## Failure and lifecycle behavior
 

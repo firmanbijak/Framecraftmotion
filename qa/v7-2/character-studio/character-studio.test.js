@@ -1,5 +1,5 @@
 'use strict';
-// V7-2 QA v72: guard prototype toString descriptors and retain cross-realm native intrinsics.
+// V7-2 QA v73: cover M21 immutable candidate handoff and lifecycle subscriptions.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -1435,6 +1435,68 @@ test('V72-43c failed M20 mount initialization does not poison a later retry', ()
 
 test.skip('V72-44 [BLOCKED] full V6 browser project round-trip/preview smoke requires supported browser runner', () => {});
 test.skip('V72-45 [BLOCKED] SS1–SS7 visual/gallery/import lifecycle regression requires supported browser runner', () => {});
+
+
+test('V72-96 M21 exposes only a current immutable canonical DNA snapshot to M22', function () {
+  const session = Studio.createSession(DNA);
+  assert.equal(session.getPreviewCandidate(), null);
+  session.setRawResponse(raw(asset()));
+  assert.equal(session.validate().status, 'CANDIDATE_READY');
+
+  const handoff = session.getPreviewCandidate();
+  assert.ok(Object.isFrozen(handoff));
+  assert.deepEqual(Object.keys(handoff).sort(), ['assetJSON', 'candidateId', 'sessionId']);
+  assert.match(handoff.candidateId, /^m21-candidate-[1-9][0-9]*$/);
+  assert.match(handoff.sessionId, /^m21-session-[1-9][0-9]*$/);
+  assert.equal(handoff.assetJSON, DNA.serialize(DNA.parse(raw(asset()))));
+
+  session.setRawResponse(raw(asset('char_test_2')));
+  assert.equal(session.getPreviewCandidate(), null);
+  session.cancel();
+  assert.equal(session.getPreviewCandidate(), null);
+  session.dispose();
+  assert.throws(function () { session.getPreviewCandidate(); }, /ditutup/);
+
+  const secondSession = Studio.createSession(DNA);
+  secondSession.setRawResponse(raw(asset()));
+  secondSession.validate();
+  assert.notEqual(secondSession.getPreviewCandidate().sessionId, handoff.sessionId);
+  secondSession.dispose();
+});
+
+test('V72-97 M21 publishes immutable snapshots and notifies subscribers when a candidate becomes stale', function () {
+  const session = Studio.createSession(DNA);
+  const observed = [];
+  const unsubscribe = session.subscribe(function (current) { observed[observed.length] = current; });
+  assert.equal(observed.length, 1);
+  assert.equal(observed[0].candidateCurrent, false);
+  assert.ok(Object.isFrozen(observed[0]));
+
+  session.setRawResponse(raw(asset()));
+  session.validate();
+  assert.equal(observed[observed.length - 1].candidateCurrent, true);
+  assert.ok(Object.isFrozen(observed[observed.length - 1]));
+
+  session.setDescription('QA Character', 'Updated description invalidates the previous candidate.');
+  assert.equal(observed[observed.length - 1].candidateCurrent, false);
+  assert.equal(session.getPreviewCandidate(), null);
+
+  session.setRawResponse(raw(asset()));
+  session.validate();
+  assert.equal(observed[observed.length - 1].candidateCurrent, true);
+  session.retry();
+  assert.equal(observed[observed.length - 1].candidateCurrent, false);
+
+  session.setRawResponse(raw(asset()));
+  session.validate();
+  session.cancel();
+  assert.equal(observed[observed.length - 1].candidateCurrent, false);
+  session.dispose();
+  assert.equal(observed[observed.length - 1].status, 'DISPOSED');
+  const countAfterDispose = observed.length;
+  unsubscribe();
+  assert.equal(observed.length, countAfterDispose);
+});
 
 test('V72-46 M21 is registered immediately after M20 and before M02 in assembler ORDER', () => {
   const assembler = fs.readFileSync(path.join(ROOT, 'tools/assemble-v6-s1.py'), 'utf8');

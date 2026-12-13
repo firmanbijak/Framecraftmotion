@@ -4,11 +4,14 @@
   if (root.document) {
     const mountNode = root.document.getElementById('characterStudioMount');
     if (mountNode && root.FramecraftCharacterDNA) {
-      api.mount(mountNode, root.FramecraftCharacterDNA, root.document, root);
+      const panel = api.mount(mountNode, root.FramecraftCharacterDNA, root.document, root);
+      if (panel) root.FramecraftCharacterStudioPanel = panel;
     }
   }
 })(globalThis, function(root) {
   'use strict';
+  let nextPreviewSessionSequence = 0;
+  // M21 v52: expose a read-only, canonical M20-checked candidate/session handoff to M22.
   // M21 v51: inspect prototype toString descriptors before lookup and preserve cross-realm native functions.
   let intrinsicErrorConstructor = null;
   function createM21Error(message) {
@@ -685,6 +688,18 @@
   function createSession(model) {
     model = model || root.FramecraftCharacterDNA;
     const parse = modelFunction(model, 'parse', 'M20 Character DNA parser');
+    let serialize = null;
+    let noNoseStatus = null;
+    try { serialize = modelFunction(model, 'serialize', 'M20 Character DNA serializer'); } catch (_) {}
+    try { noNoseStatus = modelFunction(model, 'noNoseStatus', 'Pemeriksaan NO NOSE M20'); } catch (_) {}
+    if (!isSafeIntegerValue(nextPreviewSessionSequence) || nextPreviewSessionSequence >= MAX_SAFE_INTEGER) {
+      throw createM21Error('Nomor sesi preview M21 tidak tersedia; handoff ditahan.');
+    }
+    nextPreviewSessionSequence = nextPreviewSessionSequence + 1;
+    const previewSessionId = 'm21-session-' + nextPreviewSessionSequence;
+    const listeners = [];
+    let emitting = false;
+    let pendingEmission = false;
     const state = {
       name: '',
       description: '',
@@ -702,6 +717,83 @@
       if (disposed) throw createM21Error('Sesi Character Studio sudah ditutup.');
     }
 
+    function emit() {
+      if (emitting) {
+        pendingEmission = true;
+        return getState();
+      }
+      emitting = true;
+      let current = getState();
+      let passes = 0;
+      try {
+        do {
+          pendingEmission = false;
+          const listenerCount = listeners.length;
+          for (let index = 0; index < listenerCount && index < listeners.length; index++) {
+            const listener = listeners[index];
+            if (typeof listener === 'function') {
+              try { applyCaptured(listener, undefined, [current]); } catch (_) {}
+            }
+            if (pendingEmission) break;
+          }
+          if (pendingEmission) current = getState();
+          passes++;
+          if (passes >= 64) pendingEmission = false;
+        } while (pendingEmission);
+      } finally {
+        emitting = false;
+      }
+      return current;
+    }
+
+    function subscribe(listener) {
+      assertActive();
+      if (typeof listener !== 'function') throw createM21Error('Listener M21 harus berupa fungsi.');
+      if (listeners.length >= 64) throw createM21Error('Batas subscriber M21 tercapai; handoff ditahan.');
+      listeners[listeners.length] = listener;
+      let active = true;
+      try { applyCaptured(listener, undefined, [getState()]); } catch (_) {}
+      return function unsubscribe() {
+        if (!active) return;
+        active = false;
+        for (let index = 0; index < listeners.length; index++) {
+          if (listeners[index] !== listener) continue;
+          for (let next = index; next < listeners.length - 1; next++) listeners[next] = listeners[next + 1];
+          listeners.length = listeners.length - 1;
+          break;
+        }
+      };
+    }
+
+    function getPreviewCandidate() {
+      assertActive();
+      const revision = state.revision;
+      const candidate = state.candidate;
+      if (!candidate || state.candidateRevision !== revision || state.status !== 'CANDIDATE_READY') return null;
+      if (typeof serialize !== 'function' || typeof noNoseStatus !== 'function') {
+        throw createM21Error('M20 canonical serializer/NO NOSE verifier tidak tersedia; handoff ditahan.');
+      }
+      const snapshot = applyCaptured(serialize, model, [candidate]);
+      if (typeof snapshot !== 'string') throw createM21Error('M20 serializer tidak mengembalikan JSON mentah; handoff ditahan.');
+      const limits = resourceLimits(model);
+      const snapshotBytes = utf8ByteLength(snapshot, 'Candidate DNA', limits.rawBytes);
+      if (snapshotBytes > limits.rawBytes) throw createM21Error('Snapshot candidate melebihi batas raw-byte M20; handoff ditahan.');
+      const rechecked = applyCaptured(parse, model, [snapshot]);
+      const canonical = applyCaptured(serialize, model, [rechecked]);
+      if (canonical !== snapshot) throw createM21Error('Snapshot candidate tidak stabil secara kanonis; handoff ditahan.');
+      const visual = applyCaptured(noNoseStatus, model, [rechecked]);
+      if (!isCanonicalReviewRequired(visual, limits.stringBytes)) {
+        throw createM21Error('NO NOSE tetap REVIEW_REQUIRED; bukti M20 tidak valid untuk handoff.');
+      }
+      if (revision !== state.revision || candidate !== state.candidate ||
+          state.candidateRevision !== revision || state.status !== 'CANDIDATE_READY') return null;
+      return freezeValue({
+        candidateId: 'm21-candidate-' + revision,
+        sessionId: previewSessionId,
+        assetJSON: snapshot
+      });
+    }
+
     function dispose() {
       if (disposed) return;
       disposed = true;
@@ -714,6 +806,8 @@
       state.candidateRevision = -1;
       state.status = 'DISPOSED';
       state.error = '';
+      emit();
+      listeners.length = 0;
     }
 
     function getState() {
@@ -760,6 +854,7 @@
         state.candidateRevision = -1;
         state.error = safeError(error);
         state.status = 'INVALID';
+        emit();
         throw error;
       }
       const nextName = checked.name;
@@ -772,7 +867,7 @@
       state.revision++;
       state.error = '';
       state.status = trimString(nextDescription) ? 'DESCRIPTION_READY' : 'EMPTY';
-      return getState();
+      return emit();
     }
 
     function invalidatePrompt(name, description) {
@@ -794,7 +889,7 @@
       state.candidateRevision = -1;
       state.error = '';
       state.status = 'INVALID';
-      return getState();
+      return emit();
     }
 
     function generatePrompt() {
@@ -805,6 +900,7 @@
         state.revision++;
         state.error = '';
         state.status = 'PROMPT_READY';
+        emit();
         return state.prompt;
       } catch (error) {
         state.prompt = '';
@@ -813,6 +909,7 @@
         state.candidateRevision = -1;
         state.error = safeError(error);
         state.status = 'INVALID';
+        emit();
         throw error;
       }
     }
@@ -826,6 +923,7 @@
         state.candidateRevision = -1;
         state.error = safeError(error);
         state.status = 'INVALID';
+        emit();
         throw error;
       }
       const next = raw;
@@ -840,6 +938,7 @@
         state.candidateRevision = -1;
         state.error = safeError(error);
         state.status = 'INVALID';
+        emit();
         throw error;
       }
       if (nextBytes > limits.rawBytes) {
@@ -849,6 +948,7 @@
         state.candidateRevision = -1;
         state.error = safeError(error);
         state.status = 'INVALID';
+        emit();
         throw error;
       }
       if (next === state.raw) return getState();
@@ -856,7 +956,7 @@
       state.revision++;
       state.error = '';
       state.status = trimString(next) ? 'RESPONSE_READY' : (state.prompt ? 'PROMPT_READY' : 'DESCRIPTION_READY');
-      return getState();
+      return emit();
     }
 
     function validate() {
@@ -880,11 +980,12 @@
         state.candidateRevision = token;
         state.error = '';
         state.status = 'CANDIDATE_READY';
-        return getState();
+        return emit();
       } catch (error) {
         state.candidateRevision = -1;
         state.error = safeError(error);
         state.status = 'INVALID';
+        emit();
         throw error;
       }
     }
@@ -895,7 +996,7 @@
       state.revision++;
       state.error = '';
       state.status = state.prompt ? 'PROMPT_READY' : (trimString(state.description) ? 'DESCRIPTION_READY' : 'EMPTY');
-      return getState();
+      return emit();
     }
 
     function cancel() {
@@ -906,10 +1007,10 @@
       state.revision++;
       state.error = '';
       state.status = state.prompt ? 'PROMPT_READY' : (trimString(state.description) ? 'DESCRIPTION_READY' : 'EMPTY');
-      return getState();
+      return emit();
     }
 
-    return freezeValue({ getState, setDescription, invalidatePrompt, generatePrompt, setRawResponse, validate, retry, cancel, dispose });
+    return freezeValue({ getState, subscribe, getPreviewCandidate, setDescription, invalidatePrompt, generatePrompt, setRawResponse, validate, retry, cancel, dispose });
   }
 
   function mount(rootElement, model, documentOverride, hostOverride) {
@@ -1724,8 +1825,11 @@
       responseInput, validateButton, summary, status, copyStatus,
       retryButton, cancelButton, saveButton
     });
-    return freezeValue({
+    let panel;
+    panel = freezeValue({
       getState: session.getState,
+      getPreviewCandidate: session.getPreviewCandidate,
+      subscribe: session.subscribe,
       elements,
       destroy() {
         if (destroyed) return;
@@ -1754,8 +1858,15 @@
         if (rootElement.dataset) delete rootElement.dataset.fcMounted;
         if (typeof rootElement.setAttribute === 'function') rootElement.setAttribute('data-fc-mounted', 'false');
         rootElement.replaceChildren();
+        try {
+          const panelDescriptor = ownDescriptor(host, 'FramecraftCharacterStudioPanel');
+          if (panelDescriptor && descriptorHasValue(panelDescriptor) && panelDescriptor.value === panel) {
+            delete host.FramecraftCharacterStudioPanel;
+          }
+        } catch (_) {}
       }
     });
+    return panel;
   }
 
   return freezeValue({ buildPrompt, createSession, mount });
