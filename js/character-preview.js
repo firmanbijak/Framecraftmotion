@@ -5,7 +5,7 @@
 })(globalThis, function (root) {
   'use strict';
 
-  const VERSION = '1.3.0';
+  const VERSION = '1.4.0';
   const MAX_POSES = 4;
   const MAX_EXPRESSIONS = 6;
   const MAX_TILES = 24;
@@ -507,7 +507,7 @@
         return { ok: false, code: 'DEPENDENCY_UNAVAILABLE', renderInvoked: false, state: emit() };
       } catch (cause) {
         tiles = [];
-        status = cause && cause.code === 'SHEET_LIMIT_EXCEEDED' ? STATUS.UNSUPPORTED :
+        status = cause && ['SHEET_LIMIT_EXCEEDED', 'SHEET_EMPTY'].includes(cause.code) ? STATUS.UNSUPPORTED :
           cause && cause.code === 'CLOSED' ? STATUS.CLOSED : STATUS.DEPENDENCY_UNAVAILABLE;
         message = safeMessage(cause);
         return { ok: false, code: cause && cause.code || 'DEPENDENCY_UNAVAILABLE', renderInvoked: false, state: emit() };
@@ -516,10 +516,12 @@
 
     function refresh() {
       if (closed) return state();
+      generation++;
+      tiles = [];
       status = candidate || savedVersion ? STATUS.CANDIDATE_READY : STATUS.EMPTY;
       message = candidate || savedVersion
-        ? 'Prasyarat diperiksa ulang. Preview tetap diblokir sampai seluruh kontrak tepercaya tersedia.'
-        : 'Menunggu candidate M21 atau versi tersimpan; tidak ada render dijalankan.';
+        ? 'Status dependensi diperbarui dan matriks lama dibersihkan. Preview tetap diblokir sampai seluruh kontrak tepercaya tersedia.'
+        : 'Menunggu candidate M21 atau versi tersimpan; matriks lama dibersihkan dan tidak ada render dijalankan.';
       return emit();
     }
 
@@ -530,7 +532,7 @@
         return Object.assign({}, tile, { status: 'CANCELLED', reason: 'Preview dibatalkan.', url: null });
       });
       status = STATUS.CANCELLED;
-      message = 'Preview dibatalkan. Candidate, versi tersimpan, proyek, dan storage tidak diubah.';
+      message = 'Matriks pose/expression dibatalkan. Candidate, versi tersimpan, proyek, dan storage tidak diubah; tidak ada rig yang dirender.';
       return emit();
     }
 
@@ -622,7 +624,7 @@
     renderButton.disabled = true;
     const cancelButton = doc.createElement('button');
     cancelButton.type = 'button';
-    cancelButton.textContent = 'Cancel preview';
+    cancelButton.textContent = 'Batalkan matriks';
     cancelButton.disabled = true;
     actions.append(refreshButton, planButton, renderButton, cancelButton);
     const grid = doc.createElement('div');
@@ -667,7 +669,8 @@
       }
       planButton.disabled = !current.identity;
       renderButton.disabled = true;
-      cancelButton.disabled = true;
+      cancelButton.disabled = current.tileCount === 0 ||
+        current.status === STATUS.CANCELLED || current.status === STATUS.CLOSED;
       grid.replaceChildren();
       for (const tile of current.tiles) {
         const card = doc.createElement('article');

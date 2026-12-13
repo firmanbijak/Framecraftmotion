@@ -276,3 +276,115 @@ test('M22 close clears candidate-derived metadata and permanently rejects later 
   assert.equal(savedAfterClose.state.status, Preview.statuses.CLOSED);
   assert.equal(controller.getState().identity, null);
 });
+
+
+test('M22 reports an empty pose sheet as unsupported input, not a dependency outage', async function () {
+  const value = asset();
+  value.dna.poses = [];
+  const controller = Preview.createController({ model: DNA });
+  assert.equal(controller.setCandidate(candidate(value)).ok, true);
+  const result = await controller.preview();
+  assert.equal(result.ok, false);
+  assert.equal(result.code, 'SHEET_EMPTY');
+  assert.equal(result.state.status, Preview.statuses.UNSUPPORTED);
+  assert.equal(result.state.renderStatus, 'UNSUPPORTED');
+  assert.equal(result.state.tileCount, 0);
+  controller.close();
+});
+
+test('M22 refresh invalidates the old generation and clears the stale metadata matrix', async function () {
+  const controller = Preview.createController({ model: DNA });
+  assert.equal(controller.setCandidate(candidate()).ok, true);
+  const planned = await controller.preview();
+  assert.equal(planned.state.tileCount, 4);
+  const refreshed = controller.refresh();
+  assert.ok(refreshed.generation > planned.state.generation);
+  assert.equal(refreshed.status, Preview.statuses.CANDIDATE_READY);
+  assert.equal(refreshed.renderStatus, 'NOT_STARTED');
+  assert.equal(refreshed.tileCount, 0);
+  assert.deepEqual(refreshed.tiles, []);
+  controller.close();
+});
+
+test('M22 panel enables matrix cancellation only while metadata tiles exist and never enables rig rendering', function () {
+  class FakeElement {
+    constructor(tagName) {
+      this.tagName = tagName;
+      this.children = [];
+      this.listeners = Object.create(null);
+      this.attributes = Object.create(null);
+      this.style = {};
+      this.parentNode = null;
+      this.disabled = false;
+      this.textContent = '';
+      this.className = '';
+    }
+    setAttribute(name, value) { this.attributes[name] = String(value); }
+    append(...nodes) {
+      for (const node of nodes) {
+        if (!node) continue;
+        this.children.push(node);
+        node.parentNode = this;
+      }
+    }
+    replaceChildren(...nodes) {
+      for (const child of this.children) child.parentNode = null;
+      this.children = [];
+      this.append(...nodes);
+    }
+    addEventListener(type, listener) {
+      (this.listeners[type] || (this.listeners[type] = [])).push(listener);
+    }
+    removeEventListener(type, listener) {
+      this.listeners[type] = (this.listeners[type] || []).filter(item => item !== listener);
+    }
+    click() {
+      if (this.disabled) return;
+      for (const listener of (this.listeners.click || []).slice()) listener({ target: this });
+    }
+    remove() {
+      if (!this.parentNode) return;
+      this.parentNode.children = this.parentNode.children.filter(child => child !== this);
+      this.parentNode = null;
+    }
+  }
+  const previousDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    writable: true,
+    value: { createElement: tagName => new FakeElement(tagName) }
+  });
+  let panel;
+  let destroyed = false;
+  try {
+    const container = new FakeElement('main');
+    panel = Preview.mount(container, { model: DNA });
+    const buttons = [];
+    function visit(node) {
+      if (node.tagName === 'button') buttons.push(node);
+      for (const child of node.children) visit(child);
+    }
+    visit(container);
+    const planButton = buttons.find(button => button.textContent === 'Susun matriks pose / expression');
+    const renderButton = buttons.find(button => button.textContent === 'Render actual rig');
+    const cancelButton = buttons.find(button => button.textContent === 'Batalkan matriks');
+    assert.ok(planButton && renderButton && cancelButton);
+    assert.equal(cancelButton.disabled, true);
+    panel.controller.setCandidate(candidate());
+    assert.equal(planButton.disabled, false);
+    planButton.click();
+    assert.equal(cancelButton.disabled, false);
+    assert.equal(renderButton.disabled, true);
+    cancelButton.click();
+    assert.equal(panel.controller.getState().status, Preview.statuses.CANCELLED);
+    assert.ok(panel.controller.getState().tiles.every(tile => tile.status === 'CANCELLED'));
+    assert.equal(cancelButton.disabled, true);
+    panel.destroy();
+    destroyed = true;
+    assert.equal(container.children.length, 0);
+  } finally {
+    if (panel && !destroyed) panel.destroy();
+    if (previousDocument) Object.defineProperty(globalThis, 'document', previousDocument);
+    else delete globalThis.document;
+  }
+});

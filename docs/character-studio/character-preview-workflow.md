@@ -75,3 +75,11 @@ Actual browser rendering, visual NO NOSE inspection, responsive/mobile/physical-
 - The dedicated workflow now runs once for the PR-head synchronization event; the duplicate branch-push trigger is removed so the requested final verification is one exact-HEAD pass.
 
 This lifecycle increment does not activate rendering or change any M20/M21/M11/M12 contract. Actual-rig rendering remains BLOCKED; NO NOSE remains `REVIEW_REQUIRED`.
+
+
+## M22 interaction and stale-matrix correction (v1.4.0)
+
+- The panel exposes **Batalkan matriks** only while a metadata-only pose/expression matrix exists. Cancellation marks those tiles CANCELLED; it does not invoke or imply an actual rig render.
+- Refreshing prerequisites advances the generation and clears the previous matrix so stale tiles cannot remain displayed as current.
+- A valid DNA candidate with an empty pose list is reported as unsupported sheet input, not as an unavailable external dependency.
+- The actual-rig render control remains disabled. M20/M21/M11/M12 contracts, authority, and compatibility policy are unchanged; NO NOSE remains `REVIEW_REQUIRED`.
