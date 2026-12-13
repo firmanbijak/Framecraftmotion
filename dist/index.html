@@ -3485,6 +3485,31 @@ function mountStyleStudioPersistenceQA(run) {
     }));
   }
 
+  function emptyStateMessage(snapshot, sourceClass, query) {
+    if (!issuedSnapshots.has(snapshot)) {
+      throw libraryError('snapshot was not issued by this library.', 'CHARACTER_LIBRARY_SNAPSHOT');
+    }
+    if (!SOURCE_CLASSES.includes(sourceClass)) {
+      throw libraryError('source class is invalid.', 'CHARACTER_LIBRARY_FILTER');
+    }
+    if (typeof query !== 'string' || query.length > 160) {
+      throw libraryError('search query is invalid.', 'CHARACTER_LIBRARY_QUERY');
+    }
+
+    const classMessage = sourceClass === 'personal'
+      ? 'Koleksi Personal tidak dapat dibaca tanpa principal owner dan namespace tepercaya dari M20.'
+      : sourceClass === 'owned_marketplace'
+        ? 'Koleksi Owned disembunyikan sampai entitlement dan hak lisensi dapat diverifikasi oleh M20.'
+        : 'Katalog Official belum tersedia melalui sumber baca tepercaya; M20 belum mengizinkan pembacaan.';
+    if (!snapshot.sourceAvailable) return classMessage;
+    if (snapshot.withheldByClass[sourceClass] > 0) {
+      return 'Aset tidak ditampilkan karena otorisasi baca M20 tidak tersedia.';
+    }
+    if (query.trim()) return 'Tidak ada aset berizin yang cocok dengan pencarian ini.';
+    if (snapshot.invalid > 0) return 'Data katalog yang tidak valid ditolak; tidak ada perbaikan otomatis.';
+    return 'Belum ada aset yang dapat ditampilkan pada kategori ini.';
+  }
+
   function select(item) {
     if (!issuedItems.has(item)) throw libraryError('selection must use an authorized library item.', 'CHARACTER_LIBRARY_SELECTION');
     let decision;
@@ -3588,22 +3613,7 @@ function mountStyleStudioPersistenceQA(run) {
     function showEmpty() {
       list.replaceChildren();
       const box = element(doc, 'div', 'fc-library-state');
-      const classMessage = activeClass === 'personal'
-        ? 'Koleksi Personal tidak dapat dibaca tanpa principal owner dan namespace tepercaya dari M20.'
-        : activeClass === 'owned_marketplace'
-          ? 'Koleksi Owned disembunyikan sampai entitlement dan hak lisensi dapat diverifikasi oleh M20.'
-          : 'Katalog Official belum tersedia melalui sumber baca tepercaya; M20 belum mengizinkan pembacaan.';
-      let message;
-      if (!snapshot.sourceAvailable) message = classMessage;
-      else if (snapshot.withheldByClass[activeClass] > 0 || snapshot.restricted > 0) {
-        message = 'Aset tidak ditampilkan karena otorisasi baca M20 tidak tersedia.';
-      } else if (search.value.trim()) {
-        message = 'Tidak ada aset berizin yang cocok dengan pencarian ini.';
-      } else if (snapshot.invalid > 0) {
-        message = 'Data katalog yang tidak valid ditolak; tidak ada perbaikan otomatis.';
-      } else {
-        message = 'Belum ada aset yang dapat ditampilkan pada kategori ini.';
-      }
+      const message = emptyStateMessage(snapshot, activeClass, search.value);
       box.textContent = message;
       status.textContent = message;
       list.append(box);
@@ -3682,11 +3692,12 @@ function mountStyleStudioPersistenceQA(run) {
   }
 
   const api = Object.freeze({
-    version: 3,
+    version: 4,
     status: 'READ_ONLY_FAIL_CLOSED',
     sourceClasses: SOURCE_CLASSES,
     catalog,
     filter,
+    emptyStateMessage,
     select,
     mount
   });

@@ -299,6 +299,38 @@ test('NO NOSE cannot be promoted to PASS between catalog and selection', () => {
   assert.throws(() => library.select(result.items[0]), /NO NOSE remains REVIEW_REQUIRED/);
 });
 
+test('empty-state messages only reflect restrictions for the active source class', () => {
+  const model = {
+    parse(raw) { return Object.freeze(JSON.parse(raw)); },
+    authorize(asset, action) {
+      return { allowed: action === 'read' && asset.sourceClass === 'official' };
+    },
+    noNoseStatus() {
+      return { status: 'REVIEW_REQUIRED', reason: 'Visual and rig review remains required.' };
+    },
+    createProjectReference() { throw new Error('Selection remains blocked.'); }
+  };
+  const library = load(model);
+  const personal = fixture({
+    id: 'char_personal_hidden',
+    name: 'Private Personal Character',
+    sourceClass: 'personal',
+    owner: 'alice',
+    namespace: 'personal:alice'
+  });
+  const result = library.catalog(JSON.stringify([JSON.stringify(fixture()), JSON.stringify(personal)]));
+
+  assert.equal(result.restricted, 1);
+  assert.equal(result.withheldByClass.personal, 1);
+  assert.equal(result.withheldByClass.owned_marketplace, 0);
+  assert.match(library.emptyStateMessage(result, 'personal', ''), /otorisasi baca M20 tidak tersedia/);
+  const ownedMessage = library.emptyStateMessage(result, 'owned_marketplace', '');
+  assert.match(ownedMessage, /Belum ada aset yang dapat ditampilkan/);
+  assert.doesNotMatch(ownedMessage, /otorisasi baca M20 tidak tersedia/);
+  assert.match(library.emptyStateMessage(result, 'owned_marketplace', 'missing'), /Tidak ada aset berizin/);
+  assert.throws(() => library.emptyStateMessage({ items: [] }, 'owned_marketplace', ''), /snapshot was not issued/);
+});
+
 test('search and source-class filtering are local and only return issued items', () => {
   const library = load(fakeModel());
   const personal = fixture({
