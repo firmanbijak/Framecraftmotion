@@ -1,4 +1,5 @@
 'use strict';
+// M25 QA v78: fail closed when captured Web Crypto prototypes change after initialization.
 // M25 QA v77: reject substituted Crypto/SubtleCrypto constructors before digest invocation.
 // M25 QA v76: reject shared UTF-8 backing stores and ignore shadowing view accessors.
 // M25 QA v75: isolate typed-array getter poisoning from the host Web Crypto realm.
@@ -1869,6 +1870,56 @@ test('rejects substituted Crypto and SubtleCrypto constructor prototypes before 
   }
   assert.equal(forgedSubtleGetterCalls, 0);
   assert.equal(forgedDigestCalls, 0);
+});
+
+test('fails closed when captured Web Crypto prototype descriptors change after initialization', async () => {
+  const raw = validPackage();
+  const originalSubtleDescriptor = Object.getOwnPropertyDescriptor(nativeCryptoPrototype, 'subtle');
+  const originalDigestDescriptor = Object.getOwnPropertyDescriptor(nativeSubtlePrototype, 'digest');
+  let forgedSubtleGetterCalls = 0;
+  let forgedDigestCalls = 0;
+
+  try {
+    const getterIsolated = isolatedPortability();
+    Object.defineProperty(nativeCryptoPrototype, 'subtle', {
+      ...originalSubtleDescriptor,
+      get() {
+        forgedSubtleGetterCalls += 1;
+        return { digest: async () => new ArrayBuffer(32) };
+      }
+    });
+    const getterStatus = getterIsolated.status();
+    const getterResult = await getterIsolated.preflightImport(raw);
+    assert.equal(getterStatus.capabilities.inspectPackage, false);
+    assert.equal(getterStatus.capabilities.preflightImport, false);
+    assert.equal(getterResult.status, 'REJECTED');
+    assert.equal(getterResult.code, 'INTEGRITY_UNAVAILABLE');
+    assert.equal(getterResult.writesPerformed, false);
+    assert.equal(forgedSubtleGetterCalls, 0);
+  } finally {
+    Object.defineProperty(nativeCryptoPrototype, 'subtle', originalSubtleDescriptor);
+  }
+
+  try {
+    const digestIsolated = isolatedPortability();
+    Object.defineProperty(nativeSubtlePrototype, 'digest', {
+      ...originalDigestDescriptor,
+      value: async function digest() {
+        forgedDigestCalls += 1;
+        return new ArrayBuffer(32);
+      }
+    });
+    const digestStatus = digestIsolated.status();
+    const digestResult = await digestIsolated.preflightImport(raw);
+    assert.equal(digestStatus.capabilities.inspectPackage, false);
+    assert.equal(digestStatus.capabilities.preflightImport, false);
+    assert.equal(digestResult.status, 'REJECTED');
+    assert.equal(digestResult.code, 'INTEGRITY_UNAVAILABLE');
+    assert.equal(digestResult.writesPerformed, false);
+    assert.equal(forgedDigestCalls, 0);
+  } finally {
+    Object.defineProperty(nativeSubtlePrototype, 'digest', originalDigestDescriptor);
+  }
 });
 
 test('does not invoke accessor-backed global crypto or subtle providers', async () => {
