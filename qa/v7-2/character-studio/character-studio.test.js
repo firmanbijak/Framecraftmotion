@@ -338,7 +338,7 @@ test('V72-14 M20 raw-byte boundary accepts N and rejects N+1; bounds remain unra
   assert.throws(() => DNA.parse(exact + ' '));
 });
 
-test('V72-14b M21 technical UTF-8 limits reject N+1 without truncation and invalidate stale state', () => {
+test('V72-14b M21 technical UTF-8 limits exercise N-1/N/N+1 and invalidate stale state', () => {
   assert.equal(DNA.limitsStatus, 'PROPOSED_NOT_RATIFIED');
   assert.doesNotThrow(() => Studio.buildPrompt({ name: 'n'.repeat(119), description: 'x' }));
   assert.doesNotThrow(() => Studio.buildPrompt({ name: 'n'.repeat(120), description: 'x' }));
@@ -346,15 +346,18 @@ test('V72-14b M21 technical UTF-8 limits reject N+1 without truncation and inval
   assert.doesNotThrow(() => Studio.buildPrompt({ name: 'é'.repeat(60), description: 'x' }));
   assert.throws(() => Studio.buildPrompt({ name: 'é'.repeat(61), description: 'x' }), /Nama kerja/);
 
+  const descriptionNMinusOne = 'd'.repeat(DNA.limits.stringBytes - 1);
   const descriptionN = 'd'.repeat(DNA.limits.stringBytes);
-  assert.doesNotThrow(() => Studio.buildPrompt({ description: descriptionN }));
-  assert.throws(() => Studio.buildPrompt({ description: descriptionN + 'd' }), /Deskripsi/);
-  assert.throws(() => Studio.buildPrompt({ description: 'a'.repeat(DNA.limits.stringBytes - 1) + 'é' }), /Deskripsi/);
+  assert.doesNotThrow(() => Studio.buildPrompt({ description: descriptionNMinusOne }), 'description N-1 must be accepted');
+  assert.doesNotThrow(() => Studio.buildPrompt({ description: descriptionN }), 'description N must be accepted');
+  assert.throws(() => Studio.buildPrompt({ description: descriptionN + 'd' }), /Deskripsi/, 'description N+1 must fail closed');
+  assert.throws(() => Studio.buildPrompt({ description: 'a'.repeat(DNA.limits.stringBytes - 1) + 'é' }), /Deskripsi/, 'multibyte UTF-8 overflow must fail closed');
 
   const aggregateLimits = Object.assign({}, DNA.limits, { aggregateStringBytes: 130 });
   const aggregateModel = Object.assign({}, DNA, { limits: aggregateLimits, limitsStatus: aggregateLimits.status });
-  assert.doesNotThrow(() => Studio.buildPrompt({ name: 'n'.repeat(120), description: 'd'.repeat(10) }, aggregateModel));
-  assert.throws(() => Studio.buildPrompt({ name: 'n'.repeat(120), description: 'd'.repeat(11) }, aggregateModel), /Gabungan/);
+  assert.doesNotThrow(() => Studio.buildPrompt({ name: 'n'.repeat(120), description: 'd'.repeat(9) }, aggregateModel), 'aggregate N-1 must be accepted');
+  assert.doesNotThrow(() => Studio.buildPrompt({ name: 'n'.repeat(120), description: 'd'.repeat(10) }, aggregateModel), 'aggregate N must be accepted');
+  assert.throws(() => Studio.buildPrompt({ name: 'n'.repeat(120), description: 'd'.repeat(11) }, aggregateModel), /Gabungan/, 'aggregate N+1 must fail closed');
 
   const promptInput = { name: 'n', description: 'd' };
   const prompt = Studio.buildPrompt(promptInput);
@@ -380,6 +383,15 @@ test('V72-14b M21 technical UTF-8 limits reject N+1 without truncation and inval
   assert.equal(overDescription.getState().candidateCurrent, false);
   assert.equal(overDescription.getState().status, 'INVALID');
   assert.equal(overDescription.getState().description, '');
+
+  const responseBoundary = session();
+  const responseN = 'r'.repeat(DNA.limits.rawBytes);
+  assert.doesNotThrow(() => responseBoundary.setRawResponse(responseN.slice(0, -1)), 'response N-1 must be accepted');
+  assert.equal(Buffer.byteLength(responseBoundary.getState().raw, 'utf8'), DNA.limits.rawBytes - 1);
+  assert.doesNotThrow(() => responseBoundary.setRawResponse(responseN), 'response N must be accepted');
+  assert.equal(Buffer.byteLength(responseBoundary.getState().raw, 'utf8'), DNA.limits.rawBytes);
+  assert.throws(() => responseBoundary.setRawResponse(responseN + 'r'), /raw-byte/, 'response N+1 must fail closed');
+  assert.equal(responseBoundary.getState().status, 'INVALID');
 
   const overResponse = validSession();
   assert.throws(() => overResponse.setRawResponse('x'.repeat(DNA.limits.rawBytes + 1)), /raw-byte/);
