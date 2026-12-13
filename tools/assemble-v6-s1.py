@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v47)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v48)."""
 import argparse
 from pathlib import Path
 
