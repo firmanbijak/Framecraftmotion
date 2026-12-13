@@ -569,3 +569,12 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - The v74 fixture correctly caches separate UTF-8 views for the raw envelope and canonical digest payload, but poisoning the host typed-array prototype still affected Node's own Web Crypto implementation, which legitimately reads the host view's `byteLength`.
 - QA v75 runs M25 in a separate VM realm and poisons only that realm's typed-array brand/byte-length getters. It passes precomputed host UTF-8 views into M25 while leaving the host Web Crypto realm untouched.
 - The assertions still require captured M25 encoder/getter functions to remain unused after initialization, successful SHA-256 integrity verification, authority-blocked preflight and zero writes. This is fixture isolation, not a relaxation of production checks.
+
+
+## M25 v66 — reject shared UTF-8 backing stores
+
+- M25 captures the intrinsic typed-array `buffer` and `byteOffset` getters alongside the existing brand and byte-length getters.
+- Every UTF-8 view is checked through those captured internal-slot getters and the captured `ArrayBuffer.prototype.byteLength` getter. SharedArrayBuffer-backed views fail closed because the ArrayBuffer brand getter rejects them; shadowing own accessors are never invoked.
+- This prevents another agent from mutating shared UTF-8 bytes after deterministic byte validation but before SHA-256 consumes the view. The view bounds are also checked against the actual backing ArrayBuffer length.
+- QA v76 covers SharedArrayBuffer rejection and own `buffer`/`byteOffset` accessor shadowing. A valid fixed ArrayBuffer view still verifies integrity and leaves import preflight BLOCKED with zero writes.
+- This is inspection-integrity hardening only. M20 authority remains deny-only; NO NOSE remains REVIEW_REQUIRED; export, import commit, persistence and lifecycle writes remain disabled. Paid/payment/provider/backend remain OFF.

@@ -1,4 +1,5 @@
 'use strict';
+// M25 QA v76: reject shared UTF-8 backing stores and ignore shadowing view accessors.
 // M25 QA v75: isolate typed-array getter poisoning from the host Web Crypto realm.
 // M25 QA v74: cache UTF-8 bytes for both the raw envelope and canonical digest payload.
 // M25 QA v73: report inspection unavailable when integrity primitives are missing.
@@ -2187,6 +2188,73 @@ test('pins TextEncoder.encode and typed-array brand getters after module initial
   assert.equal(result.integrity, 'VERIFIED');
   assert.equal(result.writesPerformed, false);
 });
+
+test('rejects SharedArrayBuffer-backed UTF-8 output before package integrity verification', async () => {
+  const raw = validPackage();
+  const rawBytes = new NodeTextEncoder().encode(raw);
+  const sharedBytes = new Uint8Array(new SharedArrayBuffer(rawBytes.byteLength));
+  sharedBytes.set(rawBytes);
+  function SharedBufferTextEncoder() {}
+  Object.defineProperty(SharedBufferTextEncoder.prototype, 'encode', {
+    configurable: true,
+    writable: true,
+    value() { return sharedBytes; }
+  });
+
+  const isolated = isolatedPortability(
+    isolatedNoNoseStatus, isolatedAuthorize, {}, globalThis.crypto, SharedBufferTextEncoder
+  );
+  const result = await isolated.preflightImport(raw);
+
+  assert.equal(result.status, 'REJECTED');
+  assert.equal(result.code, 'UTF8_ENCODER_UNAVAILABLE');
+  assert.equal(result.writesPerformed, false);
+});
+
+test('reads typed-array backing buffer and offset through captured intrinsic getters', async () => {
+  const raw = validPackage();
+  const envelope = JSON.parse(raw);
+  const payload = JSON.stringify({
+    format: envelope.format,
+    packageVersion: envelope.packageVersion,
+    assetJson: envelope.assetJson,
+    dependencies: envelope.dependencies
+  });
+  const rawBytes = new NodeTextEncoder().encode(raw);
+  const payloadBytes = new NodeTextEncoder().encode(payload);
+  let accessorCalls = 0;
+  for (const bytes of [rawBytes, payloadBytes]) {
+    Object.defineProperty(bytes, 'buffer', {
+      configurable: true,
+      get() { accessorCalls += 1; throw new Error('shadow buffer getter must not run'); }
+    });
+    Object.defineProperty(bytes, 'byteOffset', {
+      configurable: true,
+      get() { accessorCalls += 1; throw new Error('shadow byteOffset getter must not run'); }
+    });
+  }
+  function CachedTextEncoder() {}
+  Object.defineProperty(CachedTextEncoder.prototype, 'encode', {
+    configurable: true,
+    writable: true,
+    value(value) {
+      if (value === raw) return rawBytes;
+      if (value === payload) return payloadBytes;
+      throw new Error('unexpected UTF-8 input');
+    }
+  });
+
+  const isolated = isolatedPortability(
+    isolatedNoNoseStatus, isolatedAuthorize, {}, globalThis.crypto, CachedTextEncoder
+  );
+  const result = await isolated.preflightImport(raw);
+
+  assert.equal(accessorCalls, 0);
+  assert.equal(result.status, 'BLOCKED');
+  assert.equal(result.integrity, 'VERIFIED');
+  assert.equal(result.writesPerformed, false);
+});
+
 test('rejects accessor-backed TextEncoder.encode at module initialization without invoking it', async () => {
   const raw = validPackage();
   let getterCalls = 0;

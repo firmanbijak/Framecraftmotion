@@ -3346,18 +3346,23 @@ function mountStyleStudioPersistenceQA(run) {
   const TEXT_ENCODER_ENCODE = ownDataValue(TEXT_ENCODER_PROTOTYPE, 'encode');
   // M25 v58: capture Error construction and remove mutable Math from the defensive byte ceiling.
   const ERROR_CONSTRUCTOR = ownDataValue(root, 'Error');
+  // M25 v66: capture typed-array backing-store and offset getters to reject shared buffers.
   // Capture the intrinsic typed-array brand and byte-length getters at initialization.
   const TYPED_ARRAY_INTRINSICS = (() => {
     try {
       const prototype = getPrototypeOf(UINT8_ARRAY_PROTOTYPE);
       const tag = ownDescriptor(prototype, SYMBOL_TO_STRING_TAG);
       const byteLength = ownDescriptor(prototype, 'byteLength');
+      const buffer = ownDescriptor(prototype, 'buffer');
+      const byteOffset = ownDescriptor(prototype, 'byteOffset');
       return freezeObject({
         tagGetter: tag && typeof tag.get === 'function' ? tag.get : null,
-        byteLengthGetter: byteLength && typeof byteLength.get === 'function' ? byteLength.get : null
+        byteLengthGetter: byteLength && typeof byteLength.get === 'function' ? byteLength.get : null,
+        bufferGetter: buffer && typeof buffer.get === 'function' ? buffer.get : null,
+        byteOffsetGetter: byteOffset && typeof byteOffset.get === 'function' ? byteOffset.get : null
       });
     } catch (_) {
-      return freezeObject({ tagGetter: null, byteLengthGetter: null });
+      return freezeObject({ tagGetter: null, byteLengthGetter: null, bufferGetter: null, byteOffsetGetter: null });
     }
   })();
   const ARRAY_BUFFER_BYTE_LENGTH_GETTER = (() => {
@@ -3417,6 +3422,8 @@ function mountStyleStudioPersistenceQA(run) {
     typeof TEXT_ENCODER === 'function' && typeof TEXT_ENCODER_ENCODE === 'function' &&
     typeof TYPED_ARRAY_INTRINSICS.tagGetter === 'function' &&
     typeof TYPED_ARRAY_INTRINSICS.byteLengthGetter === 'function' &&
+    typeof TYPED_ARRAY_INTRINSICS.bufferGetter === 'function' &&
+    typeof TYPED_ARRAY_INTRINSICS.byteOffsetGetter === 'function' &&
     typeof UINT8_ARRAY_DECODER === 'function' &&
     typeof ARRAY_BUFFER_BYTE_LENGTH_GETTER === 'function' &&
     !!WEB_CRYPTO_PROVIDER.subtle && typeof WEB_CRYPTO_PROVIDER.digestMethod === 'function';
@@ -3536,7 +3543,10 @@ function mountStyleStudioPersistenceQA(run) {
       const Encoder = TEXT_ENCODER;
       if (typeof Encoder !== 'function' || typeof TEXT_ENCODER_ENCODE !== 'function' ||
           typeof TYPED_ARRAY_INTRINSICS.tagGetter !== 'function' ||
-          typeof TYPED_ARRAY_INTRINSICS.byteLengthGetter !== 'function') {
+          typeof TYPED_ARRAY_INTRINSICS.byteLengthGetter !== 'function' ||
+          typeof TYPED_ARRAY_INTRINSICS.bufferGetter !== 'function' ||
+          typeof TYPED_ARRAY_INTRINSICS.byteOffsetGetter !== 'function' ||
+          typeof ARRAY_BUFFER_BYTE_LENGTH_GETTER !== 'function') {
         fail('UTF8_ENCODER_UNAVAILABLE', 'UTF-8 byte counting is unavailable.');
       }
       const encoder = new Encoder();
@@ -3545,6 +3555,16 @@ function mountStyleStudioPersistenceQA(run) {
           REFLECT_APPLY(TYPED_ARRAY_INTRINSICS.tagGetter, bytes, []) !== 'Uint8Array' ||
           REFLECT_APPLY(TYPED_ARRAY_INTRINSICS.byteLengthGetter, bytes, []) !== expectedByteLength) {
         fail('UTF8_ENCODER_UNAVAILABLE', 'UTF-8 encoder returned an invalid byte buffer.');
+      }
+      // Read the view's internal backing store, never shadowable instance properties.
+      // ArrayBuffer's branded getter rejects SharedArrayBuffer-backed views so another
+      // agent cannot mutate validated UTF-8 bytes before Web Crypto consumes them.
+      const backingBuffer = REFLECT_APPLY(TYPED_ARRAY_INTRINSICS.bufferGetter, bytes, []);
+      const byteOffset = REFLECT_APPLY(TYPED_ARRAY_INTRINSICS.byteOffsetGetter, bytes, []);
+      const backingByteLength = REFLECT_APPLY(ARRAY_BUFFER_BYTE_LENGTH_GETTER, backingBuffer, []);
+      if (!isSafeInteger(byteOffset) || byteOffset < 0 ||
+          !isSafeInteger(backingByteLength) || byteOffset + expectedByteLength > backingByteLength) {
+        fail('UTF8_ENCODER_UNAVAILABLE', 'UTF-8 encoder returned an unsupported backing buffer.');
       }
       // Shape and length are insufficient: a replaced host encoder could return same-length
       // forged bytes and make a matching attacker-chosen digest appear verified. Compare every
