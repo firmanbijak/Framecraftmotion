@@ -117,6 +117,15 @@
     });
   }
 
+  function snapshotCanonicalRecord(value, label) {
+    const snapshot = snapshotJSONValue(value, { nodes: 0, stringBytes: 0 });
+    if (!snapshot.ok || !snapshot.value || typeof snapshot.value !== 'object' ||
+        Array.isArray(snapshot.value)) {
+      throw new Error('M20 ' + label + ' returned an uninspectable canonical record.');
+    }
+    return snapshot.value;
+  }
+
   function normalizeReference(raw) {
     const normalize = ownEnumerableDataValue(model, 'normalizeCharacterReference');
     if (typeof normalize !== 'function') {
@@ -136,7 +145,12 @@
     if (typeof styleId !== 'string' || styleId.length > 64) {
       throw new Error('A canonical versioned Style ID is required.');
     }
-    return Reflect.apply(normalize, model, [styleId]);
+    const normalized = Reflect.apply(normalize, model, [styleId]);
+    const snapshot = snapshotCanonicalRecord(normalized, 'style reference');
+    if (typeof snapshot.id !== 'string' || !snapshot.id) {
+      throw new Error('M20 Style reference validator returned an invalid canonical ID.');
+    }
+    return snapshot;
   }
 
   function m20Compatibility() {
@@ -155,8 +169,14 @@
 
   function assess(referenceJSON, styleId, engineId) {
     let reference;
+    let referenceSnapshot;
     try {
       reference = normalizeReference(referenceJSON);
+      referenceSnapshot = snapshotCanonicalRecord(reference, 'character reference');
+      if (typeof referenceSnapshot.id !== 'string' ||
+          !Number.isSafeInteger(referenceSnapshot.assetVersion)) {
+        throw new Error('M20 Character DNA reference validator returned an invalid canonical identity.');
+      }
     } catch (_) {
       return freeze({
         status: 'unknown',
@@ -213,15 +233,15 @@
     return freeze({
       status: 'unknown',
       identity: {
-        format: reference.format,
-        schemaVersion: reference.schemaVersion,
-        id: reference.id,
-        assetVersion: reference.assetVersion,
-        sourceClass: reference.sourceClass,
-        owner: reference.owner,
-        namespace: reference.namespace,
-        rig: reference.rig,
-        dependencies: reference.dependencies
+        format: referenceSnapshot.format,
+        schemaVersion: referenceSnapshot.schemaVersion,
+        id: referenceSnapshot.id,
+        assetVersion: referenceSnapshot.assetVersion,
+        sourceClass: referenceSnapshot.sourceClass,
+        owner: referenceSnapshot.owner,
+        namespace: referenceSnapshot.namespace,
+        rig: referenceSnapshot.rig,
+        dependencies: referenceSnapshot.dependencies
       },
       style: style ? style.id : null,
       engine,
@@ -261,12 +281,27 @@
       });
     }
 
-    if (!contract) {
+    if (contract === null) {
       return freeze({
         status: 'not_checked',
         characterCount: 0,
         items: [],
         reason: 'This project has no Character DNA references. Legacy/no-character projects remain valid and unchanged.'
+      });
+    }
+
+    try {
+      contract = snapshotCanonicalRecord(contract, 'project character contract');
+      if (!Array.isArray(contract.characterRefs) ||
+          !Array.isArray(contract.characterStylePairs)) {
+        throw new Error('M20 project-character contract arrays are unavailable.');
+      }
+    } catch (_) {
+      return freeze({
+        status: 'unknown',
+        characterCount: 0,
+        items: [],
+        reason: 'M20 project-character normalizer returned an uninspectable or malformed contract; no compatibility result or mutation was produced.'
       });
     }
 
@@ -688,7 +723,7 @@
 
   function getState() {
     return freeze({
-      version: 14,
+      version: 15,
       status: 'READ_ONLY_FAIL_CLOSED',
       compatibility: 'unknown',
       selection: selectionAvailability(),
@@ -730,7 +765,7 @@
   }
 
   const api = Object.freeze({
-    version: 14,
+    version: 15,
     status: 'READ_ONLY_FAIL_CLOSED',
     assess,
     assessProject,

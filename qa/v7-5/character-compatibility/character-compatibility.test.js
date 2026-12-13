@@ -377,9 +377,9 @@ test('engine/runtime labels reject markup, control characters and executable URL
 test('M24 state keeps NO NOSE REVIEW_REQUIRED and all unavailable boundaries explicit', () => {
   const { api } = load();
   const state = api.getState();
-  assert.equal(api.version, 14);
+  assert.equal(api.version, 15);
 
-  assert.equal(state.version, 14);
+  assert.equal(state.version, 15);
   assert.equal(state.status, 'READ_ONLY_FAIL_CLOSED');
   assert.equal(state.compatibility, 'unknown');
   assert.equal(state.selection.status, 'blocked');
@@ -731,7 +731,7 @@ test('M24 reads global M20/M23 dependencies as own data values and publishes wit
   assert.equal(libraryGetterCalls, 0);
   assert.equal(publicationSetterCalls, 0);
   assert.equal(typeof published.value, 'object');
-  assert.equal(published.value.version, 14);
+  assert.equal(published.value.version, 15);
   assert.equal(published.value.getState().selection.status, 'blocked');
 });
 
@@ -825,3 +825,114 @@ test('M24 rejects accessor-backed M20 methods/status and M23 catalog without inv
   assert.equal(availability.status, 'blocked');
   assert.equal(catalogCalls, 0);
 });
+
+test('M24 snapshots M20-normalized reference and style records without invoking proxy getters', () => {
+  let referenceGetCalls = 0;
+  let styleGetCalls = 0;
+  const guardedModel = {
+    ...model,
+    normalizeCharacterReference(raw) {
+      const canonical = model.normalizeCharacterReference(raw);
+      return new Proxy(canonical, {
+        get() {
+          referenceGetCalls++;
+          throw new Error('normalized reference getter must not execute');
+        }
+      });
+    },
+    normalizeStyleReference(styleId) {
+      const canonical = model.normalizeStyleReference(styleId);
+      return new Proxy(canonical, {
+        get() {
+          styleGetCalls++;
+          throw new Error('normalized style getter must not execute');
+        }
+      });
+    }
+  };
+
+  const result = load(guardedModel).api.assess(
+    JSON.stringify(reference()),
+    'livingtoon-classic@2',
+    'HTML5 Canvas 2D'
+  );
+
+  assert.equal(result.status, 'unknown');
+  assert.equal(result.identity.id, 'char_official_1');
+  assert.equal(result.style, 'livingtoon-classic@2');
+  assert.equal(referenceGetCalls, 0);
+  assert.equal(styleGetCalls, 0);
+});
+
+test('M24 snapshots M20-normalized project contracts before reading their fields', () => {
+  let projectGetCalls = 0;
+  const projectJSON = JSON.stringify({
+    characterRefs: [reference()],
+    characterStylePairs: []
+  });
+  const guardedModel = {
+    ...model,
+    normalizeProjectContract(raw) {
+      const canonical = model.normalizeProjectContract(raw);
+      return new Proxy(canonical, {
+        get() {
+          projectGetCalls++;
+          throw new Error('normalized project getter must not execute');
+        }
+      });
+    }
+  };
+
+  const result = load(guardedModel).api.assessProject(
+    projectJSON,
+    'livingtoon-classic@2',
+    'HTML5 Canvas 2D'
+  );
+
+  assert.equal(result.status, 'unknown');
+  assert.equal(result.characterCount, 1);
+  assert.equal(result.items[0].identity.id, 'char_official_1');
+  assert.equal(projectGetCalls, 0);
+});
+
+test('M24 rejects accessor-backed and malformed M20 project-normalizer outputs without invoking getters', () => {
+  let getterCalls = 0;
+  const accessorContract = {};
+  Object.defineProperties(accessorContract, {
+    characterRefs: {
+      enumerable: true,
+      get() {
+        getterCalls++;
+        return [];
+      }
+    },
+    characterStylePairs: {
+      enumerable: true,
+      value: []
+    }
+  });
+  const projectJSON = JSON.stringify({
+    characterRefs: [reference()],
+    characterStylePairs: []
+  });
+  const accessorResult = load({
+    ...model,
+    normalizeProjectContract() {
+      return accessorContract;
+    }
+  }).api.assessProject(projectJSON, null, null);
+
+  const malformedResult = load({
+    ...model,
+    normalizeProjectContract() {
+      return undefined;
+    }
+  }).api.assessProject(projectJSON, null, null);
+
+  assert.equal(accessorResult.status, 'unknown');
+  assert.match(accessorResult.reason, /uninspectable or malformed contract/i);
+  assert.equal(getterCalls, 0);
+  assert.equal(malformedResult.status, 'unknown');
+  assert.match(malformedResult.reason, /uninspectable or malformed contract/i);
+});
+
