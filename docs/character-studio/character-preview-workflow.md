@@ -134,3 +134,10 @@ This is response-shape hardening only. It does not alter M20 authority policy, g
 Before accepting a saved snapshot, M22 now normalizes the requested M20 character reference and independently derives a canonical reference from the resolved DNA snapshot. The two canonical references must match exactly across character ID, asset version, source class, owner, namespace, rig contract/parameters, and dependencies. Any mismatch returns `EXACT_VERSION_MISMATCH` before read authorization or metadata planning. A resolver response that supplies a different/latest asset can no longer satisfy a request for a pinned version.
 
 This is a read-boundary consistency check only. It does not create a resolver, grant authority, add a latest-version fallback, enable actual-rig rendering, or change NO NOSE `REVIEW_REQUIRED` / actual-rig HOLD. Paid/provider/backend/payment remain OFF.
+
+
+## M22 fail-closed exception normalization (v1.12.0)
+
+M22 no longer reads `.code` or `.message` through ordinary property access on arbitrary thrown values from M20 or other injected model methods. Error codes and messages are accepted only from own data properties of the expected primitive type; accessor-backed fields are not invoked. Descriptor/proxy inspection failures and unsupported thrown values use bounded generic diagnostics, while M22's own typed errors retain their existing codes. Candidate intake, exact-version lookup, and metadata planning continue to fail closed without leaving a stale candidate or matrix.
+
+This is error-boundary hardening only. It does not grant M20 authority, add a resolver or latest-version fallback, activate actual-rig rendering, or change NO NOSE `REVIEW_REQUIRED`. Paid/provider/backend/payment remain OFF.

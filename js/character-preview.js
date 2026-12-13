@@ -5,7 +5,7 @@
 })(globalThis, function (root) {
   'use strict';
 
-  const VERSION = '1.11.0';
+  const VERSION = '1.12.0';
   const MAX_POSES = 4;
   const MAX_EXPRESSIONS = 6;
   const MAX_TILES = 24;
@@ -23,6 +23,21 @@
     const value = new Error(message);
     value.code = code;
     return value;
+  }
+
+  function readOwnDataField(value, key) {
+    if (!value || (typeof value !== 'object' && typeof value !== 'function')) return null;
+    try {
+      const descriptor = Object.getOwnPropertyDescriptor(value, key);
+      return descriptor && Object.hasOwn(descriptor, 'value') ? descriptor.value : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function errorCode(value) {
+    const code = readOwnDataField(value, 'code');
+    return typeof code === 'string' && /^[A-Z][A-Z0-9_]{0,63}$/.test(code) ? code : '';
   }
 
   function dataRecord(value, label, allowedKeys, requiredKeys) {
@@ -51,7 +66,7 @@
       }
       return output;
     } catch (cause) {
-      if (cause && cause.code) throw cause;
+      if (errorCode(cause)) throw cause;
       throw error('INVALID_RECORD', label + ' tidak dapat dibaca sebagai plain data.');
     }
   }
@@ -65,8 +80,11 @@
   }
 
   function safeMessage(value) {
-    const message = String(value && value.message ? value.message : value || 'Kegagalan preview.');
-    return message.replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 220);
+    const candidate = typeof value === 'string' ? value : readOwnDataField(value, 'message');
+    const message = typeof candidate === 'string' && candidate.length
+      ? candidate
+      : 'Kegagalan preview.';
+    return message.replace(/[\\u0000-\\u001f\\u007f]/g, ' ').slice(0, 220);
   }
 
 
@@ -477,7 +495,8 @@
         message = 'M20 strict parse berhasil. Candidate/session identity masih klaim; M21 belum menyediakan immutable raw-DNA handoff ke M22 dan preview tetap fail-closed.';
         return { ok: true, state: emit() };
       } catch (cause) {
-        if (cause && cause.code === 'CLOSED') {
+        const code = errorCode(cause);
+        if (code === 'CLOSED') {
           return { ok: false, code: 'CLOSED', state: state() };
         }
         candidate = null;
@@ -486,7 +505,7 @@
         inspectionCoverage = [];
         status = STATUS.INVALID_CANDIDATE;
         message = safeMessage(cause);
-        return { ok: false, code: cause && cause.code || 'INVALID_CANDIDATE', state: emit() };
+        return { ok: false, code: code || 'INVALID_CANDIDATE', state: emit() };
       }
     }
 
@@ -576,13 +595,14 @@
         message = 'Exact saved version resolved; M20 use authority, compatibility, dan adapter rig tetap wajib.';
         return { ok: true, state: emit() };
       } catch (cause) {
-        if (cause && cause.code === 'CLOSED') {
+        const code = errorCode(cause);
+        if (code === 'CLOSED') {
           return { ok: false, code: 'CLOSED', state: state() };
         }
         savedResolverStatus = 'UNAVAILABLE';
         status = STATUS.DEPENDENCY_UNAVAILABLE;
         message = safeMessage(cause);
-        return { ok: false, code: cause && cause.code || 'DEPENDENCY_UNAVAILABLE', state: emit() };
+        return { ok: false, code: code || 'DEPENDENCY_UNAVAILABLE', state: emit() };
       }
     }
 
@@ -656,11 +676,12 @@
         message = 'Matriks pose/expression hanya disiapkan sebagai metadata. Tidak ada render dijalankan. ' + reason;
         return { ok: false, code: 'DEPENDENCY_UNAVAILABLE', renderInvoked: false, state: emit() };
       } catch (cause) {
+        const code = errorCode(cause);
         tiles = [];
-        status = cause && ['SHEET_LIMIT_EXCEEDED', 'SHEET_EMPTY'].includes(cause.code) ? STATUS.UNSUPPORTED :
-          cause && cause.code === 'CLOSED' ? STATUS.CLOSED : STATUS.DEPENDENCY_UNAVAILABLE;
+        status = ['SHEET_LIMIT_EXCEEDED', 'SHEET_EMPTY'].includes(code) ? STATUS.UNSUPPORTED :
+          code === 'CLOSED' ? STATUS.CLOSED : STATUS.DEPENDENCY_UNAVAILABLE;
         message = safeMessage(cause);
-        return { ok: false, code: cause && cause.code || 'DEPENDENCY_UNAVAILABLE', renderInvoked: false, state: emit() };
+        return { ok: false, code: code || 'DEPENDENCY_UNAVAILABLE', renderInvoked: false, state: emit() };
       }
     }
 

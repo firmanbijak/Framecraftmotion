@@ -306,6 +306,77 @@ test('M22 rejects exact-version resolver snapshots that do not match the request
   }
 });
 
+test('M22 handles thrown accessor-backed errors without invoking their fields', function () {
+  function hostileThrown() {
+    const reads = { code: 0, message: 0 };
+    const value = {};
+    Object.defineProperty(value, 'code', {
+      enumerable: true,
+      get: function () {
+        reads.code++;
+        throw new Error('code getter must not run');
+      }
+    });
+    Object.defineProperty(value, 'message', {
+      enumerable: true,
+      get: function () {
+        reads.message++;
+        throw new Error('message getter must not run');
+      }
+    });
+    return { value: value, reads: reads };
+  }
+
+  const reference = DNA.createProjectReference(DNA.parse(JSON.stringify(asset())));
+
+  const resolverFailure = hostileThrown();
+  const resolverModel = Object.assign({}, DNA, {
+    resolveProjectReference: function () { throw resolverFailure.value; }
+  });
+  const savedController = Preview.createController({ model: resolverModel });
+  let savedResult;
+  assert.doesNotThrow(function () {
+    savedResult = savedController.setSavedVersion(JSON.stringify(reference));
+  });
+  assert.equal(savedResult.ok, false);
+  assert.equal(savedResult.code, 'DEPENDENCY_UNAVAILABLE');
+  assert.equal(savedResult.state.message, 'Kegagalan preview.');
+  assert.deepEqual(resolverFailure.reads, { code: 0, message: 0 });
+  savedController.close();
+
+  const proxyFailure = hostileThrown();
+  const proxyResponse = new Proxy({}, {
+    ownKeys: function () { throw proxyFailure.value; }
+  });
+  const proxyModel = Object.assign({}, DNA, {
+    resolveProjectReference: function () { return proxyResponse; }
+  });
+  const proxyController = Preview.createController({ model: proxyModel });
+  let proxyResult;
+  assert.doesNotThrow(function () {
+    proxyResult = proxyController.setSavedVersion(JSON.stringify(reference));
+  });
+  assert.equal(proxyResult.ok, false);
+  assert.equal(proxyResult.code, 'INVALID_RECORD');
+  assert.deepEqual(proxyFailure.reads, { code: 0, message: 0 });
+  proxyController.close();
+
+  const candidateFailure = hostileThrown();
+  const candidateModel = Object.assign({}, DNA, {
+    parse: function () { throw candidateFailure.value; }
+  });
+  const candidateController = Preview.createController({ model: candidateModel });
+  let candidateResult;
+  assert.doesNotThrow(function () {
+    candidateResult = candidateController.setCandidate(candidate());
+  });
+  assert.equal(candidateResult.ok, false);
+  assert.equal(candidateResult.code, 'INVALID_CANDIDATE');
+  assert.equal(candidateResult.state.message, 'Kegagalan preview.');
+  assert.deepEqual(candidateFailure.reads, { code: 0, message: 0 });
+  candidateController.close();
+});
+
 test('M22 refuses to truncate a pose sheet above its explicit technical bound', async function () {
   const value = asset();
   value.dna.poses = [
