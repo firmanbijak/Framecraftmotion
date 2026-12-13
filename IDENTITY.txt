@@ -32,7 +32,7 @@ docs/style-studio/ss1-policy.md — v3
 docs/character-studio/character-dna-schema.md — v3
 docs/character-studio/character-studio-workflow.md — v24
 qa/v7-1/character-dna/character-model.test.js — v5
-qa/v7-2/character-studio/character-studio.test.js — v28
+qa/v7-2/character-studio/character-studio.test.js — v29
 tests/rc66_compact_guard.js — v2
 tests/rc66_compact_qa.py — v2
 

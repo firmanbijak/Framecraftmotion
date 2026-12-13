@@ -621,7 +621,7 @@ test('V72-14e admitted UI typing and paste accept exact UTF-8 budgets and select
     clipboardData: {
       getData(type) {
         assert.equal(type, 'text/plain');
-        return 'x';
+        return 'd';
       }
     }
   });
