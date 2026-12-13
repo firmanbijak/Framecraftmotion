@@ -606,6 +606,7 @@
       }
     }
 
+    // M21 v33: bound clipboard descriptor prototype walks and reject cyclic or excessive chains.
     // M21 v32: invalidate the prompt and candidate when the Validate admission gate fails.
     // M21 v31: preserve only current M20-admitted input while invalidating stale prompt after a failed action gate.
     // M21 v30: failed live-budget gates clear stale prompt/response and invalidate the candidate.
@@ -695,7 +696,13 @@
         try {
           if (!record || (typeof record !== 'object' && typeof record !== 'function')) return null;
           let current = record;
+          const seen = new Set();
+          let depth = 0;
           while (current !== null) {
+            // Hostile Proxy prototype traps can return a cycle or an unbounded chain.
+            if (depth >= 64 || seen.has(current)) return null;
+            seen.add(current);
+            depth++;
             const descriptor = Object.getOwnPropertyDescriptor(current, key);
             if (descriptor) {
               if (!Object.prototype.hasOwnProperty.call(descriptor, 'value') ||
