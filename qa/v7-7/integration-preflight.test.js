@@ -114,21 +114,47 @@ function characterAsset(id, owner = 'qa-owner', assetVersion = 1) {
   };
 }
 
-test('module API probe is static, exact and leaves M24 contract explicitly unverified', () => {
+test('module API probe recognizes merged M20-M22 contracts and leaves M24 unspecified', () => {
   const api = report.apiReports;
-  assert.equal(api.find(item => item.id === 'M20').status, 'API_SURFACE_PRESENT');
-  for (const id of ['M21', 'M22']) {
-    const mergedSurface = api.find(item => item.id === id);
-    assert.equal(mergedSurface.status, 'API_SURFACE_PRESENT');
-    assert.equal(mergedSurface.contractStatus, 'OBSERVED_CANDIDATE_SURFACE');
+  for (const id of ['M20', 'M21', 'M22']) {
+    assert.equal(api.find(item => item.id === id).status, 'API_SURFACE_PRESENT', id);
+    assert.equal(api.find(item => item.id === id).contractStatus, 'MERGED_BASELINE', id);
   }
+  assert.equal(api.find(item => item.id === 'M21').binding, 'COMMONJS_MODULE_EXPORT');
+  assert.equal(api.find(item => item.id === 'M22').binding, 'UMD_GLOBAL');
+  assert.equal(api.find(item => item.id === 'M22').freezeStrategy, 'CAPTURED_FREEZE_HELPER');
   for (const id of ['M23', 'M25']) {
     assert.equal(api.find(item => item.id === id).status, 'MISSING_UPSTREAM');
+    assert.equal(api.find(item => item.id === id).contractStatus, 'OBSERVED_CANDIDATE_SURFACE');
   }
   const m24 = api.find(item => item.id === 'M24');
   assert.equal(m24.status, 'MISSING_UPSTREAM');
   assert.equal(m24.contractStatus, 'UNSPECIFIED');
   assert.deepEqual(m24.required, []);
+});
+
+test('merged M21/M22 files are accounted but not registered without Scans remapping', () => {
+  for (const id of ['M21', 'M22']) {
+    const module = report.modules.find(item => item.id === id);
+    assert.equal(module.upstreamState, 'MERGED_BASELINE');
+    assert.equal(module.status, 'SCANS_REMAP_REQUIRED');
+    assert.ok(module.identityVersion);
+    assert.equal(module.assemblerEntries, 1);
+    assert.equal(module.distributionSymbols, null);
+    assert.equal(module.sourceExportsExpectedGlobal, null);
+  }
+});
+
+test('merged M21 panel exposes the immutable candidate handoff consumed by M22', () => {
+  const studio = fs.readFileSync(path.join(preflight.ROOT, 'js/character-studio.js'), 'utf8');
+  const preview = fs.readFileSync(path.join(preflight.ROOT, 'js/character-preview.js'), 'utf8');
+  const shell = fs.readFileSync(path.join(preflight.ROOT, 'src/index.html'), 'utf8');
+  assert.match(shell, /id=["']characterStudioMount["']/);
+  assert.match(studio, /getPreviewCandidate:\s*session\.getPreviewCandidate/);
+  assert.match(studio, /FramecraftCharacterStudioPanel\s*=\s*panel/);
+  assert.match(preview, /FramecraftCharacterStudioPanel/);
+  assert.match(preview, /getPreviewCandidate/);
+  assert.match(preview, /assetJSON/);
 });
 
 
@@ -156,6 +182,48 @@ test('candidate API inspection reads only a public UMD export and never executes
     assert.equal(globalThis[marker], undefined);
   } finally {
     delete globalThis[marker];
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('static API probe accepts M22 captured Object.freeze helper but rejects an identity lookalike', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'framecraft-v7-7-api-freeze-helper-'));
+  try {
+    fs.mkdirSync(path.join(root, 'js'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'js/character-preview.js'), [
+      '(function (root, factory) {',
+      '  const api = factory(root);',
+      '  root.FramecraftCharacterPreview = api;',
+      '})(globalThis, function (root) {',
+      '  const NativeObject = Object;',
+      '  const NativeReflect = Reflect;',
+      '  const objectFreezeMethod = NativeObject.freeze;',
+      '  const reflectApply = NativeReflect.apply;',
+      '  function invoke(method, receiver, args) { return reflectApply(method, receiver, args); }',
+      '  function freezeValue(value) { return invoke(objectFreezeMethod, NativeObject, [value]); }',
+      '  const api = freezeValue({ createController, mount });',
+      '  return api;',
+      '});'
+    ].join(String.fromCharCode(10)));
+    const accepted = preflight.inspectModuleApis(root).find(item => item.id === 'M22');
+    assert.equal(accepted.status, 'API_SURFACE_PRESENT');
+    assert.equal(accepted.binding, 'UMD_GLOBAL');
+    assert.equal(accepted.freezeStrategy, 'CAPTURED_FREEZE_HELPER');
+
+    fs.writeFileSync(path.join(root, 'js/character-preview.js'), [
+      '(function (root, factory) {',
+      '  const api = factory(root);',
+      '  root.FramecraftCharacterPreview = api;',
+      '})(globalThis, function (root) {',
+      '  function freezeValue(value) { return value; }',
+      '  const api = freezeValue({ createController, mount });',
+      '  return api;',
+      '});'
+    ].join(String.fromCharCode(10)));
+    const rejected = preflight.inspectModuleApis(root).find(item => item.id === 'M22');
+    assert.equal(rejected.status, 'API_EXPORT_NOT_FOUND');
+    assert.equal(rejected.binding, 'UMD_GLOBAL');
+  } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
@@ -306,9 +374,10 @@ test('a present upstream module cannot pass registration before Scans remaps its
   }
 });
 
-test('dependency and classic-script order stays NOT MAPPED until Scans provides the post-merge map', () => {
+test('dependency and classic-script order stays NOT MAPPED while observed assembler order is informational', () => {
   assert.equal(report.dependencyOrder.status, 'NOT_MAPPED');
   assert.match(report.dependencyOrder.source, /Scans post-merge/);
+  assert.deepEqual(report.dependencyOrder.observedAssemblerOrder.map(item => item.id), ['M20', 'M21', 'M22']);
   assert.ok(report.blockers.some(item => item.includes('dependency/classic-script order map')));
 });
 

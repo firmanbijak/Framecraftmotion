@@ -7,17 +7,18 @@ const { spawnSync } = require('node:child_process');
 
 const ROOT = path.resolve(__dirname, '../..');
 const MODULES = Object.freeze([
-  Object.freeze({ id: 'M20', path: 'js/character-model.js', global: 'FramecraftCharacterDNA', candidateGlobal: 'FramecraftCharacterDNA', registrationAuthority: 'MERGED_BASELINE' }),
-  // M21 and M22 are merged sources; their registration remains blocked pending Scans' exact remap.
-  Object.freeze({ id: 'M21', path: 'js/character-studio.js', global: null, candidateGlobal: null, registrationAuthority: 'POST_MERGE_SCANS_REMAP' }),
-  Object.freeze({ id: 'M22', path: 'js/character-preview.js', global: null, candidateGlobal: 'FramecraftCharacterPreview', registrationAuthority: 'POST_MERGE_SCANS_REMAP' }),
-  Object.freeze({ id: 'M23', path: 'js/character-library.js', global: null, candidateGlobal: 'FramecraftCharacterLibrary', registrationAuthority: 'POST_MERGE_SCANS_REMAP' }),
-  Object.freeze({ id: 'M24', path: 'js/character-compatibility.js', global: null, candidateGlobal: null, registrationAuthority: 'POST_MERGE_SCANS_REMAP' }),
-  Object.freeze({ id: 'M25', path: 'js/character-portability.js', global: null, candidateGlobal: 'FramecraftCharacterPortability', registrationAuthority: 'POST_MERGE_SCANS_REMAP' })
+  Object.freeze({ id: 'M20', path: 'js/character-model.js', global: 'FramecraftCharacterDNA', candidateGlobal: 'FramecraftCharacterDNA', registrationAuthority: 'MERGED_BASELINE', upstreamState: 'MERGED_BASELINE' }),
+  // M21/M22 are merged on develop. Their exact registration/order still awaits Scans remapping.
+  Object.freeze({ id: 'M21', path: 'js/character-studio.js', global: null, candidateGlobal: null, registrationAuthority: 'POST_MERGE_SCANS_REMAP', upstreamState: 'MERGED_BASELINE' }),
+  Object.freeze({ id: 'M22', path: 'js/character-preview.js', global: null, candidateGlobal: 'FramecraftCharacterPreview', registrationAuthority: 'POST_MERGE_SCANS_REMAP', upstreamState: 'MERGED_BASELINE' }),
+  // M23-M25 remain absent from the current develop integration baseline.
+  Object.freeze({ id: 'M23', path: 'js/character-library.js', global: null, candidateGlobal: 'FramecraftCharacterLibrary', registrationAuthority: 'POST_MERGE_SCANS_REMAP', upstreamState: 'NOT_MERGED' }),
+  Object.freeze({ id: 'M24', path: 'js/character-compatibility.js', global: null, candidateGlobal: null, registrationAuthority: 'POST_MERGE_SCANS_REMAP', upstreamState: 'NOT_MERGED' }),
+  Object.freeze({ id: 'M25', path: 'js/character-portability.js', global: null, candidateGlobal: 'FramecraftCharacterPortability', registrationAuthority: 'POST_MERGE_SCANS_REMAP', upstreamState: 'NOT_MERGED' })
 ]);
 
 const API_CONTRACTS = Object.freeze({
-  // Static API surfaces are observations only: M21/M22 are merged but unmapped; M23/M25 remain candidate-only.
+  // M21/M22/M23/M25 signatures are observed candidate exports, not merge/acceptance authority.
   M20: Object.freeze([
     'parse', 'validate', 'serialize', 'authorize',
     'createProjectReference', 'normalizeProjectContract',
@@ -34,6 +35,14 @@ const API_CONTRACTS = Object.freeze({
   ])
 });
 
+const API_CONTRACT_STATUS = Object.freeze({
+  M20: 'MERGED_BASELINE',
+  M21: 'MERGED_BASELINE',
+  M22: 'MERGED_BASELINE',
+  M23: 'OBSERVED_CANDIDATE_SURFACE',
+  M24: 'UNSPECIFIED',
+  M25: 'OBSERVED_CANDIDATE_SURFACE'
+});
 
 const WORKFLOW_PATH = '.github/workflows/v7-7-integration-preflight.yml';
 const WORKFLOW_ACTION_PINS = Object.freeze([
@@ -217,7 +226,7 @@ function tokenizeJavaScript(source) {
   return tokens;
 }
 
-function hasPublicApiBinding(tokens) {
+function findPublicApiBinding(tokens) {
   for (let index = 0; index < tokens.length; index += 1) {
     const token = tokens[index];
     const rootBinding = ['root', 'globalThis'].includes(token.value) &&
@@ -235,39 +244,82 @@ function hasPublicApiBinding(tokens) {
       tokens[index + 2]?.type === 'identifier' &&
       tokens[index + 3]?.value === '=' &&
       tokens[index + 4]?.value === 'api';
-    if ((rootBinding || moduleBinding || exportsBinding) && token.braceDepth <= 1) return true;
+    if (token.braceDepth <= 1 && rootBinding) {
+      return Object.freeze({ kind: 'UMD_GLOBAL', name: tokens[index + 2].value });
+    }
+    if (token.braceDepth <= 1 && moduleBinding) {
+      return Object.freeze({ kind: 'COMMONJS_MODULE_EXPORT', name: 'default' });
+    }
+    if (token.braceDepth <= 1 && exportsBinding) {
+      return Object.freeze({ kind: 'COMMONJS_NAMED_EXPORT', name: tokens[index + 2].value });
+    }
+  }
+  return null;
+}
+
+function hasPublicApiBinding(tokens) {
+  return !!findPublicApiBinding(tokens);
+}
+
+function hasTokenSequenceAtDepth(tokens, values, depth) {
+  for (let index = 0; index <= tokens.length - values.length; index += 1) {
+    if (tokens[index].braceDepth !== depth) continue;
+    if (values.every((value, offset) => tokens[index + offset]?.value === value)) return true;
   }
   return false;
 }
 
-function findFrozenApiObject(tokens) {
-  if (!hasPublicApiBinding(tokens)) return -1;
-  const starts = [];
-  const isFreezeObject = index =>
-    tokens[index]?.value === 'Object' &&
-    tokens[index + 1]?.value === '.' &&
-    tokens[index + 2]?.value === 'freeze' &&
-    tokens[index + 3]?.value === '(' &&
-    tokens[index + 4]?.value === '{';
+function hasCapturedFreezeValueHelper(tokens) {
+  // M22's freezeValue wrapper is trusted only when its full captured Object.freeze call chain is exact.
+  const declarations = [
+    ['const', 'NativeObject', '=', 'Object', ';'],
+    ['const', 'NativeReflect', '=', 'Reflect', ';'],
+    ['const', 'objectFreezeMethod', '=', 'NativeObject', '.', 'freeze', ';'],
+    ['const', 'reflectApply', '=', 'NativeReflect', '.', 'apply', ';'],
+    ['function', 'invoke', '(', 'method', ',', 'receiver', ',', 'args', ')', '{',
+      'return', 'reflectApply', '(', 'method', ',', 'receiver', ',', 'args', ')', ';', '}'],
+    ['function', 'freezeValue', '(', 'value', ')', '{',
+      'return', 'invoke', '(', 'objectFreezeMethod', ',', 'NativeObject', ',', '[', 'value', ']', ')', ';', '}']
+  ];
+  return declarations.every(sequence => hasTokenSequenceAtDepth(tokens, sequence, 1));
+}
 
-  for (let index = 0; index < tokens.length; index += 1) {
+function findFrozenApiObject(tokens, binding) {
+  if (!binding) return null;
+  const supportsFreezeValue = hasCapturedFreezeValueHelper(tokens);
+  const frozenObjectOpen = index => {
     if (
-      tokens[index].value === 'return' &&
-      tokens[index].braceDepth === 1 &&
-      isFreezeObject(index + 1)
-    ) {
-      starts.push(index + 5);
+      tokens[index]?.value === 'Object' &&
+      tokens[index + 1]?.value === '.' &&
+      tokens[index + 2]?.value === 'freeze' &&
+      tokens[index + 3]?.value === '(' &&
+      tokens[index + 4]?.value === '{'
+    ) return { index: index + 4, strategy: 'OBJECT_FREEZE' };
+    if (
+      supportsFreezeValue &&
+      tokens[index]?.value === 'freezeValue' &&
+      tokens[index + 1]?.value === '(' &&
+      tokens[index + 2]?.value === '{'
+    ) return { index: index + 2, strategy: 'CAPTURED_FREEZE_HELPER' };
+    return null;
+  };
+
+  const starts = [];
+  for (let index = 0; index < tokens.length; index += 1) {
+    if (tokens[index].value === 'return' && tokens[index].braceDepth === 1) {
+      const frozen = frozenObjectOpen(index + 1);
+      if (frozen) starts.push(frozen);
     } else if (
       ['const', 'let', 'var'].includes(tokens[index].value) &&
       tokens[index].braceDepth <= 1 &&
       tokens[index + 1]?.value === 'api' &&
-      tokens[index + 2]?.value === '=' &&
-      isFreezeObject(index + 3)
+      tokens[index + 2]?.value === '='
     ) {
-      starts.push(index + 7);
+      const frozen = frozenObjectOpen(index + 3);
+      if (frozen) starts.push(frozen);
     }
   }
-  return starts.length ? starts[starts.length - 1] : -1;
+  return starts.length ? starts[starts.length - 1] : null;
 }
 
 function readTopLevelObjectKeys(tokens, openBraceIndex) {
@@ -318,12 +370,15 @@ function inspectModuleApis(root) {
   return Object.freeze(MODULES.map(module => {
     const absolute = path.join(root, module.path);
     const required = API_CONTRACTS[module.id];
-    const contractStatus = required ? 'OBSERVED_CANDIDATE_SURFACE' : 'UNSPECIFIED';
+    const contractStatus = API_CONTRACT_STATUS[module.id] || 'UNSPECIFIED';
     if (!fs.existsSync(absolute)) {
       return Object.freeze({
         id: module.id,
         status: 'MISSING_UPSTREAM',
         contractStatus,
+        upstreamState: module.upstreamState,
+        binding: null,
+        freezeStrategy: null,
         required: Object.freeze(required ? required.slice() : []),
         missing: Object.freeze(required ? required.slice() : [])
       });
@@ -333,28 +388,38 @@ function inspectModuleApis(root) {
         id: module.id,
         status: 'CONTRACT_UNSPECIFIED',
         contractStatus,
+        upstreamState: module.upstreamState,
+        binding: null,
+        freezeStrategy: null,
         required: Object.freeze([]),
         missing: Object.freeze([])
       });
     }
     const source = fs.readFileSync(absolute, 'utf8');
     const tokens = tokenizeJavaScript(source);
-    const objectStart = findFrozenApiObject(tokens);
-    if (objectStart < 0) {
+    const binding = findPublicApiBinding(tokens);
+    const frozenApi = findFrozenApiObject(tokens, binding);
+    if (!frozenApi) {
       return Object.freeze({
         id: module.id,
         status: 'API_EXPORT_NOT_FOUND',
         contractStatus,
+        upstreamState: module.upstreamState,
+        binding: binding ? binding.kind : null,
+        freezeStrategy: null,
         required: Object.freeze(required.slice()),
         missing: Object.freeze(required.slice())
       });
     }
-    const exportedKeys = readTopLevelObjectKeys(tokens, objectStart);
+    const exportedKeys = readTopLevelObjectKeys(tokens, frozenApi.index);
     const missing = required.filter(name => !exportedKeys.has(name));
     return Object.freeze({
       id: module.id,
       status: missing.length ? 'API_INCOMPLETE' : 'API_SURFACE_PRESENT',
       contractStatus,
+      upstreamState: module.upstreamState,
+      binding: binding.kind,
+      freezeStrategy: frozenApi.strategy,
       required: Object.freeze(required.slice()),
       missing: Object.freeze(missing)
     });
@@ -392,6 +457,7 @@ function inspectModules(root, identity, entries, distribution, apiReports) {
 
     return Object.freeze({
       id: module.id,
+      upstreamState: module.upstreamState,
       path: module.path,
       status,
       identityVersion,
@@ -578,11 +644,16 @@ function buildJourney(modules) {
   }));
 }
 
-function inspectDependencyOrder() {
+function inspectDependencyOrder(entries = []) {
+  const byPath = new Map(MODULES.map(module => [module.path, module.id]));
+  const observedAssemblerOrder = entries
+    .filter(entry => byPath.has(entry.path))
+    .map(entry => Object.freeze({ id: byPath.get(entry.path), path: entry.path, bytes: entry.bytes }));
   return Object.freeze({
     status: 'NOT_MAPPED',
     source: 'Scans post-merge M20–M25 dependency and classic-script order map',
-    reason: 'M21/M22 are merged, but M23-M25 remain absent or unratified and Scans has not published the post-merge dependency/classic-script map; branch order is not an accepted integration map.'
+    observedAssemblerOrder: Object.freeze(observedAssemblerOrder),
+    reason: 'M20–M22 are present on the current develop baseline, but no Scans-published post-merge dependency/classic-script order map is available. M23–M25 remain unmerged; observed assembler order is informational and cannot authorize registration.'
   });
 }
 
@@ -710,7 +781,7 @@ function createReport(root = ROOT) {
   const entries = parseAssemblerOrder(assembler);
   const distribution = fs.readFileSync(path.join(root, 'dist/index.html'), 'utf8');
   const apiReports = inspectModuleApis(root);
-  const dependencyOrder = inspectDependencyOrder();
+  const dependencyOrder = inspectDependencyOrder(entries);
   const modules = inspectModules(root, identity, entries, distribution, apiReports);
   const sourcePacks = inspectSourcePacks(root, entries);
   const assemblerParity = rebuildDistribution(root);
@@ -732,6 +803,9 @@ function createReport(root = ROOT) {
   }
   if (dependencyOrder.status !== 'MAPPED') blockers.push('Scans post-merge dependency/classic-script order map is not available.');
   for (const api of apiReports) {
+    if (api.required.length && api.status !== 'API_SURFACE_PRESENT') {
+      blockers.push(api.id + ': required public API surface is ' + api.status + '.');
+    }
     if (api.contractStatus === 'UNSPECIFIED') {
       blockers.push(api.id + ': public API contract is not verified; no method names are assumed.');
     }
