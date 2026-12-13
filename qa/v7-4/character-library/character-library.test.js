@@ -179,7 +179,8 @@ test('mount shows an explicit unavailable state when M20 is missing', () => {
     head: new FakeNode('head'),
     body: new FakeNode('body'),
     createElement(tag) { return new FakeNode(tag); },
-    querySelector(selector) { return selector === '.nav-summary' ? navSummary : null; }
+    querySelector(selector) { return selector === '.nav-summary' ? navSummary : null; },
+    getElementById() { return null; }
   };
   const library = load(null, undefined, document);
   assert.equal(library.catalog(null).sourceAvailable, false);
@@ -243,7 +244,8 @@ test('dialog fallback focuses its close control, handles Escape and restores foc
     head: createElement('head'),
     body: createElement('body'),
     createElement,
-    querySelector(selector) { return selector === '.nav-summary' ? navSummary : null; }
+    querySelector(selector) { return selector === '.nav-summary' ? navSummary : null; },
+    getElementById(id) { return elements.find(node => node.id === id) || null; }
   };
   load(fakeModel(), undefined, document);
   const opener = navSummary.children.find(node => node.id === 'fcCharacterLibraryOpen');
@@ -929,7 +931,8 @@ test('dialog falls back when native showModal and close methods throw', () => {
     head: createElement('head'),
     body: createElement('body'),
     createElement,
-    querySelector(selector) { return selector === '.nav-summary' ? navSummary : null; }
+    querySelector(selector) { return selector === '.nav-summary' ? navSummary : null; },
+    getElementById(id) { return elements.find(node => node.id === id) || null; }
   };
   load(fakeModel(), undefined, document);
   const opener = navSummary.children.find(node => node.id === 'fcCharacterLibraryOpen');
@@ -991,16 +994,17 @@ test('mount remains idempotent when the Library module is evaluated twice', () =
     }
     return null;
   }
-  const document = {
+  const document = Object.assign(Object.create({
+    getElementById(id) {
+      return findById(navSummary, id) || findById(head, id) || findById(body, id);
+    }
+  }), {
     readyState: 'complete',
     head,
     body,
     createElement,
-    querySelector(selector) { return selector === '.nav-summary' ? navSummary : null; },
-    getElementById(id) {
-      return findById(navSummary, id) || findById(head, id) || findById(body, id);
-    }
-  };
+    querySelector(selector) { return selector === '.nav-summary' ? navSummary : null; }
+  });
 
   const first = load(fakeModel(), undefined, document);
   const firstOpener = findById(navSummary, 'fcCharacterLibraryOpen');
@@ -1017,4 +1021,48 @@ test('mount remains idempotent when the Library module is evaluated twice', () =
   assert.equal(head.children.filter(node => node.tagName === 'style').length, 1);
   assert.equal(findById(navSummary, 'fcCharacterLibraryOpen'), firstOpener);
   assert.equal(findById(body, 'fcCharacterLibraryDialog'), firstDialog);
+});
+
+
+// M23 v16 — duplicate-mount detection must fail closed without invoking host accessors.
+test('mount fails closed when the document has no ID lookup method', () => {
+  let created = 0;
+  const navSummary = { children: [], append(...nodes) { this.children.push(...nodes); } };
+  const document = {
+    readyState: 'complete',
+    head: { children: [], append(...nodes) { this.children.push(...nodes); } },
+    body: { children: [], append(...nodes) { this.children.push(...nodes); } },
+    createElement() { created++; return {}; },
+    querySelector(selector) { return selector === '.nav-summary' ? navSummary : null; }
+  };
+  const library = load(fakeModel(), undefined, document);
+  assert.equal(library.mount(), false);
+  assert.equal(created, 0);
+  assert.equal(navSummary.children.length, 0);
+  assert.equal(document.head.children.length, 0);
+  assert.equal(document.body.children.length, 0);
+});
+
+test('mount rejects an accessor-backed ID lookup without invoking its getter', () => {
+  let getterCalls = 0;
+  let created = 0;
+  const navSummary = { children: [], append(...nodes) { this.children.push(...nodes); } };
+  const document = {
+    readyState: 'complete',
+    head: { children: [], append(...nodes) { this.children.push(...nodes); } },
+    body: { children: [], append(...nodes) { this.children.push(...nodes); } },
+    createElement() { created++; return {}; },
+    querySelector(selector) { return selector === '.nav-summary' ? navSummary : null; }
+  };
+  Object.defineProperty(document, 'getElementById', {
+    configurable: true,
+    get() { getterCalls++; return () => null; }
+  });
+  const library = load(fakeModel(), undefined, document);
+  assert.equal(library.mount(), false);
+  assert.equal(getterCalls, 0);
+  assert.equal(created, 0);
+  assert.equal(navSummary.children.length, 0);
+  assert.equal(document.head.children.length, 0);
+  assert.equal(document.body.children.length, 0);
 });

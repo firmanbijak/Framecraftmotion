@@ -1,4 +1,4 @@
-// M23 v15: prevent duplicate DOM mounting on repeated evaluation.
+// M23 v16: fail closed on unsafe DOM ID lookup during duplicate-mount detection.
 (function (root, factory) {
   let model = null;
   try {
@@ -451,18 +451,32 @@
     return node;
   }
 
+  function safeDataMethod(target, name) {
+    let current = target;
+    while (current !== null) {
+      const descriptor = Object.getOwnPropertyDescriptor(current, name);
+      if (descriptor) {
+        return Object.hasOwn(descriptor, 'value') && typeof descriptor.value === 'function'
+          ? descriptor.value
+          : null;
+      }
+      current = Object.getPrototypeOf(current);
+    }
+    return null;
+  }
+
   function mount() {
     const doc = root.document;
     if (!doc || mounted) return false;
     const navSummary = doc.querySelector('.nav-summary');
     if (!navSummary) return false;
     try {
-      const getElementById = doc.getElementById;
-      if (typeof getElementById === 'function' &&
-          (getElementById.call(doc, 'fcCharacterLibraryOpen') ||
-           getElementById.call(doc, 'fcCharacterLibraryDialog'))) {
-        return false;
-      }
+      // Resolve only data methods; an accessor or missing lookup cannot safely establish
+      // whether a prior module instance already mounted this Library.
+      const getElementById = safeDataMethod(doc, 'getElementById');
+      if (!getElementById) return false;
+      if (Reflect.apply(getElementById, doc, ['fcCharacterLibraryOpen']) ||
+          Reflect.apply(getElementById, doc, ['fcCharacterLibraryDialog'])) return false;
     } catch (_) {
       // Existing mount state cannot be inspected safely; do not create duplicate controls.
       return false;
@@ -649,7 +663,7 @@
   }
 
   const api = Object.freeze({
-    version: 15,
+    version: 16,
     status: 'READ_ONLY_FAIL_CLOSED',
     sourceClasses: SOURCE_CLASSES,
     catalog,
