@@ -9,9 +9,15 @@ const vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname, '../../../js/character-library.js'), 'utf8');
 const realModel = require('../../../js/character-model.js');
 
-function load(model) {
-  const context = { FramecraftCharacterDNA: model };
-  vm.runInNewContext(source, context, { filename: 'character-library.js' });
+function load(model, metrics) {
+  const context = vm.createContext({ FramecraftCharacterDNA: model, __metrics: metrics });
+  if (metrics) {
+    vm.runInContext(
+      'const originalTrim = String.prototype.trim; String.prototype.trim = function () { if (this.length > 512) __metrics.oversizedTrimCalls++; return originalTrim.call(this); };',
+      context
+    );
+  }
+  vm.runInContext(source, context, { filename: 'character-library.js' });
   return context.FramecraftCharacterLibrary;
 }
 
@@ -213,6 +219,27 @@ test('malformed M20 use decisions cannot authorize selection or leak unsafe reas
   assert.equal(result.items[0].selectable, false);
   assert.equal(result.items[0].selectReason, 'M20 did not authorize use.');
   assert.throws(() => library.select(result.items[0]), /M20 did not authorize use/);
+});
+
+test('oversized M20 NO NOSE and authorization reasons are rejected before trim scans them', () => {
+  const reason = ' '.repeat(1024 * 1024);
+  const metrics = { oversizedTrimCalls: 0 };
+  const model = {
+    parse(raw) { return Object.freeze(JSON.parse(raw)); },
+    authorize(asset, action) {
+      return { allowed: action === 'read', reason };
+    },
+    noNoseStatus() { return { status: 'REVIEW_REQUIRED', reason }; },
+    createProjectReference() { throw new Error('Selection remains blocked.'); }
+  };
+  const library = load(model, metrics);
+  const result = library.catalog(JSON.stringify([JSON.stringify(fixture())]));
+  assert.equal(result.items.length, 1);
+  assert.equal(result.items[0].permissionStatus, 'Use not authorized by M20');
+  assert.equal(result.items[0].selectReason, 'M20 did not authorize use.');
+  assert.equal(result.items[0].noNoseStatus, 'REVIEW_REQUIRED');
+  assert.match(result.items[0].noNoseReason, /M20 NO NOSE status is unavailable/);
+  assert.equal(metrics.oversizedTrimCalls, 0);
 });
 
 test('M20 authorization data objects from another realm remain readable but NO NOSE still blocks selection', () => {

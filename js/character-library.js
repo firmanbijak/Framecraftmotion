@@ -23,7 +23,7 @@
     return error;
   }
 
-  function utf8ByteLength(value) {
+  function utf8ByteLength(value, maxBytes = MAX_CATALOG_BYTES) {
     let bytes = 0;
     for (let i = 0; i < value.length; i++) {
       const code = value.charCodeAt(i);
@@ -36,7 +36,7 @@
         i++;
       } else if (code >= 0xdc00 && code <= 0xdfff) return Infinity;
       else bytes += 3;
-      if (bytes > MAX_CATALOG_BYTES) return bytes;
+      if (bytes > maxBytes) return maxBytes + 1;
     }
     return bytes;
   }
@@ -87,7 +87,7 @@
         throw new Error('M20 NO NOSE response must contain enumerable data properties.');
       }
       if (status.value !== 'REVIEW_REQUIRED' || typeof reason.value !== 'string' ||
-          !reason.value.trim() || utf8ByteLength(reason.value) > 512) {
+          utf8ByteLength(reason.value, 512) > 512 || !reason.value.trim()) {
         throw new Error('M20 NO NOSE response is not the exact REVIEW_REQUIRED contract.');
       }
       return Object.freeze({ status: 'REVIEW_REQUIRED', reason: reason.value });
@@ -112,10 +112,10 @@
       if (!isPlainDataObject(decision)) return '';
       const descriptor = Object.getOwnPropertyDescriptor(decision, 'reason');
       if (!descriptor || !Object.hasOwn(descriptor, 'value') ||
-          descriptor.enumerable !== true || typeof descriptor.value !== 'string' ||
-          !descriptor.value.trim() || utf8ByteLength(descriptor.value) > 512) {
+          descriptor.enumerable !== true || typeof descriptor.value !== 'string') {
         return '';
       }
+      if (utf8ByteLength(descriptor.value, 512) > 512 || !descriptor.value.trim()) return '';
       return descriptor.value;
     } catch (_) {
       return '';
