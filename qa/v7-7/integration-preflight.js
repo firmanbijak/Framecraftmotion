@@ -1070,10 +1070,13 @@ function inspectWorkflow(root = ROOT) {
   }
 
   const checkout = namedWorkflowStep(configSource, 'Checkout exact PR head') || '';
-  if (!checkout.includes('ref: ${{ github.event.pull_request.head.sha }}') ||
-      !checkout.includes('fetch-depth: 0') ||
-      !checkout.includes('persist-credentials: false')) {
-    errors.push('Checkout must pin the exact PR head, fetch the base history, and disable credential persistence.');
+  const checkoutLines = checkout.split(/\r?\n/);
+  if (!checkoutLines.includes('        uses: ' + expectedActions[0]) ||
+      !checkoutLines.includes('        with:') ||
+      !checkoutLines.includes('          ref: ${{ github.event.pull_request.head.sha }}') ||
+      !checkoutLines.includes('          fetch-depth: 0') ||
+      !checkoutLines.includes('          persist-credentials: false')) {
+    errors.push('Checkout must pin the exact PR head using the reviewed action, exact PR-head inputs, fetch-depth 0 and disabled credential persistence.');
   }
   const jobsBlock = indentedYamlBlockAt(configSource, 'jobs', 0) || [];
   const jobNames = jobsBlock
