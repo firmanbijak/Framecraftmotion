@@ -31,7 +31,7 @@
   'use strict';
   const PACKAGE_FORMAT = 'framecraft.character-package';
   const PACKAGE_VERSION = 1;
-  // M25 v33: derive public summaries and manifest checks from canonical M20 JSON snapshots.
+  // M25 v34: strip invisible direction controls from bounded user-facing diagnostics.
   // Defensive parser ceiling only. M20 labels its numeric limits PROPOSED_NOT_RATIFIED.
   // Snapshot M20 members as own data; accessor getters are never invoked.
   // Proxy descriptor traps may run, but ownDataValue contains failures as unavailable.
@@ -89,6 +89,11 @@
       fail('UTF8_ENCODER_UNAVAILABLE', 'UTF-8 encoder construction or encoding failed.');
     }
   }
+  function isInvisibleDiagnosticControl(point) {
+    return point === 0x061c || point === 0x200b || point === 0x200e || point === 0x200f ||
+      (point >= 0x202a && point <= 0x202e) || point === 0x2060 ||
+      (point >= 0x2066 && point <= 0x206f) || point === 0xfeff;
+  }
   function boundedText(value, maxBytes = 512) {
     if (typeof value !== 'string') return '';
     const limit = Number.isSafeInteger(maxBytes) && maxBytes >= 0 ? maxBytes : 512;
@@ -102,7 +107,7 @@
       // Bound input scanning as well as retained output, including whitespace-only attacker text.
       if (scannedBytes + size > limit) break;
       scannedBytes += size;
-      if (point <= 0x1f || point === 0x7f || /\s/u.test(character)) {
+      if (point <= 0x1f || point === 0x7f || isInvisibleDiagnosticControl(point) || /\s/u.test(character)) {
         if (output.length) pendingSpace = true;
         continue;
       }

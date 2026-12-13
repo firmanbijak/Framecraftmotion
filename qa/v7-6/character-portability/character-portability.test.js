@@ -1096,3 +1096,21 @@ test('uses the canonical M20 JSON snapshot instead of reading parser-object prop
   assert.equal(exportResult.writesPerformed, false);
   assert.equal(propertyGetCalls, 0);
 });
+
+
+test('neutralizes bidi and invisible formatting controls in M20 authorization diagnostics', async () => {
+  const isolated = isolatedPortability(
+    isolatedNoNoseStatus,
+    () => Object.assign(Object.create(null), {
+      allowed: false,
+      status: 'authority-unavailable',
+      reason: 'M20\u202e authorization\u2066 is\u2069 unavailable.\u200b'
+    })
+  );
+  const result = await isolated.preflightImport(validPackage());
+  const authority = result.blockers.find(item => item.code === 'M20_AUTHORITY_UNAVAILABLE');
+  assert.equal(result.authorization, 'DENIED');
+  assert.equal(authority.reason, 'M20 authorization is unavailable.');
+  assert.doesNotMatch(authority.reason, /[\u061c\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u206f\ufeff]/u);
+  assert.equal(result.writesPerformed, false);
+});

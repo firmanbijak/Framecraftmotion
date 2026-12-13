@@ -1,6 +1,6 @@
 # V7-6 M25 Character Portability — bounded implementation slice
 
-Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v33 canonical parser-output snapshot boundary).
+Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v34 Unicode diagnostic direction-control sanitization).
 
 ## Baseline and implementation
 
@@ -262,3 +262,11 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - Disabled export uses the same canonical snapshot before returning its existing blocked/no-write result.
 - Added regression coverage with a parser-returned Proxy whose property-read trap throws. Inspection preflight and disabled export produce truthful summaries without invoking those property reads.
 - This is an inspection-boundary hardening only. It grants no owner/license authority and enables no export package generation, import commit, dependency resolution, persistence, or lifecycle writes. NO NOSE remains `REVIEW_REQUIRED`.
+
+
+## M25 v34 Unicode diagnostic direction-control sanitization
+
+- The bounded M20 authorization diagnostic sanitizer now neutralizes selected invisible formatting characters that can reorder or obscure user-visible text, including bidi overrides/isolates, direction marks, word joiners and zero-width spaces.
+- These characters are treated as whitespace separators, not rendered as hidden control instructions; the existing 512-byte input-scan and output bounds remain in force.
+- Added a regression proving that a deny-only M20 reason containing bidi and invisible formatting controls is normalized to a readable diagnostic without changing its DENIED disposition or no-write result.
+- This is display-diagnostic hardening only. It grants no owner/license authority and enables no export, import commit, dependency resolution, persistence or lifecycle writes. NO NOSE remains REVIEW_REQUIRED.
