@@ -2013,3 +2013,42 @@ test('V72-60 bounds insertion normalization before scanning oversized paste payl
   assert.equal((workflowDoc.match(/V72-54 verifies/g) || []).length, 1, 'teardown coverage is documented once');
   assert.match(workflowDoc, /V72-60 verifies oversized single-line and textarea paste normalization/);
 });
+
+
+test('V72-61 rechecks the live M20 raw-response budget before trimming', () => {
+  const mutableLimits = Object.assign({}, DNA.limits);
+  const model = Object.assign({}, DNA, {
+    limits: mutableLimits,
+    limitsStatus: mutableLimits.status
+  });
+  const s = session(model);
+  s.setRawResponse(raw(asset('char_live_budget_before')));
+  assert.equal(s.validate().candidateCurrent, true);
+
+  const changedResponse = raw(asset('char_live_budget_after'));
+  s.setRawResponse(changedResponse);
+  mutableLimits.rawBytes = 8;
+
+  const originalTrim = String.prototype.trim;
+  let changedResponseTrimCalls = 0;
+  String.prototype.trim = function() {
+    if (this === changedResponse) {
+      changedResponseTrimCalls++;
+      throw new Error('raw response reached trim before the live M20 budget check');
+    }
+    return originalTrim.call(this);
+  };
+  try {
+    assert.throws(
+      () => s.validate(),
+      /Respons AI melebihi batas raw-byte teknis M20/
+    );
+  } finally {
+    String.prototype.trim = originalTrim;
+  }
+
+  assert.equal(changedResponseTrimCalls, 0, 'the current M20 byte ceiling must be checked before trimming raw response');
+  assert.equal(s.getState().status, 'INVALID');
+  assert.equal(s.getState().candidateCurrent, false);
+  assert.ok(s.getState().candidateSummary, 'the prior candidate remains stale only');
+});
