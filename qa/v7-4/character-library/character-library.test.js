@@ -770,3 +770,50 @@ test('module stays local/read-only and never executes catalog metadata', () => {
   assert.match(source, /m20\.authorize\(item\.asset, 'use'\)/);
   assert.doesNotMatch(source, /model\.authorize/);
 });
+
+
+// M23 v12 — protect host globals during browser API publication.
+test('global API publication never invokes an existing host accessor', () => {
+  const metrics = { getterCalls: 0, setterCalls: 0 };
+  const context = vm.createContext({ __metrics: metrics });
+  vm.runInContext(`
+    Object.defineProperty(globalThis, 'FramecraftCharacterLibrary', {
+      configurable: true,
+      enumerable: true,
+      get() { __metrics.getterCalls += 1; return null; },
+      set() { __metrics.setterCalls += 1; }
+    });
+  `, context);
+  vm.runInContext(source, context, { filename: 'character-library.js' });
+
+  assert.equal(metrics.getterCalls, 0);
+  assert.equal(metrics.setterCalls, 0);
+  assert.equal(
+    vm.runInContext(
+      'typeof Object.getOwnPropertyDescriptor(globalThis, "FramecraftCharacterLibrary").get',
+      context
+    ),
+    'function'
+  );
+});
+
+test('global API publication preserves a pre-existing non-configurable host value', () => {
+  const context = vm.createContext({ __sentinel: Object.freeze({ owner: 'host' }) });
+  vm.runInContext(`
+    Object.defineProperty(globalThis, 'FramecraftCharacterLibrary', {
+      value: __sentinel,
+      configurable: false,
+      enumerable: true,
+      writable: false
+    });
+  `, context);
+  vm.runInContext(source, context, { filename: 'character-library.js' });
+
+  assert.equal(
+    vm.runInContext(
+      'Object.getOwnPropertyDescriptor(globalThis, "FramecraftCharacterLibrary").value === __sentinel',
+      context
+    ),
+    true
+  );
+});

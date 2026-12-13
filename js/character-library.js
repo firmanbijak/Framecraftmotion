@@ -1,3 +1,4 @@
+// M23 v12: publish the global API only when the host slot is absent.
 (function (root, factory) {
   let model = null;
   try {
@@ -8,7 +9,19 @@
   }
   const api = factory(model, root);
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
-  root.FramecraftCharacterLibrary = api;
+  try {
+    // Never invoke a host-defined setter or overwrite a pre-existing global slot.
+    if (!Object.getOwnPropertyDescriptor(root, 'FramecraftCharacterLibrary')) {
+      Object.defineProperty(root, 'FramecraftCharacterLibrary', {
+        value: api,
+        enumerable: true,
+        writable: true,
+        configurable: true
+      });
+    }
+  } catch (_) {
+    // An uninspectable host slot is left untouched; CommonJS remains available.
+  }
 })(globalThis, function (model, root) {
   'use strict';
 
@@ -613,7 +626,7 @@
   }
 
   const api = Object.freeze({
-    version: 11,
+    version: 12,
     status: 'READ_ONLY_FAIL_CLOSED',
     sourceClasses: SOURCE_CLASSES,
     catalog,
