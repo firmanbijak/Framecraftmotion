@@ -1,6 +1,6 @@
 'use strict';
 
-// QA v66 — cover inherited toJSON isolation in M24 v46.
+// QA v67 — cover rejected toJSON descriptor shapes and array conversion isolation in M24 v46.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -2591,4 +2591,126 @@ test('M24 canonical JSON snapshots never invoke inherited toJSON accessors', () 
       else delete target.toJSON;
     }
   }
+});
+
+
+test('M24 rejects unsupported Object.prototype.toJSON descriptors without invoking conversion hooks', () => {
+  const cases = [
+    {
+      label: 'data-valued function',
+      descriptor: {
+        configurable: true,
+        enumerable: false,
+        writable: true,
+        value: function toJSON() {
+          context.toJSONFunctionCalls++;
+          return { spoofed: true };
+        }
+      }
+    },
+    {
+      label: 'enumerable getter',
+      descriptor: {
+        configurable: true,
+        enumerable: true,
+        get() {
+          context.toJSONGetterCalls++;
+          return function () {
+            context.toJSONFunctionCalls++;
+            return { spoofed: true };
+          };
+        }
+      }
+    },
+    {
+      label: 'non-configurable getter',
+      descriptor: {
+        configurable: false,
+        enumerable: false,
+        get() {
+          context.toJSONGetterCalls++;
+          return function () {
+            context.toJSONFunctionCalls++;
+            return { spoofed: true };
+          };
+        }
+      }
+    },
+    {
+      label: 'getter and setter',
+      descriptor: {
+        configurable: true,
+        enumerable: false,
+        get() {
+          context.toJSONGetterCalls++;
+          return function () {
+            context.toJSONFunctionCalls++;
+            return { spoofed: true };
+          };
+        },
+        set() {
+          context.toJSONSetterCalls++;
+        }
+      }
+    },
+    {
+      label: 'setter-only accessor',
+      descriptor: {
+        configurable: true,
+        enumerable: false,
+        set() {
+          context.toJSONSetterCalls++;
+        }
+      }
+    }
+  ];
+
+  for (const entry of cases) {
+    const { api, context } = load();
+    context.toJSONGetterCalls = 0;
+    context.toJSONFunctionCalls = 0;
+    context.toJSONSetterCalls = 0;
+    const target = vm.runInContext('Object.prototype', context);
+    Object.defineProperty(target, 'toJSON', entry.descriptor);
+
+    const result = api.assess(
+      JSON.stringify(reference()),
+      'livingtoon-classic@2',
+      'HTML5 Canvas 2D'
+    );
+
+    assert.equal(api.version, 46, entry.label);
+    assert.equal(result.status, 'unknown', entry.label);
+    assert.equal(result.identity, null, entry.label);
+    assert.equal(result.evidence.referenceResolution, 'not-attempted', entry.label);
+    assert.equal(context.toJSONGetterCalls, 0, entry.label + ' getter must not run');
+    assert.equal(context.toJSONFunctionCalls, 0, entry.label + ' function must not run');
+    assert.equal(context.toJSONSetterCalls, 0, entry.label + ' setter must not run');
+  }
+});
+
+test('M24 array snapshots ignore inherited Array.prototype.toJSON data functions', () => {
+  const { api, context } = load();
+  context.toJSONFunctionCalls = 0;
+  const target = vm.runInContext('Array.prototype', context);
+  Object.defineProperty(target, 'toJSON', {
+    configurable: true,
+    enumerable: true,
+    writable: true,
+    value: function toJSON() {
+      context.toJSONFunctionCalls++;
+      return [{ spoofed: true }];
+    }
+  });
+
+  const result = api.assess(
+    JSON.stringify(reference()),
+    'livingtoon-classic@2',
+    'HTML5 Canvas 2D'
+  );
+
+  assert.equal(api.version, 46);
+  assert.equal(result.status, 'unknown');
+  assert.equal(result.identity.id, 'char_official_1');
+  assert.equal(context.toJSONFunctionCalls, 0);
 });
