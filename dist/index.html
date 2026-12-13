@@ -4067,7 +4067,7 @@ function mountStyleStudioPersistenceQA(run) {
 })(globalThis, function (root) {
   'use strict';
 
-  const VERSION = '1.39.0';
+  const VERSION = '1.39.1';
   const functionToString = Function.prototype.toString;
   const reflectApply = Reflect.apply;
   const stringCharCodeAtDescriptor = (function () {
@@ -4330,7 +4330,7 @@ function mountStyleStudioPersistenceQA(run) {
     const visited = seen || new NativeWeakSet();
     const limits = budget || { remaining: MAX_DESCRIPTOR_NODES };
     if (typeof value === 'string') {
-      return value.slice(0, 220).replace(/[\\u0000-\\u001f\\u007f]/g, ' ').trim() || '—';
+      return value.slice(0, 220).replace(/[\u0000-\u001f\u007f]/g, ' ').trim() || '—';
     }
     if (typeof value === 'number' && value === value && value !== Infinity && value !== -Infinity) return '' + value;
     if (!value || typeof value !== 'object') return '—';
@@ -4398,7 +4398,7 @@ function mountStyleStudioPersistenceQA(run) {
           if (!descriptor || !descriptor.enumerable || !Object.hasOwn(descriptor, 'value')) continue;
           const part = descriptorText(descriptor.value, level + 1, visited, limits);
           if (part !== '—') {
-            const safeKey = key.slice(0, 64).replace(/[\\u0000-\\u001f\\u007f]/g, ' ');
+            const safeKey = key.slice(0, 64).replace(/[\u0000-\u001f\u007f]/g, ' ');
             parts[parts.length] = safeKey + ': ' + part;
           }
         }

@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v89)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v90)."""
 import argparse
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
-# v89: remove mutable numeric/string/sort dispatch from bounded M22 descriptor inspection.\n# v88: pin M22 UTF-8 admission to a verified native code-unit reader.
+# v90: correct bounded M22 descriptor sanitization and isolate its hostile-intrinsic fixture.\n# v89: remove mutable numeric/string/sort dispatch from bounded M22 descriptor inspection.\n# v88: pin M22 UTF-8 admission to a verified native code-unit reader.
 # v87: snapshot M22 collection/invocation intrinsics and remove mutable subscriber dispatch.
 # v86: stop stale M22 subscriber fan-out after reentrant state changes.
 # v85: suppress stale M22 state notifications and block recursive M20 authority diagnostics.
@@ -152,7 +152,7 @@ ORDER = (
     # SS1 foundation: append declarations in dependency order before closing script.
     ("js/project-model.js", 9209),
     ("js/storage.js", 12095),
-    ("js/character-preview.js", 63948),
+    ("js/character-preview.js", 63942),
     ("src/index.html", 130),
 )
 

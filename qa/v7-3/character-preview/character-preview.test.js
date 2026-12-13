@@ -2630,7 +2630,10 @@ test('M22 bounded descriptor inspection ignores replaced numeric, string, and so
   const controller = Preview.createController({
     model: authorizedModel({
       parse: function () { return parsed; },
-      serialize: function () { return JSON.stringify(asset()); }
+      serialize: function () { return JSON.stringify(asset()); },
+      noNoseStatus: function () {
+        return { status: 'REVIEW_REQUIRED', reason: 'Fixture visual review remains required.' };
+      }
     })
   });
   let result;
