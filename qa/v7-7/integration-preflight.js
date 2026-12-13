@@ -15,6 +15,23 @@ const MODULES = Object.freeze([
   Object.freeze({ id: 'M25', path: 'js/character-portability.js', global: 'FramecraftCharacterPortability' })
 ]);
 
+const JOURNEY = Object.freeze([
+  Object.freeze({ id: 'J01', name: 'create', requires: ['M20', 'M21'] }),
+  Object.freeze({ id: 'J02', name: 'validate', requires: ['M20', 'M21'] }),
+  Object.freeze({ id: 'J03', name: 'actual-rig-preview', requires: ['M20', 'M22'] }),
+  Object.freeze({ id: 'J04', name: 'save-last-valid-version', requires: ['M20', 'M21'] }),
+  Object.freeze({ id: 'J05', name: 'library-select', requires: ['M20', 'M23'] }),
+  Object.freeze({ id: 'J06', name: 'multi-character-project', requires: ['M20', 'M24'] }),
+  Object.freeze({ id: 'J07', name: 'compatibility', requires: ['M20', 'M24'] }),
+  Object.freeze({ id: 'J08', name: 'exact-version-pin', requires: ['M20', 'M24', 'M25'] }),
+  Object.freeze({ id: 'J09', name: 'revise-without-upgrade', requires: ['M20', 'M21', 'M25'] }),
+  Object.freeze({ id: 'J10', name: 'portable-import-export', requires: ['M20', 'M25'] }),
+  Object.freeze({ id: 'J11', name: 'failure-preservation', requires: ['M20', 'M23', 'M25'] }),
+  Object.freeze({ id: 'J12', name: 'archive', requires: ['M23', 'M25'] }),
+  Object.freeze({ id: 'J13', name: 'restore', requires: ['M23', 'M25'] }),
+  Object.freeze({ id: 'J14', name: 'reopen-persistence', requires: ['M20', 'M25'] })
+]);
+
 function parseIdentity(source) {
   const result = new Map();
   for (const line of source.split(/\r?\n/)) {
@@ -25,8 +42,10 @@ function parseIdentity(source) {
 }
 
 function parseAssemblerOrder(source) {
-  const match = source.match(/const\s+ORDER\s*=\s*\(([\s\S]*?)\n\)/);
-  if (!match) throw new Error('Official assembler ORDER declaration was not found.');
+  // The official Python assembler declares "ORDER = (" (not "const ORDER = (").
+  // Anchor the assignment and closing tuple so comments or unrelated tuples are not consumed.
+  const match = source.match(/^\s*(?:const\s+)?ORDER\s*=\s*\(([\s\S]*?)^\)/m);
+  if (!match) throw new Error('Official assembler ORDER assignment was not found.');
   const entries = Array.from(match[1].matchAll(/\(\s*["']([^"']+)["']\s*,\s*(\d+)\s*\)/g), item => ({
     path: item[1],
     bytes: Number(item[2])
@@ -60,7 +79,7 @@ function inspectSourcePacks(root, entries) {
     });
   }
   return Object.freeze({
-    ok: files.every(item => item.status === 'MATCH'),
+    ok: files.length > 0 && files.every(item => item.status === 'MATCH'),
     files: Object.freeze(files)
   });
 }
@@ -152,6 +171,20 @@ function rebuildDistribution(root) {
   }
 }
 
+function buildJourney(modules) {
+  const byId = new Map(modules.map(module => [module.id, module]));
+  return Object.freeze(JOURNEY.map(step => {
+    const missingModules = step.requires.filter(id => !byId.has(id) || byId.get(id).status !== 'REGISTERED');
+    return Object.freeze({
+      id: step.id,
+      name: step.name,
+      status: missingModules.length ? 'BLOCKED_MISSING_MODULES' : 'NOT_RUN',
+      missingModules: Object.freeze(missingModules),
+      acceptance: 'NOT_RUN'
+    });
+  }));
+}
+
 function createReport(root = ROOT) {
   const identity = parseIdentity(fs.readFileSync(path.join(root, 'IDENTITY.txt'), 'utf8'));
   const assembler = fs.readFileSync(path.join(root, 'tools/assemble-v6-s1.py'), 'utf8');
@@ -161,6 +194,7 @@ function createReport(root = ROOT) {
   const sourcePacks = inspectSourcePacks(root, entries);
   const assemblerParity = rebuildDistribution(root);
   const m20 = inspectM20(root);
+  const journey = buildJourney(modules);
   const blockers = [];
   for (const module of modules) {
     if (module.status !== 'REGISTERED') blockers.push(module.id + ': ' + module.status);
@@ -170,13 +204,14 @@ function createReport(root = ROOT) {
   if (m20.status !== 'AVAILABLE') blockers.push('M20 public API is unavailable or incomplete.');
   const ready = blockers.length === 0;
   return Object.freeze({
-    scope: 'V7-7 integration preflight only',
+    scope: 'V7-7 static integration preflight and E2E readiness map',
     status: ready ? 'READY_FOR_E2E_NOT_ACCEPTANCE' : 'BLOCKED',
     acceptanceStatus: 'NOT_RUN',
     modules,
     m20,
     sourcePacks,
     assemblerParity,
+    journey,
     blockers: Object.freeze(blockers),
     safety: Object.freeze({
       noNose: 'REVIEW_REQUIRED',
@@ -192,12 +227,14 @@ function createReport(root = ROOT) {
 module.exports = Object.freeze({
   ROOT,
   MODULES,
+  JOURNEY,
   parseIdentity,
   parseAssemblerOrder,
   inspectSourcePacks,
   inspectModules,
   inspectM20,
   rebuildDistribution,
+  buildJourney,
   createReport
 });
 
