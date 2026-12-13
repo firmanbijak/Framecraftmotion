@@ -4067,7 +4067,7 @@ function mountStyleStudioPersistenceQA(run) {
 })(globalThis, function (root) {
   'use strict';
 
-  const VERSION = '1.28.0';
+  const VERSION = '1.29.0';
   const functionToString = Function.prototype.toString;
   const nativeObjectConstructorSource = /^function Object\(\)\s*\{\s*\[native code\]\s*\}$/;
   const MAX_POSES = 4;
@@ -5121,10 +5121,13 @@ function mountStyleStudioPersistenceQA(run) {
       const subscribe = readOwnDataField(studioPanel, 'subscribe');
       if (typeof subscribe !== 'function') return;
       try {
-        const stop = Reflect.apply(subscribe, studioPanel, [function () {
+        const onSessionChange = function () {
+          // Ignore notifications from a panel that has already been replaced.
+          if (observedStudioPanel !== studioPanel) return;
           controller.clearCandidate();
           statusNode.textContent = 'State M21 berubah; snapshot M22 sebelumnya dibersihkan. Ambil ulang candidate terbaru jika masih valid.';
-        }]);
+        };
+        const stop = Reflect.apply(subscribe, studioPanel, [onSessionChange]);
         if (typeof stop === 'function') unsubscribeStudio = stop;
       } catch (_) {
         controller.clearCandidate();

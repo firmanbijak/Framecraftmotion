@@ -262,3 +262,10 @@ M21 exposes a read-only `subscribe(listener)` session API and the mounted panel 
 M22 observes the mounted M21 panel through own data-property descriptors. Any M21 state transition immediately clears M22's previously imported candidate and candidate-derived metadata. The user must explicitly import the current candidate again. Replacing/destroying the observed M21 panel detaches the previous subscription, and destroying M22 unsubscribes from M21. If subscription setup fails, M22 clears its candidate fail-closed.
 
 This closes the stale-display/session-transition gap only; it does not establish ownership, licensing, use authority, or rig compatibility. Candidate/session IDs remain unverified claims. Actual-rig rendering remains disabled; metadata tiles remain BLOCKED; NO NOSE remains `REVIEW_REQUIRED`; paid/provider/backend/payment, upload, and persistent writes remain OFF.
+
+
+## M22 ignores delayed notifications from replaced M21 panels (M22 v1.29.0)
+
+The M22 session-change callback captures the M21 panel instance it subscribed to and checks that it is still the currently observed panel before invalidating candidate state. If a panel is replaced, M22 unsubscribes from the previous panel and ignores any delayed callback that was already queued by that old panel. The current panel's candidate remains intact.
+
+This protects the panel handoff lifecycle from stale notifications; it does not grant identity, ownership, licensing, or use authority. Actual-rig rendering remains disabled, metadata tiles remain BLOCKED, NO NOSE remains `REVIEW_REQUIRED`, and paid/provider/backend/payment remain OFF.

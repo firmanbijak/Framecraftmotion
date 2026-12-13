@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v78)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v79)."""
 import argparse
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
+# v79: ignore late M21 notifications after its panel has been replaced in M22.
 # v78: subscribe M22 to M21 session transitions and clear stale candidate snapshots immediately.
 # v77: add M21 in-memory immutable candidate handoff to M22; keep identity unverified and rendering blocked.
 # v76: accept one bounded slash-version M20 compatibility token as UNVERIFIED-only metadata.
@@ -142,7 +143,7 @@ ORDER = (
     # SS1 foundation: append declarations in dependency order before closing script.
     ("js/project-model.js", 9209),
     ("js/storage.js", 12095),
-    ("js/character-preview.js", 52134),
+    ("js/character-preview.js", 52321),
     ("src/index.html", 130),
 )
 

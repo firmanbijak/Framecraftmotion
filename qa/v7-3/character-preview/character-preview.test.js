@@ -1010,6 +1010,38 @@ test('M22 panel gates metadata planning on use authority, limits cancellation to
     importButton.click();
     assert.equal(panel.controller.getState().identity.identityTrust, 'UNVERIFIED');
     assert.equal(planButton.disabled, false);
+
+    // A notification already queued by the previous M21 panel must not clear
+    // the candidate imported from its replacement panel.
+    const previousPanelNotification = studioListeners[0];
+    assert.equal(typeof previousPanelNotification, 'function');
+    Object.defineProperty(globalThis, 'FramecraftCharacterStudioPanel', {
+      configurable: true,
+      writable: true,
+      value: Object.freeze({
+        getPreviewCandidate: function () {
+          return Object.freeze({
+            candidateId: 'replacement-candidate',
+            sessionId: 'replacement-session',
+            assetJSON: JSON.stringify(asset({ name: 'Replacement M21 candidate' }))
+          });
+        },
+        subscribe: function (listener) {
+          studioListeners.push(listener);
+          listener(Object.freeze({ status: 'CANDIDATE_READY', candidateCurrent: true }));
+          return function () {
+            studioListeners = studioListeners.filter(function (item) { return item !== listener; });
+          };
+        }
+      })
+    });
+    importButton.click();
+    assert.equal(studioListeners.length, 1);
+    assert.equal(panel.controller.getState().identity.candidateId, 'replacement-candidate');
+    previousPanelNotification(Object.freeze({ status: 'DISPOSED', candidateCurrent: false }));
+    assert.equal(panel.controller.getState().identity.candidateId, 'replacement-candidate');
+    assert.equal(planButton.disabled, false);
+
     planButton.click();
     assert.equal(cancelButton.disabled, false);
     assert.equal(renderButton.disabled, true);
