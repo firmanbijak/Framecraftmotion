@@ -1091,11 +1091,38 @@ test('mount remains idempotent when the Library module is evaluated twice', () =
 // M23 v16 — duplicate-mount detection must fail closed without invoking host accessors.
 test('mount fails closed when the document has no ID lookup method', () => {
   let created = 0;
-  const navSummary = { children: [], append(...nodes) { this.children.push(...nodes); } };
+  const navSummary = {
+    children: [],
+    append(...nodes) { this.children.push(...nodes); },
+    removeChild(node) {
+      const index = this.children.indexOf(node);
+      if (index < 0) throw new Error('node is not attached to this container');
+      this.children.splice(index, 1);
+      return node;
+    }
+  };
   const document = {
     readyState: 'complete',
-    head: { children: [], append(...nodes) { this.children.push(...nodes); } },
-    body: { children: [], append(...nodes) { this.children.push(...nodes); } },
+    head: {
+      children: [],
+      append(...nodes) { this.children.push(...nodes); },
+      removeChild(node) {
+        const index = this.children.indexOf(node);
+        if (index < 0) throw new Error('node is not attached to this container');
+        this.children.splice(index, 1);
+        return node;
+      }
+    },
+    body: {
+      children: [],
+      append(...nodes) { this.children.push(...nodes); },
+      removeChild(node) {
+        const index = this.children.indexOf(node);
+        if (index < 0) throw new Error('node is not attached to this container');
+        this.children.splice(index, 1);
+        return node;
+      }
+    },
     createElement() { created++; return {}; },
     querySelector(selector) { return selector === '.nav-summary' ? navSummary : null; }
   };
