@@ -4,6 +4,18 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const { spawnSync } = require('node:child_process');
+const nativeUtilTypes = require('node:util').types;
+const nativeIsProxy = nativeUtilTypes.isProxy;
+const nativeGetOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
+const nativeGetPrototypeOf = Object.getPrototypeOf;
+const nativeReflectOwnKeys = Reflect.ownKeys;
+const nativeReflectApply = Reflect.apply;
+const nativeObjectCreate = Object.create;
+const nativeObjectPrototype = Object.prototype;
+const nativeJson = JSON;
+const nativeJsonStringify = JSON.stringify;
+const nativeBuffer = Buffer;
+const nativeBufferByteLength = Buffer.byteLength;
 
 const ROOT = path.resolve(__dirname, '../..');
 const MODULES = Object.freeze([
@@ -548,27 +560,94 @@ function createM20ProbeAsset() {
   };
 }
 
+function isProxyWithoutTrap(value) {
+  try {
+    return nativeReflectApply(nativeIsProxy, nativeUtilTypes, [value]);
+  } catch {
+    return true;
+  }
+}
+
+function isPlainDataObject(value) {
+  if (value === null || typeof value !== 'object' || isProxyWithoutTrap(value)) return false;
+  try {
+    const prototype = nativeReflectApply(nativeGetPrototypeOf, null, [value]);
+    return prototype === nativeObjectPrototype || prototype === null;
+  } catch {
+    return false;
+  }
+}
+
+function ownEnumerableDataValue(target, key) {
+  if (
+    target === null ||
+    (typeof target !== 'object' && typeof target !== 'function') ||
+    isProxyWithoutTrap(target)
+  ) return { ok: false, value: undefined };
+
+  try {
+    const descriptor = nativeReflectApply(nativeGetOwnPropertyDescriptor, null, [target, key]);
+    if (!descriptor) return { ok: false, value: undefined };
+    const valueDescriptor = nativeReflectApply(nativeGetOwnPropertyDescriptor, null, [descriptor, 'value']);
+    const enumerableDescriptor = nativeReflectApply(nativeGetOwnPropertyDescriptor, null, [descriptor, 'enumerable']);
+    if (!valueDescriptor || !enumerableDescriptor || enumerableDescriptor.value !== true) {
+      return { ok: false, value: undefined };
+    }
+    return { ok: true, value: valueDescriptor.value };
+  } catch {
+    return { ok: false, value: undefined };
+  }
+}
+
+function strictOwnDataRecord(value, expectedKeys) {
+  if (!isPlainDataObject(value)) return null;
+  let keys;
+  try {
+    keys = nativeReflectApply(nativeReflectOwnKeys, null, [value]);
+  } catch {
+    return null;
+  }
+  if (
+    keys.length !== expectedKeys.length ||
+    keys.some(key => typeof key !== 'string' || !expectedKeys.includes(key))
+  ) return null;
+
+  const record = nativeReflectApply(nativeObjectCreate, null, [null]);
+  for (const key of expectedKeys) {
+    const property = ownEnumerableDataValue(value, key);
+    if (!property.ok) return null;
+    record[key] = property.value;
+  }
+  return record;
+}
+
+function boundedM20Text(value) {
+  if (typeof value !== 'string') return null;
+  try {
+    return nativeReflectApply(nativeBufferByteLength, nativeBuffer, [value, 'utf8']) <= 512
+      ? value
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 function inspectM20(root) {
   const file = path.join(root, 'js/character-model.js');
   if (!fs.existsSync(file)) return Object.freeze({ status: 'MISSING' });
+
   let model;
   try {
     model = require(file);
-  } catch (error) {
-    return Object.freeze({ status: 'LOAD_ERROR', reason: String(error.message || error).slice(0, 220) });
+  } catch {
+    return Object.freeze({ status: 'LOAD_ERROR', reason: 'M20 module could not be loaded.' });
   }
-  const required = [
-    'parse', 'validate', 'serialize', 'authorize',
-    'createProjectReference', 'normalizeProjectContract',
-    'validateProjectContract', 'resolveProjectReference', 'noNoseStatus'
-  ];
-  const missing = required.filter(name => typeof model[name] !== 'function');
-  if (missing.length) {
+  if (!isPlainDataObject(model)) {
     return Object.freeze({
-      status: 'API_INCOMPLETE',
-      missing,
-      compatibility: model.compatibility,
-      limitsStatus: model.limitsStatus,
+      status: 'UNSAFE_EXPORT',
+      missing: Object.freeze([]),
+      compatibility: null,
+      limitsStatus: null,
       noNoseStatus: 'UNAVAILABLE',
       noNoseReason: null,
       noNoseStatusOk: false,
@@ -576,16 +655,58 @@ function inspectM20(root) {
     });
   }
 
+  const required = [
+    'parse', 'validate', 'serialize', 'authorize',
+    'createProjectReference', 'normalizeProjectContract',
+    'validateProjectContract', 'resolveProjectReference', 'noNoseStatus'
+  ];
+  const methods = nativeReflectApply(nativeObjectCreate, null, [null]);
+  const missing = [];
+  for (const name of required) {
+    const property = ownEnumerableDataValue(model, name);
+    if (!property.ok || typeof property.value !== 'function' || isProxyWithoutTrap(property.value)) {
+      missing.push(name);
+    } else {
+      methods[name] = property.value;
+    }
+  }
+
+  const compatibilityProperty = ownEnumerableDataValue(model, 'compatibility');
+  const limitsProperty = ownEnumerableDataValue(model, 'limitsStatus');
+  const compatibility = compatibilityProperty.ok && typeof compatibilityProperty.value === 'string'
+    ? compatibilityProperty.value
+    : null;
+  const limitsStatus = limitsProperty.ok && typeof limitsProperty.value === 'string'
+    ? limitsProperty.value
+    : null;
+
+  if (missing.length) {
+    return Object.freeze({
+      status: 'API_INCOMPLETE',
+      missing,
+      compatibility,
+      limitsStatus,
+      noNoseStatus: 'UNAVAILABLE',
+      noNoseReason: null,
+      noNoseStatusOk: false,
+      authorityStatus: 'UNVERIFIED'
+    });
+  }
+
+  let probeRaw;
   let candidate;
   try {
-    candidate = model.validate(JSON.stringify(createM20ProbeAsset()));
-  } catch (error) {
+    probeRaw = nativeReflectApply(nativeJsonStringify, nativeJson, [createM20ProbeAsset()]);
+    if (typeof probeRaw !== 'string') throw new Error('probe serialization unavailable');
+    candidate = nativeReflectApply(methods.validate, model, [probeRaw]);
+    if (!isPlainDataObject(candidate)) throw new Error('probe candidate is not plain data');
+  } catch {
     return Object.freeze({
       status: 'PROBE_FAILED',
       missing: [],
-      reason: String(error.message || error).slice(0, 220),
-      compatibility: model.compatibility,
-      limitsStatus: model.limitsStatus,
+      reason: 'M20 validation probe failed or returned a non-plain object.',
+      compatibility,
+      limitsStatus,
       noNoseStatus: 'UNAVAILABLE',
       noNoseReason: null,
       noNoseStatusOk: false,
@@ -596,31 +717,59 @@ function inspectM20(root) {
   let noNoseStatus = 'UNAVAILABLE';
   let noNoseReason = null;
   try {
-    const result = model.noNoseStatus(candidate);
-    if (result && typeof result.status === 'string') noNoseStatus = result.status;
-    if (result && typeof result.reason === 'string') noNoseReason = result.reason.slice(0, 220);
-  } catch (error) {
-    noNoseReason = String(error.message || error).slice(0, 220);
+    const result = nativeReflectApply(methods.noNoseStatus, model, [candidate]);
+    const record = strictOwnDataRecord(result, ['status', 'reason']);
+    const reason = record ? boundedM20Text(record.reason) : null;
+    if (
+      record &&
+      typeof record.status === 'string' &&
+      reason !== null &&
+      reason.length > 0
+    ) {
+      noNoseStatus = record.status;
+      noNoseReason = reason;
+    }
+  } catch {
+    noNoseStatus = 'UNAVAILABLE';
+    noNoseReason = null;
   }
 
-  let authorityStatus = 'UNVERIFIED';
-  try {
-    const decisions = ['read', 'use', 'modify', 'revise', 'delete']
-      .map(action => model.authorize(candidate, action));
-    authorityStatus = decisions.every(result =>
-      result && result.allowed === false && result.status === 'authority-unavailable'
-    ) ? 'DENIED' : decisions.some(result => result && result.allowed === true)
-      ? 'UNEXPECTED_ALLOW'
-      : 'UNVERIFIED';
-  } catch {
-    authorityStatus = 'UNVERIFIED';
+  let everyAuthorityDecisionDenied = true;
+  let unexpectedAllow = false;
+  for (const action of ['read', 'use', 'modify', 'revise', 'delete']) {
+    try {
+      const result = nativeReflectApply(methods.authorize, model, [candidate, action]);
+      const record = strictOwnDataRecord(result, ['allowed', 'status', 'reason']);
+      const reason = record ? boundedM20Text(record.reason) : null;
+      if (
+        !record ||
+        typeof record.allowed !== 'boolean' ||
+        typeof record.status !== 'string' ||
+        reason === null ||
+        reason.length === 0
+      ) {
+        everyAuthorityDecisionDenied = false;
+        continue;
+      }
+      if (record.allowed === true) unexpectedAllow = true;
+      if (record.allowed !== false || record.status !== 'authority-unavailable') {
+        everyAuthorityDecisionDenied = false;
+      }
+    } catch {
+      everyAuthorityDecisionDenied = false;
+    }
   }
+  const authorityStatus = unexpectedAllow
+    ? 'UNEXPECTED_ALLOW'
+    : everyAuthorityDecisionDenied
+      ? 'DENIED'
+      : 'UNVERIFIED';
 
   return Object.freeze({
     status: 'AVAILABLE',
     missing: [],
-    compatibility: model.compatibility,
-    limitsStatus: model.limitsStatus,
+    compatibility,
+    limitsStatus,
     noNoseStatus,
     noNoseReason,
     noNoseStatusOk: noNoseStatus === 'REVIEW_REQUIRED' &&
@@ -628,7 +777,6 @@ function inspectM20(root) {
     authorityStatus
   });
 }
-
 function rebuildDistribution(root) {
   const temporaryDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'framecraft-v7-7-'));
   const output = path.join(temporaryDirectory, 'dist.index.html');

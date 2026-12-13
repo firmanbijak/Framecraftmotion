@@ -58,3 +58,9 @@ A green preflight run proves only that the exact-head harness, merged M20–M22 
 ## Remaining product work
 
 Full V7-7 requires the actual M20–M25 merged handoffs, Scans' dependency/classic-script order map, minimum justified integration on the merged baseline, official distribution reconciliation, the complete E2E journey, relevant V6/Style Studio regression, supported native-origin persistence checks, independent security review, and source/assembler/IDENTITY/distribution reconciliation. Missing or unsupported capabilities remain BLOCKED/NOT RUN.
+
+## M20 probe response hardening
+
+The live in-memory M20 probe now reads the module API only through own enumerable data descriptors. Accessor-backed methods are reported as incomplete without invoking their getters; Proxy exports are rejected using Node's non-trapping Proxy predicate before reflection. The probe candidate must be plain data, and NO NOSE / authorization results must be exact plain-data records with the expected own keys, data descriptors, bounded UTF-8 reasons (512 bytes), and deny-only values. Accessor-backed or Proxy result records remain unavailable / unverified and cannot promote the preflight to ready.
+
+This is a fail-closed API-boundary check for the checked-in M20 baseline, not a sandbox for arbitrary module initialization. It does not change M20, grant authority, execute rendering, or change the NO NOSE state.

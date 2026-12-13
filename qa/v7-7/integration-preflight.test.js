@@ -561,3 +561,96 @@ test('workflow inspector ignores action-shaped text inside YAML block scalars', 
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+
+test('M20 API accessor properties are rejected without invoking their getters', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'framecraft-v7-7-m20-api-accessor-'));
+  const marker = '__framecraft_v77_m20_api_getter_called__';
+  try {
+    delete globalThis[marker];
+    fs.mkdirSync(path.join(root, 'js'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'js/character-model.js'), [
+      'const model = {',
+      '  parse() {},',
+      '  get validate() { globalThis.' + marker + ' = true; return function () {}; },',
+      '  serialize() {}, authorize() {}, createProjectReference() {},',
+      '  normalizeProjectContract() {}, validateProjectContract() {},',
+      '  resolveProjectReference() {}, noNoseStatus() {},',
+      '  compatibility: "unavailable", limitsStatus: "PROPOSED_NOT_RATIFIED"',
+      '};',
+      'module.exports = model;'
+    ].join('\\n'));
+    const result = preflight.inspectM20(root);
+    assert.equal(result.status, 'API_INCOMPLETE');
+    assert.ok(result.missing.includes('validate'));
+    assert.equal(globalThis[marker], undefined);
+  } finally {
+    delete globalThis[marker];
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('M20 NO NOSE and authority response accessors are rejected without getter execution', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'framecraft-v7-7-m20-result-accessor-'));
+  const marker = '__framecraft_v77_m20_result_getter_called__';
+  try {
+    delete globalThis[marker];
+    fs.mkdirSync(path.join(root, 'js'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'js/character-model.js'), [
+      'function validate() { return {}; }',
+      'function noNoseStatus() { return {',
+      '  get status() { globalThis.' + marker + ' = true; return "REVIEW_REQUIRED"; },',
+      '  reason: "visual review pending"',
+      '}; }',
+      'function authorize() { return {',
+      '  get allowed() { globalThis.' + marker + ' = true; return false; },',
+      '  status: "authority-unavailable", reason: "authority withheld"',
+      '}; }',
+      'module.exports = Object.freeze({',
+      '  parse() {}, validate, serialize() {}, authorize, createProjectReference() {},',
+      '  normalizeProjectContract() {}, validateProjectContract() {}, resolveProjectReference() {},',
+      '  noNoseStatus, compatibility: "unavailable", limitsStatus: "PROPOSED_NOT_RATIFIED"',
+      '});'
+    ].join('\\n'));
+    const result = preflight.inspectM20(root);
+    assert.equal(result.status, 'AVAILABLE');
+    assert.equal(result.noNoseStatus, 'UNAVAILABLE');
+    assert.equal(result.noNoseStatusOk, false);
+    assert.equal(result.authorityStatus, 'UNVERIFIED');
+    assert.equal(globalThis[marker], undefined);
+  } finally {
+    delete globalThis[marker];
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('M20 proxy exports and proxy response records fail closed without invoking proxy traps', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'framecraft-v7-7-m20-proxy-'));
+  const marker = '__framecraft_v77_m20_proxy_trap_called__';
+  try {
+    delete globalThis[marker];
+    fs.mkdirSync(path.join(root, 'js'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'js/character-model.js'), [
+      'const target = {',
+      '  parse() {}, validate() { return {}; }, serialize() {}, authorize() {},',
+      '  createProjectReference() {}, normalizeProjectContract() {},',
+      '  validateProjectContract() {}, resolveProjectReference() {},',
+      '  noNoseStatus() { return new Proxy({ status: "REVIEW_REQUIRED", reason: "pending" }, {',
+      '    getOwnPropertyDescriptor(target, key) { globalThis.' + marker + ' = true; return Reflect.getOwnPropertyDescriptor(target, key); }',
+      '  }); },',
+      '  compatibility: "unavailable", limitsStatus: "PROPOSED_NOT_RATIFIED"',
+      '};',
+      'module.exports = new Proxy(target, {',
+      '  getOwnPropertyDescriptor(target, key) { globalThis.' + marker + ' = true; return Reflect.getOwnPropertyDescriptor(target, key); }',
+      '});'
+    ].join('\\n'));
+    const result = preflight.inspectM20(root);
+    assert.equal(result.status, 'UNSAFE_EXPORT');
+    assert.equal(result.noNoseStatus, 'UNAVAILABLE');
+    assert.equal(result.authorityStatus, 'UNVERIFIED');
+    assert.equal(globalThis[marker], undefined);
+  } finally {
+    delete globalThis[marker];
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
