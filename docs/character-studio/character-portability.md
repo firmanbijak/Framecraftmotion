@@ -1,6 +1,6 @@
 # V7-6 M25 Character Portability — bounded implementation slice
 
-Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v52 platform-branded Web Crypto provider).
+Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v53 pins reflection, validation and collection operations).
 
 ## Baseline and implementation
 
@@ -412,3 +412,12 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - M25 invokes the captured Crypto.prototype.subtle getter and SubtleCrypto.prototype.digest method directly with the platform receivers. It no longer reads a caller-controlled crypto.subtle getter or accepts an arbitrary inherited JavaScript digest implementation.
 - Regression coverage verifies own global-crypto and subtle accessors are not invoked, and a pre-initialization fake inherited digest provider cannot produce an integrity-verified zero digest.
 - This hardens only the package-inspection integrity provider boundary. It grants no owner/license authority and enables no export, import commit, dependency resolution, persistence or lifecycle writes. NO NOSE remains REVIEW_REQUIRED; writes remain false.
+
+
+## M25 v53 pinned object reflection and collection handling
+
+- M25 snapshots native `Object.getOwnPropertyDescriptor`, `Object.getPrototypeOf`, `Object.hasOwn` and `Object.freeze`, together with `Array.isArray`, `Number.isSafeInteger`, `ArrayBuffer.isView`, and `Symbol.toStringTag` at module initialization.
+- Runtime M25 checks, including inherited platform-crypto global resolution and the captured `Crypto.prototype.subtle` descriptor, use those pinned references rather than mutable global objects. Descriptor/prototype failures remain unavailable and fail closed.
+- Exact-key comparison, NO NOSE/authorization report shape checks, bounded diagnostic assembly, blocker copying, and prototype-cycle detection now use bounded indexed loops/string accumulation instead of mutable `Array.prototype` or `Set` methods.
+- Regression coverage poisons the captured global objects after initialization and replaces `Array.prototype.some/includes/slice/map/push/join`. A same-count package envelope with a missing required key is still rejected; a valid package remains integrity-verified, authority-blocked and no-write.
+- This remains an inspection/integrity hardening slice only. It does not establish trusted owner/license authority, M21–M24 handoffs, M03 atomic staging/rollback, export/import commit, dependency resolution, persistence or lifecycle writes. NO NOSE remains `REVIEW_REQUIRED`; paid/provider/backend/payment remain OFF.

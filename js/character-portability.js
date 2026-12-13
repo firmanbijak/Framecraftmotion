@@ -3,8 +3,8 @@
   // is not a trusted dependency provider and must not execute during module loading.
   let dna = null;
   try {
-    const descriptor = Object.getOwnPropertyDescriptor(root, 'FramecraftCharacterDNA');
-    if (descriptor && Object.hasOwn(descriptor, 'value')) dna = descriptor.value;
+    const descriptor = ownDescriptor(root, 'FramecraftCharacterDNA');
+    if (descriptor && hasOwn(descriptor, 'value')) dna = descriptor.value;
   } catch (_) {
     // Treat a hostile global descriptor trap as an unavailable M20 contract.
   }
@@ -13,7 +13,7 @@
   // Publish without invoking a pre-existing host setter. A non-configurable,
   // non-writable or accessor slot is left untouched; CommonJS export still works.
   try {
-    const existing = Object.getOwnPropertyDescriptor(root, 'FramecraftCharacterPortability');
+    const existing = ownDescriptor(root, 'FramecraftCharacterPortability');
     if (!existing || existing.configurable) {
       Object.defineProperty(root, 'FramecraftCharacterPortability', {
         configurable: true,
@@ -21,7 +21,7 @@
         writable: true,
         value: api
       });
-    } else if (Object.hasOwn(existing, 'value') && existing.writable) {
+    } else if (hasOwn(existing, 'value') && existing.writable) {
       Object.defineProperty(root, 'FramecraftCharacterPortability', { value: api });
     }
   } catch (_) {
@@ -29,6 +29,21 @@
   }
 })(globalThis, function (root, dna) {
   'use strict';
+  // M25 v53: pin object reflection/type checks and remove mutable array dispatch.
+  const OBJECT_OBJECT = Object;
+  const OBJECT_GET_OWN_PROPERTY_DESCRIPTOR = OBJECT_OBJECT.getOwnPropertyDescriptor;
+  const OBJECT_GET_PROTOTYPE_OF = OBJECT_OBJECT.getPrototypeOf;
+  const OBJECT_HAS_OWN = OBJECT_OBJECT.hasOwn;
+  const OBJECT_FREEZE = OBJECT_OBJECT.freeze;
+  const OBJECT_PROTOTYPE = OBJECT_OBJECT.prototype;
+  const ARRAY_OBJECT = Array;
+  const ARRAY_IS_ARRAY = ARRAY_OBJECT.isArray;
+  const NUMBER_OBJECT = Number;
+  const NUMBER_IS_SAFE_INTEGER = NUMBER_OBJECT.isSafeInteger;
+  const ARRAY_BUFFER_OBJECT = ArrayBuffer;
+  const ARRAY_BUFFER_IS_VIEW = ARRAY_BUFFER_OBJECT.isView;
+  const SYMBOL_OBJECT = Symbol;
+  const SYMBOL_TO_STRING_TAG = SYMBOL_OBJECT.toStringTag;
   const PACKAGE_FORMAT = 'framecraft.character-package';
   const PACKAGE_VERSION = 1;
   // Unicode format and default-ignorable properties cover invisible diagnostic controls.
@@ -54,7 +69,7 @@
   const JSON_PARSE = ownDataValue(JSON_OBJECT, 'parse');
   const JSON_STRINGIFY = ownDataValue(JSON_OBJECT, 'stringify');
   // Pin exact-key enumeration so a later Object.keys replacement cannot hide package fields.
-  const OBJECT_KEYS = ownDataValue(ownDataValue(root, 'Object'), 'keys');
+  const OBJECT_KEYS = ownDataValue(OBJECT_OBJECT, 'keys');
   // Pin invocation and digest decoding as well as the provider; mutable globals must not
   // be able to substitute a forged digest result after module initialization.
   const REFLECT_OBJECT = ownDataValue(root, 'Reflect');
@@ -63,9 +78,8 @@
   const UINT8_ARRAY = ownDataValue(root, 'Uint8Array');
   const ARRAY_BUFFER_BYTE_LENGTH_GETTER = (() => {
     try {
-      const arrayBuffer = ownDataValue(root, 'ArrayBuffer');
-      const prototype = ownDataValue(arrayBuffer, 'prototype');
-      const descriptor = Object.getOwnPropertyDescriptor(prototype, 'byteLength');
+      const prototype = ownDataValue(ARRAY_BUFFER_OBJECT, 'prototype');
+      const descriptor = ownDescriptor(prototype, 'byteLength');
       return descriptor && typeof descriptor.get === 'function' ? descriptor.get : null;
     } catch (_) {
       return null;
@@ -79,7 +93,7 @@
   const CRYPTO_PROTOTYPE = ownDataValue(CRYPTO_CONSTRUCTOR, 'prototype');
   const CRYPTO_SUBTLE_GETTER = (() => {
     try {
-      const descriptor = Object.getOwnPropertyDescriptor(CRYPTO_PROTOTYPE, 'subtle');
+      const descriptor = ownDescriptor(CRYPTO_PROTOTYPE, 'subtle');
       return descriptor && typeof descriptor.get === 'function' ? descriptor.get : null;
     } catch (_) {
       return null;
@@ -93,13 +107,13 @@
       const cryptoObject = globalCryptoObject();
       const subtle = cryptoObject && typeof CRYPTO_SUBTLE_GETTER === 'function'
         ? REFLECT_APPLY(CRYPTO_SUBTLE_GETTER, cryptoObject, []) : null;
-      return Object.freeze({
+      return freezeObject({
         subtle: subtle || null,
         digestMethod: subtle && typeof SUBTLE_DIGEST_METHOD === 'function'
           ? SUBTLE_DIGEST_METHOD : null
       });
     } catch (_) {
-      return Object.freeze({ subtle: null, digestMethod: null });
+      return freezeObject({ subtle: null, digestMethod: null });
     }
   })();
 
@@ -109,15 +123,45 @@
   // M20 numeric limits are PROPOSED_NOT_RATIFIED. They may tighten this local
   // defensive ceiling, but can never increase it until product policy is ratified.
   const DEFENSIVE_MAX_PACKAGE_BYTES = 262144;
-  const PACKAGE_MAX_BYTES = M20_AVAILABLE && Number.isSafeInteger(M20_RAW_BYTES) && M20_RAW_BYTES > 0
+  const PACKAGE_MAX_BYTES = M20_AVAILABLE && isSafeInteger(M20_RAW_BYTES) && M20_RAW_BYTES > 0
     ? Math.min(M20_RAW_BYTES, DEFENSIVE_MAX_PACKAGE_BYTES) : DEFENSIVE_MAX_PACKAGE_BYTES;
-  const BASELINE = Object.freeze({
+  const BASELINE = freezeObject({
     M20: M20_AVAILABLE ? 'present' : 'unavailable', M21: 'not-in-develop', M22: 'not-in-develop',
     M23: 'not-in-develop', M24: 'not-in-develop',
     M02: 'present-not-mutated', M03: 'present-character-transaction-unavailable',
     M09: 'present-not-used-for-binary-transfer', M10: 'present-not-mutated'
   });
   function fail(code, message) { const error = new Error(message); error.code = code; throw error; }
+  function ownDescriptor(value, key) {
+    if (typeof OBJECT_GET_OWN_PROPERTY_DESCRIPTOR !== 'function') return null;
+    return OBJECT_GET_OWN_PROPERTY_DESCRIPTOR(value, key);
+  }
+  function getPrototypeOf(value) {
+    if (typeof OBJECT_GET_PROTOTYPE_OF !== 'function') {
+      fail('OBJECT_INTRINSICS_UNAVAILABLE', 'Native object prototype inspection is unavailable.');
+    }
+    return OBJECT_GET_PROTOTYPE_OF(value);
+  }
+  function hasOwn(value, key) {
+    if (typeof OBJECT_HAS_OWN !== 'function') return false;
+    try { return OBJECT_HAS_OWN(value, key); }
+    catch (_) { return false; }
+  }
+  function isArray(value) {
+    return typeof ARRAY_IS_ARRAY === 'function' && ARRAY_IS_ARRAY(value);
+  }
+  function isSafeInteger(value) {
+    return typeof NUMBER_IS_SAFE_INTEGER === 'function' && NUMBER_IS_SAFE_INTEGER(value);
+  }
+  function isArrayBufferView(value) {
+    return typeof ARRAY_BUFFER_IS_VIEW === 'function' && ARRAY_BUFFER_IS_VIEW(value);
+  }
+  function freezeObject(value) {
+    if (typeof OBJECT_FREEZE !== 'function') {
+      fail('OBJECT_INTRINSICS_UNAVAILABLE', 'Native object freezing is unavailable.');
+    }
+    return OBJECT_FREEZE(value);
+  }
   function requireM20() {
     if (!M20_AVAILABLE) {
       fail('M20_UNAVAILABLE', 'Canonical M20 Character DNA contract is unavailable or malformed.');
@@ -130,7 +174,7 @@
       // TextEncoder replaces unpaired surrogates with U+FFFD (three bytes); supplementary code points use four.
       total += point <= 0x7f ? 1 : point <= 0x7ff ? 2 : point <= 0xffff ? 3 : 4;
       // Stop as soon as a defensive byte ceiling is crossed; do not scan an unbounded attacker-controlled tail.
-      if (Number.isSafeInteger(maxBytes) && total > maxBytes) return total;
+      if (isSafeInteger(maxBytes) && total > maxBytes) return total;
     }
     return total;
   }
@@ -140,10 +184,10 @@
       const Encoder = root.TextEncoder;
       if (typeof Encoder !== 'function') fail('UTF8_ENCODER_UNAVAILABLE', 'UTF-8 byte counting is unavailable.');
       const bytes = new Encoder().encode(value);
-      const typedArrayPrototype = Object.getPrototypeOf(Uint8Array.prototype);
-      const typeTagGetter = Object.getOwnPropertyDescriptor(typedArrayPrototype, Symbol.toStringTag).get;
-      const byteLengthGetter = Object.getOwnPropertyDescriptor(typedArrayPrototype, 'byteLength').get;
-      if (!ArrayBuffer.isView(bytes) || REFLECT_APPLY(typeTagGetter, bytes, []) !== 'Uint8Array' ||
+      const typedArrayPrototype = getPrototypeOf(Uint8Array.prototype);
+      const typeTagGetter = ownDescriptor(typedArrayPrototype, SYMBOL_TO_STRING_TAG).get;
+      const byteLengthGetter = ownDescriptor(typedArrayPrototype, 'byteLength').get;
+      if (!isArrayBufferView(bytes) || REFLECT_APPLY(typeTagGetter, bytes, []) !== 'Uint8Array' ||
           REFLECT_APPLY(byteLengthGetter, bytes, []) !== expectedByteLength) {
         fail('UTF8_ENCODER_UNAVAILABLE', 'UTF-8 encoder returned an invalid byte buffer.');
       }
@@ -203,8 +247,8 @@
   }
   function boundedText(value, maxBytes = 512) {
     if (typeof value !== 'string') return '';
-    const limit = Number.isSafeInteger(maxBytes) && maxBytes >= 0 ? maxBytes : 512;
-    const output = [];
+    const limit = isSafeInteger(maxBytes) && maxBytes >= 0 ? maxBytes : 512;
+    let output = '';
     let bytes = 0;
     let scannedBytes = 0;
     let pendingSpace = false;
@@ -222,14 +266,14 @@
       const separatorBytes = pendingSpace ? 1 : 0;
       if (bytes + separatorBytes + size > limit) break;
       if (pendingSpace) {
-        output.push(' ');
+        output += ' ';
         bytes += 1;
         pendingSpace = false;
       }
-      output.push(character);
+      output += character;
       bytes += size;
     }
-    return output.join('');
+    return output;
   }
   function hasVisibleDiagnosticContent(value, maxBytes = 512) {
     // Combining marks and variation selectors are preserved on readable text, but cannot
@@ -242,8 +286,8 @@
   function ownDataValue(value, key) {
     if (value === null || (typeof value !== 'object' && typeof value !== 'function')) return null;
     try {
-      const descriptor = Object.getOwnPropertyDescriptor(value, key);
-      return descriptor && Object.hasOwn(descriptor, 'value') ? descriptor.value : null;
+      const descriptor = ownDescriptor(value, key);
+      return descriptor && hasOwn(descriptor, 'value') ? descriptor.value : null;
     } catch (_) {
       return null;
     }
@@ -263,22 +307,26 @@
     // Reject an own accessor without invoking it; only the inherited global entry point
     // is called. Its result is subsequently checked by the captured Crypto prototype getter.
     try {
-      const ownDescriptor = Object.getOwnPropertyDescriptor(root, 'crypto');
-      if (ownDescriptor) {
-        return Object.hasOwn(ownDescriptor, 'value') ? ownDescriptor.value : null;
+      const globalDescriptor = ownDescriptor(root, 'crypto');
+      if (globalDescriptor) {
+        return hasOwn(globalDescriptor, 'value') ? globalDescriptor.value : null;
       }
-      let prototype = Object.getPrototypeOf(root);
-      const visited = new Set([root]);
+      let prototype = getPrototypeOf(root);
+      const visited = [root];
       for (let depth = 0; prototype && depth < 8; depth += 1) {
-        if (visited.has(prototype)) return null;
-        visited.add(prototype);
-        const descriptor = Object.getOwnPropertyDescriptor(prototype, 'crypto');
+        let seen = false;
+        for (let index = 0; index < visited.length; index += 1) {
+          if (visited[index] === prototype) { seen = true; break; }
+        }
+        if (seen) return null;
+        visited[visited.length] = prototype;
+        const descriptor = ownDescriptor(prototype, 'crypto');
         if (descriptor) {
-          if (Object.hasOwn(descriptor, 'value')) return descriptor.value;
+          if (hasOwn(descriptor, 'value')) return descriptor.value;
           if (typeof descriptor.get === 'function') return REFLECT_APPLY(descriptor.get, root, []);
           return null;
         }
-        prototype = Object.getPrototypeOf(prototype);
+        prototype = getPrototypeOf(prototype);
       }
     } catch (_) {
       // Uninspectable global descriptors or prototype chains make integrity unavailable.
@@ -286,16 +334,21 @@
     return null;
   }
   function isPlainObject(value) {
-    if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
-    const prototype = Object.getPrototypeOf(value);
-    return prototype === Object.prototype || prototype === null;
+    if (value === null || typeof value !== 'object' || isArray(value)) return false;
+    const prototype = getPrototypeOf(value);
+    return prototype === OBJECT_PROTOTYPE || prototype === null;
   }
   function exactKeys(value, expected, code, label) {
     if (!isPlainObject(value)) fail(code, label + ' must be a plain JSON object.');
     if (typeof OBJECT_KEYS !== 'function') fail(code, label + ' key enumeration is unavailable.');
     const keys = OBJECT_KEYS(value);
-    if (keys.length !== expected.length || keys.some((key, index) => key !== expected[index])) {
+    if (keys.length !== expected.length) {
       fail(code, label + ' has missing, extra, duplicated, or non-canonical fields.');
+    }
+    for (let index = 0; index < expected.length; index += 1) {
+      if (keys[index] !== expected[index]) {
+        fail(code, label + ' has missing, extra, duplicated, or non-canonical fields.');
+      }
     }
   }
   function packagePayload(assetJson, dependencies) {
@@ -311,7 +364,7 @@
     let value;
     try { value = parseJson(canonicalAsset); }
     catch (_) { fail('PACKAGE_ASSET_INVALID', 'M20 returned invalid canonical asset JSON.'); }
-    if (!isPlainObject(value) || stringifyJson(value) !== canonicalAsset || !Array.isArray(value.dependencies)) {
+    if (!isPlainObject(value) || stringifyJson(value) !== canonicalAsset || !isArray(value.dependencies)) {
       fail('PACKAGE_ASSET_INVALID', 'M20 returned malformed canonical asset JSON.');
     }
     return value;
@@ -323,12 +376,12 @@
     try {
       if (!isPlainObject(result)) fail('M20_NO_NOSE_INVALID', 'M20 NO NOSE result must be a plain object.');
       const keys = REFLECT_OWN_KEYS(result);
-      if (keys.length !== 2 || !keys.includes('status') || !keys.includes('reason')) {
+      if (keys.length !== 2) {
         fail('M20_NO_NOSE_INVALID', 'M20 NO NOSE result must contain exactly status and reason.');
       }
-      const status = Object.getOwnPropertyDescriptor(result, 'status');
-      const reason = Object.getOwnPropertyDescriptor(result, 'reason');
-      if (!status || !Object.hasOwn(status, 'value') || !reason || !Object.hasOwn(reason, 'value')) {
+      const status = ownDescriptor(result, 'status');
+      const reason = ownDescriptor(result, 'reason');
+      if (!status || !hasOwn(status, 'value') || !reason || !hasOwn(reason, 'value')) {
         fail('M20_NO_NOSE_INVALID', 'M20 NO NOSE result fields must be data properties.');
       }
       // Bound the scan, then require visible content after diagnostic controls are normalized.
@@ -343,7 +396,7 @@
     return 'REVIEW_REQUIRED';
   }
   function authorizationDecision(asset, action) {
-    const unavailable = Object.freeze({
+    const unavailable = freezeObject({
       allowed: false,
       decision: 'UNAVAILABLE',
       reason: 'M20 authorization report is unavailable or malformed.'
@@ -354,15 +407,15 @@
     try {
       if (!isPlainObject(result)) return unavailable;
       const keys = REFLECT_OWN_KEYS(result);
-      if (keys.length !== 3 || !keys.includes('allowed') || !keys.includes('status') || !keys.includes('reason')) {
+      if (keys.length !== 3) {
         return unavailable;
       }
-      const allowed = Object.getOwnPropertyDescriptor(result, 'allowed');
-      const status = Object.getOwnPropertyDescriptor(result, 'status');
-      const reason = Object.getOwnPropertyDescriptor(result, 'reason');
-      if (!allowed || !Object.hasOwn(allowed, 'value') ||
-          !status || !Object.hasOwn(status, 'value') ||
-          !reason || !Object.hasOwn(reason, 'value')) return unavailable;
+      const allowed = ownDescriptor(result, 'allowed');
+      const status = ownDescriptor(result, 'status');
+      const reason = ownDescriptor(result, 'reason');
+      if (!allowed || !hasOwn(allowed, 'value') ||
+          !status || !hasOwn(status, 'value') ||
+          !reason || !hasOwn(reason, 'value')) return unavailable;
       // Current M20 denies every action until trusted owner/catalog/entitlement authority exists.
       // A future allow or status change requires explicit contract integration; never infer it here.
       if (allowed.value !== false || status.value !== 'authority-unavailable' ||
@@ -370,20 +423,20 @@
           !hasVisibleDiagnosticContent(reason.value, 512)) return unavailable;
       const safeReason = boundedText(reason.value, 512);
       if (!safeReason) return unavailable;
-      return Object.freeze({ allowed: false, decision: 'DENIED', reason: safeReason });
+      return freezeObject({ allowed: false, decision: 'DENIED', reason: safeReason });
     } catch (_) {
       return unavailable;
     }
   }
   function assetSummary(asset, canonicalData) {
     if (!isPlainObject(canonicalData) || typeof canonicalData.id !== 'string' ||
-        !Number.isSafeInteger(canonicalData.assetVersion) || !Number.isSafeInteger(canonicalData.schemaVersion) ||
+        !isSafeInteger(canonicalData.assetVersion) || !isSafeInteger(canonicalData.schemaVersion) ||
         typeof canonicalData.sourceClass !== 'string' || typeof canonicalData.name !== 'string' ||
-        !Array.isArray(canonicalData.dependencies)) {
+        !isArray(canonicalData.dependencies)) {
       fail('PACKAGE_ASSET_INVALID', 'Canonical M20 asset summary is malformed.');
     }
     const visualStatus = noNoseReviewStatus(asset);
-    return Object.freeze({
+    return freezeObject({
       id: canonicalData.id, assetVersion: canonicalData.assetVersion, schemaVersion: canonicalData.schemaVersion,
       sourceClass: canonicalData.sourceClass, name: canonicalData.name,
       dependencyCount: canonicalData.dependencies.length, visualStatus
@@ -401,7 +454,7 @@
     if (envelope.format !== PACKAGE_FORMAT) fail('PACKAGE_FORMAT_UNSUPPORTED', 'Unsupported character package format.');
     if (envelope.packageVersion !== PACKAGE_VERSION) fail('PACKAGE_VERSION_UNSUPPORTED', 'Unsupported character package version.');
     if (typeof envelope.assetJson !== 'string') fail('PACKAGE_ASSET_INVALID', 'Package assetJson must contain canonical M20 JSON text.');
-    if (!Array.isArray(envelope.dependencies)) fail('PACKAGE_DEPENDENCIES_INVALID', 'Package dependency manifest must be an array.');
+    if (!isArray(envelope.dependencies)) fail('PACKAGE_DEPENDENCIES_INVALID', 'Package dependency manifest must be an array.');
     exactKeys(envelope.integrity, ['algorithm', 'digest'], 'PACKAGE_INTEGRITY_INVALID', 'Package integrity');
     if (envelope.integrity.algorithm !== 'SHA-256' || typeof envelope.integrity.digest !== 'string' ||
         !/^[a-f0-9]{64}$/.test(envelope.integrity.digest)) {
@@ -463,7 +516,7 @@
   }
   async function inspectPackage(raw) {
     const parsed = await inspectInternal(raw);
-    return Object.freeze({
+    return freezeObject({
       status: 'INSPECTED', format: PACKAGE_FORMAT, packageVersion: PACKAGE_VERSION,
       summary: parsed.summary, integrity: 'VERIFIED', ownerAuthority: 'NOT_VERIFIED',
       licenseAuthority: 'NOT_VERIFIED', dependencyResolution: 'NOT_RUN',
@@ -473,26 +526,30 @@
   function rejection(error) {
     const rawCode = ownDataValue(error, 'code');
     const rawMessage = ownDataValue(error, 'message');
-    return Object.freeze({
+    return freezeObject({
       status: 'REJECTED',
       code: typeof rawCode === 'string' && /^[A-Z0-9_]{1,64}$/.test(rawCode) ? rawCode : 'PACKAGE_INVALID',
       reason: boundedText(rawMessage, 512) || 'Package validation failed.',
       writesPerformed: false
     });
   }
-  function blocker(code, module, reason) { return Object.freeze({ code, module, reason }); }
-  function immutableBlockers(items) { return Object.freeze(items.slice()); }
+  function blocker(code, module, reason) { return freezeObject({ code, module, reason }); }
+  function immutableBlockers(items) {
+    const copy = [];
+    for (let index = 0; index < items.length; index += 1) copy[index] = items[index];
+    return freezeObject(copy);
+  }
   function importBlockers(authorization) {
     const blockers = [];
     if (!authorization.allowed) {
-      blockers.push(blocker('M20_AUTHORITY_UNAVAILABLE', 'M20', authorization.reason));
+      blockers[blockers.length] = blocker('M20_AUTHORITY_UNAVAILABLE', 'M20', authorization.reason);
     }
-    blockers.push(blocker('M23_LIBRARY_UNAVAILABLE', 'M23',
-      'The authoritative Character Library, owner scope and license-action policy are not present on this base.'));
-    blockers.push(blocker('M24_COMPATIBILITY_UNAVAILABLE', 'M24',
-      'The canonical project/scene/batch compatibility resolver is not present on this base.'));
-    blockers.push(blocker('M03_CHARACTER_TRANSACTION_UNAVAILABLE', 'M03',
-      'No verified Character Library staging and rollback transaction contract is available.'));
+    blockers[blockers.length] = blocker('M23_LIBRARY_UNAVAILABLE', 'M23',
+      'The authoritative Character Library, owner scope and license-action policy are not present on this base.');
+    blockers[blockers.length] = blocker('M24_COMPATIBILITY_UNAVAILABLE', 'M24',
+      'The canonical project/scene/batch compatibility resolver is not present on this base.');
+    blockers[blockers.length] = blocker('M03_CHARACTER_TRANSACTION_UNAVAILABLE', 'M03',
+      'No verified Character Library staging and rollback transaction contract is available.');
     return blockers;
   }
   async function preflightImport(raw) {
@@ -500,7 +557,7 @@
     try { parsed = await inspectInternal(raw); }
     catch (error) { return rejection(error); }
     const authorization = authorizationDecision(parsed.asset, 'modify');
-    return Object.freeze({
+    return freezeObject({
       status: 'BLOCKED', code: 'IMPORT_AUTHORITY_UNAVAILABLE', summary: parsed.summary,
       integrity: 'VERIFIED', authorization: authorization.decision, dependencyResolution: 'NOT_RUN',
       blockers: immutableBlockers(importBlockers(authorization)), writesPerformed: false
@@ -523,11 +580,11 @@
       const authorization = authorizationDecision(asset, 'read');
       const blockers = [];
       if (!authorization.allowed) {
-        blockers.push(blocker('M20_AUTHORITY_UNAVAILABLE', 'M20', authorization.reason));
+        blockers[blockers.length] = blocker('M20_AUTHORITY_UNAVAILABLE', 'M20', authorization.reason);
       }
-      blockers.push(blocker('M23_EXPORT_POLICY_UNAVAILABLE', 'M23',
-        'The Library export and license-distribution policy is not present on this base.'));
-      return Object.freeze({
+      blockers[blockers.length] = blocker('M23_EXPORT_POLICY_UNAVAILABLE', 'M23',
+        'The Library export and license-distribution policy is not present on this base.');
+      return freezeObject({
         status: 'BLOCKED', code: 'EXPORT_AUTHORITY_UNAVAILABLE',
         summary: assetSummary(asset, canonicalData), blockers: immutableBlockers(blockers), package: null, writesPerformed: false
       });
@@ -537,9 +594,14 @@
     }
   }
   function lifecycleBlocked(operation, codes) {
-    return Object.freeze({
+    const blockers = [];
+    for (let index = 0; index < codes.length; index += 1) {
+      const item = codes[index];
+      blockers[index] = blocker(item[0], item[1], item[2]);
+    }
+    return freezeObject({
       status: 'BLOCKED', code: 'LIFECYCLE_AUTHORITY_UNAVAILABLE', operation,
-      blockers: immutableBlockers(codes.map(item => blocker(item[0], item[1], item[2]))),
+      blockers: immutableBlockers(blockers),
       writesPerformed: false
     });
   }
@@ -575,7 +637,7 @@
       : 'M20 Character DNA contract is unavailable or malformed; no asset authority can be established.';
   }
   function commitImport() {
-    return Object.freeze({
+    return freezeObject({
       status: 'BLOCKED', code: 'IMPORT_COMMIT_UNAVAILABLE',
       reason: 'Import commit is disabled until trusted M20 owner/license authority, M23 Library policy, M24 compatibility and M03 atomic transaction contracts are available.',
       blockers: immutableBlockers([
@@ -591,14 +653,14 @@
     const limitsStatus = M20_AVAILABLE && M20_LIMITS_STATUS === 'PROPOSED_NOT_RATIFIED'
       ? 'PROPOSED_NOT_RATIFIED' : 'UNKNOWN';
     const m20AuthorityReason = m20AuthorityDiagnostic();
-    return Object.freeze({
+    return freezeObject({
       status: 'INSPECTION_ONLY', packageFormat: PACKAGE_FORMAT, packageVersion: PACKAGE_VERSION,
-      capabilities: Object.freeze({
+      capabilities: freezeObject({
         inspectPackage: M20_AVAILABLE, preflightImport: M20_AVAILABLE, exportPackage: false,
         commitImport: false, revise: false, duplicate: false, archive: false, restore: false
       }),
       integrations: BASELINE, limitsStatus,
-      blockers: Object.freeze([
+      blockers: freezeObject([
         blocker('M20_AUTHORITY_UNAVAILABLE', 'M20', m20AuthorityReason),
         blocker('M21_NOT_IN_BASE', 'M21', 'Character Studio revision workflow is not merged into develop.'),
         blocker('M22_NOT_IN_BASE', 'M22', 'Character preview workflow is not merged into develop.'),
@@ -608,7 +670,7 @@
       ])
     });
   }
-  return Object.freeze({
+  return freezeObject({
     packageFormat: PACKAGE_FORMAT, packageVersion: PACKAGE_VERSION, status,
     inspectPackage, preflightImport, exportPackage, commitImport, revise, duplicate, archive, restore
   });

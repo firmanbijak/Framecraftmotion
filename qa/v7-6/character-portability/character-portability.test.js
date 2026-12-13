@@ -1,4 +1,5 @@
 'use strict';
+// M25 QA v59: post-init reflection and collection intrinsic poisoning regressions.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createHash, webcrypto } = require('node:crypto');
@@ -1802,4 +1803,122 @@ test('rejects a pre-initialization inherited JavaScript digest provider before i
   assert.equal(result.status, 'REJECTED');
   assert.equal(result.code, 'INTEGRITY_UNAVAILABLE');
   assert.equal(result.writesPerformed, false);
+});
+
+
+test('pins Object reflection and validation intrinsics after module initialization', async () => {
+  const sandbox = vm.createContext({
+    module: { exports: {} },
+    TextEncoder: globalThis.TextEncoder,
+    Uint8Array: globalThis.Uint8Array,
+    ArrayBuffer: globalThis.ArrayBuffer,
+    crypto: globalThis.crypto,
+    Crypto: globalThis.Crypto,
+    SubtleCrypto: globalThis.SubtleCrypto,
+    FramecraftCharacterDNA: Object.freeze({
+      ...dna,
+      noNoseStatus: isolatedNoNoseStatus,
+      authorize: isolatedAuthorize
+    })
+  });
+  vm.runInContext(portabilitySource, sandbox, { filename: 'js/character-portability.js' });
+
+  const nativeObject = vm.runInContext('Object', sandbox);
+  const nativeArray = vm.runInContext('Array', sandbox);
+  const nativeNumber = vm.runInContext('Number', sandbox);
+  const nativeArrayBuffer = vm.runInContext('ArrayBuffer', sandbox);
+  const nativeSymbol = vm.runInContext('Symbol', sandbox);
+  const calls = {
+    objectDescriptor: 0, objectPrototype: 0, objectHasOwn: 0, objectFreeze: 0,
+    arrayIsArray: 0, numberIsSafeInteger: 0, arrayBufferIsView: 0, symbolToStringTag: 0
+  };
+  const poison = name => function () {
+    calls[name] += 1;
+    throw new Error('post-init intrinsic replacement must not be called: ' + name);
+  };
+
+  const forgedObject = Object.create(nativeObject);
+  Object.defineProperties(forgedObject, {
+    getOwnPropertyDescriptor: { configurable: true, value: poison('objectDescriptor') },
+    getPrototypeOf: { configurable: true, value: poison('objectPrototype') },
+    hasOwn: { configurable: true, value: poison('objectHasOwn') },
+    freeze: { configurable: true, value: poison('objectFreeze') }
+  });
+  const forgedArray = Object.create(nativeArray);
+  Object.defineProperty(forgedArray, 'isArray', { configurable: true, value: poison('arrayIsArray') });
+  const forgedNumber = Object.create(nativeNumber);
+  Object.defineProperty(forgedNumber, 'isSafeInteger', { configurable: true, value: poison('numberIsSafeInteger') });
+  const forgedArrayBuffer = Object.create(nativeArrayBuffer);
+  Object.defineProperty(forgedArrayBuffer, 'isView', { configurable: true, value: poison('arrayBufferIsView') });
+  const forgedSymbol = Object.create(nativeSymbol);
+  Object.defineProperty(forgedSymbol, 'toStringTag', {
+    configurable: true, get: poison('symbolToStringTag')
+  });
+
+  sandbox.Object = forgedObject;
+  sandbox.Array = forgedArray;
+  sandbox.Number = forgedNumber;
+  sandbox.ArrayBuffer = forgedArrayBuffer;
+  sandbox.Symbol = forgedSymbol;
+
+  const result = await sandbox.module.exports.preflightImport(validPackage());
+  assert.equal(result.status, 'BLOCKED');
+  assert.equal(result.integrity, 'VERIFIED');
+  assert.equal(result.writesPerformed, false);
+  assert.deepEqual(calls, {
+    objectDescriptor: 0, objectPrototype: 0, objectHasOwn: 0, objectFreeze: 0,
+    arrayIsArray: 0, numberIsSafeInteger: 0, arrayBufferIsView: 0, symbolToStringTag: 0
+  });
+});
+
+test('avoids mutable Array.prototype methods in schema, NO NOSE, authority and blocker checks', async () => {
+  const sandbox = vm.createContext({
+    module: { exports: {} },
+    TextEncoder: globalThis.TextEncoder,
+    Uint8Array: globalThis.Uint8Array,
+    ArrayBuffer: globalThis.ArrayBuffer,
+    crypto: globalThis.crypto,
+    Crypto: globalThis.Crypto,
+    SubtleCrypto: globalThis.SubtleCrypto,
+    FramecraftCharacterDNA: Object.freeze({
+      ...dna,
+      noNoseStatus: isolatedNoNoseStatus,
+      authorize: isolatedAuthorize
+    })
+  });
+  vm.runInContext(portabilitySource, sandbox, { filename: 'js/character-portability.js' });
+  const api = sandbox.module.exports;
+  const NativeArray = vm.runInContext('Array', sandbox);
+  const dispatch = { some: 0, includes: 0, slice: 0, map: 0, push: 0, join: 0 };
+
+  Object.defineProperties(NativeArray.prototype, {
+    some: { configurable: true, writable: true, value() { dispatch.some += 1; return false; } },
+    includes: { configurable: true, writable: true, value() { dispatch.includes += 1; return true; } }
+  });
+  const malformed = JSON.parse(validPackage());
+  delete malformed.dependencies;
+  malformed.unexpected = [];
+  const rejected = await api.inspectPackage(JSON.stringify(malformed));
+  assert.equal(rejected.status, 'REJECTED');
+  assert.equal(rejected.code, 'PACKAGE_FIELDS_INVALID');
+  assert.equal(dispatch.some, 0);
+  assert.equal(dispatch.includes, 0);
+
+  const throwing = name => function () {
+    dispatch[name] += 1;
+    throw new Error('mutable Array.prototype method must not be called: ' + name);
+  };
+  for (const name of ['some', 'includes', 'slice', 'map', 'push', 'join']) {
+    Object.defineProperty(NativeArray.prototype, name, {
+      configurable: true, writable: true, value: throwing(name)
+    });
+  }
+  const preflight = await api.preflightImport(validPackage());
+  const lifecycle = api.revise();
+  assert.equal(preflight.status, 'BLOCKED');
+  assert.equal(preflight.integrity, 'VERIFIED');
+  assert.equal(preflight.writesPerformed, false);
+  assert.equal(lifecycle.status, 'BLOCKED');
+  assert.equal(lifecycle.blockers.length, 3);
+  assert.deepEqual(dispatch, { some: 0, includes: 0, slice: 0, map: 0, push: 0, join: 0 });
 });
