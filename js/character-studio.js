@@ -9,8 +9,8 @@
   }
 })(globalThis, function(root) {
   'use strict';
-  // M21 v40: pin numeric, freeze/create and allowlist primitives against post-load substitution.
-  const intrinsicGetOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
+  // M21 v41: verify all captured descriptor, prototype, array, numeric, construction and Reflect primitives.
+  let intrinsicGetOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
   function ownDescriptor(target, key) {
     if (typeof intrinsicGetOwnPropertyDescriptor !== 'function') {
       throw new Error('Native Object.getOwnPropertyDescriptor is unavailable.');
@@ -20,18 +20,123 @@
   function descriptorHasValue(descriptor) {
     return !!descriptor && ownDescriptor(descriptor, 'value') !== undefined;
   }
-  const objectPrototypeDescriptor = ownDescriptor(Object, 'prototype');
-  const intrinsicObjectPrototype = descriptorHasValue(objectPrototypeDescriptor)
-    ? objectPrototypeDescriptor.value
-    : null;
-  const getPrototypeOfDescriptor = ownDescriptor(Object, 'getPrototypeOf');
-  const intrinsicGetPrototypeOf = descriptorHasValue(getPrototypeOfDescriptor)
-    ? getPrototypeOfDescriptor.value
-    : null;
-  const arrayIsArrayDescriptor = ownDescriptor(Array, 'isArray');
-  const intrinsicArrayIsArray = descriptorHasValue(arrayIsArrayDescriptor)
-    ? arrayIsArrayDescriptor.value
-    : null;
+
+  // Bind a native source reader before inspecting Proxy-controlled global descriptors.
+  let intrinsicFunctionSource = null;
+  try {
+    const functionPrototype = Function.prototype;
+    const toStringDescriptor = ownDescriptor(functionPrototype, 'toString');
+    const callDescriptor = ownDescriptor(functionPrototype, 'call');
+    const bindDescriptor = ownDescriptor(functionPrototype, 'bind');
+    if (descriptorHasValue(toStringDescriptor) &&
+        typeof toStringDescriptor.value === 'function' &&
+        descriptorHasValue(callDescriptor) &&
+        typeof callDescriptor.value === 'function' &&
+        descriptorHasValue(bindDescriptor) &&
+        typeof bindDescriptor.value === 'function') {
+      const toStringMethod = toStringDescriptor.value;
+      const boundCall = callDescriptor.value.bind(toStringMethod);
+      const sourceReader = function(candidate) { return boundCall(candidate); };
+      if (sourceReader(toStringMethod) === 'function toString() { [native code] }' &&
+          sourceReader(callDescriptor.value) === 'function call() { [native code] }' &&
+          sourceReader(bindDescriptor.value) === 'function bind() { [native code] }') {
+        intrinsicFunctionSource = sourceReader;
+      }
+    }
+  } catch (_) {
+    intrinsicFunctionSource = null;
+  }
+
+  function nativeFunctionMatches(candidate, expectedName, expectedLength) {
+    try {
+      if (!intrinsicFunctionSource || typeof candidate !== 'function') return false;
+      const nameDescriptor = ownDescriptor(candidate, 'name');
+      const lengthDescriptor = ownDescriptor(candidate, 'length');
+      if (!descriptorHasValue(nameDescriptor) || !descriptorHasValue(lengthDescriptor)) return false;
+      return nameDescriptor.value === expectedName &&
+        lengthDescriptor.value === expectedLength &&
+        intrinsicFunctionSource(candidate) === 'function ' + expectedName + '() { [native code] }';
+    } catch (_) {
+      return false;
+    }
+  }
+
+  // A replaced descriptor primitive cannot define M21's own-property trust boundary.
+  if (!nativeFunctionMatches(intrinsicGetOwnPropertyDescriptor, 'getOwnPropertyDescriptor', 2)) {
+    intrinsicGetOwnPropertyDescriptor = null;
+    intrinsicFunctionSource = null;
+  }
+
+  const objectConstructorTrusted = nativeFunctionMatches(Object, 'Object', 1);
+  const arrayConstructorTrusted = nativeFunctionMatches(Array, 'Array', 1);
+  let intrinsicObjectPrototype = null;
+  let intrinsicGetPrototypeOf = null;
+  let intrinsicArrayIsArray = null;
+  let intrinsicObjectFreeze = null;
+  let intrinsicObjectCreate = null;
+  let intrinsicNumberIsSafeInteger = null;
+  let intrinsicNumberIsInteger = null;
+  try {
+    if (objectConstructorTrusted) {
+      const objectPrototypeDescriptor = ownDescriptor(Object, 'prototype');
+      intrinsicObjectPrototype = descriptorHasValue(objectPrototypeDescriptor)
+        ? objectPrototypeDescriptor.value
+        : null;
+      const getPrototypeOfDescriptor = ownDescriptor(Object, 'getPrototypeOf');
+      if (getPrototypeOfDescriptor &&
+          descriptorHasValue(getPrototypeOfDescriptor) &&
+          nativeFunctionMatches(getPrototypeOfDescriptor.value, 'getPrototypeOf', 1)) {
+        intrinsicGetPrototypeOf = getPrototypeOfDescriptor.value;
+      }
+      const freezeDescriptor = ownDescriptor(Object, 'freeze');
+      if (freezeDescriptor &&
+          descriptorHasValue(freezeDescriptor) &&
+          nativeFunctionMatches(freezeDescriptor.value, 'freeze', 1)) {
+        intrinsicObjectFreeze = freezeDescriptor.value;
+      }
+      const createDescriptor = ownDescriptor(Object, 'create');
+      if (createDescriptor &&
+          descriptorHasValue(createDescriptor) &&
+          nativeFunctionMatches(createDescriptor.value, 'create', 2)) {
+        intrinsicObjectCreate = createDescriptor.value;
+      }
+    }
+    if (arrayConstructorTrusted) {
+      const arrayIsArrayDescriptor = ownDescriptor(Array, 'isArray');
+      if (arrayIsArrayDescriptor &&
+          descriptorHasValue(arrayIsArrayDescriptor) &&
+          nativeFunctionMatches(arrayIsArrayDescriptor.value, 'isArray', 1)) {
+        intrinsicArrayIsArray = arrayIsArrayDescriptor.value;
+      }
+    }
+    const numberGlobalDescriptor = ownDescriptor(root, 'Number');
+    const numberConstructor = numberGlobalDescriptor && descriptorHasValue(numberGlobalDescriptor)
+      ? numberGlobalDescriptor.value
+      : null;
+    if (nativeFunctionMatches(numberConstructor, 'Number', 1)) {
+      const safeIntegerDescriptor = ownDescriptor(numberConstructor, 'isSafeInteger');
+      if (safeIntegerDescriptor &&
+          descriptorHasValue(safeIntegerDescriptor) &&
+          nativeFunctionMatches(safeIntegerDescriptor.value, 'isSafeInteger', 1)) {
+        intrinsicNumberIsSafeInteger = safeIntegerDescriptor.value;
+      }
+      const integerDescriptor = ownDescriptor(numberConstructor, 'isInteger');
+      if (integerDescriptor &&
+          descriptorHasValue(integerDescriptor) &&
+          nativeFunctionMatches(integerDescriptor.value, 'isInteger', 1)) {
+        intrinsicNumberIsInteger = integerDescriptor.value;
+      }
+    }
+  } catch (_) {
+    intrinsicObjectPrototype = null;
+    intrinsicGetPrototypeOf = null;
+    intrinsicArrayIsArray = null;
+    intrinsicObjectFreeze = null;
+    intrinsicObjectCreate = null;
+    intrinsicNumberIsSafeInteger = null;
+    intrinsicNumberIsInteger = null;
+  }
+
   function prototypeOf(value) {
     if (typeof intrinsicGetPrototypeOf !== 'function') throw new Error('Native Object.getPrototypeOf is unavailable.');
     return intrinsicGetPrototypeOf(value);
@@ -40,31 +145,6 @@
     if (typeof intrinsicArrayIsArray !== 'function') throw new Error('Native Array.isArray is unavailable.');
     return intrinsicArrayIsArray(value);
   }
-  const freezeDescriptor = ownDescriptor(Object, 'freeze');
-  const intrinsicObjectFreeze = descriptorHasValue(freezeDescriptor) &&
-    typeof freezeDescriptor.value === 'function'
-    ? freezeDescriptor.value
-    : null;
-  const createDescriptor = ownDescriptor(Object, 'create');
-  const intrinsicObjectCreate = descriptorHasValue(createDescriptor) &&
-    typeof createDescriptor.value === 'function'
-    ? createDescriptor.value
-    : null;
-  const numberGlobalDescriptor = ownDescriptor(root, 'Number');
-  const numberConstructor = numberGlobalDescriptor && descriptorHasValue(numberGlobalDescriptor)
-    ? numberGlobalDescriptor.value
-    : null;
-  const safeIntegerDescriptor = numberConstructor && ownDescriptor(numberConstructor, 'isSafeInteger');
-  const intrinsicNumberIsSafeInteger = safeIntegerDescriptor && descriptorHasValue(safeIntegerDescriptor) &&
-    typeof safeIntegerDescriptor.value === 'function'
-    ? safeIntegerDescriptor.value
-    : null;
-  const integerDescriptor = numberConstructor && ownDescriptor(numberConstructor, 'isInteger');
-  const intrinsicNumberIsInteger = integerDescriptor && descriptorHasValue(integerDescriptor) &&
-    typeof integerDescriptor.value === 'function'
-    ? integerDescriptor.value
-    : null;
-
   function isSafeIntegerValue(value) {
     return typeof intrinsicNumberIsSafeInteger === 'function' &&
       intrinsicNumberIsSafeInteger(value);
@@ -96,14 +176,14 @@
       ownDescriptor(reflectObject, 'apply');
     if (reflectApplyDescriptor &&
         descriptorHasValue(reflectApplyDescriptor) &&
-        typeof reflectApplyDescriptor.value === 'function') {
+        nativeFunctionMatches(reflectApplyDescriptor.value, 'apply', 3)) {
       intrinsicApply = reflectApplyDescriptor.value;
     }
     const reflectOwnKeysDescriptor = reflectObject &&
       ownDescriptor(reflectObject, 'ownKeys');
     if (reflectOwnKeysDescriptor &&
         descriptorHasValue(reflectOwnKeysDescriptor) &&
-        typeof reflectOwnKeysDescriptor.value === 'function') {
+        nativeFunctionMatches(reflectOwnKeysDescriptor.value, 'ownKeys', 1)) {
       intrinsicOwnKeys = reflectOwnKeysDescriptor.value;
     }
   } catch (_) {
