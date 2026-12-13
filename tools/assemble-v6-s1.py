@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v77)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v78)."""
 import argparse
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
+# v78: subscribe M22 to M21 session transitions and clear stale candidate snapshots immediately.
 # v77: add M21 in-memory immutable candidate handoff to M22; keep identity unverified and rendering blocked.
 # v76: accept one bounded slash-version M20 compatibility token as UNVERIFIED-only metadata.
 # v75: snapshot M20 diagnostics and surface missing authority/resolver APIs as startup blockers.
@@ -55,7 +56,7 @@ ORDER = (
     ("src/index.html", 3350),
     ("js/core.js", 537),
     ("js/character-model.js", 30001),
-    ("js/character-studio.js", 34086),
+    ("js/character-studio.js", 34859),
     ("js/project-model.js", 4991),
     ("js/demos.js", 4085),
     ("js/project-model.js", 555),
@@ -141,7 +142,7 @@ ORDER = (
     # SS1 foundation: append declarations in dependency order before closing script.
     ("js/project-model.js", 9209),
     ("js/storage.js", 12095),
-    ("js/character-preview.js", 50862),
+    ("js/character-preview.js", 52134),
     ("src/index.html", 130),
 )
 

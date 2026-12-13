@@ -253,3 +253,12 @@ M21 now exposes `getPreviewCandidate()` on its session and mounted panel. It ret
 M22 reads the mounted M21 panel through an own data-property, imports the current envelope, and revalidates it through M20. Missing, stale, or unreadable handoffs clear the prior M22 candidate instead of retaining an old snapshot. The M21 diagnostic becomes `AVAILABLE_UNVERIFIED` only after M22 accepts a current envelope; candidate/session IDs remain claims and do not prove ownership, license, or use authority.
 
 This closes the local candidate transport gap only. M20 read/use authority, ratified compatibility, exact-version saved-asset resolution, the DNA→M11 adapter, a character-specific M12 rig lifecycle, and visual NO NOSE review remain independent blockers. Actual-rig rendering remains disabled; NO NOSE remains `REVIEW_REQUIRED`; paid/provider/backend/payment, upload, and persistent writes remain OFF.
+
+
+## M21 session-change subscription and immediate M22 stale-snapshot invalidation (M21 v9 / M22 v1.28.0)
+
+M21 exposes a read-only `subscribe(listener)` session API and the mounted panel forwards that API. Subscribers receive an immutable state snapshot immediately and after each meaningful session transition, including candidate validation, input/prompt/response changes, retry, cancellation, invalid input, and disposal. Listener exceptions are isolated; unsubscribe is idempotent; disposal emits one final `DISPOSED` snapshot before clearing listeners.
+
+M22 observes the mounted M21 panel through own data-property descriptors. Any M21 state transition immediately clears M22's previously imported candidate and candidate-derived metadata. The user must explicitly import the current candidate again. Replacing/destroying the observed M21 panel detaches the previous subscription, and destroying M22 unsubscribes from M21. If subscription setup fails, M22 clears its candidate fail-closed.
+
+This closes the stale-display/session-transition gap only; it does not establish ownership, licensing, use authority, or rig compatibility. Candidate/session IDs remain unverified claims. Actual-rig rendering remains disabled; metadata tiles remain BLOCKED; NO NOSE remains `REVIEW_REQUIRED`; paid/provider/backend/payment, upload, and persistent writes remain OFF.

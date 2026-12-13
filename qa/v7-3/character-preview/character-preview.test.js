@@ -118,6 +118,42 @@ test('M21 exposes only a current immutable canonical DNA snapshot to M22 and inv
   secondSession.dispose();
 });
 
+
+test('M21 publishes immutable state snapshots and notifies M22 subscribers when a candidate becomes stale', function () {
+  const session = Studio.createSession(DNA);
+  const observed = [];
+  const unsubscribe = session.subscribe(function (current) {
+    observed.push(current);
+  });
+  assert.equal(observed.length, 1);
+  assert.equal(observed[0].candidateCurrent, false);
+
+  session.setRawResponse(JSON.stringify(asset()));
+  session.validate();
+  assert.equal(observed.at(-1).candidateCurrent, true);
+  assert.equal(Object.isFrozen(observed.at(-1)), true);
+
+  session.setDescription('QA Character', 'Updated description invalidates the previous candidate.');
+  assert.equal(observed.at(-1).candidateCurrent, false);
+  assert.equal(session.getPreviewCandidate(), null);
+
+  session.setRawResponse(JSON.stringify(asset()));
+  session.validate();
+  assert.equal(observed.at(-1).candidateCurrent, true);
+  session.retry();
+  assert.equal(observed.at(-1).candidateCurrent, false);
+  session.setRawResponse(JSON.stringify(asset()));
+  session.validate();
+  session.cancel();
+  assert.equal(observed.at(-1).candidateCurrent, false);
+
+  session.dispose();
+  assert.equal(observed.at(-1).status, 'DISPOSED');
+  const countAfterDispose = observed.length;
+  unsubscribe();
+  assert.equal(observed.length, countAfterDispose);
+});
+
 test('M22 accepts cross-realm plain-data M20 authorization for read and use', function () {
   const decision = vm.runInNewContext(
     '({ allowed: true, status: "AUTHORIZED", reason: "Fixture authority grant." })'
@@ -910,6 +946,7 @@ test('M22 panel gates metadata planning on use authority, limits cancellation to
   let panel;
   let deniedPanel;
   let destroyed = false;
+  let studioListeners = [];
   try {
     const deniedContainer = new FakeElement('main');
     deniedPanel = Preview.mount(deniedContainer, { model: DNA });
@@ -937,7 +974,16 @@ test('M22 panel gates metadata planning on use authority, limits cancellation to
     Object.defineProperty(globalThis, 'FramecraftCharacterStudioPanel', {
       configurable: true,
       writable: true,
-      value: Object.freeze({ getPreviewCandidate: function () { return candidate(); } })
+      value: Object.freeze({
+        getPreviewCandidate: function () { return candidate(); },
+        subscribe: function (listener) {
+          studioListeners.push(listener);
+          listener(Object.freeze({ status: 'CANDIDATE_READY', candidateCurrent: true }));
+          return function () {
+            studioListeners = studioListeners.filter(function (item) { return item !== listener; });
+          };
+        }
+      })
     });
     const container = new FakeElement('main');
     panel = Preview.mount(container, { model: authorizedModel() });
@@ -956,6 +1002,14 @@ test('M22 panel gates metadata planning on use authority, limits cancellation to
     importButton.click();
     assert.equal(panel.controller.getState().identity.identityTrust, 'UNVERIFIED');
     assert.equal(planButton.disabled, false);
+    assert.equal(studioListeners.length, 1);
+    studioListeners[0](Object.freeze({ status: 'DESCRIPTION_READY', candidateCurrent: false }));
+    assert.equal(panel.controller.getState().identity, null);
+    assert.equal(panel.controller.getState().tileCount, 0);
+    assert.equal(planButton.disabled, true);
+    importButton.click();
+    assert.equal(panel.controller.getState().identity.identityTrust, 'UNVERIFIED');
+    assert.equal(planButton.disabled, false);
     planButton.click();
     assert.equal(cancelButton.disabled, false);
     assert.equal(renderButton.disabled, true);
@@ -965,6 +1019,7 @@ test('M22 panel gates metadata planning on use authority, limits cancellation to
     assert.equal(cancelButton.disabled, true);
     panel.destroy();
     destroyed = true;
+    assert.equal(studioListeners.length, 0);
     assert.equal(container.children.length, 0);
   } finally {
     if (deniedPanel) deniedPanel.destroy();

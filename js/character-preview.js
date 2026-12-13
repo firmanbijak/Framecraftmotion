@@ -5,7 +5,7 @@
 })(globalThis, function (root) {
   'use strict';
 
-  const VERSION = '1.27.0';
+  const VERSION = '1.28.0';
   const functionToString = Function.prototype.toString;
   const nativeObjectConstructorSource = /^function Object\(\)\s*\{\s*\[native code\]\s*\}$/;
   const MAX_POSES = 4;
@@ -626,7 +626,7 @@
         });
         inspectionCoverage = buildInspection(rechecked);
         status = STATUS.CANDIDATE_READY;
-        message = 'M20 strict parse berhasil. Candidate/session identity masih klaim; M21 belum menyediakan immutable raw-DNA handoff ke M22 dan preview tetap fail-closed.';
+        message = 'M20 strict parse berhasil. Candidate/session identity tetap klaim; M21 handoff telah diterima tetapi bukan bukti ownership/authority dan preview tetap fail-closed.';
         return { ok: true, state: emit() };
       } catch (cause) {
         const code = errorCode(cause);
@@ -1046,8 +1046,32 @@
     }
 
     const unsubscribe = controller.subscribe(renderState);
+    let observedStudioPanel = null;
+    let unsubscribeStudio = null;
+    function observeM21Panel(studioPanel) {
+      if (studioPanel === observedStudioPanel) return;
+      if (typeof unsubscribeStudio === 'function') {
+        try { unsubscribeStudio(); } catch (_) {}
+      }
+      unsubscribeStudio = null;
+      observedStudioPanel = studioPanel || null;
+      if (!studioPanel) return;
+      const subscribe = readOwnDataField(studioPanel, 'subscribe');
+      if (typeof subscribe !== 'function') return;
+      try {
+        const stop = Reflect.apply(subscribe, studioPanel, [function () {
+          controller.clearCandidate();
+          statusNode.textContent = 'State M21 berubah; snapshot M22 sebelumnya dibersihkan. Ambil ulang candidate terbaru jika masih valid.';
+        }]);
+        if (typeof stop === 'function') unsubscribeStudio = stop;
+      } catch (_) {
+        controller.clearCandidate();
+        statusNode.textContent = 'Langganan status M21 gagal; snapshot M22 dibersihkan secara fail-closed.';
+      }
+    }
     function syncM21Candidate() {
       const studioPanel = readOwnDataField(root, 'FramecraftCharacterStudioPanel');
+      observeM21Panel(studioPanel);
       const getPreviewCandidate = readOwnDataField(studioPanel, 'getPreviewCandidate');
       if (typeof getPreviewCandidate !== 'function') {
         controller.clearCandidate();
@@ -1089,6 +1113,11 @@
       controller: controller,
       destroy: function () {
         unsubscribe();
+        if (typeof unsubscribeStudio === 'function') {
+          try { unsubscribeStudio(); } catch (_) {}
+        }
+        unsubscribeStudio = null;
+        observedStudioPanel = null;
         refreshButton.removeEventListener('click', onRefresh);
         importButton.removeEventListener('click', onImport);
         planButton.removeEventListener('click', onPlan);

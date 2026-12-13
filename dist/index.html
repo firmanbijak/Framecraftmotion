@@ -939,6 +939,7 @@ server
       error: ''
     };
     let disposed = false;
+    const listeners = new Set();
     const previewSessionId = 'm21-session-' + (++nextPreviewSessionSequence);
 
     function assertActive() {
@@ -957,6 +958,8 @@ server
       state.candidateRevision = -1;
       state.status = 'DISPOSED';
       state.error = '';
+      emit();
+      listeners.clear();
     }
 
     function getState() {
@@ -987,6 +990,27 @@ server
         authorityStatus: 'BLOCKED',
         visualStatus: 'REVIEW_REQUIRED'
       });
+    }
+
+    function emit() {
+      const current = getState();
+      for (const listener of Array.from(listeners)) {
+        try { listener(current); } catch (_) {}
+      }
+      return current;
+    }
+
+    function subscribe(listener) {
+      assertActive();
+      if (typeof listener !== 'function') throw new Error('Listener M21 harus berupa fungsi.');
+      listeners.add(listener);
+      try { listener(getState()); } catch (_) {}
+      let active = true;
+      return function unsubscribe() {
+        if (!active) return;
+        active = false;
+        listeners.delete(listener);
+      };
     }
 
     function getPreviewCandidate() {
@@ -1036,6 +1060,7 @@ server
         state.candidateRevision = -1;
         state.error = safeError(error);
         state.status = 'INVALID';
+        emit();
         throw error;
       }
       const nextName = checked.name;
@@ -1048,7 +1073,7 @@ server
       state.revision++;
       state.error = '';
       state.status = nextDescription.trim() ? 'DESCRIPTION_READY' : 'EMPTY';
-      return getState();
+      return emit();
     }
 
     function generatePrompt() {
@@ -1058,6 +1083,7 @@ server
       state.revision++;
       state.error = '';
       state.status = 'PROMPT_READY';
+      emit();
       return state.prompt;
     }
 
@@ -1075,6 +1101,7 @@ server
         state.candidateRevision = -1;
         state.error = safeError(error);
         state.status = 'INVALID';
+        emit();
         throw error;
       }
       if (nextBytes > limits.rawBytes) {
@@ -1084,6 +1111,7 @@ server
         state.candidateRevision = -1;
         state.error = safeError(error);
         state.status = 'INVALID';
+        emit();
         throw error;
       }
       if (next === state.raw) return getState();
@@ -1091,7 +1119,7 @@ server
       state.revision++;
       state.error = '';
       state.status = next.trim() ? 'RESPONSE_READY' : (state.prompt ? 'PROMPT_READY' : 'DESCRIPTION_READY');
-      return getState();
+      return emit();
     }
 
     function validate() {
@@ -1112,11 +1140,12 @@ server
         state.candidateRevision = token;
         state.error = '';
         state.status = 'CANDIDATE_READY';
-        return getState();
+        return emit();
       } catch (error) {
         state.candidateRevision = -1;
         state.error = safeError(error);
         state.status = 'INVALID';
+        emit();
         throw error;
       }
     }
@@ -1127,7 +1156,7 @@ server
       state.revision++;
       state.error = '';
       state.status = state.prompt ? 'PROMPT_READY' : (state.description.trim() ? 'DESCRIPTION_READY' : 'EMPTY');
-      return getState();
+      return emit();
     }
 
     function cancel() {
@@ -1138,10 +1167,10 @@ server
       state.revision++;
       state.error = '';
       state.status = state.prompt ? 'PROMPT_READY' : (state.description.trim() ? 'DESCRIPTION_READY' : 'EMPTY');
-      return getState();
+      return emit();
     }
 
-    return Object.freeze({ getState, getPreviewCandidate, setDescription, generatePrompt, setRawResponse, validate, retry, cancel, dispose });
+    return Object.freeze({ getState, subscribe, getPreviewCandidate, setDescription, generatePrompt, setRawResponse, validate, retry, cancel, dispose });
   }
 
   function mount(rootElement, model, documentOverride, hostOverride) {
@@ -1590,6 +1619,7 @@ server
     let panel;
     panel = Object.freeze({
       getState: session.getState,
+      subscribe: session.subscribe,
       getPreviewCandidate: session.getPreviewCandidate,
       elements,
       destroy() {
@@ -4037,7 +4067,7 @@ function mountStyleStudioPersistenceQA(run) {
 })(globalThis, function (root) {
   'use strict';
 
-  const VERSION = '1.27.0';
+  const VERSION = '1.28.0';
   const functionToString = Function.prototype.toString;
   const nativeObjectConstructorSource = /^function Object\(\)\s*\{\s*\[native code\]\s*\}$/;
   const MAX_POSES = 4;
@@ -4658,7 +4688,7 @@ function mountStyleStudioPersistenceQA(run) {
         });
         inspectionCoverage = buildInspection(rechecked);
         status = STATUS.CANDIDATE_READY;
-        message = 'M20 strict parse berhasil. Candidate/session identity masih klaim; M21 belum menyediakan immutable raw-DNA handoff ke M22 dan preview tetap fail-closed.';
+        message = 'M20 strict parse berhasil. Candidate/session identity tetap klaim; M21 handoff telah diterima tetapi bukan bukti ownership/authority dan preview tetap fail-closed.';
         return { ok: true, state: emit() };
       } catch (cause) {
         const code = errorCode(cause);
@@ -5078,8 +5108,32 @@ function mountStyleStudioPersistenceQA(run) {
     }
 
     const unsubscribe = controller.subscribe(renderState);
+    let observedStudioPanel = null;
+    let unsubscribeStudio = null;
+    function observeM21Panel(studioPanel) {
+      if (studioPanel === observedStudioPanel) return;
+      if (typeof unsubscribeStudio === 'function') {
+        try { unsubscribeStudio(); } catch (_) {}
+      }
+      unsubscribeStudio = null;
+      observedStudioPanel = studioPanel || null;
+      if (!studioPanel) return;
+      const subscribe = readOwnDataField(studioPanel, 'subscribe');
+      if (typeof subscribe !== 'function') return;
+      try {
+        const stop = Reflect.apply(subscribe, studioPanel, [function () {
+          controller.clearCandidate();
+          statusNode.textContent = 'State M21 berubah; snapshot M22 sebelumnya dibersihkan. Ambil ulang candidate terbaru jika masih valid.';
+        }]);
+        if (typeof stop === 'function') unsubscribeStudio = stop;
+      } catch (_) {
+        controller.clearCandidate();
+        statusNode.textContent = 'Langganan status M21 gagal; snapshot M22 dibersihkan secara fail-closed.';
+      }
+    }
     function syncM21Candidate() {
       const studioPanel = readOwnDataField(root, 'FramecraftCharacterStudioPanel');
+      observeM21Panel(studioPanel);
       const getPreviewCandidate = readOwnDataField(studioPanel, 'getPreviewCandidate');
       if (typeof getPreviewCandidate !== 'function') {
         controller.clearCandidate();
@@ -5121,6 +5175,11 @@ function mountStyleStudioPersistenceQA(run) {
       controller: controller,
       destroy: function () {
         unsubscribe();
+        if (typeof unsubscribeStudio === 'function') {
+          try { unsubscribeStudio(); } catch (_) {}
+        }
+        unsubscribeStudio = null;
+        observedStudioPanel = null;
         refreshButton.removeEventListener('click', onRefresh);
         importButton.removeEventListener('click', onImport);
         planButton.removeEventListener('click', onPlan);

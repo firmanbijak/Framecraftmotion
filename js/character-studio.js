@@ -119,6 +119,7 @@
       error: ''
     };
     let disposed = false;
+    const listeners = new Set();
     const previewSessionId = 'm21-session-' + (++nextPreviewSessionSequence);
 
     function assertActive() {
@@ -137,6 +138,8 @@
       state.candidateRevision = -1;
       state.status = 'DISPOSED';
       state.error = '';
+      emit();
+      listeners.clear();
     }
 
     function getState() {
@@ -167,6 +170,27 @@
         authorityStatus: 'BLOCKED',
         visualStatus: 'REVIEW_REQUIRED'
       });
+    }
+
+    function emit() {
+      const current = getState();
+      for (const listener of Array.from(listeners)) {
+        try { listener(current); } catch (_) {}
+      }
+      return current;
+    }
+
+    function subscribe(listener) {
+      assertActive();
+      if (typeof listener !== 'function') throw new Error('Listener M21 harus berupa fungsi.');
+      listeners.add(listener);
+      try { listener(getState()); } catch (_) {}
+      let active = true;
+      return function unsubscribe() {
+        if (!active) return;
+        active = false;
+        listeners.delete(listener);
+      };
     }
 
     function getPreviewCandidate() {
@@ -216,6 +240,7 @@
         state.candidateRevision = -1;
         state.error = safeError(error);
         state.status = 'INVALID';
+        emit();
         throw error;
       }
       const nextName = checked.name;
@@ -228,7 +253,7 @@
       state.revision++;
       state.error = '';
       state.status = nextDescription.trim() ? 'DESCRIPTION_READY' : 'EMPTY';
-      return getState();
+      return emit();
     }
 
     function generatePrompt() {
@@ -238,6 +263,7 @@
       state.revision++;
       state.error = '';
       state.status = 'PROMPT_READY';
+      emit();
       return state.prompt;
     }
 
@@ -255,6 +281,7 @@
         state.candidateRevision = -1;
         state.error = safeError(error);
         state.status = 'INVALID';
+        emit();
         throw error;
       }
       if (nextBytes > limits.rawBytes) {
@@ -264,6 +291,7 @@
         state.candidateRevision = -1;
         state.error = safeError(error);
         state.status = 'INVALID';
+        emit();
         throw error;
       }
       if (next === state.raw) return getState();
@@ -271,7 +299,7 @@
       state.revision++;
       state.error = '';
       state.status = next.trim() ? 'RESPONSE_READY' : (state.prompt ? 'PROMPT_READY' : 'DESCRIPTION_READY');
-      return getState();
+      return emit();
     }
 
     function validate() {
@@ -292,11 +320,12 @@
         state.candidateRevision = token;
         state.error = '';
         state.status = 'CANDIDATE_READY';
-        return getState();
+        return emit();
       } catch (error) {
         state.candidateRevision = -1;
         state.error = safeError(error);
         state.status = 'INVALID';
+        emit();
         throw error;
       }
     }
@@ -307,7 +336,7 @@
       state.revision++;
       state.error = '';
       state.status = state.prompt ? 'PROMPT_READY' : (state.description.trim() ? 'DESCRIPTION_READY' : 'EMPTY');
-      return getState();
+      return emit();
     }
 
     function cancel() {
@@ -318,10 +347,10 @@
       state.revision++;
       state.error = '';
       state.status = state.prompt ? 'PROMPT_READY' : (state.description.trim() ? 'DESCRIPTION_READY' : 'EMPTY');
-      return getState();
+      return emit();
     }
 
-    return Object.freeze({ getState, getPreviewCandidate, setDescription, generatePrompt, setRawResponse, validate, retry, cancel, dispose });
+    return Object.freeze({ getState, subscribe, getPreviewCandidate, setDescription, generatePrompt, setRawResponse, validate, retry, cancel, dispose });
   }
 
   function mount(rootElement, model, documentOverride, hostOverride) {
@@ -770,6 +799,7 @@
     let panel;
     panel = Object.freeze({
       getState: session.getState,
+      subscribe: session.subscribe,
       getPreviewCandidate: session.getPreviewCandidate,
       elements,
       destroy() {
