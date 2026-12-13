@@ -2834,3 +2834,24 @@ test('M22 rejects pre-initialization Array membership and type-check replacement
   assert.equal(typeResult.code, 'INVALID_RECORD');
   assert.equal(typeResult.poisonCount, 0);
 });
+
+
+test('M22 exposes runtime-only intrinsic admission diagnostics for the QA harness', function () {
+  const source = fs.readFileSync(path.join(__dirname, '../../../js/character-preview.js'), 'utf8');
+  const injection = '  const api = freezeValue({';
+  const instrumented = source.replace(
+    injection,
+    injection + '\n    __testIntrinsicFacts: { arrayConstructorFacts, arrayIsArrayFacts, arrayIsArrayReady, stringCharCodeAtFacts, stringCharCodeAtReady, nativeFunctionSourceMatches },'
+  );
+  assert.notEqual(instrumented, source);
+  const context = vm.createContext({});
+  vm.runInContext(instrumented, context, { filename: 'character-preview-intrinsic-diagnostic.js' });
+  const facts = vm.runInContext('FramecraftCharacterPreview.__testIntrinsicFacts', context);
+  const detail = JSON.stringify(facts);
+  assert.equal(facts.arrayIsArrayReady, true, detail);
+  assert.equal(facts.stringCharCodeAtReady, true, detail);
+  assert.equal(facts.nativeFunctionSourceMatches('function Array() { [native code] }', 'Array'), true);
+  assert.equal(facts.nativeFunctionSourceMatches('function isArray(value) { [native code] }', 'isArray'), true);
+  assert.equal(facts.nativeFunctionSourceMatches('function charCodeAt(string, index) { [native code] }', 'charCodeAt'), true);
+  assert.equal(facts.nativeFunctionSourceMatches('function isArray(value) { return false; }', 'isArray'), false);
+});

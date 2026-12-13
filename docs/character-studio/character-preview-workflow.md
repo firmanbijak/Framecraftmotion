@@ -390,3 +390,16 @@ This is portability and regression-fixture correction only. M20 authority, exact
 compatibility registry, DNA→M11 mapping, character-rig lifecycle, and independent visual acceptance
 remain external blockers. Actual-rig rendering remains disabled; NO NOSE remains
 `REVIEW_REQUIRED`; paid/provider/backend/payment, upload, and persistent writes remain OFF.
+
+
+### M22 native-intrinsic runtime diagnostic regression (QA v53)
+
+The QA harness now instruments a private copy of the M22 source inside an isolated VM realm
+to inspect the native Array constructor, Array.isArray, String.charCodeAt, and the bounded
+native-source matcher. This keeps diagnostics out of the shipped API while making runtime
+admission failures actionable. The regression also checks canonical and parameterized native
+source forms and rejects a userland function body masquerading as native code.
+
+This test is diagnostic only: it does not weaken the fail-closed guard, change any authority
+decision, enable rendering, or change the NO NOSE REVIEW_REQUIRED and actual-rig HOLD boundary.
+Paid/provider/backend/payment, upload, and persistent writes remain OFF.
