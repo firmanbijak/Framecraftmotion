@@ -2319,3 +2319,90 @@ test('runtime helpers survive poisoned Error, Array iteration and captured intri
   );
   assert.equal(context.__poisonCalls, 0);
 });
+
+// M23 v35 — bootstrap refuses replaced intrinsics before the Library factory runs.
+test('bootstrap rejects pre-load replacements across captured intrinsic families', () => {
+  const patches = [
+    `
+      const original = Object.getOwnPropertyDescriptor;
+      Object.getOwnPropertyDescriptor = function getOwnPropertyDescriptor(target, key) {
+        __metrics.calls += 1;
+        return original(target, key);
+      };
+    `,
+    `
+      const original = Reflect.apply;
+      Reflect.apply = function apply(target, receiver, args) {
+        __metrics.calls += 1;
+        return original(target, receiver, args);
+      };
+    `,
+    `
+      const original = Function.prototype.toString;
+      Function.prototype.toString = function toString() {
+        __metrics.calls += 1;
+        return original.call(this);
+      };
+    `,
+    `
+      const original = Array.isArray;
+      Array.isArray = function isArray(value) {
+        __metrics.calls += 1;
+        return original(value);
+      };
+    `,
+    `
+      const original = String.prototype.trim;
+      String.prototype.trim = function trim() {
+        __metrics.calls += 1;
+        return original.call(this);
+      };
+    `,
+    `
+      const original = Number.isSafeInteger;
+      Number.isSafeInteger = function isSafeInteger(value) {
+        __metrics.calls += 1;
+        return original(value);
+      };
+    `,
+    `
+      const original = JSON.parse;
+      JSON.parse = function parse(value) {
+        __metrics.calls += 1;
+        return original(value);
+      };
+    `,
+    `
+      const original = Set.prototype.has;
+      Set.prototype.has = function has(value) {
+        __metrics.calls += 1;
+        return original.call(this, value);
+      };
+    `,
+    `
+      const original = WeakSet.prototype.add;
+      WeakSet.prototype.add = function add(value) {
+        __metrics.calls += 1;
+        return original.call(this, value);
+      };
+    `,
+    `
+      const original = Error;
+      Error = function Error(message) {
+        __metrics.calls += 1;
+        return original(message);
+      };
+    `
+  ];
+
+  for (const patch of patches) {
+    const context = vm.createContext({ __metrics: { calls: 0 } });
+    vm.runInContext(patch, context);
+    assert.doesNotThrow(() => vm.runInContext(source, context, { filename: 'character-library.js' }));
+    assert.equal(
+      context.FramecraftCharacterLibrary,
+      undefined,
+      'a pre-load replacement must not be accepted as a trusted intrinsic'
+    );
+  }
+});

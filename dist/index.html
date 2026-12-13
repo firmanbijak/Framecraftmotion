@@ -3229,11 +3229,16 @@ function mountStyleStudioPersistenceQA(run) {
   q("[data-fixture]").click();
   loadBtn.click();
 }
-// M23 v34: pin Error construction and remove mutable Array iteration from runtime paths.
+// M23 v35: validate captured native trust intrinsics before accepting the bootstrap snapshot.
 (function (root, factory) {
   // Bootstrap once from the realm's own built-in descriptors. All later calls use
   // these captured functions through the captured native Reflect.apply dispatcher.
-  const bootstrapGetOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
+  let bootstrapGetOwnPropertyDescriptor = null;
+  try {
+    bootstrapGetOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
+  } catch (_) {
+    // A throwing bootstrap accessor disables the Library without escaping.
+  }
 
   function readBootstrapDescriptor(target, name) {
     if (typeof bootstrapGetOwnPropertyDescriptor !== 'function') return null;
@@ -3310,6 +3315,70 @@ function mountStyleStudioPersistenceQA(run) {
   const nativeSetAdd = captureOwnDataMethod(nativeSetPrototype, 'add');
   const nativeWeakSetHas = captureOwnDataMethod(nativeWeakSetPrototype, 'has');
   const nativeWeakSetAdd = captureOwnDataMethod(nativeWeakSetPrototype, 'add');
+
+  function rawFunctionSource(value) {
+    if (typeof nativeReflectApply !== 'function' || typeof nativeFunctionToString !== 'function') {
+      throw new nativeError('Character Library: native function inspection is unavailable.');
+    }
+    return nativeReflectApply(nativeFunctionToString, value, []);
+  }
+
+  function nativeFunctionMatches(value, expectedName, expectedLength) {
+    try {
+      if (typeof value !== 'function') return false;
+      const expectedSource = 'function ' + expectedName + '() { [native code] }';
+      if (rawFunctionSource(value) !== expectedSource) return false;
+      const nameDescriptor = readBootstrapDescriptor(value, 'name');
+      const lengthDescriptor = readBootstrapDescriptor(value, 'length');
+      return !!(nameDescriptor && typeof nameDescriptor === 'object' && 'value' in nameDescriptor &&
+        nameDescriptor.value === expectedName &&
+        lengthDescriptor && typeof lengthDescriptor === 'object' && 'value' in lengthDescriptor &&
+        lengthDescriptor.value === expectedLength);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  const nativeSnapshotTrusted =
+    nativeFunctionMatches(nativeReflectApply, 'apply', 3) &&
+    nativeFunctionMatches(nativeFunctionToString, 'toString', 0) &&
+    nativeFunctionMatches(bootstrapGetOwnPropertyDescriptor, 'getOwnPropertyDescriptor', 2) &&
+    nativeFunctionMatches(nativeObject, 'Object', 1) &&
+    nativeFunctionMatches(nativeFunction, 'Function', 1) &&
+    nativeFunctionMatches(nativeArray, 'Array', 1) &&
+    nativeFunctionMatches(nativeString, 'String', 1) &&
+    nativeFunctionMatches(nativeNumber, 'Number', 1) &&
+    nativeFunctionMatches(nativeSet, 'Set', 0) &&
+    nativeFunctionMatches(nativeWeakSet, 'WeakSet', 0) &&
+    nativeFunctionMatches(nativeError, 'Error', 1) &&
+    nativeFunctionMatches(nativeReflectOwnKeys, 'ownKeys', 1) &&
+    nativeFunctionMatches(nativeObjectGetOwnPropertyDescriptor, 'getOwnPropertyDescriptor', 2) &&
+    nativeFunctionMatches(nativeObjectGetPrototypeOf, 'getPrototypeOf', 1) &&
+    nativeFunctionMatches(nativeObjectHasOwn, 'hasOwn', 2) &&
+    nativeFunctionMatches(nativeObjectDefineProperty, 'defineProperty', 3) &&
+    nativeFunctionMatches(nativeObjectFreeze, 'freeze', 1) &&
+    nativeFunctionMatches(nativeObjectValues, 'values', 1) &&
+    nativeFunctionMatches(nativeArrayIsArray, 'isArray', 1) &&
+    nativeFunctionMatches(nativeStringCharCodeAt, 'charCodeAt', 1) &&
+    nativeFunctionMatches(nativeStringTrim, 'trim', 0) &&
+    nativeFunctionMatches(nativeStringToLocaleLowerCase, 'toLocaleLowerCase', 0) &&
+    nativeFunctionMatches(nativeStringIncludes, 'includes', 1) &&
+    nativeFunctionMatches(nativeStringIndexOf, 'indexOf', 1) &&
+    nativeFunctionMatches(nativeArrayIncludes, 'includes', 1) &&
+    nativeFunctionMatches(nativeArrayFilter, 'filter', 1) &&
+    nativeFunctionMatches(nativeArrayPush, 'push', 1) &&
+    nativeFunctionMatches(nativeArrayJoin, 'join', 1) &&
+    nativeFunctionMatches(nativeNumberIsSafeInteger, 'isSafeInteger', 1) &&
+    nativeFunctionMatches(nativeJSONParse, 'parse', 2) &&
+    nativeFunctionMatches(nativeJSONStringify, 'stringify', 3) &&
+    nativeFunctionMatches(nativeSetHas, 'has', 1) &&
+    nativeFunctionMatches(nativeSetAdd, 'add', 1) &&
+    nativeFunctionMatches(nativeWeakSetHas, 'has', 1) &&
+    nativeFunctionMatches(nativeWeakSetAdd, 'add', 1);
+
+  // Never let a pre-load replacement become the trusted snapshot. Missing,
+  // wrapped or accessor-backed primitives disable the Library before factory work.
+  if (!nativeSnapshotTrusted) return;
 
   function applyMethod(method, receiver, args) {
     if (typeof nativeReflectApply !== 'function') {
