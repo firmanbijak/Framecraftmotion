@@ -1799,3 +1799,70 @@ test('search input getter failures and invalid values do not escape the input ha
     assert.match(status.textContent, /Pencarian tidak tersedia/, hostileMode);
   }
 });
+
+
+// M23 v28 — render uses the private tab registry rather than host children/dataset accessors.
+test('render does not read host tab children or dataset accessors', () => {
+  let childrenGetterCalls = 0;
+  let datasetGetterCalls = 0;
+  class FakeNode {
+    constructor(tag) {
+      this.tagName = tag;
+      this.children = [];
+      this.listeners = Object.create(null);
+      this.dataset = Object.create(null);
+      this.attributes = Object.create(null);
+      this.textContent = '';
+      this.value = '';
+    }
+    append(...nodes) { this.children.push(...nodes); }
+    replaceChildren(...nodes) { this.children = [...nodes]; }
+    setAttribute(name, value) { this.attributes[name] = String(value); }
+    removeAttribute(name) { delete this.attributes[name]; }
+    addEventListener(type, listener) { this.listeners[type] = listener; }
+    showModal() { this.opened = true; }
+    close() { this.opened = false; if (this.listeners.close) this.listeners.close(); }
+    focus() { this.focused = true; }
+  }
+
+  const navSummary = new FakeNode('nav');
+  const headNode = new FakeNode('head');
+  const bodyNode = new FakeNode('body');
+  const document = {
+    head: headNode,
+    body: bodyNode,
+    createElement(tag) { return new FakeNode(tag); },
+    querySelector(selector) {
+      if (selector === '.nav-summary') return navSummary;
+      if (selector === 'head') return headNode;
+      if (selector === 'body') return bodyNode;
+      return null;
+    },
+    getElementById() { return null; }
+  };
+
+  const library = load(fakeModel());
+  assert.equal(library.mount(document), true);
+  const opener = navSummary.children[0];
+  const shell = bodyNode.children[0].children[0];
+  const tabs = shell.children[1];
+  const firstTab = tabs.children[0];
+  Object.defineProperty(tabs, 'children', {
+    configurable: true,
+    get() {
+      childrenGetterCalls++;
+      throw new Error('tabs children accessor must not run during render');
+    }
+  });
+  Object.defineProperty(firstTab, 'dataset', {
+    configurable: true,
+    get() {
+      datasetGetterCalls++;
+      throw new Error('tab dataset accessor must not run during render');
+    }
+  });
+
+  assert.doesNotThrow(() => opener.listeners.click());
+  assert.equal(childrenGetterCalls, 0);
+  assert.equal(datasetGetterCalls, 0);
+});

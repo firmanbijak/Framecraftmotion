@@ -1,4 +1,4 @@
-// M23 v27: validate search input values before filtering the read-only catalog.
+// M23 v28: keep tab state outside host DOM collections and dispatch selection safely.
 (function (root, factory) {
   let model = null;
   try {
@@ -691,6 +691,7 @@
     const snapshot = catalog(null);
     let activeClass = 'official';
     let searchQuery = '';
+    const tabButtons = [];
 
     function showEmpty() {
       if (!callDataMethod(list, 'replaceChildren', [])) {
@@ -707,8 +708,11 @@
     }
 
     function render() {
-      for (const button of tabs.children) {
-        if (!callDataMethod(button, 'setAttribute', ['aria-pressed', String(button.dataset.sourceClass === activeClass)])) { status.textContent = 'Character Library tidak dapat memperbarui tampilan karena metode DOM host tidak aman.'; return; }
+      for (const tab of tabButtons) {
+        if (!callDataMethod(tab.button, 'setAttribute', ['aria-pressed', String(tab.sourceClass === activeClass)])) {
+          status.textContent = 'Character Library tidak dapat memperbarui tampilan karena metode DOM host tidak aman.';
+          return;
+        }
       }
       if (searchQuery === null) {
         if (!callDataMethod(list, 'replaceChildren', [])) {
@@ -768,7 +772,9 @@
         if (!addListener(choose, 'click', () => {
           try {
             const reference = select(item);
-            root.dispatchEvent(new CustomEvent('framecraft:character-library-selection', { detail: reference }));
+            if (!callDataMethod(root, 'dispatchEvent', [new CustomEvent('framecraft:character-library-selection', { detail: reference })])) {
+              throw libraryError('Host selection event dispatch is unavailable.', 'CHARACTER_LIBRARY_DOM');
+            }
             status.textContent = 'Referensi karakter disiapkan. Proyek dan DNA tidak diubah.';
           } catch (error) {
             status.textContent = error.message;
@@ -791,13 +797,14 @@
     for (const sourceClass of SOURCE_CLASSES) {
       const button = element(doc, 'button', 'small', SOURCE_LABELS[sourceClass]);
       button.type = 'button';
-      button.dataset.sourceClass = sourceClass;
       if (!callDataMethod(button, 'setAttribute', ['aria-pressed', String(sourceClass === activeClass)])) return false;
-      if (!addListener(button, 'click', () => {
+      const onTabClick = () => {
         activeClass = sourceClass;
         render();
-      })) return false;
+      };
+      if (!addListener(button, 'click', onTabClick)) return false;
       if (!appendChildren(tabs, button)) return false;
+      tabButtons.push({ button, sourceClass });
     }
     const onSearchInput = () => {
       try {
