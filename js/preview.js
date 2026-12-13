@@ -84,14 +84,13 @@ document.addEventListener('DOMContentLoaded',function installDemo(){
  <nav aria-label="Pilih scene demo"></nav>
  <output aria-live="off"></output>
  <input type="range" aria-label="Posisi demo dalam detik" min="0" max="12" value="0" step="0.01">
- <div class="ss5-actions"><button type="button" class="primary">Play</button><button type="button">Stop</button><button type="button" aria-pressed="false">Bisukan</button></div>
+ <div class="ss5-actions"><button type="button" class="primary">Play visual</button><button type="button">Stop</button></div>
  <small class="ss5-warning">INCOMPLETE · SFX belum tersedia untuk keempat scene.</small>
- <small role="status">Suara aktif secara default. Tanpa trek audio.</small>
+ <small role="status">Preview visual saja. Tidak ada trek audio pada demo ini.</small>
  </div></div>`;
  ss3Launcher.before(root);
  const find=q=>root.querySelector(q),stage=find('.ss5-stage'),seek=find('input'),time=find('output'),notice=find('[role=status]');
- const [play,stop,mute]=root.querySelectorAll('button');
- const audio=createDemoAudio(msg=>notice.textContent=msg);
+ const [play,stop]=root.querySelectorAll('button');
  const buttons=Array.from({length:4},(_,i)=>{
   const b=document.createElement('button');
   b.type='button';b.textContent=String(i+1);
@@ -115,7 +114,7 @@ document.addEventListener('DOMContentLoaded',function installDemo(){
  }
  function pauseDemo(){
   running=false;cancelAnimationFrame(request);request=0;
-  play.textContent='Play';audio.stopAll();
+  play.textContent='Play visual';
  }
  function release(message='Demo dihentikan.',end=0){
   ++generation;clearTimeout(timeout);pauseDemo();
@@ -158,7 +157,7 @@ document.addEventListener('DOMContentLoaded',function installDemo(){
      clearTimeout(timeout);ready=true;play.disabled=false;
      display();
      if(running){origin=performance.now()-pos*1000;tick(id);}
-     else notice.textContent='Visual siap. Tanpa trek audio.';
+     else notice.textContent='Preview visual siap. Tidak ada audio.';
     };
     frame.srcdoc=doc;stage.append(frame);
    });
@@ -183,15 +182,11 @@ document.addEventListener('DOMContentLoaded',function installDemo(){
   if(pos===12)pos=0;
   prepare();
   if(!views.length)return;
-  audio.play(e);running=true;play.textContent='Jeda';
+  running=true;play.textContent='Jeda';
   if(ready){origin=performance.now()-pos*1000;tick(generation);}
  };
  seek.oninput=()=>jump(seek.valueAsNumber);
  stop.onclick=()=>release();
- mute.onclick=()=>{
-  const muted=audio.toggleMute();
-  mute.setAttribute('aria-pressed',String(muted));mute.textContent=muted?'Aktifkan suara':'Bisukan';
- };
  root.ontoggle=()=>{
   if(available()){
    if(!gallery.hidden)releaseStylePreview();
