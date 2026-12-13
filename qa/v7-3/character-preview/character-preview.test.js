@@ -138,6 +138,22 @@ test('M22 rejects accessor and proxy M20 authorization responses without reading
   assert.equal(savedResult.state.identity, null);
   assert.equal(proxyReads, 0);
   proxyController.close();
+
+  for (const invalidStatus of ['', 'S'.repeat(129)]) {
+    const malformedStatusModel = Object.assign({}, DNA, {
+      authorize: function () {
+        return { allowed: true, status: invalidStatus, reason: 'Fixture authority response.' };
+      }
+    });
+    const malformedStatusController = Preview.createController({ model: malformedStatusModel });
+    const malformedStatusResult = malformedStatusController.setCandidate(candidate());
+    const malformedStatusDiagnostic = malformedStatusResult.state.readiness.diagnostics.find(function (item) {
+      return item.label === 'M20 read/use authority';
+    });
+    assert.equal(malformedStatusDiagnostic.status, 'MALFORMED');
+    assert.equal(malformedStatusDiagnostic.blocking, true);
+    malformedStatusController.close();
+  }
 });
 
 test('M22 builds only a blocked pose/expression matrix and never invokes a renderer', async function () {
@@ -693,4 +709,41 @@ test('M22 rejects accessor, proxy, and ambiguous exact-version resolver response
     };
   });
   assert.equal(unexpectedField.code, 'INVALID_RECORD');
+
+  const objectInJsonField = rejectResolution(function () {
+    return {
+      status: 'available',
+      assetJSON: JSON.parse(JSON.stringify(asset()))
+    };
+  });
+  assert.equal(objectInJsonField.code, 'EXACT_VERSION_UNAVAILABLE');
+
+  const primitiveAsset = rejectResolution(function () {
+    return { status: 'available', asset: 7 };
+  });
+  assert.equal(primitiveAsset.code, 'EXACT_VERSION_UNAVAILABLE');
+
+  const oversizedStatus = rejectResolution(function () {
+    return { status: 'a'.repeat(33) };
+  });
+  assert.equal(oversizedStatus.code, 'EXACT_VERSION_UNAVAILABLE');
+
+  const blankReason = rejectResolution(function () {
+    return {
+      status: 'available',
+      reason: '  ',
+      assetJSON: JSON.stringify(asset())
+    };
+  });
+  assert.equal(blankReason.code, 'EXACT_VERSION_UNAVAILABLE');
+
+  const unavailableWithPayload = rejectResolution(function () {
+    return {
+      status: 'unavailable',
+      reason: 'Source is unavailable.',
+      assetJSON: JSON.stringify(asset())
+    };
+  });
+  assert.equal(unavailableWithPayload.code, 'EXACT_VERSION_UNAVAILABLE');
+  assert.match(unavailableWithPayload.state.message, /jumlah snapshot exact-version tidak konsisten/);
 });

@@ -113,3 +113,11 @@ This is defensive response validation only. It does not change M20 policy, grant
 The exact-version resolver result is treated as untrusted data before any field is read. It must be a plain same-realm or null-prototype record with an own enumerable data `status` field. Only `status`, optional bounded text `reason`, and one payload field (`assetJSON`, `assetJson`, or an M20-issued `asset`) are accepted. Accessors, symbols, unknown fields, custom prototypes, proxy inspection failures, malformed status/reason values, missing payloads, and multiple payload aliases are rejected fail-closed without invoking property getters.
 
 An unavailable status remains unavailable and never falls back to a latest asset. This validates only the resolver response shape; it does not grant M20 read/use authority, establish exact-version ownership, enable a renderer, or alter the actual-rig HOLD. NO NOSE remains `REVIEW_REQUIRED`; paid/provider/backend/payment remain OFF.
+
+## M22 M20 resolver and authorization field bounds (v1.9.0)
+
+M22 now rejects present-but-blank or oversized authorization status text instead of silently substituting a default status while preserving a positive `allowed` value. A present status must be non-empty and no larger than 128 UTF-8 bytes; malformed status responses remain `MALFORMED` and cannot grant read/use access.
+
+Exact-version resolver status is bounded to 1–32 UTF-8 bytes, and an optional reason must be non-empty and no larger than 512 UTF-8 bytes. A resolved response must carry exactly one snapshot; an unavailable/unknown status must carry none. `assetJSON`/`assetJson` must be JSON strings, while `asset` may be a string or object DNA accepted by M20 serialization. Wrong payload types, inconsistent status/payload pairs, and malformed reason/status values fail closed before authority or NO NOSE checks.
+
+This increment only tightens the existing M20 read boundary. It does not change M20 policy, grant authority, enable rendering, or alter NO NOSE `REVIEW_REQUIRED` / actual-rig HOLD. Paid/provider/backend/payment remain OFF.

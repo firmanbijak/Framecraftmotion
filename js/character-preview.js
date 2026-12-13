@@ -5,7 +5,7 @@
 })(globalThis, function (root) {
   'use strict';
 
-  const VERSION = '1.8.0';
+  const VERSION = '1.9.0';
   const MAX_POSES = 4;
   const MAX_EXPRESSIONS = 6;
   const MAX_TILES = 24;
@@ -119,9 +119,8 @@
       if (Object.hasOwn(record, 'status')) {
         if (typeof record.status !== 'string') return rejected;
         const statusBytes = utf8ByteLength(record.status);
-        if (statusBytes <= 128 && record.status.trim()) {
-          status = safeMessage(record.status).trim().slice(0, 64);
-        }
+        if (statusBytes < 1 || statusBytes > 128 || !record.status.trim()) return rejected;
+        status = safeMessage(record.status).trim().slice(0, 64);
       }
       let reason = 'M20 tidak memberikan alasan otorisasi yang aman; akses tetap dibatasi.';
       if (Object.hasOwn(record, 'reason') && typeof record.reason === 'string') {
@@ -506,28 +505,42 @@
           ['status', 'reason', 'assetJSON', 'assetJson', 'asset'],
           ['status']
         );
-        if (typeof resolution.status !== 'string') {
-          throw error('EXACT_VERSION_UNAVAILABLE', 'Status M20 exact-version resolver harus berupa teks.');
+        if (typeof resolution.status !== 'string' ||
+            utf8ByteLength(resolution.status) < 1 ||
+            utf8ByteLength(resolution.status) > 32 ||
+            !resolution.status.trim()) {
+          throw error('EXACT_VERSION_UNAVAILABLE', 'Status M20 exact-version resolver harus berupa teks bounded 1–32 byte.');
         }
-        if (!['available', 'resolved'].includes(resolution.status)) {
+        if (Object.hasOwn(resolution, 'reason') &&
+            (typeof resolution.reason !== 'string' ||
+             !resolution.reason.trim() ||
+             utf8ByteLength(resolution.reason) > 512)) {
+          throw error('EXACT_VERSION_UNAVAILABLE', 'Alasan resolver M20 harus berupa teks non-kosong hingga 512 byte UTF-8.');
+        }
+        const payloadKeys = ['assetJSON', 'assetJson', 'asset'].filter(function (key) {
+          return Object.hasOwn(resolution, key);
+        });
+        const resolved = ['available', 'resolved'].includes(resolution.status);
+        if ((resolved && payloadKeys.length !== 1) || (!resolved && payloadKeys.length !== 0)) {
+          throw error('EXACT_VERSION_UNAVAILABLE', 'Status resolver M20 dan jumlah snapshot exact-version tidak konsisten.');
+        }
+        if (!resolved) {
           savedResolverStatus = 'UNAVAILABLE';
           status = STATUS.DEPENDENCY_UNAVAILABLE;
           message = 'M20 exact-version resolver mengembalikan unavailable. Tidak ada fallback ke versi latest.';
           return { ok: false, code: 'EXACT_VERSION_UNAVAILABLE', state: emit() };
         }
-        if (Object.hasOwn(resolution, 'reason') &&
-            (typeof resolution.reason !== 'string' || utf8ByteLength(resolution.reason) > 512)) {
-          throw error('EXACT_VERSION_UNAVAILABLE', 'Alasan resolver M20 tidak valid atau melewati batas 512 byte.');
-        }
-        const payloadKeys = ['assetJSON', 'assetJson', 'asset'].filter(function (key) {
-          return Object.hasOwn(resolution, key);
-        });
-        if (payloadKeys.length !== 1) {
-          throw error('EXACT_VERSION_UNAVAILABLE', 'Resolver M20 harus mengembalikan tepat satu snapshot exact-version.');
-        }
-        const value = resolution[payloadKeys[0]];
+        const payloadKey = payloadKeys[0];
+        const value = resolution[payloadKey];
         if (value === null || value === undefined || value === '') {
           throw error('EXACT_VERSION_UNAVAILABLE', 'Resolver tidak mengembalikan snapshot DNA exact-version.');
+        }
+        if ((payloadKey === 'assetJSON' || payloadKey === 'assetJson') && typeof value !== 'string') {
+          throw error('EXACT_VERSION_UNAVAILABLE', 'Field assetJSON resolver M20 harus berupa string JSON.');
+        }
+        if (payloadKey === 'asset' && typeof value !== 'string' &&
+            (!value || typeof value !== 'object' || Array.isArray(value))) {
+          throw error('EXACT_VERSION_UNAVAILABLE', 'Field asset resolver M20 harus berupa object DNA atau string JSON.');
         }
         const raw = typeof value === 'string' ? value : model.serialize(value);
         const asset = model.parse(raw);
