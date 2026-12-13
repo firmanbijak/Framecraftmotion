@@ -474,3 +474,10 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - The intrinsic `%TypedArray%.prototype[Symbol.toStringTag]` and `byteLength` getters are also captured once. UTF-8 validation no longer re-reads mutable prototype methods or getters during package inspection.
 - Regression coverage replaces the native encode method and both typed-array getters after module initialization, and separately supplies an accessor-backed encode method before initialization. The replacements/getters are never invoked; valid inspection remains integrity-verified and blocked by existing authority policy.
 - This is inspection-integrity hardening only. It does not establish owner/license authority or enable export, import commit, dependency resolution, persistence or lifecycle writes. NO NOSE remains `REVIEW_REQUIRED`; paid/provider/backend/payment remain OFF.
+
+
+## QA v66 — trusted Node TextEncoder data property
+
+- Node 20's global `TextEncoder` slot may be accessor-backed, while M25 v56/v57 intentionally accepts only an own data-property encoder at initialization. The QA harness now sources `TextEncoder` from the trusted `node:util` module and installs it as a data property before loading M25.
+- This preserves the runtime rule that arbitrary host accessors are not invoked. Existing tests continue to cover missing, accessor-backed, throwing, malformed and same-length forged encoders, as well as pinned `TextEncoder.prototype.encode` and typed-array brand getters.
+- Together with the existing trusted Node Web Crypto fixture, the focused QA exercises the real UTF-8/SHA-256 path while retaining no-write and authority-blocked behavior.
