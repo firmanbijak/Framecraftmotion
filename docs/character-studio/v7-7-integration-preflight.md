@@ -7,11 +7,11 @@ This is an isolated V7-7 coding increment on the existing PR branch. It advances
 - Parse the official Python assembler's actual `ORDER = (` declaration.
 - Check M20–M25 file presence, duplicate-free IDENTITY mapping and exactly one assembler ORDER registration.
 - Validate the merged M20 source global. M21–M25 registration globals remain deliberately unmapped until Scans remaps the exact merged source; candidate global observations are informational only.
-- The API probe is non-executing and token-aware: it checks only direct top-level keys of the final frozen API object, ignoring comments, strings, regex literals and nested object properties; candidate modules are never loaded or run.
+- The API probe is non-executing and token-aware: it checks direct top-level keys only on a frozen API object tied to a public UMD/CommonJS export binding. A nested helper return or unexported local object cannot satisfy the API gate; comments, strings, regex literals and nested object properties are ignored.
 - M21, M22, M23 and M25 API names are recorded only as observed candidate export surfaces from their separate PR source; they are not a merge, security or acceptance approval.
 - M24 has no reviewable source/API contract in the current repository baseline. Its method names and global registration are deliberately unspecified; no API is inferred from the V7-5 brief.
 - The dependency/classic-script order map is `NOT_MAPPED` until Scans publishes it against the post-merge baseline. Numeric module order and candidate branch order are not substitutes.
-- M20 boundary tests exercise canonical project references, exact version pin preservation, duplicate-ID rejection, mismatch rejection, denied asset authority, unavailable resolver/compatibility and mandatory NO NOSE review.
+- M20 boundary tests exercise canonical project references, exact version pin preservation, duplicate-ID rejection, mismatch rejection, denied asset authority, unavailable resolver/compatibility and mandatory NO NOSE review. The report calls the real M20 `noNoseStatus()` method on an in-memory fixture and checks that all guarded authority actions remain denied; status is not hardcoded.
 - Reconcile every assembler source-pack byte count against its complete source file.
 - Rebuild through the official assembler into a temporary file and compare byte-for-byte with committed `dist/index.html`.
 - Produce a 14-step readiness map from create through reopen/persistence. Every acceptance step remains NOT RUN unless the real integration prerequisites exist.
@@ -32,7 +32,7 @@ A green preflight run proves only that the exact-head harness, M20 contract chec
 
 ## Safety and scope
 
-- NO NOSE remains `REVIEW_REQUIRED`; no visual acceptance is performed.
+- The actual M20 NO NOSE result must be exactly `REVIEW_REQUIRED`; an unexpected/missing/throwing result blocks the preflight. This is not visual/rig acceptance, which remains `REVIEW_REQUIRED`.
 - Paid/provider, backend and payment paths remain OFF.
 - No project, asset, Library, pin, batch, storage or lifecycle writes occur.
 - No code from unmerged V7-2 through V7-6 branches is copied into this branch.
