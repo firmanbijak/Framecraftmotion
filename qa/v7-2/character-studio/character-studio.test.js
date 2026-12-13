@@ -2348,3 +2348,32 @@ test('V72-66 clipboard descriptor lookup rejects cyclic and excessive prototype 
     app.destroy();
   }
 });
+
+
+test('V72-67 clipboard lookup rejects getData supplied only by Object.prototype', () => {
+  const { app, elements } = mounted();
+  const originalDescriptor = Object.getOwnPropertyDescriptor(Object.prototype, 'getData');
+  let pollutedMethodCalls = 0;
+  try {
+    Object.defineProperty(Object.prototype, 'getData', {
+      configurable: true,
+      enumerable: false,
+      writable: true,
+      value() {
+        pollutedMethodCalls++;
+        return 'must not be admitted from Object.prototype';
+      }
+    });
+
+    const paste = elements.descriptionInput.dispatch('paste', {
+      clipboardData: {}
+    });
+    assert.equal(paste.defaultPrevented, true, 'Object.prototype must not provide a clipboard method');
+    assert.equal(pollutedMethodCalls, 0, 'polluted Object.prototype method must never be invoked');
+    assert.equal(elements.descriptionInput.value, '', 'polluted clipboard payload must not enter the control');
+  } finally {
+    if (originalDescriptor) Object.defineProperty(Object.prototype, 'getData', originalDescriptor);
+    else delete Object.prototype.getData;
+    app.destroy();
+  }
+});
