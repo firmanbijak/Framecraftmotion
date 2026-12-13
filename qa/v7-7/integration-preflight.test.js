@@ -284,7 +284,7 @@ test('static API probe rejects accessor-backed required exports', () => {
       '    createSession, mount',
       '  });',
       '});'
-    ].join('\\n'));
+    ].join('\n'));
     const api = preflight.inspectModuleApis(root).find(item => item.id === 'M21');
     assert.equal(api.status, 'API_UNSAFE_PROPERTIES');
     assert.deepEqual(api.missing, ['buildPrompt']);
@@ -306,7 +306,7 @@ test('static API probe rejects duplicate required keys whose later accessor over
       '    get buildPrompt() { return function () {}; }',
       '  });',
       '});'
-    ].join('\\n'));
+    ].join('\n'));
     const api = preflight.inspectModuleApis(root).find(item => item.id === 'M21');
     assert.equal(api.status, 'API_UNSAFE_PROPERTIES');
     assert.deepEqual(api.missing, ['buildPrompt']);
@@ -326,7 +326,7 @@ test('static API probe rejects computed and spread properties that can conceal A
         '(globalThis, function () {',
         '  return Object.freeze({ buildPrompt, createSession, mount, ' + extra + ' });',
         '});'
-      ].join('\\n'));
+      ].join('\n'));
       const api = preflight.inspectModuleApis(root).find(item => item.id === 'M21');
       assert.equal(api.status, 'API_UNSAFE_PROPERTIES');
       assert.equal(api.unsafeProperties, true);
