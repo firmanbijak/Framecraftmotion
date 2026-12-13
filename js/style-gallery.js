@@ -536,3 +536,84 @@ if(window.FramecraftMediaIntake&&typeof window.FramecraftMediaIntake.mount==='fu
  try{window.FramecraftMediaIntake.mount(ss3Panel,{onAccept:ss4AcceptMediaDescription});}
  catch(error){ss3Status('Referensi foto/video tidak tersedia. Jalur manual SS3 tetap berfungsi.');}
 }
+
+// SS7 — JSON portability preflight. No account persistence or localStorage fallback.
+let ss7Model=null;
+function ss7GetModel(){if(!ss7Model)ss7Model=createStyleStudioModel({patterns:[]});return ss7Model;}
+let ss7ImportEpoch = 0;
+const ss7Panel = document.createElement('section');
+ss7Panel.className = 'section panel ss7-panel';
+ss7Panel.setAttribute('aria-label','Portabilitas JSON');
+ss7Panel.innerHTML = [
+  '<div class="ss3-head"><div><div class="micro">STYLE STUDIO · SS7</div><h3>Portabilitas JSON</h3><p class="note">Unduh hanya kandidat SS3 yang lolos schema kanonis. Impor saat ini sebatas preflight; layanan akun otoritatif belum tersedia.</p></div></div>',
+  '<div class="ss3-actions"><button id="ss7ExportCandidate" type="button" disabled>Unduh JSON kandidat</button><button id="ss7ChooseImport" type="button">Pilih file JSON</button><input id="ss7ImportFile" type="file" accept=".json,application/json" hidden></div>',
+  '<p id="ss7Status" class="note" aria-live="polite">Belum ada kandidat tervalidasi. Impor tidak menulis ke akun, localStorage, atau proyek. Same-ID overwrite tanpa konfirmasi tambahan hanya dapat dijalankan setelah authority dan transaksi atomik tersedia.</p>'
+].join('');
+ss3Panel.append(ss7Panel);
+function ss7SetStatus(message,state='note'){
+ const node=$('ss7Status');node.textContent=message;node.dataset.state=state;
+}
+function ss7SafeFilename(name){
+ const base=String(name).normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g,'').replace(/[^A-Za-z0-9_-]+/g,'-').replace(/^-+|-+$/g,'').slice(0,48);
+ return (base||'framecraft-style')+'.json';
+}
+function ss7UpdateExportButton(){$('ss7ExportCandidate').disabled=!ss3Candidate;}
+function ss7ExportCandidate(){
+ if(!ss3Candidate){ss7SetStatus('Tidak ada kandidat SS3 tervalidasi untuk diekspor.','error');return;}
+ try{
+  const candidate=ss7GetModel().parse(JSON.stringify(ss3Candidate));
+  const nose=ss3ClassifyNoNose(candidate);
+  if(nose.status!=='COMPLIANT')throw Error(nose.status==='AMBIGUOUS'?'NO NOSE REVIEW REQUIRED: '+nose.reason:'NO NOSE text/structure rejected: '+nose.reason);
+  const raw=JSON.stringify(candidate,null,2);
+  ss7GetModel().parse(raw);
+  download(ss7SafeFilename(candidate.name),raw,'application/json;charset=utf-8');
+  ss7SetStatus('JSON kandidat berhasil diminta untuk diunduh. Ini kandidat sementara, bukan gaya akun yang tersimpan; export tidak mengubah data, kuota, proyek, atau preview.','warning');
+ }catch(error){ss7SetStatus('Ekspor diblokir — '+String(error?.message||'validation-failed').slice(0,220)+'. Tidak ada data yang diubah.','error');}
+}
+const ss7OriginalProcess=ss3Process;
+ss3Process=function(raw){
+ try{const result=ss7OriginalProcess(raw);ss7UpdateExportButton();return result;}
+ catch(error){ss7UpdateExportButton();throw error;}
+};
+$('ss7ExportCandidate').onclick=ss7ExportCandidate;
+for(const id of ['ss3Name','ss3Idea'])$(id).addEventListener('input',ss7UpdateExportButton);
+$('ss7ChooseImport').onclick=()=>{$('ss7ImportFile').click();};
+async function ss7PreflightFile(file){
+ const epoch=++ss7ImportEpoch;
+ if(!file){ss7SetStatus('Pemilihan dibatalkan; tidak ada perubahan.');return;}
+ try{
+  if(typeof file.name!=='string'||!file.name.toLowerCase().endsWith('.json'))throw Error('Pilih satu file dengan ekstensi .json.');
+  if(!Number.isSafeInteger(file.size)||file.size<1||file.size>ss7GetModel().limits.rawBytes)throw Error('Ukuran file harus 1–'+ss7GetModel().limits.rawBytes+' byte.');
+  const buffer=await file.arrayBuffer();
+  if(epoch!==ss7ImportEpoch||ss3Panel.hidden)return;
+  if(buffer.byteLength!==file.size||buffer.byteLength>ss7GetModel().limits.rawBytes)throw Error('Ukuran file berubah atau melewati batas.');
+  const bytes=new Uint8Array(buffer);
+  if(bytes.length>=3&&bytes[0]===0xef&&bytes[1]===0xbb&&bytes[2]===0xbf)throw Error('BOM UTF-8 tidak didukung; pilih raw UTF-8 JSON.');
+  const raw=new TextDecoder('utf-8',{fatal:true}).decode(bytes);
+  if(raw.trim().startsWith(String.fromCharCode(96,96,96)))throw Error('File harus raw JSON, bukan fenced block.');
+  if(raw.trim().charCodeAt(0)!==123)throw Error('File harus berisi tepat satu objek JSON.');
+  const candidate=ss7GetModel().parse(raw);
+  const canonical=JSON.stringify(candidate);
+  const roundTrip=ss7GetModel().parse(canonical);
+  if(JSON.stringify(roundTrip)!==canonical)throw Error('Canonical round-trip tidak identik.');
+  const nose=ss3ClassifyNoNose(candidate);
+  if(nose.status!=='COMPLIANT')throw Error(nose.status==='AMBIGUOUS'?'NO NOSE REVIEW REQUIRED: '+nose.reason:'NO NOSE text/structure rejected: '+nose.reason);
+  const sfx=ss7GetModel().demoSfxStatus(canonical);
+  const warning=sfx.status==='INCOMPLETE'?' SFX: INCOMPLETE/WARNING; tidak ada SFX produksi yang diaktifkan.':'';
+  ss7SetStatus('PREFLIGHT PASS (schema/canonical saja): empat demo lolos validasi struktur. NO NOSE visual: REVIEW REQUIRED / NOT RUN.'+warning+' BELUM DIIMPOR: backend akun otoritatif tidak tersedia; owner, quota, collision, atomic commit/read-back, rollback, dan sinkronisasi belum dapat dibuktikan. Tidak ada localStorage fallback atau perubahan data.','warning');
+ }catch(error){
+  if(epoch!==ss7ImportEpoch||ss3Panel.hidden)return;
+  let reason=String(error?.message||'validation-failed');
+  if(reason.includes('unsupported background pattern'))reason='Registry pola produksi kosong/tidak tersedia; pola tidak dapat disahkan. Import fail-closed.';
+  if(reason.includes('SFX: unknown/unregistered SFX id'))reason='Cue SFX tidak ada di registry produksi yang disahkan; import ditolak.';
+  ss7SetStatus('IMPORT PREFLIGHT DITOLAK — '+reason.slice(0,220)+'. Tidak ada perubahan pada gaya lama, proyek, timestamp, atau kuota.','error');
+ }finally{
+  if(epoch===ss7ImportEpoch)$('ss7ImportFile').value='';
+ }
+}
+$('ss7ImportFile').addEventListener('change',event=>{const file=event.currentTarget.files?.[0]||null;void ss7PreflightFile(file);});
+$('ss7ImportFile').addEventListener('cancel',()=>{ss7ImportEpoch++;ss7SetStatus('Pemilihan file dibatalkan; tidak ada perubahan.');});
+const ss7OriginalClose=ss3ClosePanel;
+ss3ClosePanel=function(){ss7ImportEpoch++;ss7OriginalClose();};
+window.addEventListener('pagehide',()=>{ss7ImportEpoch++;});
+ss7UpdateExportButton();
