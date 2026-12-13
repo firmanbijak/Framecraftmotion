@@ -1,4 +1,4 @@
-// M23 v36: avoid invoking an untrusted Error constructor while validating bootstrap intrinsics.
+// M23 v37: publish library error codes without invoking inherited host setters.
 (function (root, factory) {
   // Bootstrap once from the realm's own built-in descriptors. All later calls use
   // these captured functions through the captured native Reflect.apply dispatcher.
@@ -384,7 +384,14 @@
 
   function libraryError(message, code) {
     const error = new NativeError('Character Library: ' + message);
-    error.code = code || 'CHARACTER_LIBRARY_INVALID';
+    // Define an own data property so a host Error.prototype setter cannot
+    // intercept the fail-closed error code assignment.
+    defineProperty(error, 'code', {
+      value: code || 'CHARACTER_LIBRARY_INVALID',
+      enumerable: true,
+      writable: true,
+      configurable: true
+    });
     return error;
   }
 
