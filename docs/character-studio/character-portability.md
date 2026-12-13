@@ -77,3 +77,10 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - The only accepted status is exactly `REVIEW_REQUIRED`, with a non-empty reason no longer than 512 UTF-8 bytes. `PASS`, lowercase variants, malformed responses, oversized reasons, and thrown verifiers fail closed.
 - The reported visual status is fixed to `REVIEW_REQUIRED`; M25 cannot promote or infer visual/rig acceptance from a verifier response.
 - Added isolated negative-path regressions for invalid statuses, accessors, proxy traps, oversized reasons, and verifier exceptions. No M20 source or authority behavior is changed.
+
+
+## M25 v8 UTF-8 package byte-ceiling regression
+
+- Added a negative-path fixture with multibyte UTF-8 input whose JavaScript string length remains within the defensive M20 raw-byte ceiling while its encoded UTF-8 byte length exceeds it.
+- The parser must reject the payload as `PACKAGE_TOO_LARGE` before JSON parsing and report `writesPerformed: false`.
+- The ceiling remains defensive only and `PROPOSED_NOT_RATIFIED`; this test does not approve a product quota or enable any lifecycle write operation.

@@ -226,6 +226,18 @@ test('rejects payloads above the defensive M20 raw-byte ceiling before parsing',
   assert.equal(result.code, 'PACKAGE_TOO_LARGE');
   assert.equal(result.writesPerformed, false);
 });
+
+test('enforces the defensive package ceiling using UTF-8 bytes for multibyte input', async () => {
+  const limit = dna.limits.rawBytes;
+  assert.ok(Number.isSafeInteger(limit) && limit > 0);
+  const raw = 'é'.repeat(Math.floor(limit / 2) + 1);
+  assert.ok(raw.length <= limit);
+  assert.ok(Buffer.byteLength(raw, 'utf8') > limit);
+  const result = await portability.preflightImport(raw);
+  assert.equal(result.status, 'REJECTED');
+  assert.equal(result.code, 'PACKAGE_TOO_LARGE');
+  assert.equal(result.writesPerformed, false);
+});
 test('rejects non-string input without side effects', async () => {
   const result = await portability.preflightImport({ format: 'framecraft.character-package' });
   assert.equal(result.status, 'REJECTED');
