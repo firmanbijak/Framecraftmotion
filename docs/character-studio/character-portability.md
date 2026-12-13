@@ -1,6 +1,6 @@
 # V7-6 M25 Character Portability — bounded implementation slice
 
-Status: **INSPECTION-ONLY / NOT MERGE-READY**.
+Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v2 runtime-binding correction).
 
 ## Baseline and implementation
 
@@ -39,3 +39,10 @@ No backend, provider, payment, upload, remote fetch, executable payload, dynamic
 ## Final check
 
 The dedicated workflow performs one exact-head pass: Node syntax, focused M25 tests, canonical assembler rebuild versus committed \`dist/index.html\`, and \`git diff --check\`. A green run covers only this inspection-only slice; it does not clear the upstream authority or lifecycle blockers.
+
+
+## M25 v2 correction
+
+- The module factory now receives the same global object used by the browser/Node wrapper, so UTF-8 encoding and Web Crypto are read from the correct runtime scope.
+- The synthetic DNA fixture follows the canonical M20 contract: `face.expressionNotes` is a string; the empty string is valid. No M20 schema or authority behavior is changed.
+- This correction does not enable export creation, import commit, revision, duplication, archive or restore. All remain blocked until the actual upstream authority, compatibility and transaction contracts are available.

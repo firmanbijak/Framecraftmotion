@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v47)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v48)."""
 import argparse
 from pathlib import Path
 
@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 # v33: SS4 mutation-removal history, section ownership and pre-handoff context validation.
 
-# v47: append M25 read-only package inspection with fail-closed lifecycle gates.
+# v48: bind M25 runtime globals explicitly; keep lifecycle gates fail-closed.
 # v46: detach editable state from checked project candidates.
 # v45: isolate app scope and gate project roots before import and replacement.
 # v44: M20 primitive input boundary and M02 duplicate-aware project decoding.
@@ -112,7 +112,7 @@ ORDER = (
     # SS1 foundation: append declarations in dependency order before closing script.
     ("js/project-model.js", 9209),
     ("js/storage.js", 12095),
-    ("js/character-portability.js", 13080),
+    ("js/character-portability.js", 13092),
     ("src/index.html", 130),
 )
 

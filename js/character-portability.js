@@ -1,8 +1,8 @@
 (function (root, factory) {
-  const api = factory(root.FramecraftCharacterDNA);
+  const api = factory(root, root.FramecraftCharacterDNA);
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.FramecraftCharacterPortability = api;
-})(globalThis, function (dna) {
+})(globalThis, function (root, dna) {
   'use strict';
   const PACKAGE_FORMAT = 'framecraft.character-package';
   const PACKAGE_VERSION = 1;
