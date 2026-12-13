@@ -1,6 +1,6 @@
 # V7-6 M25 Character Portability — bounded implementation slice
 
-Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v51 pinned Reflect invocation and own-key enumeration).
+Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v52 platform-branded Web Crypto provider).
 
 ## Baseline and implementation
 
@@ -405,3 +405,10 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - Replacing global `Reflect.apply` or `Reflect.ownKeys` after initialization can no longer intercept M25 calls or conceal unexpected fields in M20 reports.
 - Regression coverage replaces both global methods with throwing functions during inspection; the valid package remains integrity-verified and correctly BLOCKED by unavailable authority, with no writes.
 - This is invocation-boundary hardening only. It does not establish owner/license authority or enable export, import commit, dependency resolution, persistence or lifecycle writes. NO NOSE remains `REVIEW_REQUIRED`; writes remain false.
+
+## M25 v52 platform-branded Web Crypto provider
+
+- Global crypto resolution no longer invokes an own accessor. Browser/Node inherited global accessors are resolved through their descriptor and the returned object must pass the captured Crypto.prototype.subtle brand check.
+- M25 invokes the captured Crypto.prototype.subtle getter and SubtleCrypto.prototype.digest method directly with the platform receivers. It no longer reads a caller-controlled crypto.subtle getter or accepts an arbitrary inherited JavaScript digest implementation.
+- Regression coverage verifies own global-crypto and subtle accessors are not invoked, and a pre-initialization fake inherited digest provider cannot produce an integrity-verified zero digest.
+- This hardens only the package-inspection integrity provider boundary. It grants no owner/license authority and enables no export, import commit, dependency resolution, persistence or lifecycle writes. NO NOSE remains REVIEW_REQUIRED; writes remain false.

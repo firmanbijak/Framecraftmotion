@@ -15,6 +15,8 @@ function isolatedPortability(noNoseStatus = isolatedNoNoseStatus, authorize = is
     Uint8Array: globalThis.Uint8Array,
     ArrayBuffer: globalThis.ArrayBuffer,
     crypto: cryptoObject,
+    Crypto: globalThis.Crypto,
+    SubtleCrypto: globalThis.SubtleCrypto,
     FramecraftCharacterDNA: Object.freeze({ ...dna, ...overrides, noNoseStatus, authorize })
   });
   vm.runInContext(portabilitySource, sandbox, { filename: 'js/character-portability.js' });
@@ -31,6 +33,8 @@ function isolatedPortabilityWithForeignPrimitives() {
     module: { exports: {} },
     TextEncoder: globalThis.TextEncoder,
     crypto: globalThis.crypto,
+    Crypto: globalThis.Crypto,
+    SubtleCrypto: globalThis.SubtleCrypto,
     FramecraftCharacterDNA: Object.freeze({
       ...dna,
       noNoseStatus: isolatedNoNoseStatus,
@@ -593,7 +597,7 @@ test('rejects own and accessor-backed Web Crypto digest overrides without invoki
   }
   assert.equal(getterCalls, 0);
   assert.equal(methodCalls, 0);
-  assert.equal(descriptorTrapCalls, 1);
+  assert.equal(descriptorTrapCalls, 0);
 });
 
 test('pins the Web Crypto digest provider before later global replacement', async () => {
@@ -703,6 +707,8 @@ test('shares truthful M20 authority diagnostics between status and disabled comm
     Uint8Array: globalThis.Uint8Array,
     ArrayBuffer: globalThis.ArrayBuffer,
     crypto: globalThis.crypto,
+    Crypto: globalThis.Crypto,
+    SubtleCrypto: globalThis.SubtleCrypto,
     FramecraftCharacterDNA: null
   });
   vm.runInContext(portabilitySource, unavailableSandbox, {
@@ -926,6 +932,8 @@ test('bounds oversized M20 report and diagnostic scans before trimming or normal
       Uint8Array: globalThis.Uint8Array,
       ArrayBuffer: globalThis.ArrayBuffer,
       crypto: globalThis.crypto,
+    Crypto: globalThis.Crypto,
+    SubtleCrypto: globalThis.SubtleCrypto,
       FramecraftCharacterDNA: Object.freeze({
         ...dna, noNoseStatus: isolatedNoNoseStatus, authorize: isolatedAuthorize, ...overrides
       })
@@ -1007,6 +1015,8 @@ test('export returns a bounded no-write rejection when M20 or NO NOSE reporting 
     Uint8Array: globalThis.Uint8Array,
     ArrayBuffer: globalThis.ArrayBuffer,
     crypto: globalThis.crypto,
+    Crypto: globalThis.Crypto,
+    SubtleCrypto: globalThis.SubtleCrypto,
     FramecraftCharacterDNA: null
   });
   vm.runInContext(portabilitySource, missingContractSandbox, {
@@ -1026,6 +1036,8 @@ test('reads optional M20 limit metadata without invoking accessors or proxy trap
       Uint8Array: globalThis.Uint8Array,
       ArrayBuffer: globalThis.ArrayBuffer,
       crypto: globalThis.crypto,
+    Crypto: globalThis.Crypto,
+    SubtleCrypto: globalThis.SubtleCrypto,
       FramecraftCharacterDNA: contract
     });
     vm.runInContext(portabilitySource, sandbox, { filename: 'js/character-portability.js' });
@@ -1082,6 +1094,8 @@ test('requires own data-property M20 methods without invoking accessors or proxy
       Uint8Array: globalThis.Uint8Array,
       ArrayBuffer: globalThis.ArrayBuffer,
       crypto: globalThis.crypto,
+    Crypto: globalThis.Crypto,
+    SubtleCrypto: globalThis.SubtleCrypto,
       FramecraftCharacterDNA: contract
     });
     vm.runInContext(portabilitySource, sandbox, { filename: 'js/character-portability.js' });
@@ -1535,6 +1549,8 @@ test('pins canonical JSON parser and serializer intrinsics at module initializat
     Uint8Array: globalThis.Uint8Array,
     ArrayBuffer: globalThis.ArrayBuffer,
     crypto: globalThis.crypto,
+    Crypto: globalThis.Crypto,
+    SubtleCrypto: globalThis.SubtleCrypto,
     FramecraftCharacterDNA: isolatedDna
   });
   vm.runInContext(portabilitySource, sandbox, { filename: 'js/character-portability.js' });
@@ -1690,6 +1706,8 @@ test('pins Reflect invocation and own-key intrinsics across M25 runtime checks',
     Uint8Array: globalThis.Uint8Array,
     ArrayBuffer: globalThis.ArrayBuffer,
     crypto: globalThis.crypto,
+    Crypto: globalThis.Crypto,
+    SubtleCrypto: globalThis.SubtleCrypto,
     FramecraftCharacterDNA: Object.freeze({
       ...dna,
       noNoseStatus: isolatedNoNoseStatus,
@@ -1715,4 +1733,73 @@ test('pins Reflect invocation and own-key intrinsics across M25 runtime checks',
   assert.equal(isolatedResult.code, 'IMPORT_AUTHORITY_UNAVAILABLE');
   assert.equal(isolatedResult.integrity, 'VERIFIED');
   assert.equal(isolatedResult.writesPerformed, false);
+});
+
+test('does not invoke accessor-backed global crypto or subtle providers', async () => {
+  const raw = validPackage();
+  let globalGetterCalls = 0;
+  const sandboxSeed = {
+    module: { exports: {} },
+    TextEncoder: globalThis.TextEncoder,
+    Uint8Array: globalThis.Uint8Array,
+    ArrayBuffer: globalThis.ArrayBuffer,
+    Crypto: globalThis.Crypto,
+    SubtleCrypto: globalThis.SubtleCrypto,
+    FramecraftCharacterDNA: Object.freeze({
+      ...dna,
+      noNoseStatus: isolatedNoNoseStatus,
+      authorize: isolatedAuthorize
+    })
+  };
+  Object.defineProperty(sandboxSeed, 'crypto', {
+    configurable: true,
+    get() {
+      globalGetterCalls += 1;
+      return globalThis.crypto;
+    }
+  });
+  const globalAccessorSandbox = vm.createContext(sandboxSeed);
+  vm.runInContext(portabilitySource, globalAccessorSandbox, { filename: 'js/character-portability.js' });
+  const globalAccessorResult = await globalAccessorSandbox.module.exports.preflightImport(raw);
+  assert.equal(globalGetterCalls, 0);
+  assert.equal(globalAccessorResult.status, 'REJECTED');
+  assert.equal(globalAccessorResult.code, 'INTEGRITY_UNAVAILABLE');
+  assert.equal(globalAccessorResult.writesPerformed, false);
+
+  let subtleGetterCalls = 0;
+  const accessorCrypto = {};
+  Object.defineProperty(accessorCrypto, 'subtle', {
+    get() {
+      subtleGetterCalls += 1;
+      return globalThis.crypto.subtle;
+    }
+  });
+  const subtleAccessorResult = await isolatedPortability(
+    isolatedNoNoseStatus, isolatedAuthorize, {}, accessorCrypto
+  ).preflightImport(raw);
+  assert.equal(subtleGetterCalls, 0);
+  assert.equal(subtleAccessorResult.status, 'REJECTED');
+  assert.equal(subtleAccessorResult.code, 'INTEGRITY_UNAVAILABLE');
+  assert.equal(subtleAccessorResult.writesPerformed, false);
+});
+
+test('rejects a pre-initialization inherited JavaScript digest provider before invocation', async () => {
+  const envelope = JSON.parse(validPackage());
+  envelope.integrity.digest = '0'.repeat(64);
+  const forgedPackage = JSON.stringify(envelope);
+  let fakeDigestCalls = 0;
+  const fakeSubtle = Object.create({
+    digest: async () => {
+      fakeDigestCalls += 1;
+      return new ArrayBuffer(32);
+    }
+  });
+  const isolated = isolatedPortability(
+    isolatedNoNoseStatus, isolatedAuthorize, {}, { subtle: fakeSubtle }
+  );
+  const result = await isolated.preflightImport(forgedPackage);
+  assert.equal(fakeDigestCalls, 0);
+  assert.equal(result.status, 'REJECTED');
+  assert.equal(result.code, 'INTEGRITY_UNAVAILABLE');
+  assert.equal(result.writesPerformed, false);
 });

@@ -37,7 +37,7 @@
   const UNICODE_DEFAULT_IGNORABLE = /\p{Default_Ignorable_Code_Point}/u;
   const UNICODE_VARIATION_SELECTOR = /\p{Variation_Selector}/u;
   const UNICODE_MARK = /\p{M}/u;
-  // M25 v51: pin Reflect invocation and own-key enumeration across M25 runtime paths.
+  // M25 v52: resolve Web Crypto through platform brand checks; reject host accessors and fake digest methods.
   // Defensive parser ceiling only. M20 labels its numeric limits PROPOSED_NOT_RATIFIED.
   // Snapshot M20 members as own data; accessor getters are never invoked.
   // Proxy descriptor traps may run, but ownDataValue contains failures as unavailable.
@@ -73,13 +73,30 @@
   })();
   // Pin the platform digest provider once. Later replacement of global crypto or
   // mutation of its digest property cannot silently replace the integrity trust root.
+  // Capture the platform brand-check entry points rather than trusting a mutable
+  // crypto.subtle or subtle.digest property supplied by the host.
+  const CRYPTO_CONSTRUCTOR = ownDataValue(root, 'Crypto');
+  const CRYPTO_PROTOTYPE = ownDataValue(CRYPTO_CONSTRUCTOR, 'prototype');
+  const CRYPTO_SUBTLE_GETTER = (() => {
+    try {
+      const descriptor = Object.getOwnPropertyDescriptor(CRYPTO_PROTOTYPE, 'subtle');
+      return descriptor && typeof descriptor.get === 'function' ? descriptor.get : null;
+    } catch (_) {
+      return null;
+    }
+  })();
+  const SUBTLE_CRYPTO_CONSTRUCTOR = ownDataValue(root, 'SubtleCrypto');
+  const SUBTLE_CRYPTO_PROTOTYPE = ownDataValue(SUBTLE_CRYPTO_CONSTRUCTOR, 'prototype');
+  const SUBTLE_DIGEST_METHOD = ownDataValue(SUBTLE_CRYPTO_PROTOTYPE, 'digest');
   const WEB_CRYPTO_PROVIDER = (() => {
     try {
-      const cryptoObject = root.crypto;
-      const subtle = cryptoObject && cryptoObject.subtle;
+      const cryptoObject = globalCryptoObject();
+      const subtle = cryptoObject && typeof CRYPTO_SUBTLE_GETTER === 'function'
+        ? REFLECT_APPLY(CRYPTO_SUBTLE_GETTER, cryptoObject, []) : null;
       return Object.freeze({
         subtle: subtle || null,
-        digestMethod: subtle ? inheritedDataMethod(subtle, 'digest') : null
+        digestMethod: subtle && typeof SUBTLE_DIGEST_METHOD === 'function'
+          ? SUBTLE_DIGEST_METHOD : null
       });
     } catch (_) {
       return Object.freeze({ subtle: null, digestMethod: null });
@@ -241,25 +258,30 @@
     if (typeof result !== 'string') fail('JSON_UNAVAILABLE', 'The canonical JSON serializer returned an invalid result; package inspection is blocked.');
     return result;
   }
-  function inheritedDataMethod(value, key) {
-    if (value === null || (typeof value !== 'object' && typeof value !== 'function')) return null;
+  function globalCryptoObject() {
+    // Browser and Node globals may expose crypto as an inherited platform accessor.
+    // Reject an own accessor without invoking it; only the inherited global entry point
+    // is called. Its result is subsequently checked by the captured Crypto prototype getter.
     try {
-      // Own overrides are untrusted, whether callable or accessor-backed.
-      if (Object.getOwnPropertyDescriptor(value, key)) return null;
-      let prototype = Object.getPrototypeOf(value);
-      const visited = new Set([value]);
+      const ownDescriptor = Object.getOwnPropertyDescriptor(root, 'crypto');
+      if (ownDescriptor) {
+        return Object.hasOwn(ownDescriptor, 'value') ? ownDescriptor.value : null;
+      }
+      let prototype = Object.getPrototypeOf(root);
+      const visited = new Set([root]);
       for (let depth = 0; prototype && depth < 8; depth += 1) {
         if (visited.has(prototype)) return null;
         visited.add(prototype);
-        const descriptor = Object.getOwnPropertyDescriptor(prototype, key);
+        const descriptor = Object.getOwnPropertyDescriptor(prototype, 'crypto');
         if (descriptor) {
-          return Object.hasOwn(descriptor, 'value') && typeof descriptor.value === 'function'
-            ? descriptor.value : null;
+          if (Object.hasOwn(descriptor, 'value')) return descriptor.value;
+          if (typeof descriptor.get === 'function') return REFLECT_APPLY(descriptor.get, root, []);
+          return null;
         }
         prototype = Object.getPrototypeOf(prototype);
       }
     } catch (_) {
-      // Hostile Proxy descriptor/prototype traps make the digest provider unavailable.
+      // Uninspectable global descriptors or prototype chains make integrity unavailable.
     }
     return null;
   }
