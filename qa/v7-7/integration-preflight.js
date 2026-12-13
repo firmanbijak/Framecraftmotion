@@ -25,7 +25,7 @@ function parseIdentity(source) {
 }
 
 function parseAssemblerOrder(source) {
-  const match = source.match(/const\s+ORDER\s*=\s*\(([\s\S]*?)\n\);/);
+  const match = source.match(/const\s+ORDER\s*=\s*\(([\s\S]*?)\n\)/);
   if (!match) throw new Error('Official assembler ORDER declaration was not found.');
   const entries = Array.from(match[1].matchAll(/\(\s*["']([^"']+)["']\s*,\s*(\d+)\s*\)/g), item => ({
     path: item[1],
