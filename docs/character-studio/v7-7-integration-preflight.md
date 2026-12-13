@@ -15,6 +15,7 @@ This is an isolated V7-7 coding increment on the existing PR branch. It advances
 - Reconcile every assembler source-pack byte count against its complete source file.
 - Rebuild through the official assembler into a temporary file and compare byte-for-byte with committed `dist/index.html`.
 - Produce a 14-step readiness map from create through reopen/persistence. Every acceptance step remains NOT RUN unless the real integration prerequisites exist.
+- Inspect the PR workflow itself: exact approved full-SHA action pins, `contents: read` only, PR-only trigger, exact-head checkout, no persisted checkout credentials, bounded runtime/timeout and exact-base diff whitespace check. An unsafe workflow blocks the preflight report.
 
 ## Status semantics
 
@@ -23,6 +24,10 @@ This is an isolated V7-7 coding increment on the existing PR branch. It advances
 - Each journey row is `BLOCKED_MISSING_MODULES` or `NOT_RUN`; static tests cannot turn E2E acceptance into PASS.
 - `acceptanceStatus` always remains `NOT_RUN`.
 - M20 technical resource limits remain `PROPOSED_NOT_RATIFIED`; this harness does not promote them to product quotas.
+
+## Workflow security gate
+
+The preflight report includes a static inspection of its own GitHub Actions workflow. It fails closed if an action is not one of the three reviewed full-SHA references, permissions exceed `contents: read`, the trigger is not exclusively `pull_request` against `develop`, checkout does not use the exact event PR-head SHA, checkout credentials are persisted, runtime versions/timeout/concurrency drift, or the exact base-to-head diff check is missing. This is configuration validation only; it does not claim that a workflow run has passed.
 
 ## Current integration boundary
 
@@ -37,7 +42,7 @@ A green preflight run proves only that the exact-head harness, M20 contract chec
 - No project, asset, Library, pin, batch, storage or lifecycle writes occur.
 - No code from unmerged V7-2 through V7-6 branches is copied into this branch.
 - No runtime/product module, `src/index.html`, root `index.html`, `IDENTITY.txt`, assembler or generated `dist/index.html` is modified.
-- The workflow is pull-request-only, checks out the exact PR head and runs one suite.
+- The workflow is pull-request-only, uses reviewed full-SHA action pins, grants only `contents: read`, checks out the exact PR head without persisting credentials, and runs one suite.
 - Duplicate IDENTITY entries and duplicate assembler registrations fail closed; no module is marked registered from a guessed global or numeric order.
 - No merge or deployment is performed. Merge remains Firman's decision.
 
