@@ -17,7 +17,7 @@ js/character-preview.js adds a read-only M22 controller and a status panel mount
 
 - No public configureRuntime() or caller-supplied renderer adapter exists.
 - M22 does not execute FC_CHARACTER_SOURCE, construct a new iframe, call the M12 scene renderer, create image/object URLs, or substitute a generic/fallback character.
-- M21 Character Studio v7 is present on develop, but its public session state exposes only a summary; no immutable raw-DNA candidate/session handoff is wired into M22.
+- M21 Character Studio v7 provides an immutable raw-DNA candidate/session handoff to M22; the handoff is session-scoped and identity remains unverified.
 - No actual pose/expression image is produced. A metadata matrix is not a rig preview.
 
 ## Current blockers against the branch base
@@ -412,3 +412,12 @@ same-realm and foreign-realm plain-data records, checks the exact foreign Object
 source/name/arity, and probes the record, array, UTF-8, and strict NO NOSE helpers independently.
 This separates native-source recognition from later authorization, resolver, and evidence gates.
 No diagnostic state is exported by the production module.
+
+
+## M22 v1.43.0 — exact-version and tile-state corrections
+
+- Pin the native `JSON.stringify` function at module initialization and use it for canonical exact-version reference comparison. A later replacement of the global `JSON.stringify` cannot break or alter M22 comparison.
+- Preserve every source argument passed to the captured native `Object.assign`. Cancellation now copies each planned tile with the explicit `CANCELLED` status, reason, and null URL; metadata planning also retains the computed blocker reason.
+- Cross-realm plain-data authorization remains accepted only when its prototype is backed by the genuine native `Object` constructor. Accessor-backed, proxy-trapped, malformed, or ambiguous responses remain fail-closed.
+- Exact saved-version intake still requires a canonical reference match, read authority, and strict `NO NOSE: REVIEW_REQUIRED` evidence. Metadata tiles remain blocked; actual rig rendering remains disabled.
+- Paid/provider/backend/payment remain OFF. No persistence, upload, or project mutation is added.

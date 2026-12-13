@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v93)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v94)."""
 import argparse
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
+# v94: pin JSON serialization and preserve variadic Object.assign merges for M22 state transitions.
 # v93: admit implementation-defined native parameter lists for M22 intrinsic trust checks.
 # v91: snapshot M22 host validation, serialization, collection, and traversal intrinsics.
 # v90: correct bounded M22 descriptor sanitization and isolate its hostile-intrinsic fixture.
@@ -156,7 +157,7 @@ ORDER = (
     # SS1 foundation: append declarations in dependency order before closing script.
     ("js/project-model.js", 9209),
     ("js/storage.js", 12095),
-    ("js/character-preview.js", 72327),
+    ("js/character-preview.js", 72846),
     ("src/index.html", 130),
 )
 
