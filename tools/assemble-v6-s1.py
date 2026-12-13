@@ -1,15 +1,13 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v93)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v95)."""
 import argparse
 from pathlib import Path
 
-# v93: detect orphaned style nodes to prevent duplicate mounts after cross-evaluation rollback failure.
-# v92: require complete rollback capability and block retries after incomplete rollback.
-
 ROOT = Path(__file__).resolve().parents[1]
 
-# v33: SS4 mutation-removal history, section ownership and pre-handoff context validation.
-
+# v95: integrate M23 Character Library after the latest M22 preview fragment without replacing V7-3.
+# v93: detect orphaned style nodes to prevent duplicate mounts after cross-evaluation rollback failure.
+# v92: require complete rollback capability and block retries after incomplete rollback.
 # v57: M23 revalidates M20 read authorization immediately before selection.
 # v58: M23 reports catalog-wide invalid counts only when no valid class items exist.
 # v62: M23 captures M20 contract methods through own data descriptors.
@@ -52,7 +50,53 @@ ROOT = Path(__file__).resolve().parents[1]
 # v50: M23 accepts only exact M20 REVIEW_REQUIRED; malformed/PASS statuses stay blocked.
 # v49: M23 NO NOSE review-gated selection and accessible status exposure.
 # v48: M23 UTF-8 bounds, composite identity, and explicit fail-closed status messaging.
-# v47: register the read-only, fail-closed M23 Character Library after existing runtime fragments.
+# v94: pin JSON serialization and preserve variadic Object.assign merges for M22 state transitions.
+# v93: admit implementation-defined native parameter lists for M22 intrinsic trust checks.
+# v91: snapshot M22 host validation, serialization, collection, and traversal intrinsics.
+# v90: correct bounded M22 descriptor sanitization and isolate its hostile-intrinsic fixture.
+# v89: remove mutable numeric/string/sort dispatch from bounded M22 descriptor inspection.
+# v88: pin M22 UTF-8 admission to a verified native code-unit reader.
+# v87: snapshot M22 collection/invocation intrinsics and remove mutable subscriber dispatch.
+# v86: stop stale M22 subscriber fan-out after reentrant state changes.
+# v85: suppress stale M22 state notifications and block recursive M20 authority diagnostics.
+# v84: return the latest controller snapshot when M22 subscribers re-enter during state emission.
+# v83: guard M22 candidate intake, exact-version resolution, and metadata planning against reentrant state changes.
+# v82: re-check M21 panel identity and lifecycle revision after M20 candidate validation.
+# v81: re-check active M21 panel identity after handoff to close panel-replacement race.
+# v80: require a working M21 lifecycle subscription before M22 accepts candidate handoff.
+# v79: ignore late M21 notifications after its panel has been replaced in M22.
+# v78: subscribe M22 to M21 session transitions and clear stale candidate snapshots immediately.
+# v77: add M21 in-memory immutable candidate handoff to M22; keep identity unverified and rendering blocked.
+# v76: accept one bounded slash-version M20 compatibility token as UNVERIFIED-only metadata.
+# v75: snapshot M20 diagnostics and surface missing authority/resolver APIs as startup blockers.
+# v74: snapshot M20 callable members through own data descriptors; never invoke dependency accessors.
+# v72: bound M20 authorization and resolver own-key cardinality before descriptor reads.
+# v33: SS4 mutation-removal history, section ownership and pre-handoff context validation.
+
+# v53: require explicit M20 limits status and invalidate candidates on contract failure.
+# v71: require genuine native Object constructor provenance for cross-realm M20 authorization.
+# v69: gate metadata planning UI on current M20 use authority.
+# v68: cap M22 object descriptor key selection and avoid sorting unbounded key lists.
+# v67: gate metadata planning on current M20 use authority and clear stale tiles on denial.
+# v66: stop UTF-8 scans at field limits and cap M22 text normalization before sanitizing.
+# v65: reject authorization status that sanitizes to empty; keep sanitized optional reasons non-empty.
+# v64: bound M22 DNA descriptor traversal and skip accessor/proxy-backed metadata without invoking getters.
+# v63: restore literal C0/DEL control-character sanitization in bounded M22 diagnostics; add regression coverage.
+# v62: normalize thrown error codes/messages through own data descriptors; accessor failures stay fail-closed.
+# v61: bind resolved DNA to the exact requested M20 character reference before read authorization.
+# v60: reject non-string M20 authorization reason fields before accepting an allow decision.
+# v59: bound M20 resolver status/reason and validate exact snapshot payload types.
+# v58: validate strict M20 exact-version resolver response data before reading payload fields.
+# v57: validate bounded plain-data M20 read/use authorization responses in M22.
+# v56: validate strict bounded plain-data NO NOSE evidence at M22 intake and matrix planning.
+# v55: make M22 cancellation inert without an active matrix and idempotent after cancellation.
+# v54: append V7-3 M22 read-only preview after the merged M21 source; keep the handoff fail-closed.
+# v52: invalidate prior candidates after failed revalidation.
+# v51: pre-insertion UTF-8 admission and bounded input residency.
+# v50: exact M20 visual enum parity and UTF-8 UI no-truncation regression.
+# v49: fail-closed M21 UTF-8 bounds and invalid-input lifecycle handling.
+# v48: fail-closed NO NOSE status and dispose M21 session on teardown.
+# v47: add M21 draft-only Character Studio after M20 and before M02.
 # v46: detach editable state from checked project candidates.
 # v45: isolate app scope and gate project roots before import and replacement.
 # v44: M20 primitive input boundary and M02 duplicate-aware project decoding.
@@ -65,13 +109,14 @@ ORDER = (
     ("css/host.css", 1498),
     ("src/index.html", 1),
     ("css/host.css", 9781),
-    ("src/index.html", 35460),
+    ("src/index.html", 35566),
     ("css/host.css", 257),
     ("src/index.html", 6),
     ("css/host.css", 1806),
     ("src/index.html", 3350),
     ("js/core.js", 537),
     ("js/character-model.js", 30001),
+    ("js/character-studio.js", 34859),
     ("js/project-model.js", 4991),
     ("js/demos.js", 4085),
     ("js/project-model.js", 555),
@@ -157,6 +202,7 @@ ORDER = (
     # SS1 foundation: append declarations in dependency order before closing script.
     ("js/project-model.js", 9209),
     ("js/storage.js", 12095),
+    ("js/character-preview.js", 72846),
     ("js/character-library.js", 61718),
     ("src/index.html", 130),
 )
