@@ -1,4 +1,5 @@
 'use strict';
+// M25 QA v60: post-init RegExp/String intrinsic poisoning regression.
 // M25 QA v59: post-init reflection and collection intrinsic poisoning regressions.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -1921,4 +1922,51 @@ test('avoids mutable Array.prototype methods in schema, NO NOSE, authority and b
   assert.equal(lifecycle.status, 'BLOCKED');
   assert.equal(lifecycle.blockers.length, 3);
   assert.deepEqual(dispatch, { some: 0, includes: 0, slice: 0, map: 0, push: 0, join: 0 });
+});
+
+
+test('pins RegExp validation and String code-point reads against post-init poisoning', async () => {
+  const sandbox = vm.createContext({
+    module: { exports: {} },
+    TextEncoder: globalThis.TextEncoder,
+    Uint8Array: globalThis.Uint8Array,
+    ArrayBuffer: globalThis.ArrayBuffer,
+    crypto: globalThis.crypto,
+    Crypto: globalThis.Crypto,
+    SubtleCrypto: globalThis.SubtleCrypto,
+    FramecraftCharacterDNA: Object.freeze({
+      ...dna,
+      noNoseStatus: isolatedNoNoseStatus,
+      authorize: () => Object.assign(Object.create(null), {
+        allowed: false,
+        status: 'authority-unavailable',
+        reason: '\u202eM20 authority unavailable\u202c'
+      })
+    })
+  });
+  vm.runInContext(portabilitySource, sandbox, { filename: 'js/character-portability.js' });
+
+  const NativeString = vm.runInContext('String', sandbox);
+  const NativeRegExp = vm.runInContext('RegExp', sandbox);
+  const NativeSymbol = vm.runInContext('Symbol', sandbox);
+  const calls = { charCodeAt: 0, codePointAt: 0, iterator: 0, regexpTest: 0 };
+  const poison = name => function () {
+    calls[name] += 1;
+    throw new Error('post-init string/regexp replacement must not be called: ' + name);
+  };
+  Object.defineProperties(NativeString.prototype, {
+    charCodeAt: { configurable: true, writable: true, value: poison('charCodeAt') },
+    codePointAt: { configurable: true, writable: true, value: poison('codePointAt') },
+    [NativeSymbol.iterator]: { configurable: true, writable: true, value: poison('iterator') }
+  });
+  Object.defineProperty(NativeRegExp.prototype, 'test', {
+    configurable: true, writable: true, value: poison('regexpTest')
+  });
+
+  const result = await sandbox.module.exports.preflightImport(validPackage());
+  assert.equal(result.status, 'BLOCKED');
+  assert.equal(result.integrity, 'VERIFIED');
+  assert.equal(result.writesPerformed, false);
+  assert.equal(result.blockers[0].reason, 'M20 authority unavailable');
+  assert.deepEqual(calls, { charCodeAt: 0, codePointAt: 0, iterator: 0, regexpTest: 0 });
 });

@@ -44,6 +44,12 @@
   const ARRAY_BUFFER_IS_VIEW = ARRAY_BUFFER_OBJECT.isView;
   const SYMBOL_OBJECT = Symbol;
   const SYMBOL_TO_STRING_TAG = SYMBOL_OBJECT.toStringTag;
+  const STRING_OBJECT = String;
+  const STRING_PROTOTYPE = ownDataValue(STRING_OBJECT, 'prototype');
+  const STRING_CHAR_CODE_AT = ownDataValue(STRING_PROTOTYPE, 'charCodeAt');
+  const REGEXP_OBJECT = RegExp;
+  const REGEXP_PROTOTYPE = ownDataValue(REGEXP_OBJECT, 'prototype');
+  const REGEXP_TEST = ownDataValue(REGEXP_PROTOTYPE, 'test');
   const PACKAGE_FORMAT = 'framecraft.character-package';
   const PACKAGE_VERSION = 1;
   // Unicode format and default-ignorable properties cover invisible diagnostic controls.
@@ -132,6 +138,28 @@
     M09: 'present-not-used-for-binary-transfer', M10: 'present-not-mutated'
   });
   function fail(code, message) { const error = new Error(message); error.code = code; throw error; }
+  function stringCodeUnitAt(value, index) {
+    if (typeof STRING_CHAR_CODE_AT !== 'function' || typeof REFLECT_APPLY !== 'function') {
+      fail('STRING_INTRINSICS_UNAVAILABLE', 'Native string code-unit access is unavailable.');
+    }
+    return REFLECT_APPLY(STRING_CHAR_CODE_AT, value, [index]);
+  }
+  function codePointAt(value, index) {
+    const first = stringCodeUnitAt(value, index);
+    if (first >= 0xd800 && first <= 0xdbff && index + 1 < value.length) {
+      const second = stringCodeUnitAt(value, index + 1);
+      if (second >= 0xdc00 && second <= 0xdfff) {
+        return { point: 0x10000 + ((first - 0xd800) << 10) + (second - 0xdc00), width: 2 };
+      }
+    }
+    return { point: first, width: 1 };
+  }
+  function regexTest(expression, value) {
+    if (typeof REGEXP_TEST !== 'function' || typeof REFLECT_APPLY !== 'function') {
+      fail('REGEXP_UNAVAILABLE', 'Native regular-expression validation is unavailable.');
+    }
+    return REFLECT_APPLY(REGEXP_TEST, expression, [value]);
+  }
   function ownDescriptor(value, key) {
     if (typeof OBJECT_GET_OWN_PROPERTY_DESCRIPTOR !== 'function') return null;
     return OBJECT_GET_OWN_PROPERTY_DESCRIPTOR(value, key);
@@ -169,8 +197,10 @@
   }
   function utf8ByteLength(value, maxBytes) {
     let total = 0;
-    for (const character of value) {
-      const point = character.codePointAt(0);
+    for (let index = 0; index < value.length;) {
+      const current = codePointAt(value, index);
+      const point = current.point;
+      index += current.width;
       // TextEncoder replaces unpaired surrogates with U+FFFD (three bytes); supplementary code points use four.
       total += point <= 0x7f ? 1 : point <= 0x7ff ? 2 : point <= 0xffff ? 3 : 4;
       // Stop as soon as a defensive byte ceiling is crossed; do not scan an unbounded attacker-controlled tail.
@@ -195,8 +225,9 @@
       // forged bytes and make a matching attacker-chosen digest appear verified. Compare every
       // emitted byte with the deterministic UTF-8 representation before parsing or hashing.
       let offset = 0;
-      for (const character of value) {
-        let point = character.codePointAt(0);
+      for (let index = 0; index < value.length;) {
+        let point = codePointAt(value, index).point;
+        index += codePointAt(value, index).width;
         // TextEncoder replaces unpaired UTF-16 surrogates with U+FFFD.
         if (point >= 0xd800 && point <= 0xdfff) point = 0xfffd;
         if (point <= 0x7f) {
@@ -231,8 +262,8 @@
     // Normalize every Unicode format control, including newly assigned Cf code points.
     // The explicit ranges below retain coverage for non-Cf invisible fillers and historic controls.
     // Keep variation selectors intact so visible emoji/text presentation is not needlessly altered.
-    if (UNICODE_VARIATION_SELECTOR.test(character)) return false;
-    return UNICODE_DEFAULT_IGNORABLE.test(character) || UNICODE_FORMAT_CONTROL.test(character) ||
+    if (regexTest(UNICODE_VARIATION_SELECTOR, character)) return false;
+    return regexTest(UNICODE_DEFAULT_IGNORABLE, character) || regexTest(UNICODE_FORMAT_CONTROL, character) ||
       point === 0x00ad || point === 0x034f || point === 0x061c ||
       point === 0x115f || point === 0x1160 ||
       (point >= 0x17b4 && point <= 0x17b5) ||
@@ -252,14 +283,17 @@
     let bytes = 0;
     let scannedBytes = 0;
     let pendingSpace = false;
-    for (const character of value) {
-      const point = character.codePointAt(0);
+    for (let index = 0; index < value.length;) {
+      const current = codePointAt(value, index);
+      const point = current.point;
+      const character = current.width === 2 ? value[index] + value[index + 1] : value[index];
+      index += current.width;
       const size = point <= 0x7f ? 1 : point <= 0x7ff ? 2 : point <= 0xffff ? 3 : 4;
       // Bound input scanning as well as retained output, including whitespace-only attacker text.
       if (scannedBytes + size > limit) break;
       scannedBytes += size;
       // C1 controls are not all ECMAScript whitespace; normalize the complete range explicitly.
-      if (point <= 0x1f || (point >= 0x7f && point <= 0x9f) || isInvisibleDiagnosticControl(point, character) || /\s/u.test(character)) {
+      if (point <= 0x1f || (point >= 0x7f && point <= 0x9f) || isInvisibleDiagnosticControl(point, character) || regexTest(/\s/u, character)) {
         if (output.length) pendingSpace = true;
         continue;
       }
@@ -278,8 +312,12 @@
   function hasVisibleDiagnosticContent(value, maxBytes = 512) {
     // Combining marks and variation selectors are preserved on readable text, but cannot
     // satisfy the visible-reason requirement without a non-mark base character.
-    for (const character of boundedText(value, maxBytes)) {
-      if (!UNICODE_VARIATION_SELECTOR.test(character) && !UNICODE_MARK.test(character)) return true;
+    const normalized = boundedText(value, maxBytes);
+    for (let index = 0; index < normalized.length;) {
+      const current = codePointAt(normalized, index);
+      const character = current.width === 2 ? normalized[index] + normalized[index + 1] : normalized[index];
+      index += current.width;
+      if (!regexTest(UNICODE_VARIATION_SELECTOR, character) && !regexTest(UNICODE_MARK, character)) return true;
     }
     return false;
   }
@@ -457,7 +495,7 @@
     if (!isArray(envelope.dependencies)) fail('PACKAGE_DEPENDENCIES_INVALID', 'Package dependency manifest must be an array.');
     exactKeys(envelope.integrity, ['algorithm', 'digest'], 'PACKAGE_INTEGRITY_INVALID', 'Package integrity');
     if (envelope.integrity.algorithm !== 'SHA-256' || typeof envelope.integrity.digest !== 'string' ||
-        !/^[a-f0-9]{64}$/.test(envelope.integrity.digest)) {
+        !regexTest(/^[a-f0-9]{64}$/, envelope.integrity.digest)) {
       fail('PACKAGE_INTEGRITY_INVALID', 'Package integrity metadata is malformed.');
     }
     // Re-serialization rejects duplicate keys, unsafe extra fields and alternate encodings.
@@ -528,7 +566,7 @@
     const rawMessage = ownDataValue(error, 'message');
     return freezeObject({
       status: 'REJECTED',
-      code: typeof rawCode === 'string' && /^[A-Z0-9_]{1,64}$/.test(rawCode) ? rawCode : 'PACKAGE_INVALID',
+      code: typeof rawCode === 'string' && regexTest(/^[A-Z0-9_]{1,64}$/, rawCode) ? rawCode : 'PACKAGE_INVALID',
       reason: boundedText(rawMessage, 512) || 'Package validation failed.',
       writesPerformed: false
     });

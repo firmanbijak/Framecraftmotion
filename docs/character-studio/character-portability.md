@@ -1,6 +1,6 @@
 # V7-6 M25 Character Portability — bounded implementation slice
 
-Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v53 pins reflection, validation and collection operations).
+Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v54 pins String and RegExp primitives).
 
 ## Baseline and implementation
 
@@ -421,3 +421,12 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - Exact-key comparison, NO NOSE/authorization report shape checks, bounded diagnostic assembly, blocker copying, and prototype-cycle detection now use bounded indexed loops/string accumulation instead of mutable `Array.prototype` or `Set` methods.
 - Regression coverage poisons the captured global objects after initialization and replaces `Array.prototype.some/includes/slice/map/push/join`. A same-count package envelope with a missing required key is still rejected; a valid package remains integrity-verified, authority-blocked and no-write.
 - This remains an inspection/integrity hardening slice only. It does not establish trusted owner/license authority, M21–M24 handoffs, M03 atomic staging/rollback, export/import commit, dependency resolution, persistence or lifecycle writes. NO NOSE remains `REVIEW_REQUIRED`; paid/provider/backend/payment remain OFF.
+
+
+## M25 v54 pinned String and RegExp primitives
+
+- M25 snapshots `String.prototype.charCodeAt` and `RegExp.prototype.test` at initialization and invokes them through the already-pinned `Reflect.apply`.
+- UTF-8 length calculation, byte-content verification, and bounded diagnostic scans now walk UTF-16 code units by index and combine valid surrogate pairs explicitly. They no longer depend on mutable `String.prototype[Symbol.iterator]` or `codePointAt`.
+- Unicode control filtering, visible-reason validation, digest syntax checks and rejection-code validation use the captured RegExp test method.
+- Regression coverage replaces `String.prototype.charCodeAt/codePointAt/Symbol.iterator` and `RegExp.prototype.test` after initialization; integrity verification and bidi-control sanitization remain correct without invoking replacements.
+- This is an input/diagnostic integrity hardening slice only. It does not grant owner/license authority or enable export, import commit, dependency resolution, persistence or lifecycle writes. NO NOSE remains `REVIEW_REQUIRED`; paid/provider/backend/payment remain OFF.
