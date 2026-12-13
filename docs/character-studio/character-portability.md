@@ -1,6 +1,6 @@
 # V7-6 M25 Character Portability — bounded implementation slice
 
-Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v65 reports inspection capability only when captured integrity primitives are available; lifecycle writes remain disabled).
+Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v67 binds SHA-256 to the captured Crypto/SubtleCrypto instance prototype chain; lifecycle writes remain disabled).
 
 ## Baseline and implementation
 
@@ -578,3 +578,11 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - This prevents another agent from mutating shared UTF-8 bytes after deterministic byte validation but before SHA-256 consumes the view. The view bounds are also checked against the actual backing ArrayBuffer length.
 - QA v76 covers SharedArrayBuffer rejection and own `buffer`/`byteOffset` accessor shadowing. A valid fixed ArrayBuffer view still verifies integrity and leaves import preflight BLOCKED with zero writes.
 - This is inspection-integrity hardening only. M20 authority remains deny-only; NO NOSE remains REVIEW_REQUIRED; export, import commit, persistence and lifecycle writes remain disabled. Paid/payment/provider/backend remain OFF.
+
+
+## M25 v67 — bind Web Crypto to the actual platform prototype chain
+
+- Before accepting the SHA-256 provider, M25 now requires the global `crypto` object to inherit directly from the captured `Crypto.prototype` and the returned `subtle` object to inherit directly from the captured `SubtleCrypto.prototype`.
+- Replacing either global constructor with a lookalike can no longer nominate a custom getter or digest method for an otherwise genuine crypto object. A mismatch makes the provider unavailable; inspection/preflight capabilities are reported false and package checks reject with `INTEGRITY_UNAVAILABLE`.
+- QA v77 covers substituted Crypto and SubtleCrypto constructors, verifies neither forged getter nor digest method is invoked, and asserts both capability flags remain false.
+- This remains a read-only integrity-provider trust check. No alternate crypto provider, authority, export, import commit, dependency resolution, persistence or lifecycle write is enabled.
