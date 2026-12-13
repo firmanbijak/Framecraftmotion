@@ -113,3 +113,10 @@ NO NOSE = `REVIEW_REQUIRED` · fail-closed · paid/provider OFF · no merge.
 - `Object.freeze` is a required publication primitive: if replaced before M24 loads, native admission rejects it and module initialization aborts before publishing the API; the replacement must not run.
 - The bootstrap trust boundary remains unchanged: initial own-descriptor/publication helpers, `Function.prototype.toString`, and `Reflect.apply` must be native before M24 loads. M24 does not claim to self-authenticate a realm where those bootstrap primitives have already been replaced.
 - Source M24 v35, QA v50 (56 test declarations), docs v37, assembler v91, dist v78. This increment expands regression coverage only; unavailable M20/M23 authority, scene/batch, rig/style, engine-capability, and adaptation/persistence contracts remain unimplemented and fail-closed.
+
+## Same-name and Proxy validator spoofing — QA v51
+
+- Added same-name, same-arity pre-load JavaScript replacements for Object.hasOwn, JSON.stringify, Array.isArray, Number.isFinite, String.prototype.charCodeAt, and RegExp.prototype.exec. Each fixture exercises project assessment and requires UNKNOWN / zero characters / zero replacement calls.
+- Added Proxy wrappers around those six native validators. Their name/length descriptors forward from the native targets, but the generic Proxy source form must be rejected before any apply trap executes.
+- This increment is QA-only; M24 runtime remains v35. The bootstrap trust boundary (initial own-descriptor/publication helpers, Function.prototype.toString and Reflect.apply) is unchanged and explicitly documented. No authorization or write capability is enabled.
+- QA registry v51 contains 58 test declarations. Docs v38 and IDENTITY are synchronized; assembler v91 and dist v78 remain unchanged because production source is unchanged.
