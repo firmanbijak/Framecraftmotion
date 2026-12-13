@@ -1,4 +1,4 @@
-// M23 v39: resolve global document through data descriptors or a vetted native getter.
+// M23 v40: resolve global document through data descriptors or a vetted native getter.
 (function (root, factory) {
   // Bootstrap once from the realm's own built-in descriptors. All later calls use
   // these captured functions through the captured native Reflect.apply dispatcher.
@@ -381,6 +381,7 @@
   const issuedItems = createWeakSet();
   const issuedSnapshots = createWeakSet();
   let mounted = false;
+  let mountBlocked = false;
 
   function libraryError(message, code) {
     const error = new NativeError('Character Library: ' + message);
@@ -1015,7 +1016,7 @@
     } catch (_) {
       return false;
     }
-    if (!doc || mounted) return false;
+    if (!doc || mounted || mountBlocked) return false;
 
     let navSummary;
     let querySelector;
@@ -1067,7 +1068,8 @@
       removeHead = safeDataMethod(headNode, 'removeChild');
       removeBody = safeDataMethod(bodyNode, 'removeChild');
       removeNavSummary = safeDataMethod(navSummary, 'removeChild');
-      if (!appendHead || !appendBody || !appendNavSummary) return false;
+      if (!appendHead || !appendBody || !appendNavSummary ||
+          !removeHead || !removeBody || !removeNavSummary) return false;
     } catch (_) {
       return false;
     }
@@ -1357,15 +1359,19 @@
         applyMethod(insertion.append, insertion.parent, [insertion.child]);
       }
     } catch (_) {
+      let rollbackFailed = false;
       for (let rollbackIndex = attempted - 1; rollbackIndex >= 0; rollbackIndex--) {
         const insertion = insertions[rollbackIndex];
-        if (!insertion.remove) continue;
         try {
+          if (!insertion.remove) throw new nativeError('Character Library: rollback is unavailable.');
           applyMethod(insertion.remove, insertion.parent, [insertion.child]);
         } catch (_) {
-          // A hostile host removal failure is contained; the mount is not committed.
+          // Continue attempting every inverse operation, but never permit a retry
+          // after any rollback failure because the host DOM may now be partially mutated.
+          rollbackFailed = true;
         }
       }
+      if (rollbackFailed) mountBlocked = true;
       return false;
     }
     mounted = true;

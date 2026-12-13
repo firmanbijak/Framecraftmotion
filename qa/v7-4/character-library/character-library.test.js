@@ -163,6 +163,12 @@ test('mount shows an explicit unavailable state when M20 is missing', () => {
       this.value = '';
     }
     append(...nodes) { this.children.push(...nodes); }
+    removeChild(node) {
+      const index = this.children.indexOf(node);
+      if (index < 0) throw new Error('node is not attached to this container');
+      this.children.splice(index, 1);
+      return node;
+    }
     replaceChildren(...nodes) { this.children = [...nodes]; }
     setAttribute(name, value) { this.attributes[name] = value; }
     addEventListener(type, listener) { this.listeners[type] = listener; }
@@ -214,6 +220,12 @@ test('dialog fallback focuses its close control, handles Escape and restores foc
       this.value = '';
     }
     append(...nodes) { this.children.push(...nodes); }
+    removeChild(node) {
+      const index = this.children.indexOf(node);
+      if (index < 0) throw new Error('node is not attached to this container');
+      this.children.splice(index, 1);
+      return node;
+    }
     replaceChildren(...nodes) { this.children = [...nodes]; }
     setAttribute(name, value) { this.attributes[name] = String(value); }
     removeAttribute(name) { delete this.attributes[name]; }
@@ -934,6 +946,12 @@ test('dialog falls back when native showModal and close methods throw', () => {
       this.value = '';
     }
     append(...nodes) { this.children.push(...nodes); }
+    removeChild(node) {
+      const index = this.children.indexOf(node);
+      if (index < 0) throw new Error('node is not attached to this container');
+      this.children.splice(index, 1);
+      return node;
+    }
     replaceChildren(...nodes) { this.children = [...nodes]; }
     setAttribute(name, value) { this.attributes[name] = String(value); }
     removeAttribute(name) { delete this.attributes[name]; }
@@ -1011,6 +1029,12 @@ test('mount remains idempotent when the Library module is evaluated twice', () =
       this.value = '';
     }
     append(...nodes) { this.children.push(...nodes); }
+    removeChild(node) {
+      const index = this.children.indexOf(node);
+      if (index < 0) throw new Error('node is not attached to this container');
+      this.children.splice(index, 1);
+      return node;
+    }
     replaceChildren(...nodes) { this.children = [...nodes]; }
     setAttribute(name, value) { this.attributes[name] = String(value); }
     removeAttribute(name) { delete this.attributes[name]; }
@@ -1314,6 +1338,12 @@ function makeDialogAccessorFixture(accessorName, descriptorTrap = false) {
       this.value = '';
     }
     append(...nodes) { this.children.push(...nodes); }
+    removeChild(node) {
+      const index = this.children.indexOf(node);
+      if (index < 0) throw new Error('node is not attached to this container');
+      this.children.splice(index, 1);
+      return node;
+    }
     replaceChildren(...nodes) { this.children = [...nodes]; }
     setAttribute(name, value) { this.attributes[name] = value; }
     removeAttribute(name) { delete this.attributes[name]; }
@@ -1478,6 +1508,12 @@ test('bootstrap retries DOMContentLoaded without reading readyState, head, or bo
       this.value = '';
     }
     append(...nodes) { this.children.push(...nodes); }
+    removeChild(node) {
+      const index = this.children.indexOf(node);
+      if (index < 0) throw new Error('node is not attached to this container');
+      this.children.splice(index, 1);
+      return node;
+    }
     replaceChildren(...nodes) { this.children = [...nodes]; }
     setAttribute(name, value) { this.attributes[name] = value; }
     removeAttribute(name) { delete this.attributes[name]; }
@@ -1549,6 +1585,12 @@ test('mount stages the complete UI before attaching any host DOM containers', ()
       this.value = '';
     }
     append(...nodes) { this.children.push(...nodes); }
+    removeChild(node) {
+      const index = this.children.indexOf(node);
+      if (index < 0) throw new Error('node is not attached to this container');
+      this.children.splice(index, 1);
+      return node;
+    }
     setAttribute(name, value) { this.attributes[name] = value; }
     addEventListener(type, listener) { this.listeners[type] = listener; }
   }
@@ -1599,6 +1641,12 @@ test('mount rejects unsafe append methods on detached Library nodes without chan
         this.value = '';
       }
       append(...nodes) { this.children.push(...nodes); }
+    removeChild(node) {
+      const index = this.children.indexOf(node);
+      if (index < 0) throw new Error('node is not attached to this container');
+      this.children.splice(index, 1);
+      return node;
+    }
       replaceChildren(...nodes) { this.children = [...nodes]; }
       setAttribute(name, value) { this.attributes[name] = String(value); }
       removeAttribute(name) { delete this.attributes[name]; }
@@ -1670,6 +1718,12 @@ test('mount rejects accessor-backed and Proxy-trapped attribute/listener methods
           this.value = '';
         }
         append(...nodes) { this.children.push(...nodes); }
+    removeChild(node) {
+      const index = this.children.indexOf(node);
+      if (index < 0) throw new Error('node is not attached to this container');
+      this.children.splice(index, 1);
+      return node;
+    }
         replaceChildren(...nodes) { this.children = [...nodes]; }
         setAttribute(name, value) { this.attributes[name] = String(value); }
         removeAttribute(name) { delete this.attributes[name]; }
@@ -1740,6 +1794,12 @@ test('render contains an accessor-backed replaceChildren method without invoking
       this.value = '';
     }
     append(...nodes) { this.children.push(...nodes); }
+    removeChild(node) {
+      const index = this.children.indexOf(node);
+      if (index < 0) throw new Error('node is not attached to this container');
+      this.children.splice(index, 1);
+      return node;
+    }
     replaceChildren(...nodes) { this.children = [...nodes]; }
     setAttribute(name, value) { this.attributes[name] = String(value); }
     removeAttribute(name) { delete this.attributes[name]; }
@@ -1799,6 +1859,12 @@ test('search input accessors fail closed without invoking getters', () => {
         this.value = '';
       }
       append(...nodes) { this.children.push(...nodes); }
+    removeChild(node) {
+      const index = this.children.indexOf(node);
+      if (index < 0) throw new Error('node is not attached to this container');
+      this.children.splice(index, 1);
+      return node;
+    }
       replaceChildren(...nodes) { this.children = [...nodes]; }
       setAttribute(name, value) { this.attributes[name] = String(value); }
       removeAttribute(name) { delete this.attributes[name]; }
@@ -1863,6 +1929,12 @@ test('render does not read host tab children or dataset accessors', () => {
       this.value = '';
     }
     append(...nodes) { this.children.push(...nodes); }
+    removeChild(node) {
+      const index = this.children.indexOf(node);
+      if (index < 0) throw new Error('node is not attached to this container');
+      this.children.splice(index, 1);
+      return node;
+    }
     replaceChildren(...nodes) { this.children = [...nodes]; }
     setAttribute(name, value) { this.attributes[name] = String(value); }
     removeAttribute(name) { delete this.attributes[name]; }
@@ -1936,6 +2008,12 @@ test('DOM dispatch remains functional after the host replaces global Reflect.app
       this.value = '';
     }
     append(...nodes) { this.children.push(...nodes); }
+    removeChild(node) {
+      const index = this.children.indexOf(node);
+      if (index < 0) throw new Error('node is not attached to this container');
+      this.children.splice(index, 1);
+      return node;
+    }
     replaceChildren(...nodes) { this.children = [...nodes]; }
     setAttribute(name, value) { this.attributes[name] = String(value); }
     removeAttribute(name) { delete this.attributes[name]; }
@@ -1989,6 +2067,12 @@ test('mount avoids reflected DOM property accessors and rejects inherited search
       this.textContent = '';
     }
     append(...nodes) { this.children.push(...nodes); }
+    removeChild(node) {
+      const index = this.children.indexOf(node);
+      if (index < 0) throw new Error('node is not attached to this container');
+      this.children.splice(index, 1);
+      return node;
+    }
     replaceChildren(...nodes) { this.children = [...nodes]; }
     setAttribute(name, value) { this.attributes[name] = String(value); }
     removeAttribute(name) { delete this.attributes[name]; }
@@ -2045,6 +2129,12 @@ test('mount uses text nodes instead of invoking inherited textContent accessors'
       this.attributes = Object.create(null);
     }
     append(...nodes) { this.children.push(...nodes); }
+    removeChild(node) {
+      const index = this.children.indexOf(node);
+      if (index < 0) throw new Error('node is not attached to this container');
+      this.children.splice(index, 1);
+      return node;
+    }
     replaceChildren(...nodes) { this.children = [...nodes]; }
     setAttribute(name, value) { this.attributes[name] = String(value); }
     removeAttribute(name) { delete this.attributes[name]; }
@@ -2097,6 +2187,12 @@ test('mount rejects an own textContent accessor without invoking it or attaching
       this.textContent = '';
     }
     append(...nodes) { this.children.push(...nodes); }
+    removeChild(node) {
+      const index = this.children.indexOf(node);
+      if (index < 0) throw new Error('node is not attached to this container');
+      this.children.splice(index, 1);
+      return node;
+    }
     replaceChildren(...nodes) { this.children = [...nodes]; }
     setAttribute(name, value) { this.attributes[name] = String(value); }
     addEventListener(type, listener) { this.listeners[type] = listener; }
@@ -2221,6 +2317,12 @@ test('runtime trust checks remain functional after host replaces captured native
       this.value = '';
     }
     append(...nodes) { this.children.push(...nodes); }
+    removeChild(node) {
+      const index = this.children.indexOf(node);
+      if (index < 0) throw new Error('node is not attached to this container');
+      this.children.splice(index, 1);
+      return node;
+    }
     replaceChildren(...nodes) { this.children = [...nodes]; }
     setAttribute(name, value) { this.attributes[name] = String(value); }
     removeAttribute(name) { delete this.attributes[name]; }
@@ -2317,6 +2419,12 @@ test('runtime helpers survive poisoned Error, Array iteration and captured intri
       this.textContent = '';
     }
     append(...nodes) { this.children.push(...nodes); }
+    removeChild(node) {
+      const index = this.children.indexOf(node);
+      if (index < 0) throw new Error('node is not attached to this container');
+      this.children.splice(index, 1);
+      return node;
+    }
     replaceChildren(...nodes) { this.children = [...nodes]; }
     setAttribute(name, value) { this.attributes[name] = String(value); }
     removeAttribute(name) { delete this.attributes[name]; }
@@ -2468,7 +2576,7 @@ test('bootstrap rejects pre-load replacements across captured intrinsic families
 });
 
 
-// M23 v39 — a failed host append rolls back every attempted external insertion.
+// M23 v40 — a failed host append rolls back every attempted external insertion.
 test('mount rolls back partial host insertion when a later container append throws', () => {
   for (const failureTarget of ['head', 'nav', 'body']) {
     class FakeNode {
@@ -2525,4 +2633,123 @@ test('mount rolls back partial host insertion when a later container append thro
     assert.equal(navSummary.children.length, 0, failureTarget + ' nav rollback');
     assert.equal(body.children.length, 0, failureTarget + ' body rollback');
   }
+});
+
+
+// M23 v40 — rollback capability is mandatory before the first host mutation.
+test('mount refuses containers without rollback support before creating UI', () => {
+  for (const failureTarget of ['head', 'nav', 'body']) {
+    class FakeNode {
+      constructor(tag) {
+        this.tagName = tag;
+        this.children = [];
+        this.listeners = Object.create(null);
+        this.attributes = Object.create(null);
+        this.textContent = '';
+        this.value = '';
+      }
+      append(...nodes) { this.children.push(...nodes); }
+      removeChild(node) {
+        const index = this.children.indexOf(node);
+        if (index < 0) throw new Error('node is not attached to this container');
+        this.children.splice(index, 1);
+        return node;
+      }
+      replaceChildren(...nodes) { this.children = [...nodes]; }
+      setAttribute(name, value) { this.attributes[name] = String(value); }
+      removeAttribute(name) { delete this.attributes[name]; }
+      addEventListener(type, listener) { this.listeners[type] = listener; }
+      showModal() { this.opened = true; }
+      close() { this.opened = false; }
+      focus() { this.focused = true; }
+    }
+
+    const navSummary = new FakeNode('nav');
+    const head = new FakeNode('head');
+    const body = new FakeNode('body');
+    const unavailable = failureTarget === 'head' ? head :
+      failureTarget === 'nav' ? navSummary : body;
+    unavailable.removeChild = undefined;
+    let createCalls = 0;
+    const document = {
+      head,
+      body,
+      createElement(tag) { createCalls++; return new FakeNode(tag); },
+      querySelector(selector) {
+        if (selector === '.nav-summary') return navSummary;
+        if (selector === 'head') return head;
+        if (selector === 'body') return body;
+        return null;
+      },
+      getElementById() { return null; }
+    };
+
+    const library = load(fakeModel());
+    assert.equal(library.mount(document), false, failureTarget);
+    assert.equal(createCalls, 0, failureTarget + ' no UI created');
+    assert.equal(head.children.length, 0, failureTarget + ' head untouched');
+    assert.equal(navSummary.children.length, 0, failureTarget + ' nav untouched');
+    assert.equal(body.children.length, 0, failureTarget + ' body untouched');
+  }
+});
+
+// M23 v40 — an incomplete rollback permanently blocks remount attempts in this realm.
+test('mount blocks retries after a host rollback operation fails', () => {
+  let appendCalls = 0;
+  class FakeNode {
+    constructor(tag) {
+      this.tagName = tag;
+      this.children = [];
+      this.listeners = Object.create(null);
+      this.attributes = Object.create(null);
+      this.textContent = '';
+      this.value = '';
+    }
+    append(...nodes) {
+      appendCalls++;
+      this.children.push(...nodes);
+      if (this.failAfterAppend) throw new Error('host append failed after mutation');
+    }
+    removeChild(node) {
+      if (this.failRemoval) throw new Error('host removal failed');
+      const index = this.children.indexOf(node);
+      if (index < 0) throw new Error('node is not attached to this container');
+      this.children.splice(index, 1);
+      return node;
+    }
+    replaceChildren(...nodes) { this.children = [...nodes]; }
+    setAttribute(name, value) { this.attributes[name] = String(value); }
+    removeAttribute(name) { delete this.attributes[name]; }
+    addEventListener(type, listener) { this.listeners[type] = listener; }
+    showModal() { this.opened = true; }
+    close() { this.opened = false; }
+    focus() { this.focused = true; }
+  }
+
+  const navSummary = new FakeNode('nav');
+  const head = new FakeNode('head');
+  const body = new FakeNode('body');
+  navSummary.failRemoval = true;
+  body.failAfterAppend = true;
+  const document = {
+    head,
+    body,
+    createElement(tag) { return new FakeNode(tag); },
+    querySelector(selector) {
+      if (selector === '.nav-summary') return navSummary;
+      if (selector === 'head') return head;
+      if (selector === 'body') return body;
+      return null;
+    },
+    getElementById() { return null; }
+  };
+
+  const library = load(fakeModel());
+  assert.equal(library.mount(document), false);
+  assert.equal(head.children.length, 0, 'rollback continues after a failed middle removal');
+  assert.equal(navSummary.children.length, 1, 'failed removal is contained and reported by blocked retry state');
+  assert.equal(body.children.length, 0, 'the throwing final append is rolled back');
+  const callsAfterFailure = appendCalls;
+  assert.equal(library.mount(document), false, 'a partial host mount is never retried');
+  assert.equal(appendCalls, callsAfterFailure, 'retry performs no further host mutation');
 });
