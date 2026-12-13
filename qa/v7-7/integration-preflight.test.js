@@ -540,7 +540,7 @@ test('workflow inspector ignores action-shaped text inside YAML block scalars', 
         '          ref: ${{ github.event.pull_request.head.sha }}',
         '          fetch-depth: 0',
         '          persist-credentials: false'
-      ].join('\\n')
+      ].join(String.fromCharCode(10))
     );
     assert.notEqual(source, original, 'fixture must replace the real checkout action');
     fs.writeFileSync(workflowPath, source);
