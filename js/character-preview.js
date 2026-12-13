@@ -138,6 +138,13 @@
       return emit();
     }
 
+    function staleResult(detail) {
+      return Object.freeze(Object.assign({}, state(), {
+        status: STATUS.STALE,
+        message: detail || 'Request lama menjadi stale; state kandidat terbaru tidak diubah.'
+      }));
+    }
+
     function invalidate(nextMessage) {
       abortActive();
       revokeTiles();
@@ -275,6 +282,8 @@
         return { ok: true, state: emit() };
       } catch (cause) {
         runtime = null;
+        abortActive();
+        revokeTiles();
         status = STATUS.DEPENDENCY_UNAVAILABLE;
         message = safeMessage(cause);
         return { ok: false, code: cause && cause.code || 'RUNTIME_ADAPTER_INVALID', state: emit() };
@@ -361,6 +370,7 @@
     }
 
     function unsupportedPlan(plan, reason) {
+      active = null;
       tiles = plan.map(function (tile) {
         return Object.assign({}, tile, { status: 'UNSUPPORTED', reason: reason });
       });
@@ -401,9 +411,9 @@
             runtime.contractVersion !== asset.rig.contractVersion) {
           return unsupportedPlan(plan, 'DEPENDENCY_UNAVAILABLE: rig type/contract tidak cocok dengan adapter M11 yang aktif.');
         }
-        const support = await waitFor(runtime.supports(asset), aborter.signal, disposeLate);
-        if (requestId !== generation || aborter.signal.aborted) {
-          return setStatus(STATUS.STALE, 'Hasil runtime menjadi stale; tidak ada tile lama yang dipublikasikan.');
+        const support = await waitFor(runtime.supports(asset), aborter.signal, null);
+        if (requestId !== generation) {
+          return staleResult('Hasil runtime menjadi stale; state kandidat terbaru tidak diubah.');
         }
         if (support !== true && (!support || support.status !== 'SUPPORTED')) {
           return unsupportedPlan(plan, safeMessage(support && support.reason || 'Adapter M11 tidak mendukung DNA ini.'));
@@ -413,8 +423,8 @@
         message = 'Merender pose/expression sheet dari satu snapshot DNA.';
         emit();
         for (const tile of plan) {
-          if (requestId !== generation || aborter.signal.aborted) {
-            return setStatus(STATUS.STALE, 'Request lama dibatalkan; hasil tidak boleh menimpa kandidat/versi terbaru.');
+          if (requestId !== generation) {
+            return staleResult('Request lama dibatalkan; hasil tidak boleh menimpa kandidat/versi terbaru.');
           }
           let result;
           try {
@@ -428,19 +438,22 @@
             });
             result = await waitFor(pending, aborter.signal, disposeLate);
           } catch (cause) {
-            if (requestId !== generation || aborter.signal.aborted) {
-              return setStatus(STATUS.STALE, 'Request lama dibatalkan; hasil tidak boleh menimpa kandidat/versi terbaru.');
+            if (requestId !== generation) {
+              return staleResult('Request lama dibatalkan; hasil tidak boleh menimpa kandidat/versi terbaru.');
             }
-            if (cause && cause.code === 'RENDER_TIMEOUT') aborter.abort();
-            tile.status = cause && cause.code === 'RENDER_TIMEOUT' ? 'FAILED' : 'FAILED';
+            if (cause && cause.code === 'RENDER_TIMEOUT') {
+              aborter.abort();
+              active = null;
+            }
+            tile.status = 'FAILED';
             tile.reason = safeMessage(cause);
             emit();
             if (cause && cause.code === 'RENDER_TIMEOUT') break;
             continue;
           }
-          if (requestId !== generation || aborter.signal.aborted) {
+          if (requestId !== generation) {
             disposeLate(result);
-            return setStatus(STATUS.STALE, 'Request lama dibatalkan; hasil tidak boleh menimpa kandidat/versi terbaru.');
+            return staleResult('Request lama dibatalkan; hasil tidak boleh menimpa kandidat/versi terbaru.');
           }
           if (result && result.status === 'UNSUPPORTED') {
             tile.status = 'UNSUPPORTED';
@@ -471,8 +484,8 @@
           tile.reason = '';
           emit();
         }
-        if (requestId !== generation || aborter.signal.aborted) {
-          return setStatus(STATUS.STALE, 'Request lama dibatalkan; hasil tidak boleh menimpa kandidat/versi terbaru.');
+        if (requestId !== generation) {
+          return staleResult('Request lama dibatalkan; hasil tidak boleh menimpa kandidat/versi terbaru.');
         }
         active = null;
         const rendered = tiles.filter(function (tile) { return tile.status === 'RENDERED'; }).length;
@@ -481,6 +494,12 @@
         if (rendered === tiles.length) {
           status = STATUS.RENDERED;
           message = 'Render teknis selesai. Visual/rig tetap REVIEW_REQUIRED; ini bukan persetujuan artistik atau save.';
+        } else if (rendered > 0) {
+          status = STATUS.PARTIAL;
+          message = 'Sheet parsial: ' + rendered + ' rendered, ' + failed + ' failed, ' + unsupported + ' unsupported. Tile tidak diganti dengan fallback.';
+        } else if (failed > 0) {
+          status = STATUS.RENDER_FAILED;
+          message = 'Tidak ada tile berhasil dirender; ' + failed + ' gagal dan ' + unsupported + ' unsupported.';
         } else if (rendered > 0 || failed > 0) {
           status = STATUS.PARTIAL;
           message = 'Sheet parsial: ' + rendered + ' rendered, ' + failed + ' failed, ' + unsupported + ' unsupported. Tile tidak diganti dengan fallback.';
@@ -595,7 +614,7 @@
     grid.className = 'm22-grid';
     const limitation = doc.createElement('p');
     limitation.className = 'm22-meta';
-    limitation.textContent = 'Tidak ada gambar stok, promo, mockup, atau placeholder yang ditampilkan sebagai karakter.';
+    limitation.textContent = 'M21 candidate session belum terhubung pada baseline develop ini; M20.compatibility masih unavailable. Tidak ada gambar stok, promo, mockup, atau placeholder yang ditampilkan sebagai karakter.';
     section.append(style, head, statusNode, identity, note, paletteLabel, palette, actions, grid, limitation);
     container.append(section);
 
@@ -643,16 +662,20 @@
     }
 
     const unsubscribe = controller.subscribe(renderState);
-    renderButton.addEventListener('click', function () { controller.preview(); });
-    cancelButton.addEventListener('click', function () { controller.cancel(); });
-    const panel = Object.freeze({
+    const onRender = function () { controller.preview(); };
+    const onCancel = function () { controller.cancel(); };
+    renderButton.addEventListener('click', onRender);
+    cancelButton.addEventListener('click', onCancel);
+    let panel;
+    panel = Object.freeze({
       controller: controller,
       destroy: function () {
         unsubscribe();
-        renderButton.removeEventListener('click', function () { controller.preview(); });
-        cancelButton.removeEventListener('click', function () { controller.cancel(); });
+        renderButton.removeEventListener('click', onRender);
+        cancelButton.removeEventListener('click', onCancel);
         controller.close();
         section.remove();
+        if (root.FramecraftCharacterPreviewPanel === panel) root.FramecraftCharacterPreviewPanel = null;
       }
     });
     return panel;
