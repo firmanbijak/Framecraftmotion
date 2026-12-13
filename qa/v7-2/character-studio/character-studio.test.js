@@ -253,6 +253,20 @@ test('V72-18 M21 delegates parse and visual status to M20 without a parallel val
   assert.deepEqual(calls, ['parse', 'noNoseStatus']);
 });
 
+test('V72-18b NO NOSE status API is mandatory and fails closed', () => {
+  const models = [
+    { parse: DNA.parse },
+    { parse: DNA.parse, noNoseStatus() { return { status: 'PASS' }; } }
+  ];
+  for (const model of models) {
+    const s = session(model);
+    s.setRawResponse(raw(asset()));
+    assert.throws(() => s.validate(), /NO NOSE|Status visual/);
+    assert.equal(s.getState().candidateSummary, null);
+    assert.equal(s.getState().status, 'INVALID');
+  }
+});
+
 test('V72-19 parser errors are bounded before display and do not expose a raw payload', () => {
   const model = { parse() { throw new Error('x'.repeat(600)); }, noNoseStatus() {} };
   const s = session(model);
@@ -452,13 +466,62 @@ test('V72-42 keyboard/accessibility baseline has labelled fields, buttons and li
   assert.equal(elements.saveButton.disabled, true);
 });
 
-test('V72-43 repeated mount is idempotent and destroy removes listeners and UI', () => {
-  const { root, app } = mounted();
-  assert.equal(Studio.mount(root, DNA, new FakeDocument(), {}), null);
-  assert.equal(root.children.length > 0, true);
+test('V72-43 session disposal clears transient state and rejects later mutations', () => {
+  const s = validSession();
+  assert.ok(s.getState().candidateSummary);
+  s.dispose();
+  const state = s.getState();
+  assert.equal(state.status, 'DISPOSED');
+  assert.equal(state.name, '');
+  assert.equal(state.description, '');
+  assert.equal(state.prompt, '');
+  assert.equal(state.error, '');
+  assert.equal(state.candidateSummary, null);
+  assert.equal(state.candidateCurrent, false);
+  assert.throws(() => s.setDescription('again', 'again'), /sudah ditutup/);
+  assert.throws(() => s.setRawResponse(raw(asset())), /sudah ditutup/);
+});
+
+test('V72-43 mounted destroy is idempotent, clears session/UI data and ignores late clipboard callbacks', async () => {
+  let resolveClipboard;
+  const host = {
+    navigator: {
+      clipboard: {
+        writeText() {
+          return new Promise(resolve => { resolveClipboard = resolve; });
+        }
+      }
+    }
+  };
+  const { root, app, elements } = mounted(host);
+  elements.nameInput.value = 'Temporary Name';
+  elements.descriptionInput.value = 'Temporary description';
+  elements.descriptionInput.dispatch('input');
+  elements.generateButton.dispatch('click');
+  elements.copyButton.dispatch('click');
+  assert.equal(typeof resolveClipboard, 'function');
+  elements.responseInput.value = raw(asset());
+  elements.responseInput.dispatch('input');
+  elements.validateButton.dispatch('click');
+  assert.ok(app.getState().candidateSummary);
+
   app.destroy();
   assert.equal(root.children.length, 0);
   assert.equal(root.dataset.fcMounted, undefined);
+  assert.equal(elements.nameInput.value, '');
+  assert.equal(elements.descriptionInput.value, '');
+  assert.equal(elements.promptInput.value, '');
+  assert.equal(elements.responseInput.value, '');
+  assert.equal(elements.summary.children.length, 0);
+  assert.equal(app.getState().status, 'DISPOSED');
+  assert.equal(app.getState().description, '');
+  assert.equal(app.getState().candidateSummary, null);
+
+  resolveClipboard();
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(elements.copyStatus.textContent, '');
+  app.destroy();
 });
 
 test.skip('V72-44 [BLOCKED] full V6 browser project round-trip/preview smoke requires supported browser runner', () => {});

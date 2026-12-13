@@ -77,8 +77,41 @@
       status: 'EMPTY',
       error: ''
     };
+    let disposed = false;
+
+    function assertActive() {
+      if (disposed) throw new Error('Sesi Character Studio sudah ditutup.');
+    }
+
+    function dispose() {
+      if (disposed) return;
+      disposed = true;
+      state.name = '';
+      state.description = '';
+      state.prompt = '';
+      state.raw = '';
+      state.revision++;
+      state.candidate = null;
+      state.candidateRevision = -1;
+      state.status = 'DISPOSED';
+      state.error = '';
+    }
 
     function getState() {
+      if (disposed) {
+        return Object.freeze({
+          name: '',
+          description: '',
+          prompt: '',
+          status: 'DISPOSED',
+          error: '',
+          candidateSummary: null,
+          candidateCurrent: false,
+          canCommit: false,
+          authorityStatus: 'BLOCKED',
+          visualStatus: 'REVIEW_REQUIRED'
+        });
+      }
       const hasCandidate = !!state.candidate;
       return Object.freeze({
         name: state.name,
@@ -95,6 +128,7 @@
     }
 
     function setDescription(name, description) {
+      assertActive();
       const nextName = typeof name === 'string' ? name : '';
       const nextDescription = typeof description === 'string' ? description : '';
       if (nextName === state.name && nextDescription === state.description) return getState();
@@ -109,6 +143,7 @@
     }
 
     function generatePrompt() {
+      assertActive();
       state.prompt = buildPrompt({ name: state.name, description: state.description });
       state.raw = '';
       state.revision++;
@@ -118,6 +153,7 @@
     }
 
     function setRawResponse(raw) {
+      assertActive();
       const next = typeof raw === 'string' ? raw : '';
       if (next === state.raw) return getState();
       state.raw = next;
@@ -128,16 +164,18 @@
     }
 
     function validate() {
+      assertActive();
       if (!state.raw.trim()) throw new Error('Tempel satu objek JSON Character DNA terlebih dahulu.');
       const token = state.revision;
       try {
         const candidate = model.parse(state.raw);
         if (token !== state.revision) throw new Error('Respons sudah stale; validasi ulang respons terbaru.');
-        if (typeof model.noNoseStatus === 'function') {
-          const visual = model.noNoseStatus(candidate);
-          if (!visual || visual.status !== 'REVIEW_REQUIRED') {
-            throw new Error('Status visual M20 tidak dapat dibuktikan; review visual tetap wajib.');
-          }
+        if (typeof model.noNoseStatus !== 'function') {
+          throw new Error('Pemeriksaan NO NOSE M20 tidak tersedia; candidate ditolak.');
+        }
+        const visual = model.noNoseStatus(candidate);
+        if (!visual || visual.status !== 'REVIEW_REQUIRED') {
+          throw new Error('Status visual M20 tidak dapat dibuktikan; review visual tetap wajib.');
         }
         state.candidate = candidate;
         state.candidateRevision = token;
@@ -152,6 +190,7 @@
     }
 
     function retry() {
+      assertActive();
       state.raw = '';
       state.revision++;
       state.error = '';
@@ -160,6 +199,7 @@
     }
 
     function cancel() {
+      assertActive();
       state.raw = '';
       state.candidate = null;
       state.candidateRevision = -1;
@@ -169,7 +209,7 @@
       return getState();
     }
 
-    return Object.freeze({ getState, setDescription, generatePrompt, setRawResponse, validate, retry, cancel });
+    return Object.freeze({ getState, setDescription, generatePrompt, setRawResponse, validate, retry, cancel, dispose });
   }
 
   function mount(rootElement, model, documentOverride, hostOverride) {
@@ -182,6 +222,9 @@
 
     const session = createSession(model || host.FramecraftCharacterDNA);
     const listeners = [];
+    let destroyed = false;
+    let copyEpoch = 0;
+    let pendingCopyPrompt = '';
     function make(tag, className, text) {
       const element = doc.createElement(tag);
       if (className) element.className = className;
@@ -189,8 +232,12 @@
       return element;
     }
     function listen(element, eventName, handler) {
-      element.addEventListener(eventName, handler);
-      listeners.push([element, eventName, handler]);
+      const guardedHandler = function(event) {
+        if (destroyed) return;
+        return handler(event);
+      };
+      element.addEventListener(eventName, guardedHandler);
+      listeners.push([element, eventName, guardedHandler]);
     }
     function button(label, className) {
       const element = make('button', className || '', label);
@@ -272,7 +319,13 @@
     );
 
     let uiMessage = 'Belum ada kandidat. Tidak ada panggilan AI, upload, penyimpanan, atau perubahan proyek.';
+    function invalidateCopy() {
+      copyEpoch++;
+      pendingCopyPrompt = '';
+      copyStatus.textContent = '';
+    }
     function render() {
+      if (destroyed) return;
       const current = session.getState();
       generateButton.disabled = !descriptionInput.value.trim();
       copyButton.disabled = !promptInput.value;
@@ -311,6 +364,7 @@
     }
 
     function updateDescription() {
+      invalidateCopy();
       session.setDescription(nameInput.value, descriptionInput.value);
       promptInput.value = '';
       responseInput.value = '';
@@ -320,6 +374,7 @@
     listen(nameInput, 'input', updateDescription);
     listen(descriptionInput, 'input', updateDescription);
     listen(generateButton, 'click', function() {
+      invalidateCopy();
       try {
         session.setDescription(nameInput.value, descriptionInput.value);
         promptInput.value = session.generatePrompt();
@@ -346,10 +401,12 @@
       render();
     });
     listen(copyButton, 'click', function() {
-      const prompt = promptInput.value;
-      if (!prompt) return;
+      pendingCopyPrompt = promptInput.value;
+      if (!pendingCopyPrompt) return;
+      const token = ++copyEpoch;
       const clipboard = host.navigator && host.navigator.clipboard;
       function manualFallback() {
+        if (destroyed || token !== copyEpoch) return;
         promptInput.focus();
         promptInput.select();
         copyStatus.textContent = 'Clipboard tidak tersedia/ditolak. Prompt sudah dipilih; salin manual dengan Ctrl+C / Cmd+C.';
@@ -359,7 +416,8 @@
         return;
       }
       try {
-        Promise.resolve(clipboard.writeText(prompt)).then(function() {
+        Promise.resolve(clipboard.writeText(pendingCopyPrompt)).then(function() {
+          if (destroyed || token !== copyEpoch) return;
           copyStatus.textContent = 'Prompt disalin. Buka AI pilihanmu dan tempel secara manual.';
         }).catch(manualFallback);
       } catch (_) {
@@ -389,9 +447,21 @@
       getState: session.getState,
       elements,
       destroy() {
+        if (destroyed) return;
+        destroyed = true;
+        copyEpoch++;
+        pendingCopyPrompt = '';
+        session.dispose();
         for (const [element, eventName, handler] of listeners) {
           element.removeEventListener(eventName, handler);
         }
+        for (const control of [nameInput, descriptionInput, promptInput, responseInput]) {
+          control.value = '';
+        }
+        summary.replaceChildren();
+        status.textContent = '';
+        copyStatus.textContent = '';
+        uiMessage = '';
         if (rootElement.dataset) delete rootElement.dataset.fcMounted;
         if (typeof rootElement.setAttribute === 'function') rootElement.setAttribute('data-fc-mounted', 'false');
         rootElement.replaceChildren();

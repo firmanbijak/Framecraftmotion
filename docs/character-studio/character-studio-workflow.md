@@ -29,7 +29,7 @@ Status: implementation candidate, draft-only. This document describes only the V
 
 ## Failure and lifecycle behavior
 
-Malformed, unsupported, stale, over-bound, or otherwise invalid responses are rejected by M20. Errors are bounded before display. A last valid candidate may remain visible as stale after a newer invalid response, but cannot be treated as current. Cancel clears the transient candidate; retry clears the response and leaves any prior candidate stale. Reload starts a new empty session; no recovery or persistence is claimed.
+Malformed, unsupported, stale, over-bound, or otherwise invalid responses are rejected by M20. Errors are bounded before display. A last valid candidate may remain visible as stale after a newer invalid response, but cannot be treated as current. Cancel clears the transient candidate; retry clears the response and leaves any prior candidate stale. On unmount/destroy, M21 disposes the session, increments its revision, clears candidate/raw response/prompt/name/description/error state, and returns only an empty DISPOSED snapshot to later readers; later mutations reject. The UI clears all input values and candidate summary, detaches listeners, and ignores late clipboard completion/failure callbacks. Destroy is idempotent. Reload starts a new empty session; no recovery or persistence is claimed.
 
 ## QA disposition mapping
 
