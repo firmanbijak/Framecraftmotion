@@ -160,7 +160,7 @@ test('unmerged M23/M25 candidate APIs never gain registration without Scans rema
         '  return Object.freeze({ ' + methods + ' });',
         '});',
         ''
-      ].join('\\n');
+      ].join('\n');
       fs.writeFileSync(path.join(root, module.path), source);
     }
 
@@ -175,7 +175,7 @@ test('unmerged M23/M25 candidate APIs never gain registration without Scans rema
     const distribution = [
       'root.FramecraftCharacterLibrary = api;',
       'root.FramecraftCharacterPortability = api;'
-    ].join('\\n');
+    ].join('\n');
     const apiReports = preflight.inspectModuleApis(root);
     const modules = preflight.inspectModules(root, identity, entries, distribution, apiReports);
 
