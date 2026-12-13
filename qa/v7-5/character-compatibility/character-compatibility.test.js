@@ -72,6 +72,28 @@ test('M24 reports UNKNOWN rather than inferring compatibility from labels', () =
   assert.match(result.reasons.join(' '), /engine-capability registry/i);
 });
 
+
+test('M24 preserves the complete canonical M20 pin identity for compatibility consumers', () => {
+  const { api } = load();
+  const ref = reference(validAsset({
+    dependencies: [{ id: 'asset_rig_helper', version: 2, kind: 'rig', namespace: 'official' }]
+  }));
+  const result = api.assess(JSON.stringify(ref), 'livingtoon-classic@2', 'HTML5 Canvas 2D');
+
+  assert.equal(result.status, 'unknown');
+  assert.equal(result.identity.format, ref.format);
+  assert.equal(result.identity.schemaVersion, ref.schemaVersion);
+  assert.equal(result.identity.id, ref.id);
+  assert.equal(result.identity.assetVersion, ref.assetVersion);
+  assert.equal(result.identity.sourceClass, ref.sourceClass);
+  assert.equal(result.identity.owner, ref.owner);
+  assert.equal(result.identity.namespace, ref.namespace);
+  assert.deepEqual(JSON.parse(JSON.stringify(result.identity.rig)), JSON.parse(JSON.stringify(ref.rig)));
+  assert.deepEqual(JSON.parse(JSON.stringify(result.identity.dependencies)), JSON.parse(JSON.stringify(ref.dependencies)));
+  assert.equal(Object.isFrozen(result.identity.rig), true);
+  assert.equal(Object.isFrozen(result.identity.dependencies), true);
+});
+
 test('M24 keeps legacy projects without Character DNA valid and not checked', () => {
   const { api } = load();
   const result = api.assessProject(JSON.stringify({
@@ -241,8 +263,9 @@ test('engine/runtime labels reject markup, control characters and executable URL
 test('M24 state keeps NO NOSE REVIEW_REQUIRED and all unavailable boundaries explicit', () => {
   const { api } = load();
   const state = api.getState();
+  assert.equal(api.version, 4);
 
-  assert.equal(state.version, 3);
+  assert.equal(state.version, 4);
   assert.equal(state.status, 'READ_ONLY_FAIL_CLOSED');
   assert.equal(state.compatibility, 'unknown');
   assert.equal(state.selection.status, 'blocked');

@@ -124,11 +124,15 @@
     return freeze({
       status: 'unknown',
       identity: {
+        format: reference.format,
+        schemaVersion: reference.schemaVersion,
         id: reference.id,
         assetVersion: reference.assetVersion,
         sourceClass: reference.sourceClass,
         owner: reference.owner,
-        namespace: reference.namespace
+        namespace: reference.namespace,
+        rig: reference.rig,
+        dependencies: reference.dependencies
       },
       style: style ? style.id : null,
       engine,
@@ -283,7 +287,7 @@
 
   function getState() {
     return freeze({
-      version: 3,
+      version: 4,
       status: 'READ_ONLY_FAIL_CLOSED',
       compatibility: 'unknown',
       selection: selectionAvailability(),
@@ -321,7 +325,7 @@
   }
 
   const api = Object.freeze({
-    version: 3,
+    version: 4,
     status: 'READ_ONLY_FAIL_CLOSED',
     assess,
     assessProject,

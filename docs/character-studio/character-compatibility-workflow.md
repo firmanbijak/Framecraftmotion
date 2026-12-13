@@ -2,7 +2,7 @@
 
 ## Status
 
-**M24 v3 is a read-only, fail-closed assessment slice. Overall V7-5 remains HOLD / PARTIAL.** This PR is stacked on the V7-4 candidate branch and does not merge or modify PR #79.
+**M24 v4 is a read-only, fail-closed assessment slice. Overall V7-5 remains HOLD / PARTIAL.** This PR is stacked on the V7-4 candidate branch and does not merge or modify PR #79.
 
 ## Implemented
 
@@ -10,6 +10,7 @@
 - Validates a supplied character reference only through M20 `normalizeCharacterReference()`.
 - Validates versioned style IDs only through M20 `normalizeStyleReference()`.
 - Preserves the exact character ID, immutable asset version, source class, owner and namespace in assessment output.
+- Preserves the complete canonical M20 project-reference identity in each assessment: reference format/schema version, stable ID and pinned asset version, source class, owner/namespace, rig contract, and exact dependency references. These fields are forwarded from M20 rather than reconstructed from labels.
 - Reports compatibility as `unknown` unless the actual M20 compatibility registry, exact-version resolver, M17 rig/style mapping and M11 engine capability contract are available.
 - Assesses existing project-level `characterRefs` through M20 `normalizeProjectContract()`; legacy projects without Character DNA remain `not_checked` and unchanged.
 - Reads each canonical M20 `characterStylePairs` entry by exact character ID + asset version and returns a separate assessment for every pinned style pair. An explicitly supplied active style is assessed alongside those pins; it does not overwrite them.
