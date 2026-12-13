@@ -999,6 +999,19 @@ function inspectWorkflow(root = ROOT) {
 
   const source = fs.readFileSync(file, 'utf8');
   const configSource = stripYamlBlockScalars(source);
+  // YAML composition can inject unreviewed keys without ordinary property lines.
+  // Block-scalar payloads are already opaque; reject anchors, aliases, merge keys,
+  // explicit tags and document directives in the remaining configuration.
+  const yamlMetaSyntax = configSource.split(/\r?\n/).some(line => {
+    const syntax = line.replace(/\s+#.*$/, '');
+    return /(^|[\s,[{])[&*]\S+/.test(syntax) ||
+      /(^|[\s,{])<<\s*:/.test(syntax) ||
+      /(^|[\s,[{])![^\s,}\]]+/.test(syntax) ||
+      /^\s*(?:%YAML\b|%TAG\b|---(?:\s|$)|\.\.\.(?:\s|$))/.test(syntax);
+  });
+  if (yamlMetaSyntax) {
+    errors.push('Workflow YAML anchors, aliases, merge keys, explicit tags and document directives are not permitted.');
+  }
   const topLevelKeys = configSource.split(/\r?\n/)
     .map(line => line.match(/^([A-Za-z_][A-Za-z0-9_-]*):(?:\s|$)/))
     .filter(Boolean)
