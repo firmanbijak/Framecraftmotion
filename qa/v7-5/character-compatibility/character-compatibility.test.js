@@ -368,9 +368,9 @@ test('engine/runtime labels reject markup, control characters and executable URL
 test('M24 state keeps NO NOSE REVIEW_REQUIRED and all unavailable boundaries explicit', () => {
   const { api } = load();
   const state = api.getState();
-  assert.equal(api.version, 8);
+  assert.equal(api.version, 9);
 
-  assert.equal(state.version, 8);
+  assert.equal(state.version, 9);
   assert.equal(state.status, 'READ_ONLY_FAIL_CLOSED');
   assert.equal(state.compatibility, 'unknown');
   assert.equal(state.selection.status, 'blocked');
@@ -459,7 +459,7 @@ test('M24 live project assessment reflects M02 pins and refreshes after edits, s
   assert.match(status.textContent, /^UNKNOWN \/ NOT CHECKED · 1 pinned character$/);
   assert.match(detail.textContent, /char_official_1@1/);
   assert.match(detail.textContent, /livingtoon-classic@2/);
-  assert.match(detail.textContent, /char_official_1@1: livingtoon-classic@2 \\[pinned\\] \\[active\\]/);
+  assert.ok(detail.textContent.includes('char_official_1@1: livingtoon-classic@2 [pinned] [active]'));
   assert.match(detail.textContent, /HTML5 Canvas 2D/);
   assert.match(detail.textContent, /NO NOSE: REVIEW_REQUIRED/);
 
@@ -470,7 +470,7 @@ test('M24 live project assessment reflects M02 pins and refreshes after edits, s
   assert.equal(saveCalls, 1);
   assert.equal(JSON.stringify(context.project), beforeSave);
   assert.match(status.textContent, /2 pinned characters/);
-  assert.match(detail.textContent, /char_official_2@3: livingtoon-cinematic@2 \\[pinned\\]/);
+  assert.ok(detail.textContent.includes('char_official_2@3: livingtoon-cinematic@2 [pinned]'));
 
   context.selectScene(1);
   assert.equal(sceneCalls, 1);
