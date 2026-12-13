@@ -149,12 +149,13 @@ test('selection revalidates use authorization at the moment of selection', () =>
   const model = {
     parse(raw) { return Object.freeze(JSON.parse(raw)); },
     authorize(asset, action) { return { allowed: action === 'read' || useAllowed }; },
-    noNoseStatus() { return { status: 'PASS', reason: 'Test-only visual and rig verification passed.' }; },
+    noNoseStatus() { return { status: 'REVIEW_REQUIRED', reason: 'Visual and rig review remains required.' }; },
     createProjectReference(asset) { return Object.freeze({ format: 'framecraft.character-ref', id: asset.id, assetVersion: asset.assetVersion }); }
   };
   const library = load(model);
   const result = library.catalog(JSON.stringify([JSON.stringify(fixture())]));
-  assert.equal(result.items[0].selectable, true);
+  assert.equal(result.items[0].noNoseStatus, 'REVIEW_REQUIRED');
+  assert.equal(result.items[0].selectable, false);
   useAllowed = false;
   assert.throws(() => library.select(result.items[0]), /did not authorize use/);
 });
@@ -165,26 +166,53 @@ test('NO NOSE remains REVIEW_REQUIRED and blocks selection without an M20 PASS',
   const item = result.items[0];
   assert.equal(item.noNoseStatus, 'REVIEW_REQUIRED');
   assert.equal(item.selectable, false);
-  assert.throws(() => library.select(item), /NO NOSE review remains REVIEW_REQUIRED/);
+  assert.throws(() => library.select(item), /NO NOSE remains REVIEW_REQUIRED/);
 });
 
-test('NO NOSE PASS is revalidated at selection time', () => {
-  let noNose = 'PASS';
+test('NO NOSE rejects PASS, lowercase, missing, malformed and throwing M20 responses', () => {
+  const cases = [
+    ['PASS', () => ({ status: 'PASS', reason: 'Claimed visual and rig pass.' })],
+    ['lowercase', () => ({ status: 'review_required', reason: 'Wrong case.' })],
+    ['missing', () => undefined],
+    ['null', () => null],
+    ['array', () => ['REVIEW_REQUIRED', 'not a contract object']],
+    ['missing reason', () => ({ status: 'REVIEW_REQUIRED' })],
+    ['extra field', () => ({ status: 'REVIEW_REQUIRED', reason: 'Review pending.', verified: true })],
+    ['oversized reason', () => ({ status: 'REVIEW_REQUIRED', reason: 'x'.repeat(513) })],
+    ['throwing getter', () => Object.defineProperties({}, {
+      status: { enumerable: true, get() { throw new Error('untrusted getter'); } },
+      reason: { enumerable: true, value: 'Review pending.' }
+    })],
+    ['throwing verifier', () => { throw new Error('M20 verifier unavailable'); }]
+  ];
+  for (const [label, noNoseStatus] of cases) {
+    const model = {
+      parse(raw) { return Object.freeze(JSON.parse(raw)); },
+      authorize() { return { allowed: true }; },
+      noNoseStatus,
+      createProjectReference() { throw new Error('NO NOSE must prevent reference creation'); }
+    };
+    const library = load(model);
+    const result = library.catalog(JSON.stringify([JSON.stringify(fixture())]));
+    assert.equal(result.items[0].noNoseStatus, 'REVIEW_REQUIRED', label);
+    assert.equal(result.items[0].selectable, false, label);
+    assert.throws(() => library.select(result.items[0]), /NO NOSE remains REVIEW_REQUIRED/, label);
+  }
+});
+
+test('NO NOSE cannot be promoted to PASS between catalog and selection', () => {
+  let status = 'REVIEW_REQUIRED';
   const model = {
     parse(raw) { return Object.freeze(JSON.parse(raw)); },
     authorize() { return { allowed: true }; },
-    noNoseStatus() {
-      return { status: noNose, reason: 'Visual and rig verification state.' };
-    },
-    createProjectReference(asset) {
-      return Object.freeze({ format: 'framecraft.character-ref', id: asset.id, assetVersion: asset.assetVersion });
-    }
+    noNoseStatus() { return { status, reason: 'Visual and rig review remains required.' }; },
+    createProjectReference() { throw new Error('NO NOSE must prevent reference creation'); }
   };
   const library = load(model);
   const result = library.catalog(JSON.stringify([JSON.stringify(fixture())]));
-  assert.equal(result.items[0].selectable, true);
-  noNose = 'REVIEW_REQUIRED';
-  assert.throws(() => library.select(result.items[0]), /NO NOSE review remains REVIEW_REQUIRED/);
+  assert.equal(result.items[0].selectable, false);
+  status = 'PASS';
+  assert.throws(() => library.select(result.items[0]), /NO NOSE remains REVIEW_REQUIRED/);
 });
 
 test('search and source-class filtering are local and only return issued items', () => {
@@ -203,17 +231,17 @@ test('search and source-class filtering are local and only return issued items',
   assert.throws(() => library.filter({ items: result.items }, '', 'all'), /snapshot was not issued/);
 });
 
-test('selection requires use authorization and returns only a stable reference', () => {
+test('selection requires M20 use authorization and remains blocked by NO NOSE review', () => {
   const denied = load(fakeModel({ read: true, use: false }));
   const deniedResult = denied.catalog(JSON.stringify([JSON.stringify(fixture())]));
   assert.throws(() => denied.select(deniedResult.items[0]), /did not authorize use/);
 
-  const allowed = load(fakeModel({ read: true, use: true, noNose: 'PASS' }));
-  const allowedResult = allowed.catalog(JSON.stringify([JSON.stringify(fixture())]));
-  const reference = allowed.select(allowedResult.items[0]);
-  assert.equal(reference.format, 'framecraft.character-ref');
-  assert.equal(reference.id, 'char_official_1');
-  assert.equal(Object.hasOwn(reference, 'dna'), false);
+  const authorizedButReviewRequired = load(fakeModel({ read: true, use: true, noNose: 'PASS' }));
+  const result = authorizedButReviewRequired.catalog(JSON.stringify([JSON.stringify(fixture())]));
+  assert.equal(result.items[0].permissionStatus, 'Use authorized by M20');
+  assert.equal(result.items[0].noNoseStatus, 'REVIEW_REQUIRED');
+  assert.equal(result.items[0].selectable, false);
+  assert.throws(() => authorizedButReviewRequired.select(result.items[0]), /NO NOSE remains REVIEW_REQUIRED/);
 });
 
 test('duplicate immutable asset identity is not shown twice', () => {

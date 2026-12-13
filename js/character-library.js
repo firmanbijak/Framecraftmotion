@@ -42,24 +42,35 @@
   }
 
   function noNoseReview(asset) {
-    let decision = null;
+    const fallbackReason = 'M20 NO NOSE status is unavailable or not exact REVIEW_REQUIRED; visual/rig review remains required.';
     try {
-      if (model && typeof model.noNoseStatus === 'function') decision = model.noNoseStatus(asset);
+      if (!model || typeof model.noNoseStatus !== 'function') throw new Error('M20 NO NOSE verifier is unavailable.');
+      const decision = model.noNoseStatus(asset);
+      if (!decision || typeof decision !== 'object' || Array.isArray(decision)) {
+        throw new Error('M20 NO NOSE response is not an object.');
+      }
+      const prototype = Object.getPrototypeOf(decision);
+      if (prototype !== null && Object.getPrototypeOf(prototype) !== null) {
+        throw new Error('M20 NO NOSE response is not a plain data object.');
+      }
+      const keys = Reflect.ownKeys(decision);
+      if (keys.length !== 2 || !keys.includes('status') || !keys.includes('reason')) {
+        throw new Error('M20 NO NOSE response has an unexpected shape.');
+      }
+      const status = Object.getOwnPropertyDescriptor(decision, 'status');
+      const reason = Object.getOwnPropertyDescriptor(decision, 'reason');
+      if (!status || !reason || !Object.hasOwn(status, 'value') || !Object.hasOwn(reason, 'value') ||
+          !status.enumerable || !reason.enumerable) {
+        throw new Error('M20 NO NOSE response must contain enumerable data properties.');
+      }
+      if (status.value !== 'REVIEW_REQUIRED' || typeof reason.value !== 'string' ||
+          !reason.value.trim() || utf8ByteLength(reason.value) > 512) {
+        throw new Error('M20 NO NOSE response is not the exact REVIEW_REQUIRED contract.');
+      }
+      return Object.freeze({ status: 'REVIEW_REQUIRED', reason: reason.value });
     } catch (_) {
-      decision = null;
+      return Object.freeze({ status: 'REVIEW_REQUIRED', reason: fallbackReason });
     }
-    if (decision && decision.status === 'PASS') {
-      return Object.freeze({
-        status: 'PASS',
-        reason: typeof decision.reason === 'string' ? decision.reason : 'M20 issued an explicit NO NOSE PASS.'
-      });
-    }
-    return Object.freeze({
-      status: 'REVIEW_REQUIRED',
-      reason: decision && typeof decision.reason === 'string'
-        ? decision.reason
-        : 'M20 NO NOSE verification is unavailable; visual and rig review is required.'
-    });
   }
 
   function makeSnapshot(value) {
@@ -174,10 +185,10 @@
         licenseId: license.id,
         licenseVersion: license.version,
         licenseReference: license.reference,
-        selectable: useAllowed && noseReview.status === 'PASS',
+        selectable: false,
         selectReason: !useAllowed
           ? (useDecision && typeof useDecision.reason === 'string' ? useDecision.reason : 'M20 did not authorize use.')
-          : noseReview.status !== 'PASS' ? noseReview.reason : '',
+          : noseReview.reason,
         noNoseStatus: noseReview.status,
         noNoseReason: noseReview.reason,
         category: 'Not provided by M20',
@@ -232,10 +243,10 @@
       throw libraryError('M20 did not authorize use; no project or asset data was changed.', 'CHARACTER_LIBRARY_ACCESS_DENIED');
     }
     const noseReview = noNoseReview(item.asset);
-    if (noseReview.status !== 'PASS') {
-      throw libraryError('NO NOSE review remains REVIEW_REQUIRED; no project or asset data was changed.', 'CHARACTER_LIBRARY_NO_NOSE_REVIEW');
-    }
-    return model.createProjectReference(item.asset);
+    throw libraryError(
+      'NO NOSE remains REVIEW_REQUIRED; ' + noseReview.reason + ' No project or asset data was changed.',
+      'CHARACTER_LIBRARY_NO_NOSE_REVIEW'
+    );
   }
 
   function element(doc, tag, className, value) {
@@ -417,7 +428,7 @@
   }
 
   const api = Object.freeze({
-    version: 2,
+    version: 3,
     status: 'READ_ONLY_FAIL_CLOSED',
     sourceClasses: SOURCE_CLASSES,
     catalog,

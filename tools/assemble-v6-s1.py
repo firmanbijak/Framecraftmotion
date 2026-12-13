@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v49)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v50)."""
 import argparse
 from pathlib import Path
 
@@ -7,6 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 # v33: SS4 mutation-removal history, section ownership and pre-handoff context validation.
 
+# v50: M23 accepts only exact M20 REVIEW_REQUIRED; malformed/PASS statuses stay blocked.
 # v49: M23 NO NOSE review-gated selection and accessible status exposure.
 # v48: M23 UTF-8 bounds, composite identity, and explicit fail-closed status messaging.
 # v47: register the read-only, fail-closed M23 Character Library after existing runtime fragments.
@@ -114,7 +115,7 @@ ORDER = (
     # SS1 foundation: append declarations in dependency order before closing script.
     ("js/project-model.js", 9209),
     ("js/storage.js", 12095),
-    ("js/character-library.js", 18028),
+    ("js/character-library.js", 18982),
     ("src/index.html", 130),
 )
 
