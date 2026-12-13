@@ -19,9 +19,9 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 22
-      - name: Check M23 v12 syntax
+      - name: Check M23 v13 syntax
         run: node --check js/character-library.js
-      - name: Run M23 v12 unit and M20 boundary tests
+      - name: Run M23 v13 unit and M20 boundary tests
         run: node --test qa/v7-4/character-library/character-library.test.js
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:

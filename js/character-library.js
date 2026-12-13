@@ -1,4 +1,4 @@
-// M23 v12: publish the global API only when the host slot is absent.
+// M23 v13: preserve inherited host globals during API publication.
 (function (root, factory) {
   let model = null;
   try {
@@ -10,8 +10,8 @@
   const api = factory(model, root);
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   try {
-    // Never invoke a host-defined setter or overwrite a pre-existing global slot.
-    if (!Object.getOwnPropertyDescriptor(root, 'FramecraftCharacterLibrary')) {
+    // Never invoke a host getter/setter, shadow an inherited slot, or overwrite an own slot.
+    if (!Reflect.has(root, 'FramecraftCharacterLibrary')) {
       Object.defineProperty(root, 'FramecraftCharacterLibrary', {
         value: api,
         enumerable: true,
@@ -626,7 +626,7 @@
   }
 
   const api = Object.freeze({
-    version: 12,
+    version: 13,
     status: 'READ_ONLY_FAIL_CLOSED',
     sourceClasses: SOURCE_CLASSES,
     catalog,

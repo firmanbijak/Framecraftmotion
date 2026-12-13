@@ -817,3 +817,63 @@ test('global API publication preserves a pre-existing non-configurable host valu
     true
   );
 });
+
+
+// M23 v13 — inherited host globals must not be shadowed.
+test('global API publication preserves an inherited host accessor without invoking it', () => {
+  const metrics = { getterCalls: 0 };
+  const context = vm.createContext({ __metrics: metrics });
+  vm.runInContext(`
+    const hostPrototype = Object.create(Object.getPrototypeOf(globalThis));
+    Object.defineProperty(hostPrototype, 'FramecraftCharacterLibrary', {
+      configurable: true,
+      enumerable: true,
+      get() { __metrics.getterCalls += 1; return null; }
+    });
+    Object.setPrototypeOf(globalThis, hostPrototype);
+  `, context);
+  vm.runInContext(source, context, { filename: 'character-library.js' });
+
+  assert.equal(metrics.getterCalls, 0);
+  assert.equal(
+    vm.runInContext(
+      'Object.getOwnPropertyDescriptor(globalThis, "FramecraftCharacterLibrary")',
+      context
+    ),
+    undefined
+  );
+  assert.equal(
+    vm.runInContext(
+      'typeof Object.getOwnPropertyDescriptor(Object.getPrototypeOf(globalThis), "FramecraftCharacterLibrary").get',
+      context
+    ),
+    'function'
+  );
+});
+
+test('global API publication does not shadow an inherited host data value', () => {
+  const context = vm.createContext({ __sentinel: Object.freeze({ owner: 'host' }) });
+  vm.runInContext(`
+    const hostPrototype = Object.create(Object.getPrototypeOf(globalThis));
+    Object.defineProperty(hostPrototype, 'FramecraftCharacterLibrary', {
+      value: __sentinel,
+      configurable: true,
+      enumerable: true,
+      writable: false
+    });
+    Object.setPrototypeOf(globalThis, hostPrototype);
+  `, context);
+  vm.runInContext(source, context, { filename: 'character-library.js' });
+
+  assert.equal(
+    vm.runInContext(
+      'Object.getOwnPropertyDescriptor(globalThis, "FramecraftCharacterLibrary")',
+      context
+    ),
+    undefined
+  );
+  assert.equal(
+    vm.runInContext('globalThis.FramecraftCharacterLibrary === __sentinel', context),
+    true
+  );
+});
