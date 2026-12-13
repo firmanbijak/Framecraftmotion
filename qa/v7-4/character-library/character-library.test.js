@@ -1108,22 +1108,29 @@ test('mount rejects an accessor-backed ID lookup without invoking its getter', (
 });
 
 
-// M23 v17 — host DOM accessors must not abort the read-only API bootstrap.
-test('a throwing global document getter does not prevent API publication', () => {
+// M23 v38 — custom global document accessors are rejected without invocation.
+test('automatic mount does not invoke a custom global document getter', () => {
   const metrics = { getterCalls: 0 };
   const context = vm.createContext({ FramecraftCharacterDNA: fakeModel(), __metrics: metrics });
   vm.runInContext(`
+    const host = {
+      get document() {
+        __metrics.getterCalls += 1;
+        throw new Error('host document getter blocked');
+      }
+    };
+    const descriptor = Object.getOwnPropertyDescriptor(host, 'document');
     Object.defineProperty(globalThis, 'document', {
       configurable: true,
-      get() { __metrics.getterCalls++; throw new Error('host document getter blocked'); }
+      get: descriptor.get
     });
   `, context);
   assert.doesNotThrow(() => vm.runInContext(source, context, { filename: 'character-library.js' }));
   const library = context.FramecraftCharacterLibrary;
-  assert.ok(library, 'the API remains published when DOM bootstrap fails');
-  // The VM global proxy may resolve a throwing host accessor more than once.
-  // Assert containment, not an engine-specific property-read count.
-  assert.ok(metrics.getterCalls > 0, 'the throwing document accessor was exercised');
+  assert.ok(library, 'the API remains published when a custom DOM accessor is present');
+  assert.equal(metrics.getterCalls, 0, 'the untrusted global document getter is never invoked');
+  assert.equal(library.mount(), false, 'automatic and explicit no-argument mounts fail closed');
+  assert.equal(metrics.getterCalls, 0);
   assert.equal(library.catalog(null).sourceAvailable, false);
 });
 
