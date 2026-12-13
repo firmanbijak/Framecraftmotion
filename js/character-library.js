@@ -1,0 +1,360 @@
+(function (root, factory) {
+  const api = factory(root.FramecraftCharacterDNA, root);
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  root.FramecraftCharacterLibrary = api;
+})(globalThis, function (model, root) {
+  'use strict';
+
+  const MAX_RECORDS = 128;
+  const MAX_CATALOG_BYTES = 1048576;
+  const SOURCE_CLASSES = Object.freeze(['official', 'personal', 'owned_marketplace']);
+  const SOURCE_LABELS = Object.freeze({
+    official: 'Official',
+    personal: 'Personal',
+    owned_marketplace: 'Owned'
+  });
+  const issuedItems = new WeakSet();
+  const issuedSnapshots = new WeakSet();
+  let mounted = false;
+
+  function libraryError(message, code) {
+    const error = new Error('Character Library: ' + message);
+    error.code = code || 'CHARACTER_LIBRARY_INVALID';
+    return error;
+  }
+
+  function makeSnapshot(value) {
+    const result = Object.freeze({
+      sourceAvailable: value.sourceAvailable === true,
+      items: Object.freeze(value.items || []),
+      invalid: value.invalid || 0,
+      restricted: value.restricted || 0,
+      withheldByClass: Object.freeze(value.withheldByClass || {
+        official: 0, personal: 0, owned_marketplace: 0
+      }),
+      reason: value.reason || ''
+    });
+    issuedSnapshots.add(result);
+    return result;
+  }
+
+  function catalog(rawListJSON) {
+    if (!model || typeof model.parse !== 'function' ||
+        typeof model.authorize !== 'function' ||
+        typeof model.createProjectReference !== 'function') {
+      return makeSnapshot({
+        sourceAvailable: false,
+        reason: 'M20 Character DNA is unavailable; no records are displayed.'
+      });
+    }
+    if (rawListJSON === null || rawListJSON === undefined) {
+      return makeSnapshot({
+        sourceAvailable: false,
+        reason: 'No read-only catalog source is connected on this baseline.'
+      });
+    }
+    if (typeof rawListJSON !== 'string' || rawListJSON.length > MAX_CATALOG_BYTES) {
+      throw libraryError('catalog must be a bounded JSON string.', 'CHARACTER_LIBRARY_INPUT');
+    }
+
+    let records;
+    try {
+      records = JSON.parse(rawListJSON);
+    } catch (_) {
+      return makeSnapshot({
+        sourceAvailable: true,
+        invalid: 1,
+        reason: 'Catalog payload is not valid JSON.'
+      });
+    }
+    if (!Array.isArray(records) || records.length > MAX_RECORDS) {
+      return makeSnapshot({
+        sourceAvailable: true,
+        invalid: 1,
+        reason: 'Catalog must be an array of at most ' + MAX_RECORDS + ' canonical asset strings.'
+      });
+    }
+
+    const items = [];
+    const seen = new Set();
+    const withheldByClass = { official: 0, personal: 0, owned_marketplace: 0 };
+    let invalid = 0;
+    let restricted = 0;
+
+    for (const raw of records) {
+      if (typeof raw !== 'string') {
+        invalid++;
+        continue;
+      }
+      let asset;
+      try {
+        asset = model.parse(raw);
+      } catch (_) {
+        invalid++;
+        continue;
+      }
+      let readDecision;
+      try {
+        readDecision = model.authorize(asset, 'read');
+      } catch (_) {
+        readDecision = null;
+      }
+      if (!readDecision || readDecision.allowed !== true) {
+        restricted++;
+        if (Object.hasOwn(withheldByClass, asset.sourceClass)) withheldByClass[asset.sourceClass]++;
+        continue;
+      }
+
+      const key = asset.namespace + '|' + asset.id + '|' + asset.assetVersion;
+      if (seen.has(key)) {
+        invalid++;
+        continue;
+      }
+      seen.add(key);
+
+      let useDecision;
+      try {
+        useDecision = model.authorize(asset, 'use');
+      } catch (_) {
+        useDecision = null;
+      }
+      const license = asset.license;
+      const item = Object.freeze({
+        key,
+        asset,
+        id: asset.id,
+        name: asset.name,
+        assetVersion: asset.assetVersion,
+        schemaVersion: asset.schemaVersion,
+        sourceClass: asset.sourceClass,
+        sourceLabel: SOURCE_LABELS[asset.sourceClass],
+        owner: asset.owner,
+        namespace: asset.namespace,
+        licenseId: license.id,
+        licenseVersion: license.version,
+        licenseReference: license.reference,
+        selectable: !!(useDecision && useDecision.allowed === true),
+        selectReason: useDecision && typeof useDecision.reason === 'string' ? useDecision.reason : '',
+        category: 'Not provided by M20',
+        tags: Object.freeze([]),
+        archiveStatus: 'Not provided by M20',
+        compatibilityStatus: 'Unknown — compatibility is not available',
+        previewStatus: 'Unavailable — M22 preview is not integrated on this baseline'
+      });
+      issuedItems.add(item);
+      items.push(item);
+    }
+
+    let reason = '';
+    if (restricted) reason = restricted + ' record(s) withheld because M20 did not authorize read access.';
+    else if (!items.length && invalid) reason = invalid + ' invalid record(s) were rejected.';
+    else if (!items.length) reason = 'No authorized character assets are available.';
+    return makeSnapshot({ sourceAvailable: true, items, invalid, restricted, withheldByClass, reason });
+  }
+
+  function filter(snapshot, query, sourceClass) {
+    if (!issuedSnapshots.has(snapshot)) throw libraryError('snapshot was not issued by this library.', 'CHARACTER_LIBRARY_SNAPSHOT');
+    if (typeof query !== 'string' || query.length > 160) throw libraryError('search query is invalid.', 'CHARACTER_LIBRARY_QUERY');
+    const selectedClass = sourceClass || 'all';
+    if (selectedClass !== 'all' && !SOURCE_CLASSES.includes(selectedClass)) {
+      throw libraryError('source class filter is invalid.', 'CHARACTER_LIBRARY_FILTER');
+    }
+    const term = query.trim().toLocaleLowerCase('id');
+    return Object.freeze(snapshot.items.filter(item => {
+      if (selectedClass !== 'all' && item.sourceClass !== selectedClass) return false;
+      if (!term) return true;
+      const haystack = [
+        item.name, item.id, item.sourceClass, item.owner, item.namespace,
+        item.licenseId, item.licenseVersion, item.licenseReference,
+        String(item.assetVersion), String(item.schemaVersion)
+      ].join(' ').toLocaleLowerCase('id');
+      return haystack.includes(term);
+    }));
+  }
+
+  function select(item) {
+    if (!issuedItems.has(item)) throw libraryError('selection must use an authorized library item.', 'CHARACTER_LIBRARY_SELECTION');
+    let decision;
+    try {
+      decision = model.authorize(item.asset, 'use');
+    } catch (_) {
+      decision = null;
+    }
+    if (!decision || decision.allowed !== true) {
+      throw libraryError('M20 did not authorize use; no project or asset data was changed.', 'CHARACTER_LIBRARY_ACCESS_DENIED');
+    }
+    return model.createProjectReference(item.asset);
+  }
+
+  function element(doc, tag, className, value) {
+    const node = doc.createElement(tag);
+    if (className) node.className = className;
+    if (value !== undefined) node.textContent = value;
+    return node;
+  }
+
+  function mount() {
+    const doc = root.document;
+    if (!doc || mounted || !model) return false;
+    const navSummary = doc.querySelector('.nav-summary');
+    if (!navSummary) return false;
+
+    const style = element(doc, 'style');
+    style.textContent =
+      '.fc-library-dialog{width:min(920px,calc(100% - 24px));max-width:920px;max-height:88vh;padding:0;border:1px solid #3a4050;border-radius:16px;background:#171b24;color:#edf0f7;box-shadow:0 24px 80px #000a}' +
+      '.fc-library-dialog::backdrop{background:#05070bcc;backdrop-filter:blur(3px)}' +
+      '.fc-library-shell{display:grid;gap:14px;padding:20px;max-height:88vh;overflow:auto}' +
+      '.fc-library-head,.fc-library-tabs{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}' +
+      '.fc-library-intro,.fc-library-note{color:#a3acc0;font-size:12px}' +
+      '.fc-library-tabs button[aria-pressed=true]{background:#b7f36e;color:#14200b;border-color:#b7f36e;font-weight:750}' +
+      '.fc-library-search{display:grid;gap:5px}' +
+      '.fc-library-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:10px}' +
+      '.fc-library-card{display:grid;gap:8px;padding:13px;border:1px solid #343b4b;border-radius:12px;background:#1d222d;min-width:0}' +
+      '.fc-library-card h3{font-size:14px;overflow-wrap:anywhere}' +
+      '.fc-library-meta{display:grid;gap:3px;color:#a3acc0;font-size:12px;overflow-wrap:anywhere}' +
+      '.fc-library-state{padding:14px;border:1px dashed #485064;border-radius:10px;color:#c3cad8;font-size:13px}' +
+      '.fc-library-dialog button{min-height:36px}' +
+      '@media(max-width:600px){.fc-library-shell{padding:14px}.fc-library-head{align-items:flex-start}}';
+    doc.head.append(style);
+
+    const opener = element(doc, 'button', 'small full', 'Character Library');
+    opener.type = 'button';
+    opener.id = 'fcCharacterLibraryOpen';
+    opener.setAttribute('aria-haspopup', 'dialog');
+    navSummary.append(opener);
+
+    const dialog = element(doc, 'dialog', 'fc-library-dialog');
+    dialog.setAttribute('aria-labelledby', 'fcLibraryTitle');
+    const shell = element(doc, 'div', 'fc-library-shell');
+    const head = element(doc, 'div', 'fc-library-head');
+    const titleWrap = element(doc, 'div');
+    const title = element(doc, 'h2', '', 'Character Library');
+    title.id = 'fcLibraryTitle';
+    titleWrap.append(
+      title,
+      element(doc, 'p', 'fc-library-intro', 'Katalog read-only. Akses aset tetap mengikuti otorisasi M20; tidak ada perubahan proyek.')
+    );
+    const close = element(doc, 'button', 'small', 'Tutup');
+    close.type = 'button';
+    close.addEventListener('click', () => dialog.close());
+    head.append(titleWrap, close);
+
+    const tabs = element(doc, 'div', 'fc-library-tabs');
+    const list = element(doc, 'div', 'fc-library-list');
+    list.setAttribute('aria-live', 'polite');
+    const status = element(doc, 'p', 'fc-library-note');
+    status.setAttribute('role', 'status');
+    status.setAttribute('aria-live', 'polite');
+    const searchWrap = element(doc, 'label', 'fc-library-search');
+    searchWrap.append(element(doc, 'span', '', 'Cari aset yang sudah diizinkan'));
+    const search = element(doc, 'input');
+    search.type = 'search';
+    search.maxLength = 160;
+    search.placeholder = 'Nama, ID, owner, namespace, atau lisensi';
+    search.setAttribute('aria-label', 'Cari karakter');
+    searchWrap.append(search);
+    const metadataNote = element(doc, 'p', 'fc-library-note',
+      'Kategori/tag dan status arsip belum didefinisikan oleh M20; tidak ada metadata yang direkayasa. Kompatibilitas dan preview M22 tetap UNKNOWN / UNAVAILABLE.');
+    shell.append(head, tabs, searchWrap, metadataNote, status, list);
+    dialog.append(shell);
+    doc.body.append(dialog);
+
+    const snapshot = catalog(null);
+    let activeClass = 'official';
+
+    function showEmpty() {
+      list.replaceChildren();
+      const box = element(doc, 'div', 'fc-library-state');
+      const classMessage = activeClass === 'personal'
+        ? 'Aset Personal disembunyikan sampai trusted owner authority tersedia.'
+        : activeClass === 'owned_marketplace'
+          ? 'Aset Owned disembunyikan sampai entitlement dan lisensi dapat diverifikasi.'
+          : 'Katalog Official belum tersedia melalui sumber baca yang terotorisasi.';
+      box.textContent = snapshot.sourceAvailable
+        ? (snapshot.reason || 'Tidak ada aset yang dapat ditampilkan untuk filter ini.')
+        : snapshot.reason + ' ' + classMessage;
+      list.append(box);
+    }
+
+    function render() {
+      for (const button of tabs.children) {
+        button.setAttribute('aria-pressed', String(button.dataset.sourceClass === activeClass));
+      }
+      const items = filter(snapshot, search.value, activeClass);
+      list.replaceChildren();
+      if (!items.length) {
+        showEmpty();
+        return;
+      }
+      for (const item of items) {
+        const card = element(doc, 'article', 'fc-library-card');
+        card.append(element(doc, 'h3', '', item.name));
+        const meta = element(doc, 'div', 'fc-library-meta');
+        const rows = [
+          'Source: ' + item.sourceLabel,
+          'Asset: ' + item.id + ' · v' + item.assetVersion,
+          'Owner: ' + item.owner,
+          'Namespace: ' + item.namespace,
+          'License: ' + item.licenseId + ' · ' + item.licenseVersion,
+          'Category/tags: Not provided',
+          'Archive: ' + item.archiveStatus,
+          'Compatibility: ' + item.compatibilityStatus,
+          'Preview: ' + item.previewStatus
+        ];
+        for (const row of rows) meta.append(element(doc, 'p', '', row));
+        card.append(meta);
+        const choose = element(doc, 'button', item.selectable ? 'primary' : 'small', 'Pilih');
+        choose.type = 'button';
+        choose.disabled = !item.selectable;
+        if (!item.selectable) choose.title = item.selectReason || 'M20 belum mengizinkan penggunaan aset ini.';
+        choose.addEventListener('click', () => {
+          try {
+            const reference = select(item);
+            root.dispatchEvent(new CustomEvent('framecraft:character-library-selection', { detail: reference }));
+            status.textContent = 'Referensi karakter disiapkan. Proyek dan DNA tidak diubah.';
+          } catch (error) {
+            status.textContent = error.message;
+          }
+        });
+        card.append(choose);
+        list.append(card);
+      }
+    }
+
+    for (const sourceClass of SOURCE_CLASSES) {
+      const button = element(doc, 'button', 'small', SOURCE_LABELS[sourceClass]);
+      button.type = 'button';
+      button.dataset.sourceClass = sourceClass;
+      button.setAttribute('aria-pressed', String(sourceClass === activeClass));
+      button.addEventListener('click', () => {
+        activeClass = sourceClass;
+        render();
+      });
+      tabs.append(button);
+    }
+    search.addEventListener('input', render);
+    opener.addEventListener('click', () => {
+      render();
+      if (typeof dialog.showModal === 'function') dialog.showModal();
+      else dialog.setAttribute('open', '');
+    });
+    mounted = true;
+    return true;
+  }
+
+  const api = Object.freeze({
+    version: 1,
+    status: 'READ_ONLY_FAIL_CLOSED',
+    sourceClasses: SOURCE_CLASSES,
+    catalog,
+    filter,
+    select,
+    mount
+  });
+
+  if (root.document) {
+    if (root.document.readyState === 'loading') root.document.addEventListener('DOMContentLoaded', mount, { once: true });
+    else mount();
+  }
+  return api;
+});
