@@ -1,4 +1,5 @@
 'use strict';
+// M25 QA v73: report inspection unavailable when integrity primitives are missing.
 // M25 QA v72: reject Proxy-wrapped native digest decoders with spoofed intrinsic descriptors.
 // M25 QA v71: verify native digest-decoder admission across constructor realms.
 // M25 QA v70: isolate typed-array getter poisoning from Node TextEncoder internals.
@@ -367,6 +368,19 @@ test('fails closed when Web Crypto SHA-256 is unavailable', async () => {
   assert.equal(result.status, 'REJECTED');
   assert.equal(result.code, 'INTEGRITY_UNAVAILABLE');
   assert.equal(result.writesPerformed, false);
+});
+
+test('reports inspection capability unavailable when required integrity primitives are missing', () => {
+  const missingCrypto = isolatedPortability(undefined, undefined, {}, null).status();
+  const missingEncoder = isolatedPortability(
+    undefined, undefined, {}, globalThis.crypto, null
+  ).status();
+  for (const result of [missingCrypto, missingEncoder]) {
+    assert.equal(result.status, 'INSPECTION_ONLY');
+    assert.equal(result.capabilities.inspectPackage, false);
+    assert.equal(result.capabilities.preflightImport, false);
+    assert.ok(result.blockers.some(item => item.code === 'INTEGRITY_UNAVAILABLE'));
+  }
 });
 
 test('fails closed when Web Crypto SHA-256 digest operation rejects', async () => {
