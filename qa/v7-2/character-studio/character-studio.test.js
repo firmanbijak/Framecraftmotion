@@ -1,5 +1,5 @@
 'use strict';
-// V7-2 QA v63: cover captured native Error construction after post-load replacement.
+// V7-2 QA v64: correct V72-89 static Error-construction assertion.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -3199,5 +3199,5 @@ test('V72-89 M21 error construction pins native Error against post-load replacem
   assert.ok(accessorError instanceof NativeError, 'accessor path throws the captured native Error');
   assert.match(functionError.message, /Nama kerja melebihi batas skema M20/);
   assert.match(accessorError.message, /Nama kerja melebihi batas skema M20/);
-  assert.doesNotMatch(STUDIO_SOURCE, /\\bnew\\s+Error\\s*\\(/, 'M21 does not dynamically construct the global Error');
+  assert.equal(STUDIO_SOURCE.includes('new Error('), false, 'M21 does not dynamically construct the global Error');
 });
