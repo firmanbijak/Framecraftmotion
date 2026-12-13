@@ -1,6 +1,6 @@
 # V7-6 M25 Character Portability — bounded implementation slice
 
-Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v43 strict M20 limits-status projection).
+Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v44 UTF-8 encoder byte-content verification).
 
 ## Baseline and implementation
 
@@ -341,3 +341,10 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - Missing, malformed, oversized, control-bearing, or otherwise unknown host-provided status values are projected as the fixed `UNKNOWN` value instead of being copied into the public status report.
 - Added regression coverage for the accepted canonical token and untrusted string/object values.
 - This is diagnostic metadata hardening only. It does not ratify limits, establish owner/license authority, enable export, import commit, dependency resolution, persistence or lifecycle writes. NO NOSE remains `REVIEW_REQUIRED`; writes remain false.
+
+
+## M25 v44 UTF-8 encoder byte-content verification
+
+- UTF-8 handling no longer trusts a host-provided `TextEncoder` merely because its output has the expected typed-array shape and byte length. Every emitted byte is compared with the deterministic UTF-8 representation of the input code points before parsing or SHA-256 hashing.
+- Regression coverage forges a same-length zero-filled encoder output and supplies a digest matching those forged bytes. Import preflight now rejects the encoder output as unavailable instead of reporting package integrity as verified.
+- This is integrity-boundary hardening only. It grants no owner/license authority and enables no export, import commit, dependency resolution, persistence or lifecycle writes. NO NOSE remains `REVIEW_REQUIRED`; writes remain false.

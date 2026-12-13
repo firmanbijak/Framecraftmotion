@@ -497,6 +497,33 @@ test('fails closed when TextEncoder construction, encoding, or output is invalid
   }
 });
 
+test('rejects same-length forged UTF-8 encoder bytes before integrity verification', async () => {
+  const envelope = JSON.parse(validPackage());
+  const payload = JSON.stringify({
+    format: envelope.format,
+    packageVersion: envelope.packageVersion,
+    assetJson: envelope.assetJson,
+    dependencies: envelope.dependencies
+  });
+  const forgedBytesDigest = createHash('sha256')
+    .update(Buffer.alloc(Buffer.byteLength(payload, 'utf8')))
+    .digest('hex');
+  envelope.integrity.digest = forgedBytesDigest;
+
+  class SameLengthForgedEncoder {
+    encode(value) {
+      return new Uint8Array(Buffer.byteLength(value, 'utf8'));
+    }
+  }
+
+  const result = await withGlobal('TextEncoder', SameLengthForgedEncoder, () =>
+    portability.preflightImport(JSON.stringify(envelope))
+  );
+  assert.equal(result.status, 'REJECTED');
+  assert.equal(result.code, 'UTF8_ENCODER_UNAVAILABLE');
+  assert.equal(result.writesPerformed, false);
+});
+
 test('fails closed when Web Crypto accessors or digest buffers are invalid', async () => {
   const raw = validPackage();
   const throwingDigest = {};

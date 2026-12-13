@@ -37,7 +37,7 @@
   const UNICODE_DEFAULT_IGNORABLE = /\p{Default_Ignorable_Code_Point}/u;
   const UNICODE_VARIATION_SELECTOR = /\p{Variation_Selector}/u;
   const UNICODE_MARK = /\p{M}/u;
-  // M25 v43: expose only the canonical M20 limits-status token; unknown host values stay UNKNOWN.
+  // M25 v44: verify UTF-8 encoder byte content before parsing or integrity hashing.
   // Defensive parser ceiling only. M20 labels its numeric limits PROPOSED_NOT_RATIFIED.
   // Snapshot M20 members as own data; accessor getters are never invoked.
   // Proxy descriptor traps may run, but ownDataValue contains failures as unavailable.
@@ -92,6 +92,37 @@
       if (!ArrayBuffer.isView(bytes) || Reflect.apply(typeTagGetter, bytes, []) !== 'Uint8Array' ||
           Reflect.apply(byteLengthGetter, bytes, []) !== expectedByteLength) {
         fail('UTF8_ENCODER_UNAVAILABLE', 'UTF-8 encoder returned an invalid byte buffer.');
+      }
+      // Shape and length are insufficient: a replaced host encoder could return same-length
+      // forged bytes and make a matching attacker-chosen digest appear verified. Compare every
+      // emitted byte with the deterministic UTF-8 representation before parsing or hashing.
+      let offset = 0;
+      for (const character of value) {
+        let point = character.codePointAt(0);
+        // TextEncoder replaces unpaired UTF-16 surrogates with U+FFFD.
+        if (point >= 0xd800 && point <= 0xdfff) point = 0xfffd;
+        if (point <= 0x7f) {
+          if (bytes[offset++] !== point) fail('UTF8_ENCODER_UNAVAILABLE', 'UTF-8 encoder returned incorrect byte content.');
+        } else if (point <= 0x7ff) {
+          if (bytes[offset++] !== (0xc0 | (point >> 6)) ||
+              bytes[offset++] !== (0x80 | (point & 0x3f))) {
+            fail('UTF8_ENCODER_UNAVAILABLE', 'UTF-8 encoder returned incorrect byte content.');
+          }
+        } else if (point <= 0xffff) {
+          if (bytes[offset++] !== (0xe0 | (point >> 12)) ||
+              bytes[offset++] !== (0x80 | ((point >> 6) & 0x3f)) ||
+              bytes[offset++] !== (0x80 | (point & 0x3f))) {
+            fail('UTF8_ENCODER_UNAVAILABLE', 'UTF-8 encoder returned incorrect byte content.');
+          }
+        } else if (bytes[offset++] !== (0xf0 | (point >> 18)) ||
+            bytes[offset++] !== (0x80 | ((point >> 12) & 0x3f)) ||
+            bytes[offset++] !== (0x80 | ((point >> 6) & 0x3f)) ||
+            bytes[offset++] !== (0x80 | (point & 0x3f))) {
+          fail('UTF8_ENCODER_UNAVAILABLE', 'UTF-8 encoder returned incorrect byte content.');
+        }
+      }
+      if (offset !== expectedByteLength) {
+        fail('UTF8_ENCODER_UNAVAILABLE', 'UTF-8 encoder returned an inconsistent byte length.');
       }
       return bytes;
     } catch (_) {
