@@ -1481,3 +1481,38 @@ test('V72-49 M20 parser, NO NOSE and resource contracts reject accessors without
   assert.equal(s.getState().status, 'INVALID');
   assert.equal(s.getState().candidateCurrent, false);
 });
+
+test('V72-50 hostile M20 descriptor traps fail closed at parser, NO NOSE and resource boundaries', () => {
+  function trappedModel(key) {
+    let calls = 0;
+    const model = new Proxy(DNA, {
+      getOwnPropertyDescriptor(target, property) {
+        if (property === key) {
+          calls++;
+          throw new Error('M20 descriptor inspection failed');
+        }
+        return Reflect.getOwnPropertyDescriptor(target, property);
+      }
+    });
+    return { model, calls: () => calls };
+  }
+
+  const limits = trappedModel('limits');
+  assert.throws(
+    () => Studio.buildPrompt({ description: 'A safe character.' }, limits.model),
+    /Batas resource M20/
+  );
+  assert.equal(limits.calls(), 1);
+
+  const parser = trappedModel('parse');
+  assert.throws(() => Studio.createSession(parser.model), /M20 Character DNA parser/);
+  assert.equal(parser.calls(), 1);
+
+  const visual = trappedModel('noNoseStatus');
+  const s = session(visual.model);
+  s.setRawResponse(raw(asset('char_no_nose_descriptor_trap')));
+  assert.throws(() => s.validate(), /Pemeriksaan NO NOSE M20/);
+  assert.equal(visual.calls(), 1);
+  assert.equal(s.getState().status, 'INVALID');
+  assert.equal(s.getState().candidateCurrent, false);
+});
