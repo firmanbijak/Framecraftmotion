@@ -7,12 +7,13 @@ const { spawnSync } = require('node:child_process');
 
 const ROOT = path.resolve(__dirname, '../..');
 const MODULES = Object.freeze([
-  Object.freeze({ id: 'M20', path: 'js/character-model.js', global: 'FramecraftCharacterDNA' }),
-  Object.freeze({ id: 'M21', path: 'js/character-studio.js', global: 'FramecraftCharacterStudio' }),
-  Object.freeze({ id: 'M22', path: 'js/character-preview.js', global: 'FramecraftCharacterPreview' }),
-  Object.freeze({ id: 'M23', path: 'js/character-library.js', global: 'FramecraftCharacterLibrary' }),
-  Object.freeze({ id: 'M24', path: 'js/character-compatibility.js', global: 'FramecraftCharacterCompatibility' }),
-  Object.freeze({ id: 'M25', path: 'js/character-portability.js', global: 'FramecraftCharacterPortability' })
+  Object.freeze({ id: 'M20', path: 'js/character-model.js', global: 'FramecraftCharacterDNA', candidateGlobal: 'FramecraftCharacterDNA', registrationAuthority: 'MERGED_BASELINE' }),
+  // V7-2 through V7-6 are not on this merged baseline. Candidate observations are informational only.
+  Object.freeze({ id: 'M21', path: 'js/character-studio.js', global: null, candidateGlobal: null, registrationAuthority: 'POST_MERGE_SCANS_REMAP' }),
+  Object.freeze({ id: 'M22', path: 'js/character-preview.js', global: null, candidateGlobal: 'FramecraftCharacterPreview', registrationAuthority: 'POST_MERGE_SCANS_REMAP' }),
+  Object.freeze({ id: 'M23', path: 'js/character-library.js', global: null, candidateGlobal: 'FramecraftCharacterLibrary', registrationAuthority: 'POST_MERGE_SCANS_REMAP' }),
+  Object.freeze({ id: 'M24', path: 'js/character-compatibility.js', global: null, candidateGlobal: null, registrationAuthority: 'POST_MERGE_SCANS_REMAP' }),
+  Object.freeze({ id: 'M25', path: 'js/character-portability.js', global: null, candidateGlobal: 'FramecraftCharacterPortability', registrationAuthority: 'POST_MERGE_SCANS_REMAP' })
 ]);
 
 const API_CONTRACTS = Object.freeze({
@@ -54,7 +55,10 @@ function parseIdentity(source) {
   const result = new Map();
   for (const line of source.split(/\r?\n/)) {
     const match = line.match(/^(\S+)\s+—\s+v([A-Za-z0-9._-]+)\s*$/);
-    if (match) result.set(match[1], match[2]);
+    if (match) {
+      if (result.has(match[1])) throw new Error('Duplicate IDENTITY entry: ' + match[1]);
+      result.set(match[1], match[2]);
+    }
   }
   return result;
 }
@@ -156,29 +160,39 @@ function inspectModules(root, identity, entries, distribution, apiReports) {
     const present = fs.existsSync(absolute);
     const identityVersion = identity.get(module.path) || null;
     const assemblerEntries = entries.filter(entry => entry.path === module.path).length;
-    const symbolPattern = new RegExp('root\\.' + module.global + '\\s*=\\s*api\\b', 'g');
-    const distributionSymbols = countMatches(distribution, symbolPattern);
-    const sourceExportsExpectedGlobal = present
-      ? symbolPattern.test(fs.readFileSync(absolute, 'utf8'))
-      : false;
+    const mappingApproved = module.registrationAuthority === 'MERGED_BASELINE' &&
+      typeof module.global === 'string' && module.global.length > 0;
+    let distributionSymbols = null;
+    let sourceExportsExpectedGlobal = null;
     const apiReport = apiReports.find(item => item.id === module.id) || null;
     const apiReady = !!apiReport && apiReport.status === 'API_SURFACE_PRESENT';
-    const complete = present && !!identityVersion && assemblerEntries > 0 &&
-      sourceExportsExpectedGlobal && distributionSymbols === 1 && apiReady;
     let status = 'REGISTERED';
+
     if (!present) status = 'MISSING_UPSTREAM';
-    else if (!identityVersion || assemblerEntries === 0 || !sourceExportsExpectedGlobal ||
-      distributionSymbols !== 1 || !apiReady) {
-      status = 'INTEGRATION_INCOMPLETE';
+    else if (!identityVersion) status = 'IDENTITY_MISSING';
+    else if (assemblerEntries === 0) status = 'ASSEMBLER_REGISTRATION_MISSING';
+    else if (assemblerEntries !== 1) status = 'DUPLICATE_ASSEMBLER_REGISTRATION';
+    else if (!mappingApproved) status = 'SCANS_REMAP_REQUIRED';
+    else {
+      const symbolPattern = new RegExp('root\\\\.' + module.global + '\\\\s*=\\\\s*api\\\\b', 'g');
+      distributionSymbols = countMatches(distribution, symbolPattern);
+      sourceExportsExpectedGlobal = symbolPattern.test(fs.readFileSync(absolute, 'utf8'));
+      if (!sourceExportsExpectedGlobal || distributionSymbols !== 1) status = 'INTEGRATION_INCOMPLETE';
+      else if (!apiReady) status = apiReport?.status === 'CONTRACT_UNSPECIFIED'
+        ? 'API_CONTRACT_UNSPECIFIED'
+        : 'API_INCOMPLETE';
     }
+
     return Object.freeze({
       id: module.id,
       path: module.path,
-      status: complete ? 'REGISTERED' : status,
+      status,
       identityVersion,
       assemblerEntries,
       distributionSymbols,
       sourceExportsExpectedGlobal,
+      registrationAuthority: module.registrationAuthority,
+      candidateGlobal: module.candidateGlobal,
       apiStatus: apiReport ? apiReport.status : 'NOT_CHECKED',
       apiMissing: apiReport ? apiReport.missing : []
     });
@@ -256,12 +270,21 @@ function buildJourney(modules) {
   }));
 }
 
+function inspectDependencyOrder() {
+  return Object.freeze({
+    status: 'NOT_MAPPED',
+    source: 'Scans post-merge M20–M25 dependency and classic-script order map',
+    reason: 'The current develop baseline predates the V7-2 through V7-6 handoffs; candidate branch order is not an accepted integration map.'
+  });
+}
+
 function createReport(root = ROOT) {
   const identity = parseIdentity(fs.readFileSync(path.join(root, 'IDENTITY.txt'), 'utf8'));
   const assembler = fs.readFileSync(path.join(root, 'tools/assemble-v6-s1.py'), 'utf8');
   const entries = parseAssemblerOrder(assembler);
   const distribution = fs.readFileSync(path.join(root, 'dist/index.html'), 'utf8');
   const apiReports = inspectModuleApis(root);
+  const dependencyOrder = inspectDependencyOrder();
   const modules = inspectModules(root, identity, entries, distribution, apiReports);
   const sourcePacks = inspectSourcePacks(root, entries);
   const assemblerParity = rebuildDistribution(root);
@@ -274,6 +297,7 @@ function createReport(root = ROOT) {
   if (!sourcePacks.ok) blockers.push('Assembler source-pack byte coverage is incomplete.');
   if (!assemblerParity.ok) blockers.push('Official assembler output does not match committed dist.');
   if (m20.status !== 'AVAILABLE') blockers.push('M20 public API is unavailable or incomplete.');
+  if (dependencyOrder.status !== 'MAPPED') blockers.push('Scans post-merge dependency/classic-script order map is not available.');
   for (const api of apiReports) {
     if (api.contractStatus === 'UNSPECIFIED') {
       blockers.push(api.id + ': public API contract is not verified; no method names are assumed.');
@@ -286,6 +310,7 @@ function createReport(root = ROOT) {
     acceptanceStatus: 'NOT_RUN',
     modules,
     apiReports,
+    dependencyOrder,
     m20,
     sourcePacks,
     assemblerParity,
@@ -311,6 +336,7 @@ module.exports = Object.freeze({
   inspectSourcePacks,
   inspectModules,
   inspectModuleApis,
+  inspectDependencyOrder,
   inspectM20,
   API_CONTRACTS,
   rebuildDistribution,

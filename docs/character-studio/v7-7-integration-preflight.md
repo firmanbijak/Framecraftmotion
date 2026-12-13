@@ -5,10 +5,12 @@ This is an isolated V7-7 coding increment on the existing PR branch. It advances
 ## Implemented in this increment
 
 - Parse the official Python assembler's actual `ORDER = (` declaration.
-- Check M20–M25 file presence, IDENTITY mapping, assembler ORDER registration, expected source global, exactly one generated-distribution global, and statically observed public API surface.
+- Check M20–M25 file presence, duplicate-free IDENTITY mapping and exactly one assembler ORDER registration.
+- Validate the merged M20 source global. M21–M25 registration globals remain deliberately unmapped until Scans remaps the exact merged source; candidate global observations are informational only.
 - The API probe is non-executing: it reads only the final exported object declaration and does not load candidate modules or run their code.
 - M21, M22, M23 and M25 API names are recorded only as observed candidate export surfaces from their separate PR source; they are not a merge, security or acceptance approval.
-- M24 has no reviewable source/API contract in the current repository baseline. Its method names are deliberately unspecified; no API is inferred from the V7-5 brief.
+- M24 has no reviewable source/API contract in the current repository baseline. Its method names and global registration are deliberately unspecified; no API is inferred from the V7-5 brief.
+- The dependency/classic-script order map is `NOT_MAPPED` until Scans publishes it against the post-merge baseline. Numeric module order and candidate branch order are not substitutes.
 - M20 boundary tests exercise canonical project references, exact version pin preservation, duplicate-ID rejection, mismatch rejection, denied asset authority, unavailable resolver/compatibility and mandatory NO NOSE review.
 - Reconcile every assembler source-pack byte count against its complete source file.
 - Rebuild through the official assembler into a temporary file and compare byte-for-byte with committed `dist/index.html`.
@@ -17,14 +19,14 @@ This is an isolated V7-7 coding increment on the existing PR branch. It advances
 ## Status semantics
 
 - `BLOCKED`: required module, API, registration or integration prerequisites are absent or inconsistent.
-- `READY_FOR_E2E_NOT_ACCEPTANCE`: static prerequisites are present; real E2E and V6 regression still have not run.
+- `READY_FOR_E2E_NOT_ACCEPTANCE`: static prerequisites are present, including Scans' post-merge dependency/order map; real E2E and V6 regression still have not run.
 - Each journey row is `BLOCKED_MISSING_MODULES` or `NOT_RUN`; static tests cannot turn E2E acceptance into PASS.
 - `acceptanceStatus` always remains `NOT_RUN`.
 - M20 technical resource limits remain `PROPOSED_NOT_RATIFIED`; this harness does not promote them to product quotas.
 
 ## Current integration boundary
 
-The PR #81 base is `develop` at `eec8e10795b17f5749b3fc871abb7234bc5d00c6`. It contains M20 but does not contain M21–M25. The separate M21, M22, M23 and M25 candidate PRs are not imported into this branch; no M24 source/API handoff is available. The product journey therefore remains BLOCKED and NOT RUN.
+The PR #81 base is `develop` at `eec8e10795b17f5749b3fc871abb7234bc5d00c6`. It contains M20 but does not contain M21–M25. The separate M21, M22, M23 and M25 candidate PRs are not imported into this branch; no M24 source/API handoff is available. Their candidate global/API observations do not authorize registration or acceptance. M21–M25 will require exact post-merge Scans remapping before this preflight can mark them registered. The product journey therefore remains BLOCKED and NOT RUN.
 
 A green preflight run proves only that the exact-head harness, M20 contract checks, source-pack accounting and official assembler/distribution comparison pass. It does not prove actual-rig preview, save authority, Library selection, multi-character compatibility, persistence, import/export lifecycle, archive/restore or V6 regression.
 
@@ -36,6 +38,7 @@ A green preflight run proves only that the exact-head harness, M20 contract chec
 - No code from unmerged V7-2 through V7-6 branches is copied into this branch.
 - No runtime/product module, `src/index.html`, root `index.html`, `IDENTITY.txt`, assembler or generated `dist/index.html` is modified.
 - The workflow is pull-request-only, checks out the exact PR head and runs one suite.
+- Duplicate IDENTITY entries and duplicate assembler registrations fail closed; no module is marked registered from a guessed global or numeric order.
 - No merge or deployment is performed. Merge remains Firman's decision.
 
 ## Remaining product integration

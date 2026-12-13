@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const os = require('node:os');
 const preflight = require('./integration-preflight');
 const report = preflight.createReport(preflight.ROOT);
 const DNA = require('../../js/character-model.js');
@@ -68,7 +69,8 @@ test('registered module requires file, IDENTITY, assembler entry, source global 
   for (const module of report.modules.filter(item => item.status === 'MISSING_UPSTREAM')) {
     assert.equal(module.identityVersion, null);
     assert.equal(module.assemblerEntries, 0);
-    assert.equal(module.distributionSymbols, 0);
+    assert.equal(module.distributionSymbols, null);
+    assert.equal(module.sourceExportsExpectedGlobal, null);
   }
 });
 
@@ -120,6 +122,54 @@ test('module API probe is static, exact and leaves M24 contract explicitly unver
   assert.equal(m24.status, 'MISSING_UPSTREAM');
   assert.equal(m24.contractStatus, 'UNSPECIFIED');
   assert.deepEqual(m24.required, []);
+});
+
+
+test('duplicate IDENTITY paths are rejected instead of silently overwritten', () => {
+  assert.throws(
+    () => preflight.parseIdentity('js/one.js — v1\\njs/one.js — v2'),
+    /Duplicate IDENTITY entry/
+  );
+});
+
+test('duplicate assembler registration is rejected even when the source global exists', () => {
+  const identitySource = fs.readFileSync(path.join(preflight.ROOT, 'IDENTITY.txt'), 'utf8');
+  const assemblerSource = fs.readFileSync(path.join(preflight.ROOT, 'tools/assemble-v6-s1.py'), 'utf8');
+  const distribution = fs.readFileSync(path.join(preflight.ROOT, 'dist/index.html'), 'utf8');
+  const entries = preflight.parseAssemblerOrder(assemblerSource);
+  entries.push({ path: 'js/character-model.js', bytes: 0 });
+  const modules = preflight.inspectModules(
+    preflight.ROOT, preflight.parseIdentity(identitySource), entries, distribution, report.apiReports
+  );
+  assert.equal(modules.find(item => item.id === 'M20').status, 'DUPLICATE_ASSEMBLER_REGISTRATION');
+});
+
+test('a present upstream module cannot pass registration before Scans remaps its merged contract', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'framecraft-v7-7-contract-'));
+  try {
+    fs.mkdirSync(path.join(root, 'js'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'js/character-studio.js'), 'module.exports = Object.freeze({ buildPrompt, createSession, mount });');
+    const modules = preflight.inspectModules(
+      root,
+      new Map([['js/character-studio.js', '1']]),
+      [{ path: 'js/character-studio.js', bytes: 1 }],
+      '',
+      report.apiReports
+    );
+    const m21 = modules.find(item => item.id === 'M21');
+    assert.equal(m21.status, 'SCANS_REMAP_REQUIRED');
+    assert.equal(m21.registrationAuthority, 'POST_MERGE_SCANS_REMAP');
+    assert.equal(m21.sourceExportsExpectedGlobal, null);
+    assert.equal(m21.distributionSymbols, null);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('dependency and classic-script order stays NOT MAPPED until Scans provides the post-merge map', () => {
+  assert.equal(report.dependencyOrder.status, 'NOT_MAPPED');
+  assert.match(report.dependencyOrder.source, /Scans post-merge/);
+  assert.ok(report.blockers.some(item => /dependency\\/classic-script order map/.test(item)));
 });
 
 test('M20 access authority stays denied and NO NOSE stays REVIEW_REQUIRED', () => {
