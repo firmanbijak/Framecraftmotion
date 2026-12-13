@@ -41,16 +41,39 @@
     return bytes;
   }
 
+  function isPlainDataObject(value) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+    const prototype = Object.getPrototypeOf(value);
+    if (prototype === null) return true;
+    if (Object.getPrototypeOf(prototype) !== null) return false;
+
+    // M20 may be loaded in another JavaScript realm (for example, the Node
+    // test harness). Identify that realm's native Object.prototype without
+    // requiring identity with this module's Object.prototype.
+    const constructorDescriptor = Object.getOwnPropertyDescriptor(prototype, 'constructor');
+    if (!constructorDescriptor || !Object.hasOwn(constructorDescriptor, 'value') ||
+        constructorDescriptor.enumerable !== false || constructorDescriptor.writable !== true ||
+        constructorDescriptor.configurable !== true || typeof constructorDescriptor.value !== 'function') {
+      return false;
+    }
+    const constructor = constructorDescriptor.value;
+    const nameDescriptor = Object.getOwnPropertyDescriptor(constructor, 'name');
+    const prototypeDescriptor = Object.getOwnPropertyDescriptor(constructor, 'prototype');
+    if (!nameDescriptor || !Object.hasOwn(nameDescriptor, 'value') || nameDescriptor.value !== 'Object' ||
+        !prototypeDescriptor || !Object.hasOwn(prototypeDescriptor, 'value') ||
+        prototypeDescriptor.value !== prototype || prototypeDescriptor.writable !== false ||
+        prototypeDescriptor.enumerable !== false || prototypeDescriptor.configurable !== false) {
+      return false;
+    }
+    return Function.prototype.toString.call(constructor) === Function.prototype.toString.call(Object);
+  }
+
   function noNoseReview(asset) {
     const fallbackReason = 'M20 NO NOSE status is unavailable or not exact REVIEW_REQUIRED; visual/rig review remains required.';
     try {
       if (!model || typeof model.noNoseStatus !== 'function') throw new Error('M20 NO NOSE verifier is unavailable.');
       const decision = model.noNoseStatus(asset);
-      if (!decision || typeof decision !== 'object' || Array.isArray(decision)) {
-        throw new Error('M20 NO NOSE response is not an object.');
-      }
-      const prototype = Object.getPrototypeOf(decision);
-      if (prototype !== null && prototype !== Object.prototype) {
+      if (!isPlainDataObject(decision)) {
         throw new Error('M20 NO NOSE response is not a plain data object.');
       }
       const keys = Reflect.ownKeys(decision);

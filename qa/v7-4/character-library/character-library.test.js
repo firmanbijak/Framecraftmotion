@@ -183,6 +183,17 @@ test('NO NOSE rejects PASS, lowercase, missing, malformed and throwing M20 respo
       Object.create(Object.create(null)),
       { status: 'REVIEW_REQUIRED', reason: 'Review pending.' }
     )],
+    ['custom prototype with fake Object constructor', () => {
+      const prototype = Object.create(null);
+      function ObjectConstructor() {}
+      Object.defineProperty(ObjectConstructor, 'name', { value: 'Object' });
+      ObjectConstructor.prototype = prototype;
+      Object.defineProperty(prototype, 'constructor', { value: ObjectConstructor });
+      return Object.assign(Object.create(prototype), {
+        status: 'REVIEW_REQUIRED',
+        reason: 'Review pending.'
+      });
+    }],
     ['symbol key', () => {
       const result = { status: 'REVIEW_REQUIRED', reason: 'Review pending.' };
       result[Symbol('extra')] = true;
@@ -218,6 +229,43 @@ test('NO NOSE rejects PASS, lowercase, missing, malformed and throwing M20 respo
     assert.equal(result.items[0].selectable, false, label);
     assert.throws(() => library.select(result.items[0]), /NO NOSE remains REVIEW_REQUIRED/, label);
   }
+});
+
+test('NO NOSE accepts ordinary M20 response objects from another realm', () => {
+  const model = {
+    parse(raw) { return Object.freeze(JSON.parse(raw)); },
+    authorize() { return { allowed: true }; },
+    noNoseStatus() {
+      return vm.runInNewContext(
+        '({ status: "REVIEW_REQUIRED", reason: "Cross-realm M20 response." })'
+      );
+    },
+    createProjectReference() { throw new Error('NO NOSE must prevent reference creation'); }
+  };
+  const library = load(model);
+  const result = library.catalog(JSON.stringify([JSON.stringify(fixture())]));
+  assert.equal(result.items[0].noNoseStatus, 'REVIEW_REQUIRED');
+  assert.equal(result.items[0].noNoseReason, 'Cross-realm M20 response.');
+  assert.equal(result.items[0].selectable, false);
+  assert.throws(() => library.select(result.items[0]), /NO NOSE remains REVIEW_REQUIRED/);
+});
+
+test('NO NOSE accepts null-prototype M20 response data without enabling selection', () => {
+  const model = {
+    parse(raw) { return Object.freeze(JSON.parse(raw)); },
+    authorize() { return { allowed: true }; },
+    noNoseStatus() {
+      const response = Object.create(null);
+      response.status = 'REVIEW_REQUIRED';
+      response.reason = 'Null-prototype M20 response.';
+      return response;
+    },
+    createProjectReference() { throw new Error('NO NOSE must prevent reference creation'); }
+  };
+  const library = load(model);
+  const result = library.catalog(JSON.stringify([JSON.stringify(fixture())]));
+  assert.equal(result.items[0].noNoseReason, 'Null-prototype M20 response.');
+  assert.equal(result.items[0].selectable, false);
 });
 
 test('NO NOSE accepts the exact 512-byte UTF-8 reason boundary without enabling selection', () => {
