@@ -626,6 +626,10 @@ test('workflow inspector rejects inline extra jobs, trigger events and paths', (
         "      - '.github/workflows/v7-7-integration-preflight.yml'\n      - '**'"
       ),
       expected: 'only the two reviewed V7-7 paths'
+    },
+    {
+      source: original.replace('  group: v7-7-preflight-${{ github.event.pull_request.number }}', '  group: shared'),
+      expected: 'PR-scoped group'
     }
   ];
   for (const fixture of cases) {
