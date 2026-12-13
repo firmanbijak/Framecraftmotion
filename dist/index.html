@@ -3230,14 +3230,7 @@ function mountStyleStudioPersistenceQA(run) {
   loadBtn.click();
 }
 (function (root, factory) {
-  let model = null;
-  try {
-    const descriptor = Object.getOwnPropertyDescriptor(root, 'FramecraftCharacterDNA');
-    if (descriptor && Object.hasOwn(descriptor, 'value')) model = descriptor.value;
-  } catch (_) {
-    // A hostile global descriptor is treated as an unavailable M20 dependency.
-  }
-  const api = factory(model, root);
+  const api = factory(root.FramecraftCharacterDNA, root);
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.FramecraftCharacterLibrary = api;
 })(globalThis, function (model, root) {
@@ -3261,7 +3254,7 @@ function mountStyleStudioPersistenceQA(run) {
     return error;
   }
 
-  function utf8ByteLength(value, maxBytes = MAX_CATALOG_BYTES) {
+  function utf8ByteLength(value) {
     let bytes = 0;
     for (let i = 0; i < value.length; i++) {
       const code = value.charCodeAt(i);
@@ -3274,7 +3267,7 @@ function mountStyleStudioPersistenceQA(run) {
         i++;
       } else if (code >= 0xdc00 && code <= 0xdfff) return Infinity;
       else bytes += 3;
-      if (bytes > maxBytes) return maxBytes + 1;
+      if (bytes > MAX_CATALOG_BYTES) return bytes;
     }
     return bytes;
   }
@@ -3306,39 +3299,11 @@ function mountStyleStudioPersistenceQA(run) {
     return Function.prototype.toString.call(constructor) === Function.prototype.toString.call(Object);
   }
 
-  function captureM20Contract(candidate) {
-    try {
-      if (!isPlainDataObject(candidate)) return null;
-      const method = name => {
-        const descriptor = Object.getOwnPropertyDescriptor(candidate, name);
-        if (!descriptor || !Object.hasOwn(descriptor, 'value') ||
-            typeof descriptor.value !== 'function') return null;
-        return descriptor.value;
-      };
-      const parse = method('parse');
-      const authorize = method('authorize');
-      const createProjectReference = method('createProjectReference');
-      if (!parse || !authorize || !createProjectReference) return null;
-      const noNoseStatus = method('noNoseStatus');
-      const bind = Function.prototype.bind;
-      return Object.freeze({
-        parse: bind.call(parse, candidate),
-        authorize: bind.call(authorize, candidate),
-        createProjectReference: bind.call(createProjectReference, candidate),
-        noNoseStatus: noNoseStatus ? bind.call(noNoseStatus, candidate) : null
-      });
-    } catch (_) {
-      return null;
-    }
-  }
-
-  const m20 = captureM20Contract(model);
-
   function noNoseReview(asset) {
     const fallbackReason = 'M20 NO NOSE status is unavailable or not exact REVIEW_REQUIRED; visual/rig review remains required.';
     try {
-      if (!m20 || typeof m20.noNoseStatus !== 'function') throw new Error('M20 NO NOSE verifier is unavailable.');
-      const decision = m20.noNoseStatus(asset);
+      if (!model || typeof model.noNoseStatus !== 'function') throw new Error('M20 NO NOSE verifier is unavailable.');
+      const decision = model.noNoseStatus(asset);
       if (!isPlainDataObject(decision)) {
         throw new Error('M20 NO NOSE response is not a plain data object.');
       }
@@ -3353,38 +3318,12 @@ function mountStyleStudioPersistenceQA(run) {
         throw new Error('M20 NO NOSE response must contain enumerable data properties.');
       }
       if (status.value !== 'REVIEW_REQUIRED' || typeof reason.value !== 'string' ||
-          utf8ByteLength(reason.value, 512) > 512 || !reason.value.trim()) {
+          !reason.value.trim() || utf8ByteLength(reason.value) > 512) {
         throw new Error('M20 NO NOSE response is not the exact REVIEW_REQUIRED contract.');
       }
       return Object.freeze({ status: 'REVIEW_REQUIRED', reason: reason.value });
     } catch (_) {
       return Object.freeze({ status: 'REVIEW_REQUIRED', reason: fallbackReason });
-    }
-  }
-
-  function authorizationAllowed(decision) {
-    try {
-      if (!isPlainDataObject(decision)) return false;
-      const descriptor = Object.getOwnPropertyDescriptor(decision, 'allowed');
-      return !!(descriptor && Object.hasOwn(descriptor, 'value') &&
-        descriptor.enumerable === true && descriptor.value === true);
-    } catch (_) {
-      return false;
-    }
-  }
-
-  function authorizationReason(decision) {
-    try {
-      if (!isPlainDataObject(decision)) return '';
-      const descriptor = Object.getOwnPropertyDescriptor(decision, 'reason');
-      if (!descriptor || !Object.hasOwn(descriptor, 'value') ||
-          descriptor.enumerable !== true || typeof descriptor.value !== 'string') {
-        return '';
-      }
-      if (utf8ByteLength(descriptor.value, 512) > 512 || !descriptor.value.trim()) return '';
-      return descriptor.value;
-    } catch (_) {
-      return '';
     }
   }
 
@@ -3404,9 +3343,9 @@ function mountStyleStudioPersistenceQA(run) {
   }
 
   function catalog(rawListJSON) {
-    if (!m20 || typeof m20.parse !== 'function' ||
-        typeof m20.authorize !== 'function' ||
-        typeof m20.createProjectReference !== 'function') {
+    if (!model || typeof model.parse !== 'function' ||
+        typeof model.authorize !== 'function' ||
+        typeof model.createProjectReference !== 'function') {
       return makeSnapshot({
         sourceAvailable: false,
         reason: 'M20 Character DNA is unavailable; no records are displayed.'
@@ -3453,18 +3392,18 @@ function mountStyleStudioPersistenceQA(run) {
       }
       let asset;
       try {
-        asset = m20.parse(raw);
+        asset = model.parse(raw);
       } catch (_) {
         invalid++;
         continue;
       }
       let readDecision;
       try {
-        readDecision = m20.authorize(asset, 'read');
+        readDecision = model.authorize(asset, 'read');
       } catch (_) {
         readDecision = null;
       }
-      if (!authorizationAllowed(readDecision)) {
+      if (!readDecision || readDecision.allowed !== true) {
         restricted++;
         if (Object.hasOwn(withheldByClass, asset.sourceClass)) withheldByClass[asset.sourceClass]++;
         continue;
@@ -3479,14 +3418,13 @@ function mountStyleStudioPersistenceQA(run) {
 
       let useDecision;
       try {
-        useDecision = m20.authorize(asset, 'use');
+        useDecision = model.authorize(asset, 'use');
       } catch (_) {
         useDecision = null;
       }
       const license = asset.license;
       const noseReview = noNoseReview(asset);
-      const useAllowed = authorizationAllowed(useDecision);
-      const useReason = authorizationReason(useDecision);
+      const useAllowed = !!(useDecision && useDecision.allowed === true);
       const item = Object.freeze({
         key,
         asset,
@@ -3503,7 +3441,7 @@ function mountStyleStudioPersistenceQA(run) {
         licenseReference: license.reference,
         selectable: false,
         selectReason: !useAllowed
-          ? (useReason || 'M20 did not authorize use.')
+          ? (useDecision && typeof useDecision.reason === 'string' ? useDecision.reason : 'M20 did not authorize use.')
           : noseReview.reason,
         noNoseStatus: noseReview.status,
         noNoseReason: noseReview.reason,
@@ -3511,7 +3449,7 @@ function mountStyleStudioPersistenceQA(run) {
         tags: Object.freeze([]),
         availabilityStatus: 'Unknown — M20 does not expose record/dependency availability',
         licenseStatus: 'Metadata only — rights are not inferred from license labels',
-        permissionStatus: useAllowed ? 'Use authorized by M20' : 'Use not authorized by M20',
+        permissionStatus: useDecision && useDecision.allowed === true ? 'Use authorized by M20' : 'Use not authorized by M20',
         archiveStatus: 'Unknown — archive state is not defined by M20',
         compatibilityStatus: 'Unknown — compatibility registry is unavailable',
         previewStatus: 'Unavailable — M22 preview contract is not integrated on this base'
@@ -3563,34 +3501,24 @@ function mountStyleStudioPersistenceQA(run) {
       : sourceClass === 'owned_marketplace'
         ? 'Koleksi Owned disembunyikan sampai entitlement dan hak lisensi dapat diverifikasi oleh M20.'
         : 'Katalog Official belum tersedia melalui sumber baca tepercaya; M20 belum mengizinkan pembacaan.';
-    if (!snapshot.sourceAvailable) return snapshot.reason || classMessage;
+    if (!snapshot.sourceAvailable) return classMessage;
     if (snapshot.withheldByClass[sourceClass] > 0) {
       return 'Aset tidak ditampilkan karena otorisasi baca M20 tidak tersedia.';
     }
     if (query.trim()) return 'Tidak ada aset berizin yang cocok dengan pencarian ini.';
-    if (snapshot.invalid > 0 && snapshot.items.length === 0) return 'Data katalog yang tidak valid ditolak; tidak ada perbaikan otomatis.';
+    if (snapshot.invalid > 0) return 'Data katalog yang tidak valid ditolak; tidak ada perbaikan otomatis.';
     return 'Belum ada aset yang dapat ditampilkan pada kategori ini.';
   }
 
   function select(item) {
     if (!issuedItems.has(item)) throw libraryError('selection must use an authorized library item.', 'CHARACTER_LIBRARY_SELECTION');
-    let readDecision;
-    try {
-      readDecision = m20.authorize(item.asset, 'read');
-    } catch (_) {
-      readDecision = null;
-    }
-    if (!authorizationAllowed(readDecision)) {
-      throw libraryError('M20 did not authorize read; no project or asset data was changed.', 'CHARACTER_LIBRARY_READ_DENIED');
-    }
-
     let decision;
     try {
-      decision = m20.authorize(item.asset, 'use');
+      decision = model.authorize(item.asset, 'use');
     } catch (_) {
       decision = null;
     }
-    if (!authorizationAllowed(decision)) {
+    if (!decision || decision.allowed !== true) {
       throw libraryError('M20 did not authorize use; no project or asset data was changed.', 'CHARACTER_LIBRARY_ACCESS_DENIED');
     }
     const noseReview = noNoseReview(item.asset);
@@ -3609,7 +3537,7 @@ function mountStyleStudioPersistenceQA(run) {
 
   function mount() {
     const doc = root.document;
-    if (!doc || mounted) return false;
+    if (!doc || mounted || !model) return false;
     const navSummary = doc.querySelector('.nav-summary');
     if (!navSummary) return false;
 
@@ -3652,21 +3580,7 @@ function mountStyleStudioPersistenceQA(run) {
     );
     const close = element(doc, 'button', 'small', 'Tutup');
     close.type = 'button';
-    function closeDialog() {
-      if (typeof dialog.close === 'function') {
-        dialog.close();
-        return;
-      }
-      dialog.removeAttribute('open');
-      opener.focus();
-    }
-    close.addEventListener('click', closeDialog);
-    dialog.addEventListener('keydown', event => {
-      if (typeof dialog.showModal !== 'function' && event.key === 'Escape') {
-        event.preventDefault();
-        closeDialog();
-      }
-    });
+    close.addEventListener('click', () => dialog.close());
     head.append(titleWrap, close);
 
     const tabs = element(doc, 'div', 'fc-library-tabs');
@@ -3770,19 +3684,15 @@ function mountStyleStudioPersistenceQA(run) {
     search.addEventListener('input', render);
     opener.addEventListener('click', () => {
       render();
-      if (typeof dialog.showModal === 'function') {
-        dialog.showModal();
-      } else {
-        dialog.setAttribute('open', '');
-        close.focus();
-      }
+      if (typeof dialog.showModal === 'function') dialog.showModal();
+      else dialog.setAttribute('open', '');
     });
     mounted = true;
     return true;
   }
 
   const api = Object.freeze({
-    version: 10,
+    version: 4,
     status: 'READ_ONLY_FAIL_CLOSED',
     sourceClasses: SOURCE_CLASSES,
     catalog,
@@ -3795,6 +3705,301 @@ function mountStyleStudioPersistenceQA(run) {
   if (root.document) {
     if (root.document.readyState === 'loading') root.document.addEventListener('DOMContentLoaded', mount, { once: true });
     else mount();
+  }
+  return api;
+});
+(function (root, factory) {
+  const api = factory(root.FramecraftCharacterDNA, root.FramecraftCharacterLibrary, root);
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  root.FramecraftCharacterCompatibility = api;
+})(globalThis, function (model, library, root) {
+  'use strict';
+
+  let mounted = false;
+
+  function freeze(value, seen = new WeakSet()) {
+    if (!value || typeof value !== 'object' || seen.has(value)) return value;
+    seen.add(value);
+    for (const key of Object.keys(value)) freeze(value[key], seen);
+    return Object.freeze(value);
+  }
+
+  function blocked(code, reason) {
+    return freeze({ status: 'blocked', code, reason, changed: false });
+  }
+
+  function selectionAvailability() {
+    let snapshot = null;
+    try {
+      if (library && typeof library.catalog === 'function') snapshot = library.catalog(null);
+    } catch (_) {
+      snapshot = null;
+    }
+    const detail = snapshot && typeof snapshot.reason === 'string' && snapshot.reason
+      ? snapshot.reason
+      : 'M23 has no trusted catalog/selection source exposed to M24 on this candidate.';
+    return freeze({
+      status: 'blocked',
+      available: false,
+      reason: 'Character selection remains blocked: ' + detail
+    });
+  }
+
+  function normalizeReference(raw) {
+    if (!model || typeof model.normalizeCharacterReference !== 'function') {
+      throw new Error('M20 Character DNA reference validator is unavailable.');
+    }
+    if (typeof raw !== 'string' || raw.length > 65536) {
+      throw new Error('A bounded canonical M20 character-reference JSON string is required.');
+    }
+    return model.normalizeCharacterReference(raw);
+  }
+
+  function normalizeStyle(styleId) {
+    if (!model || typeof model.normalizeStyleReference !== 'function') {
+      throw new Error('M20 Style reference validator is unavailable.');
+    }
+    if (typeof styleId !== 'string' || styleId.length > 64) {
+      throw new Error('A canonical versioned Style ID is required.');
+    }
+    return model.normalizeStyleReference(styleId);
+  }
+
+  function engineLabel(value) {
+    if (typeof value !== 'string' || !value.trim() || value.length > 96) return null;
+    return value.trim();
+  }
+
+  function assess(referenceJSON, styleId, engineId) {
+    let reference;
+    try {
+      reference = normalizeReference(referenceJSON);
+    } catch (_) {
+      return freeze({
+        status: 'unknown',
+        identity: null,
+        style: null,
+        engine: null,
+        reasons: ['The character reference was rejected by the canonical M20 validator; no compatibility conclusion is possible.'],
+        evidence: {
+          m20Compatibility: model && model.compatibility || 'unavailable',
+          referenceResolution: 'not-attempted',
+          librarySelection: 'blocked',
+          noNoseStatus: 'REVIEW_REQUIRED'
+        }
+      });
+    }
+
+    let style = null;
+    try {
+      if (styleId) style = normalizeStyle(styleId);
+    } catch (_) {
+      style = null;
+    }
+    const engine = engineLabel(engineId);
+    let resolution = null;
+    try {
+      if (model && typeof model.resolveProjectReference === 'function') {
+        resolution = model.resolveProjectReference(reference);
+      }
+    } catch (_) {
+      resolution = null;
+    }
+
+    const selection = selectionAvailability();
+    const reasons = [];
+    if (!style) {
+      reasons.push('A canonical versioned M17 style reference was not supplied or did not validate.');
+    } else {
+      reasons.push('M17 style profiles do not publish a ratified character-rig compatibility mapping for M24.');
+    }
+    if (!engine) reasons.push('A bounded engine/runtime target was not supplied.');
+    reasons.push('M20 compatibility registry is unavailable; rig/dependency compatibility cannot be inferred.');
+    if (!resolution || resolution.status !== 'resolved') {
+      reasons.push('M20 exact-version project-reference resolution is unavailable; the pinned asset cannot be verified as present.');
+    }
+    reasons.push(selection.reason);
+    reasons.push('M11 exposes runtime source code, not a trusted engine-capability registry for this assessment.');
+
+    return freeze({
+      status: 'unknown',
+      identity: {
+        id: reference.id,
+        assetVersion: reference.assetVersion,
+        sourceClass: reference.sourceClass,
+        owner: reference.owner,
+        namespace: reference.namespace
+      },
+      style: style ? style.id : null,
+      engine,
+      reasons,
+      evidence: {
+        m20Compatibility: model && model.compatibility || 'unavailable',
+        referenceResolution: resolution && typeof resolution.status === 'string' ? resolution.status : 'unavailable',
+        librarySelection: 'blocked',
+        noNoseStatus: 'REVIEW_REQUIRED'
+      }
+    });
+  }
+
+  function assessProject(projectJSON, styleId, engineId) {
+    if (!model || typeof model.normalizeProjectContract !== 'function') {
+      return freeze({
+        status: 'unknown',
+        characterCount: 0,
+        items: [],
+        reason: 'M20 project-character contract is unavailable; no project data was changed.'
+      });
+    }
+
+    let contract;
+    try {
+      if (typeof projectJSON !== 'string' || projectJSON.length > 262144) {
+        throw new Error('A bounded project JSON string is required.');
+      }
+      contract = model.normalizeProjectContract(projectJSON);
+    } catch (_) {
+      return freeze({
+        status: 'unknown',
+        characterCount: 0,
+        items: [],
+        reason: 'The project character contract was rejected by M20; no compatibility result or mutation was produced.'
+      });
+    }
+
+    if (!contract) {
+      return freeze({
+        status: 'not_checked',
+        characterCount: 0,
+        items: [],
+        reason: 'This project has no Character DNA references. Legacy/no-character projects remain valid and unchanged.'
+      });
+    }
+
+    const items = contract.characterRefs.map(reference =>
+      assess(JSON.stringify(reference), styleId, engineId)
+    );
+    return freeze({
+      status: items.length ? 'unknown' : 'not_checked',
+      characterCount: items.length,
+      items,
+      reason: items.length
+        ? 'Pinned references were structurally validated by M20, but compatibility remains UNKNOWN / NOT CHECKED.'
+        : 'No character references are pinned in this project.'
+    });
+  }
+
+  function selectFromLibrary() {
+    return blocked(
+      'M24_SELECTION_BLOCKED',
+      selectionAvailability().reason + ' M24 does not accept caller-supplied references as proof that M23 issued an authorized selection.'
+    );
+  }
+
+  function assignToScene() {
+    return blocked(
+      'M24_SCENE_CONTRACT_UNAVAILABLE',
+      'The current M20/M02 contract contains project-level characterRefs and characterStylePairs only; no canonical scene-level character assignment field is available. No scene mutation was made.'
+    );
+  }
+
+  function snapshotBatch() {
+    return blocked(
+      'M24_BATCH_CONTRACT_UNAVAILABLE',
+      'The current M10 batch boundary does not expose a canonical per-scene character-reference snapshot. No parallel snapshot format was created and no batch state was changed.'
+    );
+  }
+
+  function hasSpecificConsent(actionId, consent) {
+    if (!consent || typeof consent !== 'object' || Array.isArray(consent)) return false;
+    try {
+      const action = Object.getOwnPropertyDescriptor(consent, 'action');
+      const approved = Object.getOwnPropertyDescriptor(consent, 'approved');
+      return Reflect.ownKeys(consent).length === 2 &&
+        action && Object.hasOwn(action, 'value') && action.value === actionId &&
+        approved && Object.hasOwn(approved, 'value') && approved.value === true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function requestAdaptation(actionId, consent) {
+    if (typeof actionId !== 'string' || !/^[a-z0-9][a-z0-9._-]{0,63}$/i.test(actionId)) {
+      return blocked('M24_ADAPTATION_INVALID', 'A specific bounded adaptation action ID is required.');
+    }
+    if (!hasSpecificConsent(actionId, consent)) {
+      return freeze({
+        status: 'consent_required',
+        code: 'M24_ADAPTATION_CONSENT_REQUIRED',
+        reason: 'No adaptation is performed without explicit consent for this exact action.',
+        changed: false
+      });
+    }
+    return blocked(
+      'M24_ADAPTATION_UNAVAILABLE',
+      'No approved M20/M23 adaptation, derived-asset, schema, or storage contract exists. Explicit consent cannot authorize an unavailable operation; source identity and project data remain unchanged.'
+    );
+  }
+
+  function getState() {
+    return freeze({
+      version: 1,
+      status: 'READ_ONLY_FAIL_CLOSED',
+      compatibility: 'unknown',
+      selection: selectionAvailability(),
+      sceneAssignment: 'blocked',
+      batchSnapshot: 'blocked',
+      adaptation: 'blocked',
+      noNoseStatus: 'REVIEW_REQUIRED'
+    });
+  }
+
+  function mount() {
+    const doc = root.document;
+    if (!doc || mounted) return false;
+    const host = doc.querySelector('.nav-summary');
+    if (!host || doc.getElementById('fcCharacterCompatibilityStatus')) return false;
+
+    const panel = doc.createElement('section');
+    panel.id = 'fcCharacterCompatibilityStatus';
+    panel.className = 'subcard';
+    panel.setAttribute('aria-label', 'Character compatibility status');
+    panel.setAttribute('role', 'status');
+
+    const title = doc.createElement('h3');
+    title.textContent = 'Character compatibility';
+    const status = doc.createElement('p');
+    status.className = 'note';
+    status.textContent = 'UNKNOWN / NOT CHECKED';
+    const detail = doc.createElement('p');
+    detail.className = 'note';
+    detail.textContent = 'M20 compatibility and exact-version resolution are unavailable; M23 selection remains blocked. No project, scene, batch, or asset data is changed. NO NOSE: REVIEW_REQUIRED.';
+    panel.append(title, status, detail);
+    host.append(panel);
+    mounted = true;
+    return true;
+  }
+
+  const api = Object.freeze({
+    version: 1,
+    status: 'READ_ONLY_FAIL_CLOSED',
+    assess,
+    assessProject,
+    selectionAvailability,
+    selectFromLibrary,
+    assignToScene,
+    snapshotBatch,
+    requestAdaptation,
+    getState,
+    mount
+  });
+
+  if (root.document) {
+    if (root.document.readyState === 'loading') {
+      root.document.addEventListener('DOMContentLoaded', mount, { once: true });
+    } else {
+      mount();
+    }
   }
   return api;
 });

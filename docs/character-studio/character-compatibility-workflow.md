@@ -1,0 +1,51 @@
+# V7-5 / M24 Character Compatibility — bounded implementation slice
+
+## Status
+
+**M24 v1 is a read-only, fail-closed assessment slice. Overall V7-5 remains HOLD / PARTIAL.** This PR is stacked on the V7-4 candidate branch and does not merge or modify PR #79.
+
+## Implemented
+
+- Adds `js/character-compatibility.js` as the M24 assessment boundary.
+- Validates a supplied character reference only through M20 `normalizeCharacterReference()`.
+- Validates versioned style IDs only through M20 `normalizeStyleReference()`.
+- Preserves the exact character ID, immutable asset version, source class, owner and namespace in assessment output.
+- Reports compatibility as `unknown` unless the actual M20 compatibility registry, exact-version resolver, M17 rig/style mapping and M11 engine capability contract are available.
+- Assesses existing project-level `characterRefs` through M20 `normalizeProjectContract()`; legacy projects without Character DNA remain `not_checked` and unchanged.
+- Uses DOM `textContent` only for a small status panel; no metadata is executed or inserted as markup.
+- Requires action-specific consent before even considering adaptation; no adaptation runs because no approved adapter/derived-asset/storage contract exists.
+
+## Live dependency boundaries observed on the V7-4 candidate base
+
+- M20 reports `compatibility: unavailable`; `authorize()` denies read/use/modify/revise/delete; `resolveProjectReference()` returns `unavailable`.
+- M20 `noNoseStatus()` returns `REVIEW_REQUIRED`. M24 never promotes this to PASS.
+- M23 `catalog(null)` reports no trusted read-only catalog source. M23 selection is blocked by M20 authorization and NO NOSE review; M24 does not accept caller-supplied references as proof of Library issuance.
+- M02 preserves project-level `characterRefs` and `characterStylePairs`, but its current scene normalizer does not define a scene-level character assignment field. M24 does not add one.
+- M10 batch parsing/import has no canonical per-scene character-reference snapshot contract. M24 does not create a parallel batch snapshot format.
+- M17 exposes versioned style profiles and character-type labels, not a ratified M20 rig × style compatibility mapping.
+- M11 exposes runtime source code, not a trusted engine-capability registry for M24.
+
+## Explicitly blocked / not claimed
+
+- No new character can be selected from M23 on this base.
+- No project, scene, batch, storage or asset write is performed.
+- No save/reopen or scene continuity claim is made.
+- No style/engine combination is marked Compatible, Conditional or Incompatible; the result is UNKNOWN / NOT CHECKED.
+- No auto-upgrade, auto-substitution, default character, renderer, provider, remote fetch, payment, entitlement or backend is added.
+- No visual/rig NO NOSE PASS is claimed.
+- V7-2/M21 and V7-3/M22 code is not copied into this branch.
+
+## Resume requirements for full V7-5
+
+1. M20 must publish an approved compatibility and exact-version resolution contract plus trusted owner/license/entitlement authority.
+2. M23 must expose an authorized selection/reference capability that M24 can verify without trusting caller-supplied objects.
+3. M02/M05 must define and preserve scene assignment references without breaking legacy scenes.
+4. M10 must define the canonical per-scene batch snapshot boundary.
+5. M17/M11 must expose versioned style and engine capability metadata sufficient for a real compatibility decision.
+6. Any adaptation needs a separately approved operation, derived-asset identity and persistence contract.
+
+## Verification boundary
+
+The dedicated workflow checks M24 syntax/tests, canonical assembler rebuild and byte-for-byte distribution parity on one exact branch HEAD. It is a technical slice check, not independent Jessica QA, Beaked security acceptance, Scans integration reconciliation, visual review, native persistence acceptance or merge approval.
+
+NO NOSE = `REVIEW_REQUIRED` · fail-closed · paid/provider OFF · no merge.
