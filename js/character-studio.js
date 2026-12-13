@@ -377,11 +377,11 @@
       assertActive();
       const token = state.revision;
       try {
-        if (!state.raw.trim()) throw new Error('Tempel satu objek JSON Character DNA terlebih dahulu.');
         const checked = checkedWorkingInput({ name: state.name, description: state.description }, model);
         if (utf8ByteLength(state.raw, 'Respons AI', checked.limits.rawBytes) > checked.limits.rawBytes) {
           throw new Error('Respons AI melebihi batas raw-byte teknis M20.');
         }
+        if (!state.raw.trim()) throw new Error('Tempel satu objek JSON Character DNA terlebih dahulu.');
         const candidate = Reflect.apply(parse, model, [state.raw]);
         if (token !== state.revision) throw new Error('Respons sudah stale; validasi ulang respons terbaru.');
         const noNoseStatus = modelFunction(model, 'noNoseStatus', 'Pemeriksaan NO NOSE M20');
@@ -580,7 +580,7 @@
       }
     }
 
-    // M21 v26: normalize insertions only within the remaining M20 UTF-8 budget.
+    // M21 v27: normalize insertions only within the remaining M20 UTF-8 budget.
     function createInputAdmission(control, maxBytes, label, additionalBytes) {
       let safeValue = control.value || '';
       let safeBytes = utf8ByteLength(
@@ -620,7 +620,7 @@
         if (event && !prevented) restoreNextInput = true;
         if (!afterInput) render();
       }
-      // M21 v26: clipboard admission compares bounded normalized payloads.
+      // M21 v27: clipboard admission compares bounded normalized payloads.
       function readPlainText(transfer) {
         try {
           if (!transfer) return null;
