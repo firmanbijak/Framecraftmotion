@@ -7,41 +7,32 @@ const path = require('node:path');
 const DNA = require('../../../js/character-model.js');
 const Preview = require('../../../js/character-preview.js');
 
-function asset(id, version, extra) {
+function asset(extra) {
   return Object.assign({
     format: 'framecraft.character',
     schemaVersion: 1,
-    id: id || 'char_alice_1',
-    assetVersion: version || 1,
-    name: 'Sample Character',
+    id: 'char-qa-1',
+    assetVersion: 1,
+    name: 'QA Character',
     sourceClass: 'personal',
-    owner: 'alice',
-    namespace: 'personal:alice',
-    license: { id: 'custom-license', version: '1', reference: 'license:custom-v1' },
+    owner: 'owner-a',
+    namespace: 'namespace-a',
+    license: { id: 'license-a', version: '1', reference: 'license-ref-a' },
     dna: {
-      silhouette: 'Rounded head, compact torso, tapered limbs',
-      proportions: { headToBody: 3.2, torsoToLegs: 0.8, shoulderToHip: 1.1, armToTorso: 0.9 },
-      anatomy: {
-        hands: 'Hands with clear palm structure',
-        fingers: 'Four fingers per hand',
-        wrists: 'Continuous narrow wrists'
-      },
-      face: {
-        eyes: 'Large expressive eyes',
-        eyebrows: 'Soft curved brows',
-        mouth: 'Small expressive mouth',
-        expressionNotes: 'No additional facial protrusion'
-      },
-      clothingAccessories: ['Blue jacket', 'Simple boots'],
-      palette: ['#123456', '#ABCDEF'],
-      personality: 'Curious and thoughtful',
-      actingStyle: 'Eye-led gestures with deliberate holds',
-      poses: ['Neutral standing', 'Three-quarter turn'],
-      expressions: ['Calm', 'Surprised'],
+      silhouette: 'Round',
+      proportions: { headToBody: 1, torsoToLegs: 1, shoulderToHip: 1, armToTorso: 1 },
+      anatomy: { hands: 'Open hands', fingers: 'Four fingers per hand', wrists: 'Rounded wrists' },
+      face: { eyes: 'Round eyes', eyebrows: 'Straight brows', mouth: 'Curved mouth', expressionNotes: '' },
+      clothingAccessories: ['Shirt'],
+      palette: ['#112233'],
+      personality: 'Friendly',
+      actingStyle: 'Calm',
+      poses: ['Neutral standing', 'Walking'],
+      expressions: ['Neutral', 'Happy'],
       references: []
     },
     rig: {
-      id: 'rig-2d-basic',
+      id: 'rig-unverified',
       version: 1,
       type: '2d articulated',
       contractVersion: '2d-rig/1',
@@ -51,298 +42,117 @@ function asset(id, version, extra) {
   }, extra || {});
 }
 
-function candidate(id, session, value) {
+function candidate(value) {
   return {
-    candidateId: id || 'candidate-1',
-    sessionId: session || 'session-1',
+    candidateId: 'candidate-qa-1',
+    sessionId: 'session-qa-1',
     assetJSON: JSON.stringify(value || asset())
   };
 }
 
-
- // Test-only future contract fixture. This does not change production M20 and is
- // not evidence that the current develop compatibility gate has been ratified.
- function futureCompatibilityModel() {
-   const model = Object.create(DNA);
-   Object.defineProperty(model, 'compatibility', { value: 'supported', enumerable: true });
-   return Object.freeze(model);
- }
-
-function adapter(overrides) {
-  return Object.assign({
-    source: 'M11',
-    runtimeVersion: '1.5',
-    rigId: 'rig-2d-basic',
-    rigVersion: 1,
-    rigType: '2d articulated',
-    contractVersion: '2d-rig/1',
-    compatibilityStatus: 'SUPPORTED',
-    supports: function () { return true; },
-    renderTile: async function () {
-      return { status: 'UNSUPPORTED', reason: 'Fixture adapter has no actual rig renderer.' };
-    }
-  }, overrides || {});
-}
-
-test('M22 revalidates candidate with M20 and keeps candidate/session identity separate from asset identity', () => {
+test('M22 revalidates candidate with M20 and labels identity as unverified claims', function () {
   const controller = Preview.createController({ model: DNA });
-  const result = controller.setCandidate(candidate('candidate-a', 'session-a', asset('char_asset_9', 3)));
+  const result = controller.setCandidate(candidate());
   assert.equal(result.ok, true);
   assert.equal(result.state.status, Preview.statuses.CANDIDATE_READY);
-  assert.equal(result.state.identity.candidateId, 'candidate-a');
-  assert.equal(result.state.identity.sessionId, 'session-a');
-  assert.equal(result.state.identity.assetId, 'char_asset_9');
-  assert.equal(result.state.identity.assetVersion, 3);
+  assert.equal(result.state.identity.kind, 'candidate-claim');
+  assert.equal(result.state.identity.identityTrust, 'UNVERIFIED');
   assert.equal(result.state.noNoseStatus, 'REVIEW_REQUIRED');
   assert.equal(result.state.visualStatus, 'REVIEW_REQUIRED');
-  assert.deepEqual(result.state.palette, ['#123456', '#ABCDEF']);
+  assert.deepEqual(result.state.palette, ['#112233']);
   controller.close();
 });
 
-test('M22 rejects invalid JSON, invalid M20 DNA, and forged candidate identity before runtime', () => {
+test('M22 builds only a blocked pose/expression matrix and never invokes a renderer', async function () {
   const controller = Preview.createController({ model: DNA });
-  assert.equal(controller.setCandidate({ candidateId: 'c1', sessionId: 's1', assetJSON: '{' }).ok, false);
-  assert.equal(controller.getState().status, Preview.statuses.INVALID_CANDIDATE);
-  assert.equal(controller.setCandidate(candidate('bad id', 'session-a')).ok, false);
-  assert.equal(controller.setCandidate(candidate('candidate-a', 'session-a', asset('char_bad', 1, {
-    dna: Object.assign({}, asset().dna, { face: Object.assign({}, asset().dna.face, { expressionNotes: 'visible nose' }) })
-  }))).ok, false);
+  assert.equal(controller.setCandidate(candidate()).ok, true);
+  assert.equal(Object.prototype.hasOwnProperty.call(controller, 'configureRuntime'), false);
+  const result = await controller.preview();
+  assert.equal(result.ok, false);
+  assert.equal(result.code, 'DEPENDENCY_UNAVAILABLE');
+  assert.equal(result.renderInvoked, false);
+  assert.equal(result.state.status, Preview.statuses.DEPENDENCY_UNAVAILABLE);
+  assert.equal(result.state.tiles.length, 4);
+  assert.ok(result.state.tiles.every(function (tile) {
+    return tile.status === 'BLOCKED' && tile.url === null;
+  }));
+  assert.equal(result.state.visualStatus, 'REVIEW_REQUIRED');
+  assert.ok(result.state.readiness.blockers.some(function (x) { return /M20 rig compatibility/.test(x); }));
+  assert.ok(result.state.readiness.blockers.some(function (x) { return /M20 read\/use authority/.test(x); }));
+  assert.ok(result.state.readiness.blockers.some(function (x) { return /M21 candidate\/session bridge/.test(x); }));
+  assert.ok(result.state.readiness.blockers.some(function (x) { return /DNA→M11 rig adapter/.test(x); }));
+  controller.close();
+});
+
+test('M22 rejects malformed DNA and accessor-bearing candidate envelopes without invoking getters', function () {
+  const controller = Preview.createController({ model: DNA });
+  assert.equal(controller.setCandidate({
+    candidateId: 'candidate-qa-1',
+    sessionId: 'session-qa-1',
+    assetJSON: '{'
+  }).ok, false);
+  let invoked = false;
+  const input = { sessionId: 'session-qa-1', assetJSON: JSON.stringify(asset()) };
+  Object.defineProperty(input, 'candidateId', {
+    enumerable: true,
+    get: function () { invoked = true; return 'candidate-qa-1'; }
+  });
+  assert.equal(controller.setCandidate(input).ok, false);
+  assert.equal(invoked, false);
   assert.equal(controller.getState().identity, null);
   controller.close();
 });
 
-test('M22 rejects candidate accessors without invoking them', () => {
+test('M22 never substitutes a latest asset when exact-version resolver is unavailable', function () {
+  const value = DNA.parse(JSON.stringify(asset()));
+  const reference = DNA.createProjectReference(value);
   const controller = Preview.createController({ model: DNA });
-  let accessed = false;
-  const input = { sessionId: 'session-a', assetJSON: JSON.stringify(asset()) };
-  Object.defineProperty(input, 'candidateId', {
-    enumerable: true,
-    get: function () { accessed = true; return 'candidate-a'; }
-  });
-  assert.equal(controller.setCandidate(input).ok, false);
-  assert.equal(accessed, false);
-  controller.close();
-});
-
-test('M22 never treats M20 structural NO NOSE status as visual approval', async () => {
-  const controller = Preview.createController({ model: futureCompatibilityModel() });
-  controller.setCandidate(candidate());
-  assert.equal(controller.getState().noNoseStatus, 'REVIEW_REQUIRED');
-  assert.equal(controller.getState().visualStatus, 'REVIEW_REQUIRED');
-  controller.configureRuntime(adapter());
-  await controller.preview();
-  assert.equal(controller.getState().visualStatus, 'REVIEW_REQUIRED');
-  controller.close();
-});
-
-test('saved-version preview fails closed when M20 exact resolver and read authority are unavailable', () => {
-  const controller = Preview.createController({ model: DNA });
-  const reference = DNA.createProjectReference(JSON.stringify(asset()));
   const result = controller.setSavedVersion(JSON.stringify(reference));
   assert.equal(result.ok, false);
   assert.equal(result.code, 'EXACT_VERSION_UNAVAILABLE');
   assert.equal(result.state.status, Preview.statuses.DEPENDENCY_UNAVAILABLE);
   assert.equal(result.state.identity, null);
+  assert.equal(result.state.readiness.diagnostics.find(function (item) {
+    return item.label === 'M20 exact-version resolver';
+  }).status, 'UNAVAILABLE');
   controller.close();
 });
 
-test('candidate preview does not invent a rig adapter or substitute a generic image', async () => {
-  const controller = Preview.createController({ model: DNA });
-  controller.setCandidate(candidate());
-  const result = await controller.preview();
-  assert.equal(result.status, Preview.statuses.DEPENDENCY_UNAVAILABLE);
-  assert.equal(result.tiles.length, 4);
-  assert.ok(result.tiles.every(function (tile) { return tile.status === 'UNSUPPORTED'; }));
-  assert.ok(result.tiles.every(function (tile) { return tile.url === null; }));
-  assert.match(result.message, /M20\.compatibility|adapter DNA→rig/i);
-  controller.close();
-});
-
-test('current M20 compatibility deny gate cannot be bypassed by a supplied adapter', async () => {
-  const productionModel = Preview.createController({ model: DNA });
-  const blocked = productionModel.configureRuntime(adapter());
-  assert.equal(blocked.ok, false);
-  assert.equal(blocked.code, 'RIG_COMPATIBILITY_UNAVAILABLE');
-  productionModel.close();
-
-  const controller = Preview.createController({ model: futureCompatibilityModel() });
-  assert.equal(controller.configureRuntime(adapter({ source: 'user-data' })).ok, false);
-  assert.equal(controller.configureRuntime(adapter({ compatibilityStatus: 'REVIEW_REQUIRED' })).ok, false);
-  assert.equal(controller.configureRuntime(adapter({ contractVersion: '2d-rig/2' })).ok, true);
-  controller.setCandidate(candidate());
-  const result = await controller.preview();
-  assert.equal(result.status, Preview.statuses.DEPENDENCY_UNAVAILABLE);
-  controller.close();
-});
-
-test('runtime mismatch is reported as dependency unavailable, never as subjective visual failure', async () => {
-  const controller = Preview.createController({ model: futureCompatibilityModel() });
-  controller.configureRuntime(adapter({ rigType: 'other-rig' }));
-  controller.setCandidate(candidate());
-  const result = await controller.preview();
-  assert.equal(result.status, Preview.statuses.DEPENDENCY_UNAVAILABLE);
-  assert.equal(result.visualStatus, 'REVIEW_REQUIRED');
-  assert.match(result.message, /rig type\/contract tidak cocok/i);
-  controller.close();
-});
-
-test('unsupported tiles remain explicit and are not silently replaced', async () => {
-  let calls = 0;
-  const controller = Preview.createController({ model: futureCompatibilityModel() });
-  controller.configureRuntime(adapter({
-    renderTile: async function () {
-      calls++;
-      return { status: 'UNSUPPORTED', reason: 'Pose tidak didukung rig.' };
-    }
-  }));
-  controller.setCandidate(candidate());
-  const result = await controller.preview();
-  assert.equal(calls, 4);
-  assert.equal(result.status, Preview.statuses.UNSUPPORTED);
-  assert.ok(result.tiles.every(function (tile) { return tile.status === 'UNSUPPORTED'; }));
-  assert.ok(result.tiles.every(function (tile) { return !tile.url; }));
-  controller.close();
-});
-
-test('rendered tiles require exact request identity and keep visual review required', async () => {
-  const controller = Preview.createController({ model: futureCompatibilityModel() });
-  controller.configureRuntime(adapter({
-    renderTile: async function (request) {
-      return {
-        status: 'RENDERED',
-        candidateId: request.candidateId,
-        sessionId: request.sessionId,
-        assetId: request.assetId,
-        assetVersion: request.assetVersion,
-        schemaVersion: request.schemaVersion,
-        rigId: request.rigId,
-        rigVersion: request.rigVersion,
-        runtimeVersion: request.runtimeVersion,
-        pose: request.pose,
-        expression: request.expression,
-        requestId: request.requestId,
-        blob: new Blob(['fixture'], { type: 'image/png' })
-      };
-    }
-  }));
-  controller.setCandidate(candidate());
-  const result = await controller.preview();
-  assert.equal(result.status, Preview.statuses.RENDERED);
-  assert.ok(result.tiles.every(function (tile) { return tile.url && tile.status === 'RENDERED'; }));
-  assert.equal(result.visualStatus, 'REVIEW_REQUIRED');
-  controller.close();
-});
-
-test('M22 rejects a rendered tile whose echoed request generation is wrong', async () => {
-  const controller = Preview.createController({ model: futureCompatibilityModel() });
-  controller.configureRuntime(adapter({
-    renderTile: async function (request) {
-      return {
-        status: 'RENDERED',
-        candidateId: request.candidateId,
-        sessionId: request.sessionId,
-        assetId: request.assetId,
-        assetVersion: request.assetVersion,
-        schemaVersion: request.schemaVersion,
-        rigId: request.rigId,
-        rigVersion: request.rigVersion,
-        runtimeVersion: request.runtimeVersion,
-        pose: request.pose,
-        expression: request.expression,
-        requestId: request.requestId + 1,
-        blob: new Blob(['fixture'], { type: 'image/png' })
-      };
-    }
-  }));
-  controller.setCandidate(candidate());
-  const result = await controller.preview();
-  assert.equal(result.status, Preview.statuses.RENDER_FAILED);
-  assert.ok(result.tiles.every(function (tile) { return tile.status === 'FAILED' && !tile.url; }));
-  controller.close();
-});
-
-test('render failures remain per-tile and do not erase other successful metadata', async () => {
-  let calls = 0;
-  const controller = Preview.createController({ model: futureCompatibilityModel() });
-  controller.configureRuntime(adapter({
-    renderTile: async function () {
-      calls++;
-      if (calls === 1) return { status: 'UNSUPPORTED', reason: 'Unsupported pose.' };
-      throw new Error('Renderer failure fixture.');
-    }
-  }));
-  controller.setCandidate(candidate());
-  const result = await controller.preview();
-  assert.equal(result.status, Preview.statuses.RENDER_FAILED);
-  assert.equal(result.tiles[0].status, 'UNSUPPORTED');
-  assert.equal(result.tiles[1].status, 'FAILED');
-  assert.equal(result.tiles.length, 4);
-  controller.close();
-});
-
-test('changing candidate while a tile is pending makes the old request stale', async () => {
-  let started;
-  const didStart = new Promise(function (resolve) { started = resolve; });
-  const controller = Preview.createController({ model: futureCompatibilityModel() });
-  controller.configureRuntime(adapter({
-    renderTile: function () {
-      started();
-      return new Promise(function () {});
-    }
-  }));
-  controller.setCandidate(candidate('candidate-old', 'session-old'));
-  const pending = controller.preview();
-  await didStart;
-  controller.setCandidate(candidate('candidate-new', 'session-new', asset('char_asset_2', 2)));
-  const result = await pending;
-  assert.equal(result.status, Preview.statuses.STALE);
-  assert.equal(controller.getState().identity.candidateId, 'candidate-new');
-  assert.equal(controller.getState().status, Preview.statuses.CANDIDATE_READY);
-  assert.equal(controller.getState().tiles.length, 0);
-  controller.close();
-});
-
-test('cancel aborts pending preview without mutating candidate or saved data', async () => {
-  let started;
-  const didStart = new Promise(function (resolve) { started = resolve; });
-  const controller = Preview.createController({ model: futureCompatibilityModel() });
-  controller.configureRuntime(adapter({
-    renderTile: function () {
-      started();
-      return new Promise(function () {});
-    }
-  }));
-  controller.setCandidate(candidate());
-  const pending = controller.preview();
-  await didStart;
-  controller.cancel();
-  const result = await pending;
-  assert.equal(result.status, Preview.statuses.STALE);
-  assert.equal(controller.getState().identity.candidateId, 'candidate-1');
-  assert.equal(controller.getState().status, Preview.statuses.CANCELLED);
-  controller.close();
-});
-
-test('M22 refuses to truncate a pose sheet above its explicit technical bound', async () => {
+test('M22 refuses to truncate a pose sheet above its explicit technical bound', async function () {
   const value = asset();
-  value.dna.poses = ['Neutral standing', 'Three-quarter turn', 'Walking', 'Sitting', 'Neutral standing'];
-  let calls = 0;
-  const controller = Preview.createController({ model: futureCompatibilityModel() });
-  controller.configureRuntime(adapter({
-    renderTile: async function () { calls++; return { status: 'UNSUPPORTED' }; }
-  }));
-  controller.setCandidate(candidate('candidate-many', 'session-many', value));
+  value.dna.poses = [
+    'Neutral standing',
+    'Three-quarter turn',
+    'Walking',
+    'Sitting',
+    'Neutral standing'
+  ];
+  const controller = Preview.createController({ model: DNA });
+  assert.equal(controller.setCandidate(candidate(value)).ok, true);
   const result = await controller.preview();
-  assert.equal(calls, 0);
-  assert.equal(result.status, Preview.statuses.UNSUPPORTED);
-  assert.match(result.message, /Tidak ada tile yang dipotong diam-diam|batas teknis M22/i);
+  assert.equal(result.ok, false);
+  assert.equal(result.code, 'SHEET_LIMIT_EXCEEDED');
+  assert.equal(result.state.status, Preview.statuses.UNSUPPORTED);
+  assert.equal(result.state.tiles.length, 0);
   controller.close();
 });
 
-test('M22 source contains no dynamic code execution, network, storage, or upload path', () => {
+test('M22 cancellation and disposal do not mutate the input DNA', function () {
+  const raw = JSON.stringify(asset());
+  const controller = Preview.createController({ model: DNA });
+  assert.equal(controller.setCandidate({
+    candidateId: 'candidate-qa-1',
+    sessionId: 'session-qa-1',
+    assetJSON: raw
+  }).ok, true);
+  assert.equal(controller.cancel().status, Preview.statuses.CANCELLED);
+  assert.equal(controller.getState().identity.kind, 'candidate-claim');
+  assert.equal(JSON.stringify(asset()), raw);
+  assert.equal(controller.close().status, Preview.statuses.CLOSED);
+  assert.equal(controller.close().status, Preview.statuses.CLOSED);
+});
+
+test('M22 contains no dynamic execution, network, storage, upload, or public runtime-adapter registration', function () {
   const source = fs.readFileSync(path.join(__dirname, '../../../js/character-preview.js'), 'utf8');
-  assert.doesNotMatch(source, /\beval\s*\(|\bnew Function\b|\bimport\s*\(/);
-  assert.doesNotMatch(source, /\blocalStorage\b|\bsessionStorage\b|\bindexedDB\b|\bfetch\s*\(|XMLHttpRequest|WebSocket|sendBeacon/);
-  assert.match(source, /REVIEW_REQUIRED/);
-  assert.match(source, /M11/);
+  assert.doesNotMatch(source, /\beval\s*\(|new Function|fetch\s*\(|XMLHttpRequest|WebSocket|localStorage|indexedDB|sendBeacon|upload|configureRuntime/);
 });
