@@ -2211,3 +2211,105 @@ test('runtime trust checks remain functional after host replaces captured native
   assert.equal(opener.focused, true);
   assert.equal(context.__poisonCalls, 0);
 });
+
+
+// M23 v33 — runtime string, array, collection, JSON and numeric calls stay on captured intrinsics.
+test('runtime string, array, collection, JSON and numeric intrinsics remain pinned after initialization', () => {
+  const context = vm.createContext({ FramecraftCharacterDNA: fakeModel(), __poisonCalls: 0 });
+  vm.runInContext(source, context, { filename: 'character-library.js' });
+  const library = context.FramecraftCharacterLibrary;
+  assert.ok(library);
+
+  vm.runInContext(`
+    const poison = function () {
+      __poisonCalls += 1;
+      throw new Error('poisoned post-initialization intrinsic must not run');
+    };
+    String.prototype.charCodeAt = poison;
+    String.prototype.trim = poison;
+    String.prototype.toLocaleLowerCase = poison;
+    String.prototype.includes = poison;
+    String.prototype.indexOf = poison;
+    Array.prototype.includes = poison;
+    Array.prototype.filter = poison;
+    Array.prototype.push = poison;
+    Array.prototype.join = poison;
+    Set.prototype.has = poison;
+    Set.prototype.add = poison;
+    WeakSet.prototype.has = poison;
+    WeakSet.prototype.add = poison;
+    JSON.parse = poison;
+    JSON.stringify = poison;
+    Number.isSafeInteger = poison;
+    String = poison;
+    Set = poison;
+    WeakSet = poison;
+  `, context);
+
+  const raw = JSON.stringify([JSON.stringify(fixture())]);
+  const snapshot = library.catalog(raw);
+  assert.equal(snapshot.items.length, 1);
+  assert.equal(snapshot.items[0].noNoseStatus, 'REVIEW_REQUIRED');
+  assert.equal(snapshot.items[0].selectable, false);
+  const filtered = library.filter(snapshot, ' official ', 'official');
+  assert.equal(filtered.length, 1);
+  assert.equal(filtered[0].name, 'Official Character');
+
+  const empty = library.catalog('[]');
+  assert.match(library.emptyStateMessage(empty, 'official', '   '), /Belum ada aset/);
+
+  let valueGetterCalls = 0;
+  class FakeNode {
+    constructor(tag) {
+      this.tagName = tag;
+      this.children = [];
+      this.listeners = Object.create(null);
+      this.attributes = Object.create(null);
+      this.textContent = '';
+    }
+    append(...nodes) { this.children.push(...nodes); }
+    replaceChildren(...nodes) { this.children = [...nodes]; }
+    setAttribute(name, value) { this.attributes[name] = String(value); }
+    removeAttribute(name) { delete this.attributes[name]; }
+    addEventListener(type, listener) { this.listeners[type] = listener; }
+    showModal() { this.opened = true; }
+    close() { this.opened = false; if (this.listeners.close) this.listeners.close(); }
+    focus() { this.focused = true; }
+  }
+  Object.defineProperty(FakeNode.prototype, 'value', {
+    configurable: true,
+    get() {
+      valueGetterCalls++;
+      return 'official';
+    }
+  });
+  class FakeTextNode {
+    constructor(data) { this.nodeType = 3; this.data = data; }
+  }
+
+  const navSummary = new FakeNode('nav');
+  const head = new FakeNode('head');
+  const body = new FakeNode('body');
+  const document = {
+    head,
+    body,
+    createElement(tag) { return new FakeNode(tag); },
+    createTextNode(data) { return new FakeTextNode(data); },
+    querySelector(selector) {
+      if (selector === '.nav-summary') return navSummary;
+      if (selector === 'head') return head;
+      if (selector === 'body') return body;
+      return null;
+    },
+    getElementById() { return null; }
+  };
+
+  assert.equal(library.mount(document), true);
+  const opener = navSummary.children[0];
+  assert.doesNotThrow(() => opener.listeners.click());
+  const shell = body.children[0].children[0];
+  const search = shell.children[2].children[1];
+  assert.doesNotThrow(() => search.listeners.input());
+  assert.equal(valueGetterCalls, 0);
+  assert.equal(context.__poisonCalls, 0);
+});

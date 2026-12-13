@@ -3229,7 +3229,7 @@ function mountStyleStudioPersistenceQA(run) {
   q("[data-fixture]").click();
   loadBtn.click();
 }
-// M23 v32: snapshot native trust-check intrinsics across bootstrap and runtime.
+// M23 v33: pin string, array, collection, JSON and numeric intrinsics after initialization.
 (function (root, factory) {
   // Bootstrap once from the realm's own built-in descriptors. All later calls use
   // these captured functions through the captured native Reflect.apply dispatcher.
@@ -3273,6 +3273,15 @@ function mountStyleStudioPersistenceQA(run) {
   const nativeReflect = captureGlobalDataValue('Reflect');
   const nativeFunction = captureGlobalDataValue('Function');
   const nativeArray = captureGlobalDataValue('Array');
+  const nativeString = captureGlobalDataValue('String');
+  const nativeNumber = captureGlobalDataValue('Number');
+  const nativeJSON = captureGlobalDataValue('JSON');
+  const nativeSet = captureGlobalDataValue('Set');
+  const nativeWeakSet = captureGlobalDataValue('WeakSet');
+  const nativeStringPrototype = captureOwnDataValue(nativeString, 'prototype');
+  const nativeArrayPrototype = captureOwnDataValue(nativeArray, 'prototype');
+  const nativeSetPrototype = captureOwnDataValue(nativeSet, 'prototype');
+  const nativeWeakSetPrototype = captureOwnDataValue(nativeWeakSet, 'prototype');
   const nativeReflectApply = captureOwnDataMethod(nativeReflect, 'apply');
   const nativeReflectOwnKeys = captureOwnDataMethod(nativeReflect, 'ownKeys');
   const nativeObjectGetOwnPropertyDescriptor = captureOwnDataMethod(nativeObject, 'getOwnPropertyDescriptor');
@@ -3284,6 +3293,22 @@ function mountStyleStudioPersistenceQA(run) {
   const nativeArrayIsArray = captureOwnDataMethod(nativeArray, 'isArray');
   const nativeFunctionPrototype = captureOwnDataValue(nativeFunction, 'prototype');
   const nativeFunctionToString = captureOwnDataMethod(nativeFunctionPrototype, 'toString');
+  const nativeStringCharCodeAt = captureOwnDataMethod(nativeStringPrototype, 'charCodeAt');
+  const nativeStringTrim = captureOwnDataMethod(nativeStringPrototype, 'trim');
+  const nativeStringToLocaleLowerCase = captureOwnDataMethod(nativeStringPrototype, 'toLocaleLowerCase');
+  const nativeStringIncludes = captureOwnDataMethod(nativeStringPrototype, 'includes');
+  const nativeStringIndexOf = captureOwnDataMethod(nativeStringPrototype, 'indexOf');
+  const nativeArrayIncludes = captureOwnDataMethod(nativeArrayPrototype, 'includes');
+  const nativeArrayFilter = captureOwnDataMethod(nativeArrayPrototype, 'filter');
+  const nativeArrayPush = captureOwnDataMethod(nativeArrayPrototype, 'push');
+  const nativeArrayJoin = captureOwnDataMethod(nativeArrayPrototype, 'join');
+  const nativeNumberIsSafeInteger = captureOwnDataMethod(nativeNumber, 'isSafeInteger');
+  const nativeJSONParse = captureOwnDataMethod(nativeJSON, 'parse');
+  const nativeJSONStringify = captureOwnDataMethod(nativeJSON, 'stringify');
+  const nativeSetHas = captureOwnDataMethod(nativeSetPrototype, 'has');
+  const nativeSetAdd = captureOwnDataMethod(nativeSetPrototype, 'add');
+  const nativeWeakSetHas = captureOwnDataMethod(nativeWeakSetPrototype, 'has');
+  const nativeWeakSetAdd = captureOwnDataMethod(nativeWeakSetPrototype, 'add');
 
   function applyMethod(method, receiver, args) {
     if (typeof nativeReflectApply !== 'function') {
@@ -3355,6 +3380,39 @@ function mountStyleStudioPersistenceQA(run) {
     return applyMethod(nativeFunctionToString, value, []);
   }
 
+  function callCaptured(method, receiver, args, label) {
+    if (typeof method !== 'function') throw new Error('Character Library: ' + label + ' is unavailable.');
+    return applyMethod(method, receiver, args);
+  }
+
+  function createSet() {
+    if (typeof nativeSet !== 'function') throw new Error('Character Library: native Set is unavailable.');
+    return new nativeSet();
+  }
+
+  function createWeakSet() {
+    if (typeof nativeWeakSet !== 'function') throw new Error('Character Library: native WeakSet is unavailable.');
+    return new nativeWeakSet();
+  }
+
+  function stringValue(value) { return callCaptured(nativeString, undefined, [value], 'String conversion'); }
+  function stringCharCodeAt(value, index) { return callCaptured(nativeStringCharCodeAt, value, [index], 'String.charCodeAt'); }
+  function stringTrim(value) { return callCaptured(nativeStringTrim, value, [], 'String.trim'); }
+  function stringToLocaleLowerCase(value, locale) { return callCaptured(nativeStringToLocaleLowerCase, value, [locale], 'String.toLocaleLowerCase'); }
+  function stringIncludes(value, search) { return callCaptured(nativeStringIncludes, value, [search], 'String.includes'); }
+  function stringIndexOf(value, search) { return callCaptured(nativeStringIndexOf, value, [search], 'String.indexOf'); }
+  function arrayIncludes(value, search) { return callCaptured(nativeArrayIncludes, value, [search], 'Array.includes'); }
+  function arrayFilter(value, callback) { return callCaptured(nativeArrayFilter, value, [callback], 'Array.filter'); }
+  function arrayPush(value, item) { return callCaptured(nativeArrayPush, value, [item], 'Array.push'); }
+  function arrayJoin(value, separator) { return callCaptured(nativeArrayJoin, value, [separator], 'Array.join'); }
+  function numberIsSafeInteger(value) { return callCaptured(nativeNumberIsSafeInteger, nativeNumber, [value], 'Number.isSafeInteger'); }
+  function jsonParse(value) { return callCaptured(nativeJSONParse, nativeJSON, [value], 'JSON.parse'); }
+  function jsonStringify(value) { return callCaptured(nativeJSONStringify, nativeJSON, [value], 'JSON.stringify'); }
+  function setHas(value, key) { return callCaptured(nativeSetHas, value, [key], 'Set.has'); }
+  function setAdd(value, key) { return callCaptured(nativeSetAdd, value, [key], 'Set.add'); }
+  function weakSetHas(value, key) { return callCaptured(nativeWeakSetHas, value, [key], 'WeakSet.has'); }
+  function weakSetAdd(value, key) { return callCaptured(nativeWeakSetAdd, value, [key], 'WeakSet.add'); }
+
   function hasPropertyWithoutGetters(target, name) {
     try {
       let current = target;
@@ -3389,7 +3447,26 @@ function mountStyleStudioPersistenceQA(run) {
     objectValues,
     arrayIsArray,
     reflectOwnKeys,
-    functionSource
+    functionSource,
+    createSet,
+    createWeakSet,
+    stringValue,
+    stringCharCodeAt,
+    stringTrim,
+    stringToLocaleLowerCase,
+    stringIncludes,
+    stringIndexOf,
+    arrayIncludes,
+    arrayFilter,
+    arrayPush,
+    arrayJoin,
+    numberIsSafeInteger,
+    jsonParse,
+    jsonStringify,
+    setHas,
+    setAdd,
+    weakSetHas,
+    weakSetAdd
   };
   let api = null;
   try {
@@ -3430,7 +3507,26 @@ function mountStyleStudioPersistenceQA(run) {
     objectValues,
     arrayIsArray,
     reflectOwnKeys,
-    functionSource
+    functionSource,
+    createSet,
+    createWeakSet,
+    stringValue,
+    stringCharCodeAt,
+    stringTrim,
+    stringToLocaleLowerCase,
+    stringIncludes,
+    stringIndexOf,
+    arrayIncludes,
+    arrayFilter,
+    arrayPush,
+    arrayJoin,
+    numberIsSafeInteger,
+    jsonParse,
+    jsonStringify,
+    setHas,
+    setAdd,
+    weakSetHas,
+    weakSetAdd
   } = intrinsics;
   const MAX_RECORDS = 128;
   const MAX_CATALOG_BYTES = 1048576;
@@ -3441,8 +3537,8 @@ function mountStyleStudioPersistenceQA(run) {
     personal: 'Personal',
     owned_marketplace: 'Owned'
   });
-  const issuedItems = new WeakSet();
-  const issuedSnapshots = new WeakSet();
+  const issuedItems = createWeakSet();
+  const issuedSnapshots = createWeakSet();
   let mounted = false;
 
   function libraryError(message, code) {
@@ -3454,11 +3550,11 @@ function mountStyleStudioPersistenceQA(run) {
   function utf8ByteLength(value, maxBytes = MAX_CATALOG_BYTES) {
     let bytes = 0;
     for (let i = 0; i < value.length; i++) {
-      const code = value.charCodeAt(i);
+      const code = stringCharCodeAt(value, i);
       if (code <= 0x7f) bytes += 1;
       else if (code <= 0x7ff) bytes += 2;
       else if (code >= 0xd800 && code <= 0xdbff) {
-        const next = value.charCodeAt(i + 1);
+        const next = stringCharCodeAt(value, i + 1);
         if (!(next >= 0xdc00 && next <= 0xdfff)) return Infinity;
         bytes += 4;
         i++;
@@ -3532,7 +3628,7 @@ function mountStyleStudioPersistenceQA(run) {
         throw new Error('M20 NO NOSE response is not a plain data object.');
       }
       const keys = reflectOwnKeys(decision);
-      if (keys.length !== 2 || !keys.includes('status') || !keys.includes('reason')) {
+      if (keys.length !== 2 || !arrayIncludes(keys, 'status') || !arrayIncludes(keys, 'reason')) {
         throw new Error('M20 NO NOSE response has an unexpected shape.');
       }
       const status = getOwnPropertyDescriptor(decision, 'status');
@@ -3542,7 +3638,7 @@ function mountStyleStudioPersistenceQA(run) {
         throw new Error('M20 NO NOSE response must contain enumerable data properties.');
       }
       if (status.value !== 'REVIEW_REQUIRED' || typeof reason.value !== 'string' ||
-          utf8ByteLength(reason.value, 512) > 512 || !reason.value.trim()) {
+          utf8ByteLength(reason.value, 512) > 512 || !stringTrim(reason.value)) {
         throw new Error('M20 NO NOSE response is not the exact REVIEW_REQUIRED contract.');
       }
       return freeze({ status: 'REVIEW_REQUIRED', reason: reason.value });
@@ -3570,7 +3666,7 @@ function mountStyleStudioPersistenceQA(run) {
           descriptor.enumerable !== true || typeof descriptor.value !== 'string') {
         return '';
       }
-      if (utf8ByteLength(descriptor.value, 512) > 512 || !descriptor.value.trim()) return '';
+      if (utf8ByteLength(descriptor.value, 512) > 512 || !stringTrim(descriptor.value)) return '';
       return descriptor.value;
     } catch (_) {
       return '';
@@ -3598,14 +3694,16 @@ function mountStyleStudioPersistenceQA(run) {
         schemaVersion: ownEnumerableDataValue(asset, 'schemaVersion'),
         license: ownEnumerableDataValue(asset, 'license')
       };
-      if (!SOURCE_CLASSES.includes(metadata.sourceClass) ||
-          !Number.isSafeInteger(metadata.assetVersion) || metadata.assetVersion < 1 ||
-          !Number.isSafeInteger(metadata.schemaVersion) || metadata.schemaVersion < 1 ||
+      if (!arrayIncludes(SOURCE_CLASSES, metadata.sourceClass) ||
+          !numberIsSafeInteger(metadata.assetVersion) || metadata.assetVersion < 1 ||
+          !numberIsSafeInteger(metadata.schemaVersion) || metadata.schemaVersion < 1 ||
           !isPlainDataObject(metadata.license)) return null;
 
-      for (const name of ['namespace', 'owner', 'id', 'name']) {
+      const metadataFields = ['namespace', 'owner', 'id', 'name'];
+      for (let fieldIndex = 0; fieldIndex < metadataFields.length; fieldIndex++) {
+        const name = metadataFields[fieldIndex];
         const value = metadata[name];
-        if (typeof value !== 'string' || utf8ByteLength(value, 16384) > 16384 || !value.trim()) return null;
+        if (typeof value !== 'string' || utf8ByteLength(value, 16384) > 16384 || !stringTrim(value)) return null;
       }
 
       const license = {
@@ -3613,8 +3711,10 @@ function mountStyleStudioPersistenceQA(run) {
         version: ownEnumerableDataValue(metadata.license, 'version'),
         reference: ownEnumerableDataValue(metadata.license, 'reference')
       };
-      for (const value of objectValues(license)) {
-        if (typeof value !== 'string' || utf8ByteLength(value, 16384) > 16384 || !value.trim()) return null;
+      const licenseValues = objectValues(license);
+      for (let licenseIndex = 0; licenseIndex < licenseValues.length; licenseIndex++) {
+        const value = licenseValues[licenseIndex];
+        if (typeof value !== 'string' || utf8ByteLength(value, 16384) > 16384 || !stringTrim(value)) return null;
       }
 
       return freeze({
@@ -3645,7 +3745,7 @@ function mountStyleStudioPersistenceQA(run) {
       }),
       reason: value.reason || ''
     });
-    issuedSnapshots.add(result);
+    weakSetAdd(issuedSnapshots, result);
     return result;
   }
 
@@ -3670,7 +3770,7 @@ function mountStyleStudioPersistenceQA(run) {
 
     let records;
     try {
-      records = JSON.parse(rawListJSON);
+      records = jsonParse(rawListJSON);
     } catch (_) {
       return makeSnapshot({
         sourceAvailable: true,
@@ -3687,12 +3787,13 @@ function mountStyleStudioPersistenceQA(run) {
     }
 
     const items = [];
-    const seen = new Set();
+    const seen = createSet();
     const withheldByClass = { official: 0, personal: 0, owned_marketplace: 0 };
     let invalid = 0;
     let restricted = 0;
 
-    for (const raw of records) {
+    for (let recordIndex = 0; recordIndex < records.length; recordIndex++) {
+      const raw = records[recordIndex];
       if (typeof raw !== 'string') {
         invalid++;
         continue;
@@ -3722,12 +3823,12 @@ function mountStyleStudioPersistenceQA(run) {
         continue;
       }
 
-      const key = JSON.stringify([metadata.sourceClass, metadata.namespace, metadata.owner, metadata.id, metadata.assetVersion]);
-      if (seen.has(key)) {
+      const key = jsonStringify([metadata.sourceClass, metadata.namespace, metadata.owner, metadata.id, metadata.assetVersion]);
+      if (setHas(seen, key)) {
         invalid++;
         continue;
       }
-      seen.add(key);
+      setAdd(seen, key);
 
       let useDecision;
       try {
@@ -3767,8 +3868,8 @@ function mountStyleStudioPersistenceQA(run) {
         compatibilityStatus: 'Unknown — compatibility registry is unavailable',
         previewStatus: 'Unavailable — M22 preview contract is not integrated on this base'
       });
-      issuedItems.add(item);
-      items.push(item);
+      weakSetAdd(issuedItems, item);
+      arrayPush(items, item);
     }
 
     let reason = '';
@@ -3779,30 +3880,30 @@ function mountStyleStudioPersistenceQA(run) {
   }
 
   function filter(snapshot, query, sourceClass) {
-    if (!issuedSnapshots.has(snapshot)) throw libraryError('snapshot was not issued by this library.', 'CHARACTER_LIBRARY_SNAPSHOT');
+    if (!weakSetHas(issuedSnapshots, snapshot)) throw libraryError('snapshot was not issued by this library.', 'CHARACTER_LIBRARY_SNAPSHOT');
     if (typeof query !== 'string' || query.length > 160) throw libraryError('search query is invalid.', 'CHARACTER_LIBRARY_QUERY');
     const selectedClass = sourceClass || 'all';
-    if (selectedClass !== 'all' && !SOURCE_CLASSES.includes(selectedClass)) {
+    if (selectedClass !== 'all' && !arrayIncludes(SOURCE_CLASSES, selectedClass)) {
       throw libraryError('source class filter is invalid.', 'CHARACTER_LIBRARY_FILTER');
     }
-    const term = query.trim().toLocaleLowerCase('id');
-    return freeze(snapshot.items.filter(item => {
+    const term = stringToLocaleLowerCase(stringTrim(query), 'id');
+    return freeze(arrayFilter(snapshot.items, item => {
       if (selectedClass !== 'all' && item.sourceClass !== selectedClass) return false;
       if (!term) return true;
       const haystack = [
         item.name, item.id, item.sourceClass, item.owner, item.namespace,
         item.licenseId, item.licenseVersion, item.licenseReference,
-        String(item.assetVersion), String(item.schemaVersion)
-      ].join(' ').toLocaleLowerCase('id');
-      return haystack.includes(term);
+        stringValue(item.assetVersion), stringValue(item.schemaVersion)
+      ], ' '), 'id');
+      return stringIncludes(haystack, term);
     }));
   }
 
   function emptyStateMessage(snapshot, sourceClass, query) {
-    if (!issuedSnapshots.has(snapshot)) {
+    if (!weakSetHas(issuedSnapshots, snapshot)) {
       throw libraryError('snapshot was not issued by this library.', 'CHARACTER_LIBRARY_SNAPSHOT');
     }
-    if (!SOURCE_CLASSES.includes(sourceClass)) {
+    if (!arrayIncludes(SOURCE_CLASSES, sourceClass)) {
       throw libraryError('source class is invalid.', 'CHARACTER_LIBRARY_FILTER');
     }
     if (typeof query !== 'string' || query.length > 160) {
@@ -3818,13 +3919,13 @@ function mountStyleStudioPersistenceQA(run) {
     if (snapshot.withheldByClass[sourceClass] > 0) {
       return 'Aset tidak ditampilkan karena otorisasi baca M20 tidak tersedia.';
     }
-    if (query.trim()) return 'Tidak ada aset berizin yang cocok dengan pencarian ini.';
+    if (stringTrim(query)) return 'Tidak ada aset berizin yang cocok dengan pencarian ini.';
     if (snapshot.invalid > 0 && snapshot.items.length === 0) return 'Data katalog yang tidak valid ditolak; tidak ada perbaikan otomatis.';
     return 'Belum ada aset yang dapat ditampilkan pada kategori ini.';
   }
 
   function select(item) {
-    if (!issuedItems.has(item)) throw libraryError('selection must use an authorized library item.', 'CHARACTER_LIBRARY_SELECTION');
+    if (!weakSetHas(issuedItems, item)) throw libraryError('selection must use an authorized library item.', 'CHARACTER_LIBRARY_SELECTION');
     let readDecision;
     try {
       readDecision = m20.authorize(item.asset, 'read');
@@ -3870,12 +3971,12 @@ function mountStyleStudioPersistenceQA(run) {
   function safeDataMethod(target, name) {
     try {
       let current = target;
-      const visited = new WeakSet();
+      const visited = createWeakSet();
       for (let depth = 0; current !== null && depth < MAX_DOM_PROTOTYPE_DEPTH; depth++) {
-        if ((typeof current !== 'object' && typeof current !== 'function') || visited.has(current)) {
+        if ((typeof current !== 'object' && typeof current !== 'function') || weakSetHas(visited, current)) {
           return null;
         }
-        visited.add(current);
+        weakSetAdd(visited, current);
         const descriptor = getOwnPropertyDescriptor(current, name);
         if (descriptor) {
           return hasOwn(descriptor, 'value') && typeof descriptor.value === 'function'
@@ -3915,7 +4016,7 @@ function mountStyleStudioPersistenceQA(run) {
   // Attribute writes avoid host DOM property setters. Mirror id only on simple
   // adapter nodes that have no reflected id descriptor anywhere in the chain.
   function setDomAttribute(target, name, value) {
-    const text = String(value);
+    const text = stringValue(value);
     if (!callDataMethod(target, 'setAttribute', [name, text])) return false;
     if (name !== 'id') return true;
     try {
@@ -3927,10 +4028,10 @@ function mountStyleStudioPersistenceQA(run) {
         return true;
       }
       let current = getPrototypeOf(target);
-      const visited = new WeakSet();
+      const visited = createWeakSet();
       for (let depth = 0; current !== null && depth < MAX_DOM_PROTOTYPE_DEPTH; depth++) {
-        if (visited.has(current)) return false;
-        visited.add(current);
+        if (weakSetHas(visited, current)) return false;
+        weakSetAdd(visited, current);
         if (getOwnPropertyDescriptor(current, 'id')) return true;
         current = getPrototypeOf(current);
       }
@@ -3950,7 +4051,7 @@ function mountStyleStudioPersistenceQA(run) {
   // Real DOM textContent is an accessor. Replace children with a text node
   // rather than invoking that accessor; plain adapters may use an own data slot.
   function setNodeText(doc, target, value) {
-    const text = String(value);
+    const text = stringValue(value);
     try {
       const own = getOwnPropertyDescriptor(target, 'textContent');
       if (own) {
@@ -3974,10 +4075,10 @@ function mountStyleStudioPersistenceQA(run) {
   function safeNativeStringProperty(target, name, maxLength) {
     try {
       let current = target;
-      const visited = new WeakSet();
+      const visited = createWeakSet();
       for (let depth = 0; current !== null && depth < MAX_DOM_PROTOTYPE_DEPTH; depth++) {
-        if ((typeof current !== 'object' && typeof current !== 'function') || visited.has(current)) return null;
-        visited.add(current);
+        if ((typeof current !== 'object' && typeof current !== 'function') || weakSetHas(visited, current)) return null;
+        weakSetAdd(visited, current);
         const descriptor = getOwnPropertyDescriptor(current, name);
         if (descriptor) {
           if (hasOwn(descriptor, 'value')) {
@@ -3989,7 +4090,7 @@ function mountStyleStudioPersistenceQA(run) {
           const getterName = getOwnPropertyDescriptor(descriptor.get, 'name');
           if (!getterName || !hasOwn(getterName, 'value') || getterName.value !== 'get ' + name) return null;
           const getterSource = functionSource(descriptor.get);
-          if (typeof getterSource !== 'string' || getterSource.indexOf('[native code]') === -1) return null;
+          if (typeof getterSource !== 'string' || stringIndexOf(getterSource, '[native code]') === -1) return null;
           const value = applyMethod(descriptor.get, target, []);
           return typeof value === 'string' && value.length <= maxLength ? value : null;
         }
@@ -4004,12 +4105,12 @@ function mountStyleStudioPersistenceQA(run) {
   function safeDataValue(target, name) {
     try {
       let current = target;
-      const visited = new WeakSet();
+      const visited = createWeakSet();
       for (let depth = 0; current !== null && depth < MAX_DOM_PROTOTYPE_DEPTH; depth++) {
-        if ((typeof current !== 'object' && typeof current !== 'function') || visited.has(current)) {
+        if ((typeof current !== 'object' && typeof current !== 'function') || weakSetHas(visited, current)) {
           return null;
         }
-        visited.add(current);
+        weakSetAdd(visited, current);
         const descriptor = getOwnPropertyDescriptor(current, name);
         if (descriptor) {
           return hasOwn(descriptor, 'value') ? descriptor.value : null;
@@ -4210,7 +4311,7 @@ function mountStyleStudioPersistenceQA(run) {
 
     function render() {
       for (const tab of tabButtons) {
-        if (!setDomAttribute(tab.button, 'aria-pressed', String(tab.sourceClass === activeClass))) {
+        if (!setDomAttribute(tab.button, 'aria-pressed', stringValue(tab.sourceClass === activeClass))) {
           setStatus('Character Library tidak dapat memperbarui tampilan karena metode DOM host tidak aman.');
           return;
         }
@@ -4303,14 +4404,14 @@ function mountStyleStudioPersistenceQA(run) {
     for (const sourceClass of SOURCE_CLASSES) {
       const button = element(doc, 'button', 'small', SOURCE_LABELS[sourceClass]);
       if (!setDomAttribute(button, 'type', 'button')) return false;
-      if (!setDomAttribute(button, 'aria-pressed', String(sourceClass === activeClass))) return false;
+      if (!setDomAttribute(button, 'aria-pressed', stringValue(sourceClass === activeClass))) return false;
       const onTabClick = () => {
         activeClass = sourceClass;
         render();
       };
       if (!addListener(button, 'click', onTabClick)) return false;
       if (!appendChildren(tabs, button)) return false;
-      tabButtons.push({ button, sourceClass });
+      arrayPush(tabButtons, { button, sourceClass });
     }
     const onSearchInput = () => {
       searchQuery = safeNativeStringProperty(search, 'value', 160);

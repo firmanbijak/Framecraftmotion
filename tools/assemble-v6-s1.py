@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v84)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v85)."""
 import argparse
 from pathlib import Path
 
@@ -29,6 +29,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # v82: M23 avoids DOM property accessors and reads only native search/input accessors.
 # v83: M23 publishes the global API only after descriptor-only host slot traversal.
 # v84: M23 snapshots native descriptor, own-key, freeze and DOM mutation primitives.
+# v85: M23 pins string, array, collection, JSON and numeric intrinsics after initialization.
 # v77: M23 invokes internal Library append methods only through safe data descriptors.
 # v63: M23 reads parsed asset metadata only through own enumerable data descriptors.
 # v61: M23 non-modal fallback focuses the close control and supports Escape.
@@ -148,7 +149,7 @@ ORDER = (
     # SS1 foundation: append declarations in dependency order before closing script.
     ("js/project-model.js", 9209),
     ("js/storage.js", 12095),
-    ("js/character-library.js", 47925),
+    ("js/character-library.js", 53635),
     ("src/index.html", 130),
 )
 
