@@ -1,5 +1,5 @@
 'use strict';
-// V7-2 QA v71: reject prototype-poisoned native source candidates before inherited toString lookup.
+// V7-2 QA v72: guard prototype toString descriptors and retain cross-realm native intrinsics.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -2830,7 +2830,19 @@ test('V72-80 M21 rejects descriptor-supplied non-native Object.getPrototypeOf an
       });
     `;
     vm.runInContext(setup, context);
-    vm.runInContext(STUDIO_SOURCE, context, { filename: 'character-studio.js' });
+    let bootstrapError = null;
+    try {
+      vm.runInContext(STUDIO_SOURCE, context, { filename: 'character-studio.js' });
+    } catch (error) {
+      bootstrapError = error;
+    }
+    if (propertyName === 'getPrototypeOf') {
+      assert.equal(context.fakeCalls, 0, 'the non-native bootstrap getPrototypeOf is rejected before invocation');
+      assert.equal(bootstrapError, 'Native Error constructor is unavailable.', 'untrusted bootstrap prototype primitive fails closed');
+      assert.deepEqual(Object.keys(context.module.exports), [], 'no partial API is exported');
+      return;
+    }
+    assert.equal(bootstrapError, null, 'the native bootstrap remains available for the Array.isArray case');
     vm.runInContext(`Object.defineProperty(${targetName}, '${propertyName}', globalThis.__originalIntrinsic);`, context);
     const api = context.module.exports;
     let parserCalls = 0;
@@ -2849,7 +2861,7 @@ test('V72-80 M21 rejects descriptor-supplied non-native Object.getPrototypeOf an
     assert.match(candidateSession.getState().error, expectedError);
   }
   runWithFakeIntrinsic('Object', 'getPrototypeOf', 'getPrototypeOf', 'Object.getPrototypeOf',
-    /Input prompt tidak dapat diperiksa secara aman/);
+    /Native Error constructor is unavailable/);
   runWithFakeIntrinsic('Array', 'isArray', 'isArray', 'Array.isArray',
     /Input prompt tidak dapat diperiksa secara aman/);
 });

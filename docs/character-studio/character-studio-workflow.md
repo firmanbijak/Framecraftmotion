@@ -1,6 +1,6 @@
 # M21 — Character Studio / External Prompt Workflow
 
-Status: implementation candidate, draft-only. Contract revision: M21 v50 / QA v71. This document describes only the V7-2 M21 boundary.
+Status: implementation candidate, draft-only. Contract revision: M21 v51 / QA v72. This document describes only the V7-2 M21 boundary.
 
 ## User flow
 
@@ -51,7 +51,7 @@ V72-91 runs M21 in an isolated realm where Function.prototype.toString is an acc
 
 ### V72-94 / V72-95 native source prototype integrity
 
-M21 captures Object.getPrototypeOf through an own data descriptor before source-reader validation. Each candidate native function must have the captured Function.prototype as its actual function-object prototype before M21 reads the inherited Function.prototype.toString member. The bootstrap then verifies Object.getPrototypeOf itself through the selected native source reader before trusting either Reflect.apply or the checked call/bind fallback. V72-94 proves a poisoned prototype on Function.prototype.toString cannot trigger an inherited toString accessor and instead fails closed. V72-95 proves a poisoned Reflect.apply function prototype is rejected without invoking the inherited accessor and the separately checked native call/bind fallback still builds a prompt.
+M21 captures Object.getPrototypeOf only from an own data descriptor whose function shape has no own constructor prototype. Before reading a candidate's inherited toString member, M21 inspects the candidate's actual prototype for an own data `toString` descriptor whose function prototype points back to that same prototype. This rejects inherited accessor poisoning without excluding genuine native functions from another realm. The bootstrap verifies Object.getPrototypeOf itself through the selected native source reader before trusting either Reflect.apply or the checked call/bind fallback. A non-native bootstrap getPrototypeOf is rejected before invocation and prevents partial API export. V72-94 proves a poisoned prototype on Function.prototype.toString cannot trigger an inherited toString accessor and instead fails closed. V72-95 proves a poisoned Reflect.apply function prototype is rejected without invoking the inherited accessor and the separately checked native call/bind fallback still builds a prompt. V72-79 retains its cross-realm proxy Reflect fixture; V72-80 now asserts early fail-closed rejection for a fake bootstrap getPrototypeOf.
 
 ### V72-92 / V72-93 initial descriptor primitive fail-closed contract
 

@@ -9,7 +9,7 @@
   }
 })(globalThis, function(root) {
   'use strict';
-  // M21 v50: reject prototype-poisoned native source candidates before inherited toString lookup.
+  // M21 v51: inspect prototype toString descriptors before lookup and preserve cross-realm native functions.
   let intrinsicErrorConstructor = null;
   function createM21Error(message) {
     if (typeof intrinsicErrorConstructor !== 'function') throw 'Native Error constructor is unavailable.';
@@ -35,14 +35,18 @@
   let intrinsicApply = null;
   let intrinsicBoundCall = null;
   let intrinsicFunctionSource = null;
-  let intrinsicFunctionPrototype = null;
   let intrinsicBootstrapGetPrototypeOf = null;
   function directFunctionSource(candidate) {
     try {
       if (typeof candidate !== 'function') return null;
       if (ownDescriptor(candidate, 'toString') !== undefined) return null;
-      if (!intrinsicFunctionPrototype || typeof intrinsicBootstrapGetPrototypeOf !== 'function' ||
-          intrinsicBootstrapGetPrototypeOf(candidate) !== intrinsicFunctionPrototype) return null;
+      if (typeof intrinsicBootstrapGetPrototypeOf !== 'function') return null;
+      const candidatePrototype = intrinsicBootstrapGetPrototypeOf(candidate);
+      if (!candidatePrototype) return null;
+      const prototypeToStringDescriptor = ownDescriptor(candidatePrototype, 'toString');
+      if (!descriptorHasValue(prototypeToStringDescriptor) ||
+          typeof prototypeToStringDescriptor.value !== 'function' ||
+          intrinsicBootstrapGetPrototypeOf(prototypeToStringDescriptor.value) !== candidatePrototype) return null;
       return candidate.toString();
     } catch (_) {
       return null;
@@ -58,7 +62,6 @@
   }
   try {
     const functionPrototype = Function.prototype;
-    intrinsicFunctionPrototype = functionPrototype;
     const objectGlobalDescriptor = ownDescriptor(root, 'Object');
     const objectConstructor = objectGlobalDescriptor && descriptorHasValue(objectGlobalDescriptor)
       ? objectGlobalDescriptor.value
@@ -69,7 +72,8 @@
       descriptorHasValue(bootstrapGetPrototypeOfDescriptor)
       ? bootstrapGetPrototypeOfDescriptor.value
       : null;
-    if (directFunctionIdentity(bootstrapGetPrototypeOfMethod, 'getPrototypeOf', 1)) {
+    if (directFunctionIdentity(bootstrapGetPrototypeOfMethod, 'getPrototypeOf', 1) &&
+        ownDescriptor(bootstrapGetPrototypeOfMethod, 'prototype') === undefined) {
       intrinsicBootstrapGetPrototypeOf = bootstrapGetPrototypeOfMethod;
     }
     const toStringDescriptor = ownDescriptor(functionPrototype, 'toString');
@@ -141,7 +145,6 @@
     intrinsicApply = null;
     intrinsicBoundCall = null;
     intrinsicFunctionSource = null;
-    intrinsicFunctionPrototype = null;
     intrinsicBootstrapGetPrototypeOf = null;
   }
 
@@ -165,7 +168,6 @@
     intrinsicFunctionSource = null;
     intrinsicApply = null;
     intrinsicBoundCall = null;
-    intrinsicFunctionPrototype = null;
     intrinsicBootstrapGetPrototypeOf = null;
   }
 
