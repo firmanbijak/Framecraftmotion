@@ -1195,3 +1195,58 @@ test('mount catches a throwing element factory before changing the DOM', () => {
   assert.equal(document.head.children.length, 0);
   assert.equal(document.body.children.length, 0);
 });
+
+ 
+// M23 v19 — host prototype traversal must be cycle-safe and bounded.
+test('mount fails closed on a cyclic host prototype proxy without looping', () => {
+  let descriptorReads = 0;
+  let prototypeReads = 0;
+  let document;
+  document = new Proxy({}, {
+    getOwnPropertyDescriptor() {
+      descriptorReads++;
+      return undefined;
+    },
+    getPrototypeOf() {
+      prototypeReads++;
+      return document;
+    }
+  });
+  const library = load(fakeModel(), undefined, document);
+  assert.ok(library);
+  assert.equal(library.mount(), false);
+  assert.equal(descriptorReads, 2);
+  assert.equal(prototypeReads, 2);
+});
+
+test('mount stops before traversing an excessive host prototype chain', () => {
+  let created = 0;
+  let queryCalls = 0;
+  const navSummary = { children: [], append(...nodes) { this.children.push(...nodes); } };
+  let prototype = {
+    querySelector() {
+      queryCalls++;
+      return navSummary;
+    }
+  };
+  for (let depth = 0; depth < 40; depth++) {
+    prototype = Object.create(prototype);
+  }
+  const document = Object.assign(Object.create(prototype), {
+    readyState: 'complete',
+    head: { children: [], append(...nodes) { this.children.push(...nodes); } },
+    body: { children: [], append(...nodes) { this.children.push(...nodes); } },
+    createElement() {
+      created++;
+      return {};
+    }
+  });
+  const library = load(fakeModel(), undefined, document);
+  assert.ok(library);
+  assert.equal(library.mount(), false);
+  assert.equal(queryCalls, 0);
+  assert.equal(created, 0);
+  assert.equal(navSummary.children.length, 0);
+  assert.equal(document.head.children.length, 0);
+  assert.equal(document.body.children.length, 0);
+});

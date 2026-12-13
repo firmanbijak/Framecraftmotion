@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v70)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v71)."""
 import argparse
 from pathlib import Path
 
@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # v68: M23 uses descriptor-safe DOM ID lookup and fails closed when unavailable.
 # v69: M23 keeps API publication alive when host DOM bootstrap is unsafe.
 # v70: M23 rejects accessor-backed DOM element factories before mounting.
+# v71: M23 bounds DOM prototype lookup and rejects cycles.
 # v63: M23 reads parsed asset metadata only through own enumerable data descriptors.
 # v61: M23 non-modal fallback focuses the close control and supports Escape.
 # v60: M23 fallback dialog close works without HTMLDialogElement.close and restores opener focus.
@@ -134,7 +135,7 @@ ORDER = (
     # SS1 foundation: append declarations in dependency order before closing script.
     ("js/project-model.js", 9209),
     ("js/storage.js", 12095),
-    ("js/character-library.js", 29402),
+    ("js/character-library.js", 29686),
     ("src/index.html", 130),
 )
 

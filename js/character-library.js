@@ -1,4 +1,4 @@
-// M23 v18: reject accessor-backed DOM element factories before mounting.
+// M23 v19: bound host prototype lookup and reject cyclic DOM proxies.
 (function (root, factory) {
   let model = null;
   try {
@@ -27,6 +27,7 @@
 
   const MAX_RECORDS = 128;
   const MAX_CATALOG_BYTES = 1048576;
+  const MAX_DOM_PROTOTYPE_DEPTH = 32;
   const SOURCE_CLASSES = Object.freeze(['official', 'personal', 'owned_marketplace']);
   const SOURCE_LABELS = Object.freeze({
     official: 'Official',
@@ -458,7 +459,12 @@
 
   function safeDataMethod(target, name) {
     let current = target;
-    while (current !== null) {
+    const visited = new WeakSet();
+    for (let depth = 0; current !== null && depth < MAX_DOM_PROTOTYPE_DEPTH; depth++) {
+      if ((typeof current !== 'object' && typeof current !== 'function') || visited.has(current)) {
+        return null;
+      }
+      visited.add(current);
       const descriptor = Object.getOwnPropertyDescriptor(current, name);
       if (descriptor) {
         return Object.hasOwn(descriptor, 'value') && typeof descriptor.value === 'function'
@@ -689,7 +695,7 @@
   }
 
   const api = Object.freeze({
-    version: 18,
+    version: 19,
     status: 'READ_ONLY_FAIL_CLOSED',
     sourceClasses: SOURCE_CLASSES,
     catalog,
