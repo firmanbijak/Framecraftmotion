@@ -1254,7 +1254,7 @@ test('mount stops before traversing an excessive host prototype chain', () => {
 });
 
 
-function makeDialogAccessorFixture(accessorName) {
+function makeDialogAccessorFixture(accessorName, descriptorTrap = false) {
   let getterCalls = 0;
   class FakeNode {
     constructor(tag) {
@@ -1287,6 +1287,17 @@ function makeDialogAccessorFixture(accessorName) {
     createElement(tag) {
       const node = new FakeNode(tag);
       if (tag === 'dialog') {
+        if (descriptorTrap) {
+          return new Proxy(node, {
+            getOwnPropertyDescriptor(target, property) {
+              if (property === accessorName) {
+                getterCalls++;
+                throw new Error('host dialog descriptor trap must not escape');
+              }
+              return Reflect.getOwnPropertyDescriptor(target, property);
+            }
+          });
+        }
         Object.defineProperty(node, accessorName, {
           configurable: true,
           get() {
@@ -1338,6 +1349,28 @@ test('dialog close accessor is not invoked and fallback restores opener focus', 
   assert.equal(fixture.dialog.opened, true);
   fixture.closeButton.listeners.click();
   assert.equal(fixture.getterCalls(), 0);
+  assert.equal(fixture.dialog.attributes.open, undefined);
+  assert.equal(fixture.opener.focused, true);
+});
+
+ 
+// M23 v21 — throwing host Proxy descriptor traps make dialog methods unavailable without escaping UI handlers.
+test('dialog showModal descriptor trap is contained and accessible fallback opens', () => {
+  const fixture = makeDialogAccessorFixture('showModal', true);
+  assert.ok(fixture.library);
+  assert.doesNotThrow(() => fixture.opener.listeners.click());
+  assert.equal(fixture.getterCalls(), 1);
+  assert.equal(fixture.dialog.attributes.open, '');
+  assert.equal(fixture.closeButton.focused, true);
+});
+
+test('dialog close descriptor trap is contained and fallback restores opener focus', () => {
+  const fixture = makeDialogAccessorFixture('close', true);
+  assert.ok(fixture.library);
+  fixture.opener.listeners.click();
+  assert.equal(fixture.dialog.opened, true);
+  assert.doesNotThrow(() => fixture.closeButton.listeners.click());
+  assert.equal(fixture.getterCalls(), 1);
   assert.equal(fixture.dialog.attributes.open, undefined);
   assert.equal(fixture.opener.focused, true);
 });

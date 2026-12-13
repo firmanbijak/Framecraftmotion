@@ -1,4 +1,4 @@
-// M23 v20: resolve dialog methods through descriptor-safe host lookup.
+// M23 v21: contain hostile Proxy traps during descriptor-safe host method lookup.
 (function (root, factory) {
   let model = null;
   try {
@@ -458,20 +458,25 @@
   }
 
   function safeDataMethod(target, name) {
-    let current = target;
-    const visited = new WeakSet();
-    for (let depth = 0; current !== null && depth < MAX_DOM_PROTOTYPE_DEPTH; depth++) {
-      if ((typeof current !== 'object' && typeof current !== 'function') || visited.has(current)) {
-        return null;
+    try {
+      let current = target;
+      const visited = new WeakSet();
+      for (let depth = 0; current !== null && depth < MAX_DOM_PROTOTYPE_DEPTH; depth++) {
+        if ((typeof current !== 'object' && typeof current !== 'function') || visited.has(current)) {
+          return null;
+        }
+        visited.add(current);
+        const descriptor = Object.getOwnPropertyDescriptor(current, name);
+        if (descriptor) {
+          return Object.hasOwn(descriptor, 'value') && typeof descriptor.value === 'function'
+            ? descriptor.value
+            : null;
+        }
+        current = Object.getPrototypeOf(current);
       }
-      visited.add(current);
-      const descriptor = Object.getOwnPropertyDescriptor(current, name);
-      if (descriptor) {
-        return Object.hasOwn(descriptor, 'value') && typeof descriptor.value === 'function'
-          ? descriptor.value
-          : null;
-      }
-      current = Object.getPrototypeOf(current);
+    } catch (_) {
+      // Throwing Proxy descriptor/prototype traps and revoked proxies are unavailable host methods.
+      return null;
     }
     return null;
   }
@@ -726,7 +731,7 @@
   }
 
   const api = Object.freeze({
-    version: 20,
+    version: 21,
     status: 'READ_ONLY_FAIL_CLOSED',
     sourceClasses: SOURCE_CLASSES,
     catalog,
