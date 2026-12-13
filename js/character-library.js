@@ -386,7 +386,15 @@
     );
     const close = element(doc, 'button', 'small', 'Tutup');
     close.type = 'button';
-    close.addEventListener('click', () => dialog.close());
+    function closeDialog() {
+      if (typeof dialog.close === 'function') {
+        dialog.close();
+        return;
+      }
+      dialog.removeAttribute('open');
+      opener.focus();
+    }
+    close.addEventListener('click', closeDialog);
     head.append(titleWrap, close);
 
     const tabs = element(doc, 'div', 'fc-library-tabs');
@@ -498,7 +506,7 @@
   }
 
   const api = Object.freeze({
-    version: 7,
+    version: 8,
     status: 'READ_ONLY_FAIL_CLOSED',
     sourceClasses: SOURCE_CLASSES,
     catalog,
