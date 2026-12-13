@@ -1475,3 +1475,56 @@ test('M24 dispatch uses the captured native Reflect.apply after the global slot 
     reflectObject.apply = originalApply;
   }
 });
+
+
+test('M24 uses captured reflection and validation intrinsics after host replacement', () => {
+  const { api, context } = load();
+  const objectConstructor = vm.runInContext('Object', context);
+  const arrayConstructor = vm.runInContext('Array', context);
+  const numberConstructor = vm.runInContext('Number', context);
+  const jsonObject = vm.runInContext('JSON', context);
+  const functionPrototype = vm.runInContext('Function.prototype', context);
+  const targets = [
+    [objectConstructor, 'getOwnPropertyDescriptor'],
+    [objectConstructor, 'hasOwn'],
+    [objectConstructor, 'getPrototypeOf'],
+    [objectConstructor, 'getOwnPropertyNames'],
+    [objectConstructor, 'getOwnPropertySymbols'],
+    [objectConstructor, 'defineProperty'],
+    [objectConstructor, 'create'],
+    [objectConstructor, 'freeze'],
+    [arrayConstructor, 'isArray'],
+    [numberConstructor, 'isFinite'],
+    [numberConstructor, 'isInteger'],
+    [numberConstructor, 'isSafeInteger'],
+    [jsonObject, 'stringify'],
+    [functionPrototype, 'toString']
+  ];
+  const originals = targets.map(([target, key]) => target[key]);
+  let replacementCalls = 0;
+  for (const [target, key] of targets) {
+    target[key] = function () {
+      replacementCalls++;
+      throw new Error('mutable intrinsic must not intercept M24');
+    };
+  }
+
+  try {
+    const result = api.assess(
+      JSON.stringify(reference()),
+      'livingtoon-classic@2',
+      'HTML5 Canvas 2D'
+    );
+    assert.equal(result.status, 'unknown');
+    assert.equal(result.identity.id, 'char_official_1');
+
+    const consent = { action: 'm24.test', approved: true };
+    const adaptation = api.requestAdaptation('m24.test', consent);
+    assert.equal(adaptation.code, 'M24_ADAPTATION_UNAVAILABLE');
+    assert.equal(replacementCalls, 0);
+  } finally {
+    targets.forEach(([target, key], index) => {
+      target[key] = originals[index];
+    });
+  }
+});

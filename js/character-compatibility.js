@@ -82,6 +82,125 @@
     ? reflectOwnKeysDescriptor.value
     : null;
 
+  // Pin the reflection and validation intrinsics used on untrusted records.
+  // Host replacement after M24 initialization must not rewrite own-data checks,
+  // prototype checks, type guards, canonical serialization, or snapshot freezing.
+  function readOwnDataValue(owner, key) {
+    try {
+      const descriptor = Object.getOwnPropertyDescriptor(owner, key);
+      return descriptor && Object.hasOwn(descriptor, 'value') ? descriptor.value : undefined;
+    } catch (_) {
+      return undefined;
+    }
+  }
+
+  function captureOwnDataFunction(owner, key) {
+    const value = readOwnDataValue(owner, key);
+    return typeof value === 'function' ? value : null;
+  }
+
+  const objectPrototypeDescriptor = objectConstructor &&
+    Object.getOwnPropertyDescriptor(objectConstructor, 'prototype');
+  const objectPrototype = objectPrototypeDescriptor &&
+    Object.hasOwn(objectPrototypeDescriptor, 'value')
+    ? objectPrototypeDescriptor.value
+    : null;
+  const arrayConstructor = readOwnDataValue(root, 'Array');
+  const numberConstructor = readOwnDataValue(root, 'Number');
+  const jsonObject = readOwnDataValue(root, 'JSON');
+  const functionConstructor = readOwnDataValue(root, 'Function');
+  const functionPrototypeDescriptor = functionConstructor &&
+    Object.getOwnPropertyDescriptor(functionConstructor, 'prototype');
+  const functionPrototype = functionPrototypeDescriptor &&
+    Object.hasOwn(functionPrototypeDescriptor, 'value')
+    ? functionPrototypeDescriptor.value
+    : null;
+
+  const capturedGetOwnPropertyDescriptor = captureOwnDataFunction(objectConstructor, 'getOwnPropertyDescriptor');
+  const capturedHasOwn = captureOwnDataFunction(objectConstructor, 'hasOwn');
+  const capturedGetPrototypeOf = captureOwnDataFunction(objectConstructor, 'getPrototypeOf');
+  const capturedGetOwnPropertyNames = captureOwnDataFunction(objectConstructor, 'getOwnPropertyNames');
+  const capturedGetOwnPropertySymbols = captureOwnDataFunction(objectConstructor, 'getOwnPropertySymbols');
+  const capturedDefineProperty = captureOwnDataFunction(objectConstructor, 'defineProperty');
+  const capturedCreate = captureOwnDataFunction(objectConstructor, 'create');
+  const capturedFreeze = captureOwnDataFunction(objectConstructor, 'freeze');
+  const capturedArrayIsArray = captureOwnDataFunction(arrayConstructor, 'isArray');
+  const capturedNumberIsFinite = captureOwnDataFunction(numberConstructor, 'isFinite');
+  const capturedNumberIsInteger = captureOwnDataFunction(numberConstructor, 'isInteger');
+  const capturedNumberIsSafeInteger = captureOwnDataFunction(numberConstructor, 'isSafeInteger');
+  const capturedJSONStringify = captureOwnDataFunction(jsonObject, 'stringify');
+  const capturedFunctionToString = captureOwnDataFunction(functionPrototype, 'toString');
+
+  function getOwnPropertyDescriptor(value, key) {
+    if (!capturedGetOwnPropertyDescriptor) throw new Error('Native Object.getOwnPropertyDescriptor is unavailable.');
+    return capturedGetOwnPropertyDescriptor(value, key);
+  }
+
+  function hasOwn(value, key) {
+    if (!capturedHasOwn) throw new Error('Native Object.hasOwn is unavailable.');
+    return capturedHasOwn(value, key);
+  }
+
+  function getPrototypeOf(value) {
+    if (!capturedGetPrototypeOf) throw new Error('Native Object.getPrototypeOf is unavailable.');
+    return capturedGetPrototypeOf(value);
+  }
+
+  function getOwnPropertyNames(value) {
+    if (!capturedGetOwnPropertyNames) throw new Error('Native Object.getOwnPropertyNames is unavailable.');
+    return capturedGetOwnPropertyNames(value);
+  }
+
+  function getOwnPropertySymbols(value) {
+    if (!capturedGetOwnPropertySymbols) throw new Error('Native Object.getOwnPropertySymbols is unavailable.');
+    return capturedGetOwnPropertySymbols(value);
+  }
+
+  function defineProperty(value, key, descriptor) {
+    if (!capturedDefineProperty) throw new Error('Native Object.defineProperty is unavailable.');
+    return capturedDefineProperty(value, key, descriptor);
+  }
+
+  function createObject(prototype) {
+    if (!capturedCreate) throw new Error('Native Object.create is unavailable.');
+    return capturedCreate(prototype);
+  }
+
+  function freezeObject(value) {
+    if (!capturedFreeze) throw new Error('Native Object.freeze is unavailable.');
+    return capturedFreeze(value);
+  }
+
+  function isArray(value) {
+    if (!capturedArrayIsArray) throw new Error('Native Array.isArray is unavailable.');
+    return capturedArrayIsArray(value);
+  }
+
+  function isFiniteNumber(value) {
+    if (!capturedNumberIsFinite) throw new Error('Native Number.isFinite is unavailable.');
+    return capturedNumberIsFinite(value);
+  }
+
+  function isInteger(value) {
+    if (!capturedNumberIsInteger) throw new Error('Native Number.isInteger is unavailable.');
+    return capturedNumberIsInteger(value);
+  }
+
+  function isSafeInteger(value) {
+    if (!capturedNumberIsSafeInteger) throw new Error('Native Number.isSafeInteger is unavailable.');
+    return capturedNumberIsSafeInteger(value);
+  }
+
+  function stringifyJSON(value) {
+    if (!capturedJSONStringify) throw new Error('Native JSON.stringify is unavailable.');
+    return capturedJSONStringify(value);
+  }
+
+  function functionToString(value) {
+    if (!capturedFunctionToString) throw new Error('Native Function.prototype.toString is unavailable.');
+    return applyCaptured(capturedFunctionToString, value, []);
+  }
+
   function applyCaptured(target, receiver, args) {
     if (!capturedReflectApply) throw new Error('Native Reflect.apply is unavailable.');
     return capturedReflectApply(target, receiver, args);
@@ -105,7 +224,7 @@
     if (!value || typeof value !== 'object' || seen.has(value)) return value;
     seen.add(value);
     for (const key of objectKeys(value)) freeze(value[key], seen);
-    return Object.freeze(value);
+    return freezeObject(value);
   }
 
   function blocked(code, reason) {
@@ -116,9 +235,9 @@
     if (!value || typeof value !== 'object') return undefined;
     try {
       // Array.isArray can throw for a revoked Proxy; keep it inside this fail-closed boundary.
-      if (Array.isArray(value)) return undefined;
-      const descriptor = Object.getOwnPropertyDescriptor(value, key);
-      if (!descriptor || descriptor.enumerable !== true || !Object.hasOwn(descriptor, 'value')) {
+      if (isArray(value)) return undefined;
+      const descriptor = getOwnPropertyDescriptor(value, key);
+      if (!descriptor || descriptor.enumerable !== true || !hasOwn(descriptor, 'value')) {
         return undefined;
       }
       return descriptor.value;
@@ -170,7 +289,7 @@
   function snapshotCanonicalRecord(value, label) {
     const snapshot = snapshotJSONValue(value, { nodes: 0, stringBytes: 0 });
     if (!snapshot.ok || !snapshot.value || typeof snapshot.value !== 'object' ||
-        Array.isArray(snapshot.value)) {
+        isArray(snapshot.value)) {
       throw new Error('M20 ' + label + ' returned an uninspectable canonical record.');
     }
     return snapshot.value;
@@ -182,20 +301,20 @@
         snapshot.format !== 'framecraft.character-ref' ||
         snapshot.schemaVersion !== 1 ||
         typeof snapshot.id !== 'string' || !snapshot.id ||
-        !Number.isSafeInteger(snapshot.assetVersion) || snapshot.assetVersion < 1 ||
+        !isSafeInteger(snapshot.assetVersion) || snapshot.assetVersion < 1 ||
         !['official', 'personal', 'owned_marketplace'].includes(snapshot.sourceClass) ||
         typeof snapshot.owner !== 'string' || !snapshot.owner ||
         typeof snapshot.namespace !== 'string' || !snapshot.namespace ||
-        !snapshot.rig || typeof snapshot.rig !== 'object' || Array.isArray(snapshot.rig) ||
-        !Array.isArray(snapshot.dependencies)) {
+        !snapshot.rig || typeof snapshot.rig !== 'object' || isArray(snapshot.rig) ||
+        !isArray(snapshot.dependencies)) {
       throw new Error('M20 ' + label + ' returned an incomplete or non-canonical character-reference envelope.');
     }
     try {
       const canonical = snapshotCanonicalRecord(
-        normalizeReference(JSON.stringify(snapshot)),
+        normalizeReference(stringifyJSON(snapshot)),
         label
       );
-      if (JSON.stringify(canonical) !== JSON.stringify(snapshot)) {
+      if (stringifyJSON(canonical) !== stringifyJSON(snapshot)) {
         throw new Error('M20 ' + label + ' did not round-trip canonically.');
       }
     } catch (_) {
@@ -206,13 +325,13 @@
 
   function readM17StyleProfiles() {
     try {
-      const own = Object.getOwnPropertyDescriptor(root, 'STYLE_PROFILES');
-      if (own) return Object.hasOwn(own, 'value') ? own.value : undefined;
-      let prototype = Object.getPrototypeOf(root);
+      const own = getOwnPropertyDescriptor(root, 'STYLE_PROFILES');
+      if (own) return hasOwn(own, 'value') ? own.value : undefined;
+      let prototype = getPrototypeOf(root);
       let depth = 0;
       while (prototype && depth++ < 32) {
-        if (Object.getOwnPropertyDescriptor(prototype, 'STYLE_PROFILES')) return undefined;
-        prototype = Object.getPrototypeOf(prototype);
+        if (getOwnPropertyDescriptor(prototype, 'STYLE_PROFILES')) return undefined;
+        prototype = getPrototypeOf(prototype);
       }
       if (prototype) return undefined;
     } catch (_) {
@@ -231,9 +350,9 @@
   function hasM17StyleProfile(styleId) {
     try {
       const profiles = readM17StyleProfiles();
-      if (!profiles || typeof profiles !== 'object' || Array.isArray(profiles)) return false;
+      if (!profiles || typeof profiles !== 'object' || isArray(profiles)) return false;
       const profile = ownEnumerableDataValue(profiles, styleId);
-      return !!profile && typeof profile === 'object' && !Array.isArray(profile);
+      return !!profile && typeof profile === 'object' && !isArray(profile);
     } catch (_) {
       return false;
     }
@@ -254,7 +373,7 @@
         applyCaptured(normalize, model, [snapshot.id]),
         label
       );
-      if (JSON.stringify(canonical) !== JSON.stringify(snapshot)) {
+      if (stringifyJSON(canonical) !== stringifyJSON(snapshot)) {
         throw new Error('M20 StyleRef did not round-trip canonically.');
       }
     } catch (_) {
@@ -392,11 +511,11 @@
   function canonicalProjectEntriesAreValid(contract) {
     const pinnedVersions = new Map();
     for (const reference of contract.characterRefs) {
-      if (!reference || typeof reference !== 'object' || Array.isArray(reference) ||
+      if (!reference || typeof reference !== 'object' || isArray(reference) ||
           objectKeys(reference).length !== 9 ||
           reference.format !== 'framecraft.character-ref' || reference.schemaVersion !== 1 ||
           typeof reference.id !== 'string' || !reference.id ||
-          !Number.isSafeInteger(reference.assetVersion) || reference.assetVersion < 1 ||
+          !isSafeInteger(reference.assetVersion) || reference.assetVersion < 1 ||
           pinnedVersions.has(reference.id)) {
         return false;
       }
@@ -410,13 +529,13 @@
 
     const pairKeys = new Set();
     for (const pair of contract.characterStylePairs) {
-      if (!pair || typeof pair !== 'object' || Array.isArray(pair) ||
+      if (!pair || typeof pair !== 'object' || isArray(pair) ||
           objectKeys(pair).length !== 5 ||
           pair.format !== 'framecraft.character-style-pair' || pair.schemaVersion !== 1 ||
           typeof pair.characterId !== 'string' || !pair.characterId ||
-          !Number.isSafeInteger(pair.assetVersion) || pair.assetVersion < 1 ||
+          !isSafeInteger(pair.assetVersion) || pair.assetVersion < 1 ||
           pinnedVersions.get(pair.characterId) !== pair.assetVersion ||
-          !pair.styleRef || typeof pair.styleRef !== 'object' || Array.isArray(pair.styleRef) ||
+          !pair.styleRef || typeof pair.styleRef !== 'object' || isArray(pair.styleRef) ||
           objectKeys(pair.styleRef).length !== 3 ||
           pair.styleRef.format !== 'framecraft.style-ref' || pair.styleRef.schemaVersion !== 1 ||
           typeof pair.styleRef.id !== 'string' || !pair.styleRef.id) {
@@ -424,11 +543,11 @@
       }
       try {
         const canonicalStyle = canonicalStyleSnapshot(pair.styleRef, 'project StyleRef');
-        if (JSON.stringify(canonicalStyle) !== JSON.stringify(pair.styleRef)) return false;
+        if (stringifyJSON(canonicalStyle) !== stringifyJSON(pair.styleRef)) return false;
       } catch (_) {
         return false;
       }
-      const key = JSON.stringify([pair.characterId, pair.assetVersion, pair.styleRef.id]);
+      const key = stringifyJSON([pair.characterId, pair.assetVersion, pair.styleRef.id]);
       if (pairKeys.has(key)) return false;
       pairKeys.add(key);
     }
@@ -475,10 +594,10 @@
       contract = snapshotCanonicalRecord(contract, 'project character contract');
       const contractKeys = objectKeys(contract);
       if (contractKeys.length !== 2 ||
-          !Object.hasOwn(contract, 'characterRefs') ||
-          !Object.hasOwn(contract, 'characterStylePairs') ||
-          !Array.isArray(contract.characterRefs) ||
-          !Array.isArray(contract.characterStylePairs)) {
+          !hasOwn(contract, 'characterRefs') ||
+          !hasOwn(contract, 'characterStylePairs') ||
+          !isArray(contract.characterRefs) ||
+          !isArray(contract.characterStylePairs)) {
         throw new Error('M20 project-character contract arrays are unavailable.');
       }
       if (!canonicalProjectEntriesAreValid(contract)) {
@@ -508,9 +627,9 @@
         ...pinnedStyleIds,
         ...(activeStyleId ? [activeStyleId] : [])
       ])];
-      const primary = assess(JSON.stringify(reference), styleId, engineId);
+      const primary = assess(stringifyJSON(reference), styleId, engineId);
       const styleAssessments = stylesToAssess.map(id => {
-        const result = assess(JSON.stringify(reference), id, engineId);
+        const result = assess(stringifyJSON(reference), id, engineId);
         return {
           ...result,
           pinned: pinnedStyleIds.includes(id),
@@ -535,9 +654,9 @@
       return { present: false, valid: true, value: undefined };
     }
     try {
-      const descriptor = Object.getOwnPropertyDescriptor(record, key);
+      const descriptor = getOwnPropertyDescriptor(record, key);
       if (!descriptor) return { present: false, valid: true, value: undefined };
-      if (!Object.hasOwn(descriptor, 'value')) {
+      if (!hasOwn(descriptor, 'value')) {
         return { present: true, valid: false, value: undefined };
       }
       return { present: true, valid: true, value: descriptor.value };
@@ -568,15 +687,15 @@
       return { ok: true, value };
     }
     if (typeof value === 'number') {
-      return Number.isFinite(value) ? { ok: true, value } : { ok: false };
+      return isFiniteNumber(value) ? { ok: true, value } : { ok: false };
     }
     if (!value || typeof value !== 'object') return { ok: false };
 
     try {
-      if (Array.isArray(value)) {
-        const lengthDescriptor = Object.getOwnPropertyDescriptor(value, 'length');
-        if (!lengthDescriptor || !Object.hasOwn(lengthDescriptor, 'value') ||
-            !Number.isInteger(lengthDescriptor.value) || lengthDescriptor.value < 0 ||
+      if (isArray(value)) {
+        const lengthDescriptor = getOwnPropertyDescriptor(value, 'length');
+        if (!lengthDescriptor || !hasOwn(lengthDescriptor, 'value') ||
+            !isInteger(lengthDescriptor.value) || lengthDescriptor.value < 0 ||
             lengthDescriptor.value > 128) return { ok: false };
         const length = lengthDescriptor.value;
         const keys = reflectOwnKeys(value);
@@ -585,9 +704,9 @@
         }
         const copy = [];
         for (let index = 0; index < length; index++) {
-          const descriptor = Object.getOwnPropertyDescriptor(value, String(index));
+          const descriptor = getOwnPropertyDescriptor(value, String(index));
           if (!descriptor || descriptor.enumerable !== true ||
-              !Object.hasOwn(descriptor, 'value')) return { ok: false };
+              !hasOwn(descriptor, 'value')) return { ok: false };
           const nested = snapshotJSONValue(descriptor.value, state, depth + 1);
           if (!nested.ok) return nested;
           copy.push(nested.value);
@@ -595,18 +714,18 @@
         return { ok: true, value: copy };
       }
 
-      const prototype = Object.getPrototypeOf(value);
-      let plain = prototype === Object.prototype || prototype === null;
+      const prototype = getPrototypeOf(value);
+      let plain = prototype === objectPrototype || prototype === null;
       if (!plain && prototype && typeof prototype === 'object') {
-        const parent = Object.getPrototypeOf(prototype);
-        const actualNames = Object.getOwnPropertyNames(prototype).sort();
-        const expectedNames = Object.getOwnPropertyNames(Object.prototype).sort();
-        const constructor = Object.getOwnPropertyDescriptor(prototype, 'constructor');
+        const parent = getPrototypeOf(prototype);
+        const actualNames = getOwnPropertyNames(prototype).sort();
+        const expectedNames = getOwnPropertyNames(objectPrototype).sort();
+        const constructor = getOwnPropertyDescriptor(prototype, 'constructor');
         plain = parent === null &&
-          Object.getOwnPropertySymbols(prototype).length === 0 &&
+          getOwnPropertySymbols(prototype).length === 0 &&
           actualNames.length === expectedNames.length &&
           actualNames.every((name, index) => name === expectedNames[index]) &&
-          constructor && !constructor.enumerable && Object.hasOwn(constructor, 'value') &&
+          constructor && !constructor.enumerable && hasOwn(constructor, 'value') &&
           isNativeObjectConstructor(constructor.value, prototype);
       }
       if (!plain) return { ok: false };
@@ -615,7 +734,7 @@
       if (keys.length > 128 || keys.some(key => typeof key !== 'string')) {
         return { ok: false };
       }
-      const copy = Object.create(null);
+      const copy = createObject(null);
       for (const key of keys) {
         if (key === '__proto__' || key === 'prototype' || key === 'constructor') {
           return { ok: false };
@@ -623,9 +742,9 @@
         const keyBytes = boundedUtf8Bytes(key, 16384);
         if (keyBytes < 0 || state.stringBytes + keyBytes > 131072) return { ok: false };
         state.stringBytes += keyBytes;
-        const descriptor = Object.getOwnPropertyDescriptor(value, key);
+        const descriptor = getOwnPropertyDescriptor(value, key);
         if (!descriptor || descriptor.enumerable !== true ||
-            !Object.hasOwn(descriptor, 'value')) return { ok: false };
+            !hasOwn(descriptor, 'value')) return { ok: false };
         const nested = snapshotJSONValue(descriptor.value, state, depth + 1);
         if (!nested.ok) return nested;
         copy[key] = nested.value;
@@ -663,17 +782,17 @@
 
   function readGlobalBinding(key) {
     try {
-      const own = Object.getOwnPropertyDescriptor(root, key);
-      if (own && !Object.hasOwn(own, 'value')) {
+      const own = getOwnPropertyDescriptor(root, key);
+      if (own && !hasOwn(own, 'value')) {
         return { valid: false, value: undefined };
       }
-      let prototype = Object.getPrototypeOf(root);
+      let prototype = getPrototypeOf(root);
       let depth = 0;
       while (prototype && depth++ < 32) {
-        if (Object.getOwnPropertyDescriptor(prototype, key)) {
+        if (getOwnPropertyDescriptor(prototype, key)) {
           return { valid: false, value: undefined };
         }
-        prototype = Object.getPrototypeOf(prototype);
+        prototype = getPrototypeOf(prototype);
       }
       if (prototype) return { valid: false, value: undefined };
     } catch (_) {
@@ -701,7 +820,7 @@
     try {
       const projectBinding = readGlobalBinding('project');
       const currentProject = projectBinding.valid ? projectBinding.value : undefined;
-      if (!currentProject || typeof currentProject !== 'object' || Array.isArray(currentProject)) {
+      if (!currentProject || typeof currentProject !== 'object' || isArray(currentProject)) {
         return unavailableProjectAssessment(
           'M02 current project state is unavailable or not safely inspectable; no compatibility conclusion is possible.'
         );
@@ -716,7 +835,7 @@
         );
       }
 
-      const contract = Object.create(null);
+      const contract = createObject(null);
       if (refs.present) contract.characterRefs = refs.value;
       if (pairs.present) contract.characterStylePairs = pairs.value;
 
@@ -728,10 +847,10 @@
 
       const scenes = ownData(currentProject, 'scenes');
       let engineId = null;
-      if (scenes.valid && Array.isArray(scenes.value)) {
+      if (scenes.valid && isArray(scenes.value)) {
         const selectedBinding = readGlobalBinding('selected');
         const index = selectedBinding.valid &&
-          Number.isSafeInteger(selectedBinding.value) && selectedBinding.value >= 0
+          isSafeInteger(selectedBinding.value) && selectedBinding.value >= 0
           ? selectedBinding.value
           : -1;
         if (index >= 0) {
@@ -748,7 +867,7 @@
           'M02 project character fields contain accessors, unsupported values, or exceed the bounded M20 inspection limits; no compatibility conclusion is possible.'
         );
       }
-      const projectJSON = JSON.stringify(snapshot.value);
+      const projectJSON = stringifyJSON(snapshot.value);
       if (typeof projectJSON !== 'string' || projectJSON.length > 262144 ||
           boundedUtf8Bytes(projectJSON, 262144) < 0) {
         return unavailableProjectAssessment(
@@ -799,7 +918,7 @@
           const character = identity
             ? identity.id + '@' + identity.assetVersion
             : 'M20 reference rejected';
-          const entries = Array.isArray(item.styleAssessments) ? item.styleAssessments : [];
+          const entries = isArray(item.styleAssessments) ? item.styleAssessments : [];
           const styles = entries.slice(0, 3).map(style =>
             style.style + (style.pinned ? ' [pinned]' : '') +
             (style.active ? ' [active]' : '')
@@ -810,7 +929,7 @@
         });
         const styleMore = count > 3 ? '; +' + (count - 3) + ' more characters' : '';
         const reasons = [...new Set(assessment.items.flatMap(item =>
-          Array.isArray(item.reasons) ? item.reasons : []
+          isArray(item.reasons) ? item.reasons : []
         ))].slice(0, 2);
         panelDetail.textContent = panelDetailText([
           'Pinned: ' + pins + more + '.',
@@ -834,13 +953,13 @@
 
   function projectHookBindingIsSafe(name) {
     try {
-      const own = Object.getOwnPropertyDescriptor(root, name);
-      if (own && !Object.hasOwn(own, 'value')) return false;
-      let prototype = Object.getPrototypeOf(root);
+      const own = getOwnPropertyDescriptor(root, name);
+      if (own && !hasOwn(own, 'value')) return false;
+      let prototype = getPrototypeOf(root);
       let depth = 0;
       while (prototype && depth++ < 32) {
-        if (Object.getOwnPropertyDescriptor(prototype, name)) return false;
-        prototype = Object.getPrototypeOf(prototype);
+        if (getOwnPropertyDescriptor(prototype, name)) return false;
+        prototype = getPrototypeOf(prototype);
       }
       return !prototype;
     } catch (_) {
@@ -886,8 +1005,8 @@
       // A configurable own data property can still be safely replaced without
       // invoking an accessor; never fall back to an unguarded assignment.
       try {
-        const descriptor = Object.getOwnPropertyDescriptor(root, name);
-        return !!(descriptor && Object.hasOwn(descriptor, 'value') &&
+        const descriptor = getOwnPropertyDescriptor(root, name);
+        return !!(descriptor && hasOwn(descriptor, 'value') &&
           descriptor.configurable && publishOwnGlobalData(name, value));
       } catch (_) {
         return false;
@@ -935,12 +1054,12 @@
   function isNativeObjectConstructor(value, prototype) {
     if (typeof value !== 'function') return false;
     try {
-      const source = applyCaptured(Function.prototype.toString, value, []);
-      const name = Object.getOwnPropertyDescriptor(value, 'name');
-      const constructorPrototype = Object.getOwnPropertyDescriptor(value, 'prototype');
+      const source = applyCaptured(functionToString, value, []);
+      const name = getOwnPropertyDescriptor(value, 'name');
+      const constructorPrototype = getOwnPropertyDescriptor(value, 'prototype');
       return /^function Object\b[^{}]*\{\s*\[native code\]\s*\}$/.test(source) &&
-        name && Object.hasOwn(name, 'value') && name.value === 'Object' &&
-        constructorPrototype && Object.hasOwn(constructorPrototype, 'value') &&
+        name && hasOwn(name, 'value') && name.value === 'Object' &&
+        constructorPrototype && hasOwn(constructorPrototype, 'value') &&
         constructorPrototype.value === prototype &&
         constructorPrototype.writable === false &&
         constructorPrototype.enumerable === false &&
@@ -953,28 +1072,28 @@
   function hasSpecificConsent(actionId, consent) {
     if (!consent || typeof consent !== 'object') return false;
     try {
-      if (Array.isArray(consent)) return false;
-      const prototype = Object.getPrototypeOf(consent);
-      let plainPrototype = prototype === Object.prototype || prototype === null;
+      if (isArray(consent)) return false;
+      const prototype = getPrototypeOf(consent);
+      let plainPrototype = prototype === objectPrototype || prototype === null;
       if (!plainPrototype && prototype && typeof prototype === 'object') {
-        const parent = Object.getPrototypeOf(prototype);
-        const actualNames = Object.getOwnPropertyNames(prototype).sort();
-        const expectedNames = Object.getOwnPropertyNames(Object.prototype).sort();
-        const constructor = Object.getOwnPropertyDescriptor(prototype, 'constructor');
+        const parent = getPrototypeOf(prototype);
+        const actualNames = getOwnPropertyNames(prototype).sort();
+        const expectedNames = getOwnPropertyNames(objectPrototype).sort();
+        const constructor = getOwnPropertyDescriptor(prototype, 'constructor');
         plainPrototype = parent === null &&
-          Object.getOwnPropertySymbols(prototype).length === 0 &&
+          getOwnPropertySymbols(prototype).length === 0 &&
           actualNames.length === expectedNames.length &&
           actualNames.every((name, index) => name === expectedNames[index]) &&
-          constructor && !constructor.enumerable && Object.hasOwn(constructor, 'value') &&
+          constructor && !constructor.enumerable && hasOwn(constructor, 'value') &&
           isNativeObjectConstructor(constructor.value, prototype);
       }
       if (!plainPrototype) return false;
       const keys = reflectOwnKeys(consent);
       if (keys.length !== 2 || keys.some(key => typeof key !== 'string')) return false;
-      const action = Object.getOwnPropertyDescriptor(consent, 'action');
-      const approved = Object.getOwnPropertyDescriptor(consent, 'approved');
-      return action && action.enumerable && Object.hasOwn(action, 'value') && action.value === actionId &&
-        approved && approved.enumerable && Object.hasOwn(approved, 'value') && approved.value === true;
+      const action = getOwnPropertyDescriptor(consent, 'action');
+      const approved = getOwnPropertyDescriptor(consent, 'approved');
+      return action && action.enumerable && hasOwn(action, 'value') && action.value === actionId &&
+        approved && approved.enumerable && hasOwn(approved, 'value') && approved.value === true;
     } catch (_) {
       return false;
     }
@@ -1000,7 +1119,7 @@
 
   function getState() {
     return freeze({
-      version: 28,
+      version: 29,
       status: 'READ_ONLY_FAIL_CLOSED',
       compatibility: 'unknown',
       selection: selectionAvailability(),
@@ -1041,8 +1160,8 @@
     return true;
   }
 
-  const api = Object.freeze({
-    version: 28,
+  const api = freezeObject({
+    version: 29,
     status: 'READ_ONLY_FAIL_CLOSED',
     assess,
     assessProject,
