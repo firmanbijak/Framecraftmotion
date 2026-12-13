@@ -1505,3 +1505,35 @@ test('rejects oversized canonical M20 export output before JSON parsing', () => 
   assert.equal(result.writesPerformed, false);
   assert.equal(serializeCalls, 1);
 });
+
+
+test('pins canonical JSON parser and serializer intrinsics at module initialization', async () => {
+  const raw = validPackage();
+  const jsonObject = globalThis.JSON;
+  const parseDescriptor = Object.getOwnPropertyDescriptor(jsonObject, 'parse');
+  const stringifyDescriptor = Object.getOwnPropertyDescriptor(jsonObject, 'stringify');
+  let parseGetterCalls = 0;
+  let stringifyGetterCalls = 0;
+  let result;
+  try {
+    Object.defineProperty(jsonObject, 'parse', {
+      configurable: true,
+      enumerable: parseDescriptor.enumerable,
+      get() { parseGetterCalls += 1; throw new Error('JSON.parse getter must not execute'); }
+    });
+    Object.defineProperty(jsonObject, 'stringify', {
+      configurable: true,
+      enumerable: stringifyDescriptor.enumerable,
+      get() { stringifyGetterCalls += 1; throw new Error('JSON.stringify getter must not execute'); }
+    });
+    result = await portability.preflightImport(raw);
+  } finally {
+    Object.defineProperty(jsonObject, 'parse', parseDescriptor);
+    Object.defineProperty(jsonObject, 'stringify', stringifyDescriptor);
+  }
+  assert.equal(parseGetterCalls, 0);
+  assert.equal(stringifyGetterCalls, 0);
+  assert.equal(result.status, 'BLOCKED');
+  assert.equal(result.integrity, 'VERIFIED');
+  assert.equal(result.writesPerformed, false);
+});
