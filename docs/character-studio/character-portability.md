@@ -331,4 +331,5 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - M20 NO NOSE and authorization reasons must contain at least one non-Mark base character after bounded normalization.
 - Combining marks and variation selectors remain preserved when attached to readable text, but cannot alone satisfy the visible-diagnostic requirement.
 - Regression coverage rejects mark-only NO NOSE reasons, treats mark-only authorization reasons as UNAVAILABLE rather than DENIED, and preserves decomposed readable text as REVIEW_REQUIRED.
+- Corrected the supplementary-selector regression fixture to use actual Unicode code-point escapes and added assertions to prevent accidental double escaping.
 - This is diagnostic validation only. It grants no owner/license authority and enables no export, import commit, dependency resolution, persistence or lifecycle writes. NO NOSE remains REVIEW_REQUIRED; writes remain false.

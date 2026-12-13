@@ -1293,8 +1293,10 @@ test('neutralizes Unicode format controls beyond the enumerated legacy ranges', 
 
 
 test('filters default-ignorable diagnostics while preserving supplementary variation selectors', async () => {
-  const defaultIgnorables = '\\ufff0\\ufff1\\ufff8';
-  const variationSelectors = '\\u{e0100}\\u{e01ef}';
+  const defaultIgnorables = '\ufff0\ufff1\ufff8';
+  const variationSelectors = '\u{e0100}\u{e01ef}';
+  assert.equal(defaultIgnorables, '\ufff0\ufff1\ufff8');
+  assert.equal(Array.from(variationSelectors).length, 2);
   const isolated = isolatedPortability(
     isolatedNoNoseStatus,
     () => Object.assign(Object.create(null), {
