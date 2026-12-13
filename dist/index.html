@@ -852,7 +852,10 @@ server
     const authority = model || root.FramecraftCharacterDNA;
     const limits = authority && authority.limits;
     const required = ['rawBytes', 'stringBytes', 'aggregateStringBytes'];
-    if (!limits || !required.every(key => Number.isSafeInteger(limits[key]) && limits[key] > 0) || authority.limitsStatus !== limits.status) {
+    if (!limits ||
+        typeof limits.status !== 'string' || !limits.status.trim() ||
+        typeof authority.limitsStatus !== 'string' || authority.limitsStatus !== limits.status ||
+        !required.every(key => Number.isSafeInteger(limits[key]) && limits[key] > 0)) {
       throw new Error('Batas resource M20 tidak tersedia; prompt dan respons ditolak.');
     }
     return limits;
@@ -1024,9 +1027,10 @@ server
     function setRawResponse(raw) {
       assertActive();
       const next = typeof raw === 'string' ? raw : '';
-      const limits = resourceLimits(model);
+      let limits;
       let nextBytes;
       try {
+        limits = resourceLimits(model);
         nextBytes = utf8ByteLength(next, 'Respons AI');
       } catch (error) {
         state.raw = '';

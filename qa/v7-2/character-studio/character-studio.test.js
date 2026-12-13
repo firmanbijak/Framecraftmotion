@@ -594,6 +594,32 @@ test('V72-14e admitted UI typing and paste accept exact UTF-8 budgets and select
   assert.equal(app.getState().status, 'RESPONSE_READY');
 });
 
+test('V72-14f missing or mismatched M20 limits status fails closed and invalidates a current candidate', () => {
+  const mutableLimits = Object.assign({}, DNA.limits);
+  const model = Object.assign({}, DNA, {
+    limits: mutableLimits,
+    limitsStatus: mutableLimits.status
+  });
+  const s = session(model);
+  s.setRawResponse(raw(asset()));
+  assert.equal(s.validate().candidateCurrent, true);
+
+  delete mutableLimits.status;
+  model.limitsStatus = undefined;
+  assert.throws(() => s.setRawResponse(raw(asset('char_after_missing_status'))), /Batas resource M20/);
+  const stale = s.getState();
+  assert.equal(stale.status, 'INVALID');
+  assert.equal(stale.candidateCurrent, false);
+  assert.ok(stale.candidateSummary, 'the previous candidate may remain only as stale context');
+
+  const mismatchedLimits = Object.assign({}, DNA.limits, { status: 'MISMATCHED' });
+  const mismatchedModel = Object.assign({}, DNA, {
+    limits: mismatchedLimits,
+    limitsStatus: DNA.limitsStatus
+  });
+  assert.throws(() => Studio.buildPrompt({ description: 'candidate' }, mismatchedModel), /Batas resource M20/);
+});
+
 test('V72-15 invalid anatomy, palette, rig and self-dependency fail closed', () => {
   const anatomy = asset(); anatomy.dna.anatomy.fingers = 5;
   assert.throws(() => DNA.parse(raw(anatomy)));
