@@ -31,7 +31,10 @@
   'use strict';
   const PACKAGE_FORMAT = 'framecraft.character-package';
   const PACKAGE_VERSION = 1;
-  // M25 v39: neutralize additional invisible filler and historic format controls.
+  // Unicode General_Category=Cf catches format controls added beyond the explicit legacy ranges below.
+  // Variation selectors (Mn) are intentionally preserved for visible emoji/text presentation.
+  const UNICODE_FORMAT_CONTROL = /\p{Cf}/u;
+  // M25 v40: normalize all Unicode format controls in bounded diagnostics.
   // Defensive parser ceiling only. M20 labels its numeric limits PROPOSED_NOT_RATIFIED.
   // Snapshot M20 members as own data; accessor getters are never invoked.
   // Proxy descriptor traps may run, but ownDataValue contains failures as unavailable.
@@ -92,10 +95,12 @@
       fail('UTF8_ENCODER_UNAVAILABLE', 'UTF-8 encoder construction or encoding failed.');
     }
   }
-  function isInvisibleDiagnosticControl(point) {
-    // Neutralize invisible formatting and annotation controls that can disguise diagnostic text.
+  function isInvisibleDiagnosticControl(point, character) {
+    // Normalize every Unicode format control, including newly assigned Cf code points.
+    // The explicit ranges below retain coverage for non-Cf invisible fillers and historic controls.
     // Keep variation selectors intact so visible emoji/text presentation is not needlessly altered.
-    return point === 0x00ad || point === 0x034f || point === 0x061c ||
+    return UNICODE_FORMAT_CONTROL.test(character) ||
+      point === 0x00ad || point === 0x034f || point === 0x061c ||
       point === 0x115f || point === 0x1160 ||
       (point >= 0x17b4 && point <= 0x17b5) ||
       (point >= 0x180b && point <= 0x180f) ||
@@ -121,7 +126,7 @@
       if (scannedBytes + size > limit) break;
       scannedBytes += size;
       // C1 controls are not all ECMAScript whitespace; normalize the complete range explicitly.
-      if (point <= 0x1f || (point >= 0x7f && point <= 0x9f) || isInvisibleDiagnosticControl(point) || /\s/u.test(character)) {
+      if (point <= 0x1f || (point >= 0x7f && point <= 0x9f) || isInvisibleDiagnosticControl(point, character) || /\s/u.test(character)) {
         if (output.length) pendingSpace = true;
         continue;
       }

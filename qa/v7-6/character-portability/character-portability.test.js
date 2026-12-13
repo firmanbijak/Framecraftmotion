@@ -1255,3 +1255,38 @@ test('neutralizes invisible filler and historic format controls in diagnostics',
   assert.equal(pending.summary.visualStatus, 'REVIEW_REQUIRED');
   assert.equal(pending.writesPerformed, false);
 });
+
+
+test('neutralizes Unicode format controls beyond the enumerated legacy ranges', async () => {
+  const isolated = isolatedPortability(
+    isolatedNoNoseStatus,
+    () => Object.assign(Object.create(null), {
+      allowed: false,
+      status: 'authority-unavailable',
+      reason: 'M20\u0890 authorization\u{13430} is unavailable.'
+    })
+  );
+  const result = await isolated.preflightImport(validPackage());
+  const authority = result.blockers.find(item => item.code === 'M20_AUTHORITY_UNAVAILABLE');
+  assert.equal(result.authorization, 'DENIED');
+  assert.equal(authority.reason, 'M20 authorization is unavailable.');
+  assert.equal(result.writesPerformed, false);
+
+  const controlsOnly = isolatedPortability(() => noNoseResult(
+    'REVIEW_REQUIRED',
+    '\u0890\u0891\u{13430}\u{1343f}'
+  ));
+  const rejected = await controlsOnly.preflightImport(validPackage());
+  assert.equal(rejected.status, 'REJECTED');
+  assert.equal(rejected.code, 'M20_NO_NOSE_INVALID');
+  assert.equal(rejected.writesPerformed, false);
+
+  const visibleWithControls = isolatedPortability(() => noNoseResult(
+    'REVIEW_REQUIRED',
+    'Visual\u{13430} review remains pending.'
+  ));
+  const pending = await visibleWithControls.preflightImport(validPackage());
+  assert.equal(pending.status, 'BLOCKED');
+  assert.equal(pending.summary.visualStatus, 'REVIEW_REQUIRED');
+  assert.equal(pending.writesPerformed, false);
+});

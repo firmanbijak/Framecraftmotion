@@ -307,3 +307,11 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - These characters become separators before diagnostic display; standardized variation selectors used for visible emoji/text presentation remain preserved.
 - Regression coverage verifies authorization remains DENIED, controls-only NO NOSE reasons are rejected, readable NO NOSE reasons remain REVIEW_REQUIRED, and no writes occur.
 - This is diagnostic hardening only. It does not establish owner/license authority or enable package export, import commit, dependency resolution, persistence or lifecycle writes. NO NOSE remains REVIEW_REQUIRED.
+
+
+## M25 v40 Unicode format-category coverage
+
+- Bounded M20 authorization and NO NOSE diagnostics now normalize every Unicode General_Category=Cf format control, including assigned code points outside the previously enumerated ranges.
+- Non-Cf invisible fillers and historic controls remain covered by the explicit ranges; variation selectors remain preserved because they are marks used for visible emoji/text presentation.
+- Regression coverage includes Arabic format marks and Egyptian hieroglyph format controls, verifying readable authorization remains DENIED, controls-only NO NOSE reasons are rejected, readable NO NOSE reasons remain REVIEW_REQUIRED, and no writes occur.
+- This is diagnostic hardening only. It does not establish owner/license authority or enable package export, import commit, dependency resolution, persistence or lifecycle writes. NO NOSE remains REVIEW_REQUIRED.
