@@ -1,6 +1,6 @@
 # V7-6 M25 Character Portability — bounded implementation slice
 
-Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v72 validates browser-native Web Crypto intrinsics, including native getter function-source grammar, or pinned Node platform implementation signatures at capture and revalidates them before use; QA v85 extracts and executes the production getter regex against both native spellings and a forged source; lifecycle writes remain disabled).
+Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v73 validates browser-native Web Crypto intrinsics by exact native function source name, including getter grammar, or pinned Node platform implementation signatures at capture and revalidates them before use; QA v86 proves Proxy-wrapped native digest decoders fail admission before invocation; lifecycle writes remain disabled).
 
 ## Baseline and implementation
 
@@ -643,3 +643,11 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - The getter regression now locates the production `get subtle` branch and extracts its regex literal using fixed source markers, avoiding a second regex with fragile nested escaping.
 - The extracted production regex is evaluated in the QA VM and exercised against both supported native source spellings plus a forged userland source.
 - Production code and fail-closed admission behavior are unchanged.
+
+
+## M25 v73 — reject Proxy-wrapped native integrity primitives
+
+- Native function admission now requires the Function#toString source's declared function name to match the captured own name and length. This prevents a Proxy around a genuine native function from forwarding the target's own descriptors while presenting the anonymous native wrapper source.
+- The getter remains on its separate exact native accessor grammar; Node's pinned platform implementation path remains unchanged.
+- QA v86 strengthens the existing Proxy-wrapped Uint8Array decoder regression: inspection and preflight capabilities must be unavailable immediately at module initialization, and the Proxy construct trap must never execute.
+- This is integrity-provider hardening only. M20 authority remains deny-only; NO NOSE remains REVIEW_REQUIRED; export, import commit, dependency resolution, persistence and lifecycle writes remain disabled. Paid/add-on/payment/provider/backend remain OFF.
