@@ -239,6 +239,7 @@ function tokenizeJavaScript(source) {
 }
 
 function findPublicApiBinding(tokens) {
+  let commonJsBinding = null;
   for (let index = 0; index < tokens.length; index += 1) {
     const token = tokens[index];
     const rootBinding = ['root', 'globalThis'].includes(token.value) &&
@@ -256,17 +257,18 @@ function findPublicApiBinding(tokens) {
       tokens[index + 2]?.type === 'identifier' &&
       tokens[index + 3]?.value === '=' &&
       tokens[index + 4]?.value === 'api';
-    if (token.braceDepth <= 1 && rootBinding) {
+    if (token.braceDepth > 1) continue;
+    // Prefer the browser-visible UMD binding when a module also provides CommonJS.
+    if (rootBinding) {
       return Object.freeze({ kind: 'UMD_GLOBAL', name: tokens[index + 2].value });
     }
-    if (token.braceDepth <= 1 && moduleBinding) {
-      return Object.freeze({ kind: 'COMMONJS_MODULE_EXPORT', name: 'default' });
-    }
-    if (token.braceDepth <= 1 && exportsBinding) {
-      return Object.freeze({ kind: 'COMMONJS_NAMED_EXPORT', name: tokens[index + 2].value });
+    if (!commonJsBinding && moduleBinding) {
+      commonJsBinding = Object.freeze({ kind: 'COMMONJS_MODULE_EXPORT', name: 'default' });
+    } else if (!commonJsBinding && exportsBinding) {
+      commonJsBinding = Object.freeze({ kind: 'COMMONJS_NAMED_EXPORT', name: tokens[index + 2].value });
     }
   }
-  return null;
+  return commonJsBinding;
 }
 
 function hasPublicApiBinding(tokens) {
