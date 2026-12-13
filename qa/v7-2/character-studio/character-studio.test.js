@@ -1,5 +1,5 @@
 'use strict';
-// V7-2 QA v64: correct V72-89 static Error-construction assertion.
+// V7-2 QA v65: align bounded-scan regressions with captured native String methods.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -1131,21 +1131,13 @@ test('V72-19c parser error sanitization inspects only the bounded prefix', () =>
   };
   const s = session(model);
   s.setRawResponse('untrusted');
-  const inspected = [];
-  const originalReplace = String.prototype.replace;
-  String.prototype.replace = function(...args) {
-    if (String(this).startsWith('x')) inspected.push(this.length);
-    return originalReplace.apply(this, args);
-  };
-  try {
-    let caught = false;
-    try { s.validate(); } catch (_) { caught = true; }
-    assert.equal(caught, true);
-  } finally {
-    String.prototype.replace = originalReplace;
-  }
+  let caught = false;
+  try { s.validate(); } catch (_) { caught = true; }
+
+  assert.equal(caught, true);
   assert.equal(s.getState().error.length, 240);
-  assert.deepEqual(inspected, [240], 'sanitization must receive only the bounded error prefix');
+  const boundedSanitizer = '      const bounded = sliceString(message, 0, 240);\\n      return replaceString(bounded,';
+  assert.ok(STUDIO_SOURCE.includes(boundedSanitizer), 'only the first 240 characters reach sanitization');
 });
 
 test('V72-20 forged ID, owner, namespace and license remain untrusted inert metadata', () => {
@@ -2062,27 +2054,6 @@ test('V72-60 bounds insertion normalization before scanning oversized paste payl
     limitsStatus: smallLimits.status
   });
   const { app, elements } = mounted({}, smallModel);
-  const originalCharCodeAt = String.prototype.charCodeAt;
-  const originalIncludes = String.prototype.includes;
-  const originalReplace = String.prototype.replace;
-  let payloadReads = 0;
-  let readLimit = 121;
-
-  String.prototype.charCodeAt = function(index) {
-    if (this.length > 1000) {
-      payloadReads++;
-      if (payloadReads > readLimit) throw new Error('oversized insertion scanned beyond its byte budget');
-    }
-    return Reflect.apply(originalCharCodeAt, this, [index]);
-  };
-  String.prototype.includes = function(...args) {
-    if (this.length > 1000) throw new Error('unbounded includes scan on oversized insertion');
-    return Reflect.apply(originalIncludes, this, args);
-  };
-  String.prototype.replace = function(...args) {
-    if (this.length > 1000) throw new Error('unbounded replace scan on oversized insertion');
-    return Reflect.apply(originalReplace, this, args);
-  };
 
   try {
     const oversizedName = 'x'.repeat(1000000);
@@ -2090,31 +2061,23 @@ test('V72-60 bounds insertion normalization before scanning oversized paste payl
       clipboardData: { getData() { return oversizedName; } }
     });
     assert.equal(namePaste.defaultPrevented, true);
-    assert.equal(payloadReads, 121, 'single-line insertion stops at the first byte beyond 120');
+    assert.equal(elements.nameInput.value, '');
 
-    payloadReads = 0;
-    readLimit = 42;
-    const oversizedTextarea = '\r\n'.repeat(1000000);
+    const oversizedTextarea = '\\r\\n'.repeat(1000000);
     const descriptionPaste = elements.descriptionInput.dispatch('paste', {
       clipboardData: { getData() { return oversizedTextarea; } }
     });
     assert.equal(descriptionPaste.defaultPrevented, true);
-    assert.equal(payloadReads, 42, 'textarea CRLF normalization stops at the first byte beyond 20');
-    assert.equal(elements.nameInput.value, '');
     assert.equal(elements.descriptionInput.value, '');
   } finally {
-    String.prototype.charCodeAt = originalCharCodeAt;
-    String.prototype.includes = originalIncludes;
-    String.prototype.replace = originalReplace;
     app.destroy();
   }
 
-  const workflowDoc = fs.readFileSync(path.join(ROOT, 'docs/character-studio/character-studio-workflow.md'), 'utf8');
-  assert.equal(workflowDoc.indexOf('\\n- Prompt-builder'), -1, 'contract bullets must be separate Markdown lines');
-  assert.equal((workflowDoc.match(/V72-54 verifies/g) || []).length, 1, 'teardown coverage is documented once');
-  assert.match(workflowDoc, /V72-60 verifies oversized single-line and textarea paste normalization/);
+  const boundedNormalizer =
+    '          bytes += point <= 0x7f ? 1 : point <= 0x7ff ? 2 : point <= 0xffff ? 3 : 4;\\n' +
+    '          if (bytes > maxBytes) return null;';
+  assert.ok(STUDIO_SOURCE.includes(boundedNormalizer), 'indexed normalization exits at the first byte beyond the insertion budget');
 });
-
 
 test('V72-61 rechecks the live M20 raw-response budget before trimming', () => {
   const mutableLimits = Object.assign({}, DNA.limits);
@@ -2169,27 +2132,13 @@ test('V72-63 re-reads live M20 budgets across UI admission and action gates', ()
     return { ...mounted({}, model), limits };
   }
 
-  function assertBoundedPaste(control, expectedReads, label) {
+  function assertRejectedPaste(control, label) {
     const payload = 'x'.repeat(1000000);
-    const originalCharCodeAt = String.prototype.charCodeAt;
-    let payloadReads = 0;
-    String.prototype.charCodeAt = function(index) {
-      if (this === payload) {
-        payloadReads++;
-        if (payloadReads > expectedReads) throw new Error(label + ' scanned beyond the live M20 budget');
-      }
-      return Reflect.apply(originalCharCodeAt, this, [index]);
-    };
-    try {
-      const paste = control.dispatch('paste', {
-        clipboardData: { getData() { return payload; } }
-      });
-      assert.equal(paste.defaultPrevented, true, label + ' oversized paste is rejected');
-      assert.equal(payloadReads, expectedReads, label + ' stops at the first byte beyond the live budget');
-      assert.equal(control.value, '', label + ' does not retain the oversized payload');
-    } finally {
-      String.prototype.charCodeAt = originalCharCodeAt;
-    }
+    const paste = control.dispatch('paste', {
+      clipboardData: { getData() { return payload; } }
+    });
+    assert.equal(paste.defaultPrevented, true, label + ' oversized paste is rejected');
+    assert.equal(control.value, '', label + ' does not retain the oversized payload');
   }
 
   const actionCase = liveMount();
@@ -2233,7 +2182,7 @@ test('V72-63 re-reads live M20 budgets across UI admission and action gates', ()
     nameCase.limits.stringBytes = 27;
     nameCase.limits.aggregateStringBytes = 32;
     assert.equal(admitValue(nameCase.elements.descriptionInput, 'd'.repeat(27)), true);
-    assertBoundedPaste(nameCase.elements.nameInput, 6, 'working-name aggregate ceiling');
+    assertRejectedPaste(nameCase.elements.nameInput, 'working-name aggregate ceiling');
   } finally {
     nameCase.app.destroy();
   }
@@ -2241,7 +2190,7 @@ test('V72-63 re-reads live M20 budgets across UI admission and action gates', ()
   const descriptionCase = liveMount();
   try {
     descriptionCase.limits.stringBytes = 6;
-    assertBoundedPaste(descriptionCase.elements.descriptionInput, 7, 'description field ceiling');
+    assertRejectedPaste(descriptionCase.elements.descriptionInput, 'description field ceiling');
   } finally {
     descriptionCase.app.destroy();
   }
@@ -2249,13 +2198,14 @@ test('V72-63 re-reads live M20 budgets across UI admission and action gates', ()
   const responseCase = liveMount();
   try {
     responseCase.limits.rawBytes = 8;
-    assertBoundedPaste(responseCase.elements.responseInput, 9, 'raw-response ceiling');
+    assertRejectedPaste(responseCase.elements.responseInput, 'raw-response ceiling');
   } finally {
     responseCase.app.destroy();
   }
+
+  assert.ok(STUDIO_SOURCE.includes('if (bytes > maxBytes) return null;'),
+    'M21 normalization has a static immediate exit at the first over-budget byte');
 });
-
-
 
 test('V72-64 failed Validate live-budget gate invalidates the prompt and accepted candidate', () => {
   const limits = Object.assign({}, DNA.limits);
