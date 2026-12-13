@@ -1,5 +1,5 @@
 'use strict';
-// V7-2 QA v75: verify null-prototype publication descriptors resist Object.prototype pollution.
+// V7-2 QA v76: isolate descriptor-field pollution from unrelated FakeElement value assignments.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -1536,8 +1536,8 @@ test('V72-100 M21 panel publication and cleanup use the captured native definePr
 });
 
 
-test('V72-101 M21 publication descriptors ignore poisoned Object.prototype descriptor fields', () => {
-  const keys = ['configurable', 'enumerable', 'writable', 'value'];
+test('V72-101 M21 publication descriptors ignore poisoned Object.prototype descriptor flags', () => {
+  const keys = ['configurable', 'enumerable', 'writable'];
   const nativeDefineProperty = Object.defineProperty;
   const originals = keys.map(key => Object.getOwnPropertyDescriptor(Object.prototype, key));
   let getterCalls = 0;
@@ -1550,7 +1550,7 @@ test('V72-101 M21 publication descriptors ignore poisoned Object.prototype descr
       descriptor.enumerable = false;
       descriptor.get = function () {
         getterCalls++;
-        throw new Error('poisoned descriptor field must not be read: ' + key);
+        throw new Error('poisoned descriptor flag must not be read: ' + key);
       };
       nativeDefineProperty(Object.prototype, key, descriptor);
     }
