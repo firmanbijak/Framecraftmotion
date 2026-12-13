@@ -32,7 +32,11 @@ function validateWithoutTrustedApply(api) {
   candidateSession.setDescription('Sample', 'A thoughtful, friendly character.');
   candidateSession.generatePrompt();
   candidateSession.setRawResponse(raw(asset()));
-  candidateSession.validate();
+  try {
+    candidateSession.validate();
+  } catch (_) {
+    // The missing captured intrinsic is expected to reject validation and leave an INVALID state.
+  }
   return { state: candidateSession.getState(), parserCalls };
 }
 
