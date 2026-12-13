@@ -21,6 +21,8 @@ function loadStudioWithReflect(reflectDescriptor) {
 function validateWithoutTrustedApply(api) {
   let parserCalls = 0;
   const model = Object.assign({}, DNA, {
+    // The limits record is null-prototype so it is valid in the isolated VM realm too.
+    limits: Object.assign(Object.create(null), DNA.limits),
     parse(value) {
       parserCalls++;
       return DNA.parse(value);
