@@ -3229,16 +3229,139 @@ function mountStyleStudioPersistenceQA(run) {
   q("[data-fixture]").click();
   loadBtn.click();
 }
-// M23 v31: descriptor-only host API publication; preserve M23 v30 DOM accessor safety.
+// M23 v32: snapshot native trust-check intrinsics across bootstrap and runtime.
 (function (root, factory) {
-  // Walk own-property descriptors only; never invoke a host getter or mutable Reflect.has.
+  // Bootstrap once from the realm's own built-in descriptors. All later calls use
+  // these captured functions through the captured native Reflect.apply dispatcher.
+  const bootstrapGetOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
+
+  function readBootstrapDescriptor(target, name) {
+    if (typeof bootstrapGetOwnPropertyDescriptor !== 'function') return null;
+    return bootstrapGetOwnPropertyDescriptor(target, name);
+  }
+
+  function captureGlobalDataValue(name) {
+    try {
+      const descriptor = readBootstrapDescriptor(root, name);
+      return descriptor ? descriptor.value : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function captureOwnDataMethod(owner, name) {
+    try {
+      if (!owner || (typeof owner !== 'object' && typeof owner !== 'function')) return null;
+      const descriptor = readBootstrapDescriptor(owner, name);
+      return descriptor && typeof descriptor.value === 'function' ? descriptor.value : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function captureOwnDataValue(owner, name) {
+    try {
+      if (!owner || (typeof owner !== 'object' && typeof owner !== 'function')) return null;
+      const descriptor = readBootstrapDescriptor(owner, name);
+      return descriptor ? descriptor.value : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  const nativeObject = captureGlobalDataValue('Object');
+  const nativeReflect = captureGlobalDataValue('Reflect');
+  const nativeFunction = captureGlobalDataValue('Function');
+  const nativeArray = captureGlobalDataValue('Array');
+  const nativeReflectApply = captureOwnDataMethod(nativeReflect, 'apply');
+  const nativeReflectOwnKeys = captureOwnDataMethod(nativeReflect, 'ownKeys');
+  const nativeObjectGetOwnPropertyDescriptor = captureOwnDataMethod(nativeObject, 'getOwnPropertyDescriptor');
+  const nativeObjectGetPrototypeOf = captureOwnDataMethod(nativeObject, 'getPrototypeOf');
+  const nativeObjectHasOwn = captureOwnDataMethod(nativeObject, 'hasOwn');
+  const nativeObjectDefineProperty = captureOwnDataMethod(nativeObject, 'defineProperty');
+  const nativeObjectFreeze = captureOwnDataMethod(nativeObject, 'freeze');
+  const nativeObjectValues = captureOwnDataMethod(nativeObject, 'values');
+  const nativeArrayIsArray = captureOwnDataMethod(nativeArray, 'isArray');
+  const nativeFunctionPrototype = captureOwnDataValue(nativeFunction, 'prototype');
+  const nativeFunctionToString = captureOwnDataMethod(nativeFunctionPrototype, 'toString');
+
+  function applyMethod(method, receiver, args) {
+    if (typeof nativeReflectApply !== 'function') {
+      throw new Error('Character Library: native method dispatch is unavailable.');
+    }
+    return nativeReflectApply(method, receiver, args);
+  }
+
+  function getOwnPropertyDescriptor(target, name) {
+    if (typeof nativeObjectGetOwnPropertyDescriptor !== 'function') {
+      throw new Error('Character Library: native descriptor inspection is unavailable.');
+    }
+    return applyMethod(nativeObjectGetOwnPropertyDescriptor, nativeObject, [target, name]);
+  }
+
+  function getPrototypeOf(target) {
+    if (typeof nativeObjectGetPrototypeOf !== 'function') {
+      throw new Error('Character Library: native prototype inspection is unavailable.');
+    }
+    return applyMethod(nativeObjectGetPrototypeOf, nativeObject, [target]);
+  }
+
+  function hasOwn(target, name) {
+    if (typeof nativeObjectHasOwn !== 'function') {
+      throw new Error('Character Library: native own-property inspection is unavailable.');
+    }
+    return applyMethod(nativeObjectHasOwn, nativeObject, [target, name]);
+  }
+
+  function defineProperty(target, name, descriptor) {
+    if (typeof nativeObjectDefineProperty !== 'function') {
+      throw new Error('Character Library: native property definition is unavailable.');
+    }
+    return applyMethod(nativeObjectDefineProperty, nativeObject, [target, name, descriptor]);
+  }
+
+  function freeze(value) {
+    if (typeof nativeObjectFreeze !== 'function') {
+      throw new Error('Character Library: native object freezing is unavailable.');
+    }
+    return applyMethod(nativeObjectFreeze, nativeObject, [value]);
+  }
+
+  function objectValues(value) {
+    if (typeof nativeObjectValues !== 'function') {
+      throw new Error('Character Library: native object value enumeration is unavailable.');
+    }
+    return applyMethod(nativeObjectValues, nativeObject, [value]);
+  }
+
+  function arrayIsArray(value) {
+    if (typeof nativeArrayIsArray !== 'function') {
+      throw new Error('Character Library: native array inspection is unavailable.');
+    }
+    return applyMethod(nativeArrayIsArray, nativeArray, [value]);
+  }
+
+  function reflectOwnKeys(value) {
+    if (typeof nativeReflectOwnKeys !== 'function') {
+      throw new Error('Character Library: native own-key inspection is unavailable.');
+    }
+    return applyMethod(nativeReflectOwnKeys, nativeReflect, [value]);
+  }
+
+  function functionSource(value) {
+    if (typeof nativeFunctionToString !== 'function') {
+      throw new Error('Character Library: native function inspection is unavailable.');
+    }
+    return applyMethod(nativeFunctionToString, value, []);
+  }
+
   function hasPropertyWithoutGetters(target, name) {
     try {
       let current = target;
       for (let depth = 0; current !== null && depth < 32; depth++) {
         if (typeof current !== 'object' && typeof current !== 'function') return null;
-        if (Object.getOwnPropertyDescriptor(current, name)) return true;
-        current = Object.getPrototypeOf(current);
+        if (getOwnPropertyDescriptor(current, name)) return true;
+        current = getPrototypeOf(current);
       }
       return current === null ? false : null;
     } catch (_) {
@@ -3249,17 +3372,38 @@ function mountStyleStudioPersistenceQA(run) {
 
   let model = null;
   try {
-    const descriptor = Object.getOwnPropertyDescriptor(root, 'FramecraftCharacterDNA');
-    if (descriptor && Object.hasOwn(descriptor, 'value')) model = descriptor.value;
+    const descriptor = getOwnPropertyDescriptor(root, 'FramecraftCharacterDNA');
+    if (descriptor && hasOwn(descriptor, 'value')) model = descriptor.value;
   } catch (_) {
     // A hostile global descriptor is treated as an unavailable M20 dependency.
   }
-  const api = factory(model, root);
-  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+
+  const intrinsics = {
+    object: nativeObject,
+    applyMethod,
+    getOwnPropertyDescriptor,
+    getPrototypeOf,
+    hasOwn,
+    defineProperty,
+    freeze,
+    objectValues,
+    arrayIsArray,
+    reflectOwnKeys,
+    functionSource
+  };
+  let api = null;
+  try {
+    api = factory(model, root, intrinsics);
+  } catch (_) {
+    // Missing or unsafe native primitives disable the Library without host mutation.
+  }
+  if (api && typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (!api) return;
+
   try {
     // Publish only when descriptor traversal proves the host slot is absent.
     if (hasPropertyWithoutGetters(root, 'FramecraftCharacterLibrary') === false) {
-      Object.defineProperty(root, 'FramecraftCharacterLibrary', {
+      defineProperty(root, 'FramecraftCharacterLibrary', {
         value: api,
         enumerable: true,
         writable: true,
@@ -3269,51 +3413,30 @@ function mountStyleStudioPersistenceQA(run) {
   } catch (_) {
     // An uninspectable host slot is left untouched; CommonJS remains available.
   }
-})(globalThis, function (model, root) {
+})(globalThis, function (model, root, intrinsics) {
   'use strict';
 
-  // Capture Reflect.apply only through own data descriptors. A later host replacement
-  // cannot change the dispatcher; an accessor-backed or missing intrinsic disables DOM work.
-  function captureNativeApply() {
-    try {
-      const reflectDescriptor = Object.getOwnPropertyDescriptor(root, 'Reflect');
-      if (!reflectDescriptor || !Object.hasOwn(reflectDescriptor, 'value')) return null;
-      const reflectObject = reflectDescriptor.value;
-      if (!reflectObject || (typeof reflectObject !== 'object' && typeof reflectObject !== 'function')) return null;
-      const applyDescriptor = Object.getOwnPropertyDescriptor(reflectObject, 'apply');
-      if (!applyDescriptor || !Object.hasOwn(applyDescriptor, 'value') ||
-          typeof applyDescriptor.value !== 'function') return null;
-      return applyDescriptor.value;
-    } catch (_) {
-      return null;
-    }
-  }
 
-  const nativeReflectApply = captureNativeApply();
 
-  function applyMethod(method, receiver, args) {
-    if (typeof nativeReflectApply !== 'function') {
-      throw libraryError('native method dispatch is unavailable; DOM actions are disabled.', 'CHARACTER_LIBRARY_DOM');
-    }
-    return nativeReflectApply(method, receiver, args);
-  }
-
-  function captureNativeFunctionToString() {
-    try {
-      const descriptor = Object.getOwnPropertyDescriptor(Function.prototype, 'toString');
-      if (!descriptor || !Object.hasOwn(descriptor, 'value') || typeof descriptor.value !== 'function') return null;
-      return descriptor.value;
-    } catch (_) {
-      return null;
-    }
-  }
-
-  const nativeFunctionToString = captureNativeFunctionToString();
+  // Use only the native primitives snapshotted before the factory ran.
+  const {
+    object: nativeObject,
+    applyMethod,
+    getOwnPropertyDescriptor,
+    getPrototypeOf,
+    hasOwn,
+    defineProperty,
+    freeze,
+    objectValues,
+    arrayIsArray,
+    reflectOwnKeys,
+    functionSource
+  } = intrinsics;
   const MAX_RECORDS = 128;
   const MAX_CATALOG_BYTES = 1048576;
   const MAX_DOM_PROTOTYPE_DEPTH = 32;
-  const SOURCE_CLASSES = Object.freeze(['official', 'personal', 'owned_marketplace']);
-  const SOURCE_LABELS = Object.freeze({
+  const SOURCE_CLASSES = freeze(['official', 'personal', 'owned_marketplace']);
+  const SOURCE_LABELS = freeze({
     official: 'Official',
     personal: 'Personal',
     owned_marketplace: 'Owned'
@@ -3347,40 +3470,38 @@ function mountStyleStudioPersistenceQA(run) {
   }
 
   function isPlainDataObject(value) {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
-    const prototype = Object.getPrototypeOf(value);
+    if (!value || typeof value !== 'object' || arrayIsArray(value)) return false;
+    const prototype = getPrototypeOf(value);
     if (prototype === null) return true;
-    if (Object.getPrototypeOf(prototype) !== null) return false;
+    if (getPrototypeOf(prototype) !== null) return false;
 
     // M20 may be loaded in another JavaScript realm (for example, the Node
     // test harness). Identify that realm's native Object.prototype without
     // requiring identity with this module's Object.prototype.
-    const constructorDescriptor = Object.getOwnPropertyDescriptor(prototype, 'constructor');
-    if (!constructorDescriptor || !Object.hasOwn(constructorDescriptor, 'value') ||
+    const constructorDescriptor = getOwnPropertyDescriptor(prototype, 'constructor');
+    if (!constructorDescriptor || !hasOwn(constructorDescriptor, 'value') ||
         constructorDescriptor.enumerable !== false || constructorDescriptor.writable !== true ||
         constructorDescriptor.configurable !== true || typeof constructorDescriptor.value !== 'function') {
       return false;
     }
     const constructor = constructorDescriptor.value;
-    const nameDescriptor = Object.getOwnPropertyDescriptor(constructor, 'name');
-    const prototypeDescriptor = Object.getOwnPropertyDescriptor(constructor, 'prototype');
-    if (!nameDescriptor || !Object.hasOwn(nameDescriptor, 'value') || nameDescriptor.value !== 'Object' ||
-        !prototypeDescriptor || !Object.hasOwn(prototypeDescriptor, 'value') ||
+    const nameDescriptor = getOwnPropertyDescriptor(constructor, 'name');
+    const prototypeDescriptor = getOwnPropertyDescriptor(constructor, 'prototype');
+    if (!nameDescriptor || !hasOwn(nameDescriptor, 'value') || nameDescriptor.value !== 'Object' ||
+        !prototypeDescriptor || !hasOwn(prototypeDescriptor, 'value') ||
         prototypeDescriptor.value !== prototype || prototypeDescriptor.writable !== false ||
         prototypeDescriptor.enumerable !== false || prototypeDescriptor.configurable !== false) {
       return false;
     }
-    if (!nativeFunctionToString) return false;
-    return applyMethod(nativeFunctionToString, constructor, []) ===
-      applyMethod(nativeFunctionToString, Object, []);
+    return functionSource(constructor) === functionSource(nativeObject);
   }
 
   function captureM20Contract(candidate) {
     try {
       if (!isPlainDataObject(candidate)) return null;
       const method = name => {
-        const descriptor = Object.getOwnPropertyDescriptor(candidate, name);
-        if (!descriptor || !Object.hasOwn(descriptor, 'value') ||
+        const descriptor = getOwnPropertyDescriptor(candidate, name);
+        if (!descriptor || !hasOwn(descriptor, 'value') ||
             typeof descriptor.value !== 'function') return null;
         return descriptor.value;
       };
@@ -3389,12 +3510,11 @@ function mountStyleStudioPersistenceQA(run) {
       const createProjectReference = method('createProjectReference');
       if (!parse || !authorize || !createProjectReference) return null;
       const noNoseStatus = method('noNoseStatus');
-      const bind = Function.prototype.bind;
-      return Object.freeze({
-        parse: bind.call(parse, candidate),
-        authorize: bind.call(authorize, candidate),
-        createProjectReference: bind.call(createProjectReference, candidate),
-        noNoseStatus: noNoseStatus ? bind.call(noNoseStatus, candidate) : null
+      return freeze({
+        parse: raw => applyMethod(parse, candidate, [raw]),
+        authorize: (asset, action) => applyMethod(authorize, candidate, [asset, action]),
+        createProjectReference: (...args) => applyMethod(createProjectReference, candidate, args),
+        noNoseStatus: noNoseStatus ? (...args) => applyMethod(noNoseStatus, candidate, args) : null
       });
     } catch (_) {
       return null;
@@ -3411,13 +3531,13 @@ function mountStyleStudioPersistenceQA(run) {
       if (!isPlainDataObject(decision)) {
         throw new Error('M20 NO NOSE response is not a plain data object.');
       }
-      const keys = Reflect.ownKeys(decision);
+      const keys = reflectOwnKeys(decision);
       if (keys.length !== 2 || !keys.includes('status') || !keys.includes('reason')) {
         throw new Error('M20 NO NOSE response has an unexpected shape.');
       }
-      const status = Object.getOwnPropertyDescriptor(decision, 'status');
-      const reason = Object.getOwnPropertyDescriptor(decision, 'reason');
-      if (!status || !reason || !Object.hasOwn(status, 'value') || !Object.hasOwn(reason, 'value') ||
+      const status = getOwnPropertyDescriptor(decision, 'status');
+      const reason = getOwnPropertyDescriptor(decision, 'reason');
+      if (!status || !reason || !hasOwn(status, 'value') || !hasOwn(reason, 'value') ||
           !status.enumerable || !reason.enumerable) {
         throw new Error('M20 NO NOSE response must contain enumerable data properties.');
       }
@@ -3425,17 +3545,17 @@ function mountStyleStudioPersistenceQA(run) {
           utf8ByteLength(reason.value, 512) > 512 || !reason.value.trim()) {
         throw new Error('M20 NO NOSE response is not the exact REVIEW_REQUIRED contract.');
       }
-      return Object.freeze({ status: 'REVIEW_REQUIRED', reason: reason.value });
+      return freeze({ status: 'REVIEW_REQUIRED', reason: reason.value });
     } catch (_) {
-      return Object.freeze({ status: 'REVIEW_REQUIRED', reason: fallbackReason });
+      return freeze({ status: 'REVIEW_REQUIRED', reason: fallbackReason });
     }
   }
 
   function authorizationAllowed(decision) {
     try {
       if (!isPlainDataObject(decision)) return false;
-      const descriptor = Object.getOwnPropertyDescriptor(decision, 'allowed');
-      return !!(descriptor && Object.hasOwn(descriptor, 'value') &&
+      const descriptor = getOwnPropertyDescriptor(decision, 'allowed');
+      return !!(descriptor && hasOwn(descriptor, 'value') &&
         descriptor.enumerable === true && descriptor.value === true);
     } catch (_) {
       return false;
@@ -3445,8 +3565,8 @@ function mountStyleStudioPersistenceQA(run) {
   function authorizationReason(decision) {
     try {
       if (!isPlainDataObject(decision)) return '';
-      const descriptor = Object.getOwnPropertyDescriptor(decision, 'reason');
-      if (!descriptor || !Object.hasOwn(descriptor, 'value') ||
+      const descriptor = getOwnPropertyDescriptor(decision, 'reason');
+      if (!descriptor || !hasOwn(descriptor, 'value') ||
           descriptor.enumerable !== true || typeof descriptor.value !== 'string') {
         return '';
       }
@@ -3458,8 +3578,8 @@ function mountStyleStudioPersistenceQA(run) {
   }
 
   function ownEnumerableDataValue(object, name) {
-    const descriptor = Object.getOwnPropertyDescriptor(object, name);
-    if (!descriptor || !Object.hasOwn(descriptor, 'value') || descriptor.enumerable !== true) {
+    const descriptor = getOwnPropertyDescriptor(object, name);
+    if (!descriptor || !hasOwn(descriptor, 'value') || descriptor.enumerable !== true) {
       throw new Error('M20 asset metadata must be own enumerable data properties.');
     }
     return descriptor.value;
@@ -3493,11 +3613,11 @@ function mountStyleStudioPersistenceQA(run) {
         version: ownEnumerableDataValue(metadata.license, 'version'),
         reference: ownEnumerableDataValue(metadata.license, 'reference')
       };
-      for (const value of Object.values(license)) {
+      for (const value of objectValues(license)) {
         if (typeof value !== 'string' || utf8ByteLength(value, 16384) > 16384 || !value.trim()) return null;
       }
 
-      return Object.freeze({
+      return freeze({
         sourceClass: metadata.sourceClass,
         namespace: metadata.namespace,
         owner: metadata.owner,
@@ -3515,12 +3635,12 @@ function mountStyleStudioPersistenceQA(run) {
   }
 
   function makeSnapshot(value) {
-    const result = Object.freeze({
+    const result = freeze({
       sourceAvailable: value.sourceAvailable === true,
-      items: Object.freeze(value.items || []),
+      items: freeze(value.items || []),
       invalid: value.invalid || 0,
       restricted: value.restricted || 0,
-      withheldByClass: Object.freeze(value.withheldByClass || {
+      withheldByClass: freeze(value.withheldByClass || {
         official: 0, personal: 0, owned_marketplace: 0
       }),
       reason: value.reason || ''
@@ -3558,7 +3678,7 @@ function mountStyleStudioPersistenceQA(run) {
         reason: 'Catalog payload is not valid JSON.'
       });
     }
-    if (!Array.isArray(records) || records.length > MAX_RECORDS) {
+    if (!arrayIsArray(records) || records.length > MAX_RECORDS) {
       return makeSnapshot({
         sourceAvailable: true,
         invalid: 1,
@@ -3618,7 +3738,7 @@ function mountStyleStudioPersistenceQA(run) {
       const noseReview = noNoseReview(asset);
       const useAllowed = authorizationAllowed(useDecision);
       const useReason = authorizationReason(useDecision);
-      const item = Object.freeze({
+      const item = freeze({
         key,
         asset,
         id: metadata.id,
@@ -3639,7 +3759,7 @@ function mountStyleStudioPersistenceQA(run) {
         noNoseStatus: noseReview.status,
         noNoseReason: noseReview.reason,
         category: 'Not provided by M20',
-        tags: Object.freeze([]),
+        tags: freeze([]),
         availabilityStatus: 'Unknown — M20 does not expose record/dependency availability',
         licenseStatus: 'Metadata only — rights are not inferred from license labels',
         permissionStatus: useAllowed ? 'Use authorized by M20' : 'Use not authorized by M20',
@@ -3666,7 +3786,7 @@ function mountStyleStudioPersistenceQA(run) {
       throw libraryError('source class filter is invalid.', 'CHARACTER_LIBRARY_FILTER');
     }
     const term = query.trim().toLocaleLowerCase('id');
-    return Object.freeze(snapshot.items.filter(item => {
+    return freeze(snapshot.items.filter(item => {
       if (selectedClass !== 'all' && item.sourceClass !== selectedClass) return false;
       if (!term) return true;
       const haystack = [
@@ -3756,13 +3876,13 @@ function mountStyleStudioPersistenceQA(run) {
           return null;
         }
         visited.add(current);
-        const descriptor = Object.getOwnPropertyDescriptor(current, name);
+        const descriptor = getOwnPropertyDescriptor(current, name);
         if (descriptor) {
-          return Object.hasOwn(descriptor, 'value') && typeof descriptor.value === 'function'
+          return hasOwn(descriptor, 'value') && typeof descriptor.value === 'function'
             ? descriptor.value
             : null;
         }
-        current = Object.getPrototypeOf(current);
+        current = getPrototypeOf(current);
       }
     } catch (_) {
       // Throwing Proxy descriptor/prototype traps and revoked proxies are unavailable host methods.
@@ -3799,23 +3919,23 @@ function mountStyleStudioPersistenceQA(run) {
     if (!callDataMethod(target, 'setAttribute', [name, text])) return false;
     if (name !== 'id') return true;
     try {
-      const own = Object.getOwnPropertyDescriptor(target, 'id');
+      const own = getOwnPropertyDescriptor(target, 'id');
       if (own) {
-        if (Object.hasOwn(own, 'value') && own.writable === true) {
-          Object.defineProperty(target, 'id', { ...own, value: text });
+        if (hasOwn(own, 'value') && own.writable === true) {
+          defineProperty(target, 'id', { ...own, value: text });
         }
         return true;
       }
-      let current = Object.getPrototypeOf(target);
+      let current = getPrototypeOf(target);
       const visited = new WeakSet();
       for (let depth = 0; current !== null && depth < MAX_DOM_PROTOTYPE_DEPTH; depth++) {
         if (visited.has(current)) return false;
         visited.add(current);
-        if (Object.getOwnPropertyDescriptor(current, 'id')) return true;
-        current = Object.getPrototypeOf(current);
+        if (getOwnPropertyDescriptor(current, 'id')) return true;
+        current = getPrototypeOf(current);
       }
       if (current !== null) return false;
-      Object.defineProperty(target, 'id', {
+      defineProperty(target, 'id', {
         value: text,
         enumerable: true,
         writable: true,
@@ -3832,10 +3952,10 @@ function mountStyleStudioPersistenceQA(run) {
   function setNodeText(doc, target, value) {
     const text = String(value);
     try {
-      const own = Object.getOwnPropertyDescriptor(target, 'textContent');
+      const own = getOwnPropertyDescriptor(target, 'textContent');
       if (own) {
-        if (!Object.hasOwn(own, 'value') || own.writable !== true) return false;
-        Object.defineProperty(target, 'textContent', { ...own, value: text });
+        if (!hasOwn(own, 'value') || own.writable !== true) return false;
+        defineProperty(target, 'textContent', { ...own, value: text });
         return true;
       }
       const createTextNode = safeDataMethod(doc, 'createTextNode');
@@ -3858,22 +3978,22 @@ function mountStyleStudioPersistenceQA(run) {
       for (let depth = 0; current !== null && depth < MAX_DOM_PROTOTYPE_DEPTH; depth++) {
         if ((typeof current !== 'object' && typeof current !== 'function') || visited.has(current)) return null;
         visited.add(current);
-        const descriptor = Object.getOwnPropertyDescriptor(current, name);
+        const descriptor = getOwnPropertyDescriptor(current, name);
         if (descriptor) {
-          if (Object.hasOwn(descriptor, 'value')) {
+          if (hasOwn(descriptor, 'value')) {
             return typeof descriptor.value === 'string' && descriptor.value.length <= maxLength
               ? descriptor.value
               : null;
           }
-          if (current === target || typeof descriptor.get !== 'function' || !nativeFunctionToString) return null;
-          const getterName = Object.getOwnPropertyDescriptor(descriptor.get, 'name');
-          if (!getterName || !Object.hasOwn(getterName, 'value') || getterName.value !== 'get ' + name) return null;
-          const getterSource = applyMethod(nativeFunctionToString, descriptor.get, []);
+          if (current === target || typeof descriptor.get !== 'function') return null;
+          const getterName = getOwnPropertyDescriptor(descriptor.get, 'name');
+          if (!getterName || !hasOwn(getterName, 'value') || getterName.value !== 'get ' + name) return null;
+          const getterSource = functionSource(descriptor.get);
           if (typeof getterSource !== 'string' || getterSource.indexOf('[native code]') === -1) return null;
           const value = applyMethod(descriptor.get, target, []);
           return typeof value === 'string' && value.length <= maxLength ? value : null;
         }
-        current = Object.getPrototypeOf(current);
+        current = getPrototypeOf(current);
       }
     } catch (_) {
       return null;
@@ -3890,11 +4010,11 @@ function mountStyleStudioPersistenceQA(run) {
           return null;
         }
         visited.add(current);
-        const descriptor = Object.getOwnPropertyDescriptor(current, name);
+        const descriptor = getOwnPropertyDescriptor(current, name);
         if (descriptor) {
-          return Object.hasOwn(descriptor, 'value') ? descriptor.value : null;
+          return hasOwn(descriptor, 'value') ? descriptor.value : null;
         }
-        current = Object.getPrototypeOf(current);
+        current = getPrototypeOf(current);
       }
     } catch (_) {
       // Host accessors are not invoked; throwing Proxy descriptor/prototype traps fail closed.
@@ -4246,7 +4366,7 @@ function mountStyleStudioPersistenceQA(run) {
     }
   }
 
-  const api = Object.freeze({
+  const api = freeze({
     version: 24,
     status: 'READ_ONLY_FAIL_CLOSED',
     sourceClasses: SOURCE_CLASSES,

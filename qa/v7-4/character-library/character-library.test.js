@@ -2133,3 +2133,81 @@ test('global API publication preserves an existing host value when Reflect.has i
     true
   );
 });
+
+
+// M23 v32 — runtime trust checks use snapshotted native descriptor/reflection primitives.
+test('runtime trust checks remain functional after host replaces captured native intrinsics', () => {
+  const context = vm.createContext({ FramecraftCharacterDNA: fakeModel(), __poisonCalls: 0 });
+  vm.runInContext(source, context, { filename: 'character-library.js' });
+  const library = context.FramecraftCharacterLibrary;
+  assert.ok(library);
+  vm.runInContext(`
+    const poison = function () {
+      __poisonCalls += 1;
+      throw new Error('poisoned native intrinsic must not run');
+    };
+    Object.getOwnPropertyDescriptor = poison;
+    Object.getPrototypeOf = poison;
+    Object.hasOwn = poison;
+    Object.defineProperty = poison;
+    Object.freeze = poison;
+    Object.values = poison;
+    Array.isArray = poison;
+    Reflect.apply = poison;
+    Reflect.ownKeys = poison;
+    Function.prototype.toString = poison;
+    Function.prototype.bind = poison;
+  `, context);
+
+  const result = library.catalog(JSON.stringify([JSON.stringify(fixture())]));
+  assert.equal(result.items.length, 1);
+  assert.equal(result.items[0].noNoseStatus, 'REVIEW_REQUIRED');
+  assert.equal(result.items[0].selectable, false);
+
+  class FakeNode {
+    constructor(tag) {
+      this.tagName = tag;
+      this.children = [];
+      this.listeners = Object.create(null);
+      this.attributes = Object.create(null);
+      this.textContent = '';
+      this.value = '';
+    }
+    append(...nodes) { this.children.push(...nodes); }
+    replaceChildren(...nodes) { this.children = [...nodes]; }
+    setAttribute(name, value) { this.attributes[name] = String(value); }
+    removeAttribute(name) { delete this.attributes[name]; }
+    addEventListener(type, listener) { this.listeners[type] = listener; }
+    showModal() { this.opened = true; }
+    close() { this.opened = false; if (this.listeners.close) this.listeners.close(); }
+    focus() { this.focused = true; }
+  }
+
+  const navSummary = new FakeNode('nav');
+  const head = new FakeNode('head');
+  const body = new FakeNode('body');
+  const document = {
+    head,
+    body,
+    createElement(tag) { return new FakeNode(tag); },
+    querySelector(selector) {
+      if (selector === '.nav-summary') return navSummary;
+      if (selector === 'head') return head;
+      if (selector === 'body') return body;
+      return null;
+    },
+    getElementById() { return null; }
+  };
+
+  assert.equal(library.mount(document), true);
+  const opener = navSummary.children[0];
+  const dialog = body.children[0];
+  const shell = dialog.children[0];
+  const close = shell.children[0].children[1];
+  assert.doesNotThrow(() => opener.listeners.click());
+  assert.equal(dialog.opened, true);
+  assert.doesNotThrow(() => close.listeners.click());
+  assert.equal(dialog.opened, false);
+  assert.equal(opener.focused, true);
+  assert.equal(context.__poisonCalls, 0);
+});
