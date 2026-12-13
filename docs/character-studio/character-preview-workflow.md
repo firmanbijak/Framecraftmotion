@@ -297,3 +297,10 @@ Candidate/session identity remains unverified and memory-only. Actual-rig render
 Candidate intake, exact-version resolution, and metadata planning now capture a controller generation and verify it after each external M20 call and before committing derived state. If a dependency callback re-enters M22 and clears/replaces the selected input, closes the controller, or starts a newer operation, the older operation returns `STALE_OPERATION` without clearing or overwriting the newer state. Metadata planning also increments the generation at start and aborts if M20 parsing, NO NOSE verification, or use authorization re-enters and invalidates the selected source.
 
 This is an in-memory state-integrity guard only. It does not expand M20 authority, approve exact-version compatibility, enable rendering, or alter project/storage state. Actual-rig rendering remains disabled; metadata tiles remain BLOCKED; NO NOSE remains `REVIEW_REQUIRED`; paid/provider/backend/payment, upload, and persistent writes remain OFF.
+
+
+## M22 returns current state after reentrant subscriber notifications (M22 v1.34.0)
+
+The controller's state emitter now snapshots its generation before notifying subscribers. If a subscriber synchronously re-enters M22 and changes the selected candidate or lifecycle state, the initiating operation returns a fresh state snapshot rather than the stale snapshot captured before notification. Without re-entry, the original immutable snapshot is returned unchanged. This keeps method return values aligned with the controller's actual post-callback state and avoids callers treating an obsolete `EMPTY`, `CANCELLED`, or candidate snapshot as current.
+
+A focused regression makes a subscriber install a newer candidate while `clearCandidate()` is notifying listeners and verifies that the outer call returns the newer candidate state and generation. This is an in-memory notification consistency fix only; it grants no authority and does not change render gates. Actual-rig rendering remains disabled; metadata tiles remain BLOCKED; NO NOSE remains `REVIEW_REQUIRED`; paid/provider/backend/payment, upload, and persistent writes remain OFF.

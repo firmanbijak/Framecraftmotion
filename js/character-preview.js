@@ -5,7 +5,7 @@
 })(globalThis, function (root) {
   'use strict';
 
-  const VERSION = '1.33.0';
+  const VERSION = '1.34.0';
   const functionToString = Function.prototype.toString;
   const nativeObjectConstructorSource = /^function Object\(\)\s*\{\s*\[native code\]\s*\}$/;
   const MAX_POSES = 4;
@@ -582,11 +582,14 @@
     }
 
     function emit(authorizationOverride) {
+      const emissionGeneration = generation;
       const current = state(authorizationOverride);
       for (const listener of Array.from(listeners)) {
         try { listener(current); } catch (_) {}
       }
-      return current;
+      // A listener may synchronously re-enter the controller and replace or
+      // clear the state. Do not return the pre-notification snapshot as current.
+      return generation === emissionGeneration ? current : state();
     }
 
     function invalidate() {

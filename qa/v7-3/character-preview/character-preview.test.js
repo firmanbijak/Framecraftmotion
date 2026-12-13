@@ -159,6 +159,36 @@ test('M22 aborts a metadata plan when M20 reentrantly invalidates its selected s
   controller.close();
 });
 
+test('M22 emit returns the latest state after a subscriber re-enters the controller', function () {
+  const controller = Preview.createController({ model: DNA });
+  assert.equal(controller.setCandidate(candidate()).ok, true);
+
+  let reentered = false;
+  let nestedResult = null;
+  const unsubscribe = controller.subscribe(function (current) {
+    if (!reentered && current.status === Preview.statuses.EMPTY && current.identity === null) {
+      reentered = true;
+      nestedResult = controller.setCandidate({
+        candidateId: 'candidate-from-listener',
+        sessionId: 'session-from-listener',
+        assetJSON: JSON.stringify(asset({ name: 'Nested listener candidate' }))
+      });
+    }
+  });
+
+  const cleared = controller.clearCandidate();
+  assert.equal(reentered, true);
+  assert.equal(nestedResult.ok, true);
+  assert.equal(cleared.status, Preview.statuses.CANDIDATE_READY);
+  assert.equal(cleared.identity.candidateId, 'candidate-from-listener');
+  assert.equal(cleared.identity.identityTrust, 'UNVERIFIED');
+  assert.equal(cleared.generation, controller.getState().generation);
+  assert.equal(controller.getState().identity.candidateId, 'candidate-from-listener');
+
+  unsubscribe();
+  controller.close();
+});
+
 test('M21 exposes only a current immutable canonical DNA snapshot to M22 and invalidates stale handoffs', function () {
   const session = Studio.createSession(DNA);
   assert.equal(session.getPreviewCandidate(), null);
