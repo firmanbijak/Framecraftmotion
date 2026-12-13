@@ -1,6 +1,6 @@
 # V7-6 M25 Character Portability — bounded implementation slice
 
-Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v71 validates browser-native Web Crypto intrinsics, including accessor source grammar, or pinned Node platform implementation signatures at capture and revalidates them before use; lifecycle writes remain disabled).
+Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v72 validates browser-native Web Crypto intrinsics, including native getter function-source grammar, or pinned Node platform implementation signatures at capture and revalidates them before use; lifecycle writes remain disabled).
 
 ## Baseline and implementation
 
@@ -620,3 +620,12 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - Browser-native accessor functions stringify using the accessor grammar (`get subtle() { [native code] }`), not the ordinary function grammar (`function get subtle() ...`).
 - Native Web Crypto getter admission now validates the correct accessor source form. Node's pinned JavaScript implementation path remains unchanged.
 - No provider is accepted based on name/arity alone; prototype identity, descriptor pinning, source checks and runtime revalidation remain in force.
+
+
+## M25 v72 — recognize native browser getter function source
+
+- Browser-native built-in accessors may stringify as `function get subtle() { [native code] }`; some engines expose accessor-method grammar as `get subtle() { [native code] }`.
+- M25 now accepts either exact native source shape for the captured `get subtle` intrinsic, while still requiring the captured Function#toString, exact own function name, zero arity, prototype identity and descriptor pinning.
+- Proxy-wrapped or userland lookalikes do not satisfy the native source check. The pinned Node implementation admission path remains unchanged.
+- QA v83 pins the narrow browser getter source grammar; the genuine Node Web Crypto positive test and the poisoning/borrowed-prototype negative tests remain present.
+- This is inspection-provider compatibility only. M20 authority remains deny-only; NO NOSE remains `REVIEW_REQUIRED`; export, import commit, dependency resolution, persistence and lifecycle writes remain disabled. Paid/payment/provider/backend remain OFF.
