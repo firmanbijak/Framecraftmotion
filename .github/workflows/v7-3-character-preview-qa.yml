@@ -10,14 +10,6 @@ on:
       - 'IDENTITY.txt'
       - 'dist/index.html'
       - '.github/workflows/v7-3-character-preview-qa.yml'
-  push:
-    branches: [feature/40-v7-3-actual-rig-preview]
-    paths:
-      - 'js/character-preview.js'
-      - 'qa/v7-3/**'
-      - 'tools/assemble-v6-s1.py'
-      - 'IDENTITY.txt'
-      - 'dist/index.html'
 permissions:
   contents: read
 concurrency:

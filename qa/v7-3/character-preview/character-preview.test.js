@@ -229,3 +229,50 @@ test('M22 cancellation changes technical render status but never changes visual 
   assert.ok(cancelled.tiles.every(function (tile) { return tile.status === 'CANCELLED'; }));
   controller.close();
 });
+
+
+test('M22 resets stale saved-version diagnostics when a new candidate replaces a failed lookup', function () {
+  const value = DNA.parse(JSON.stringify(asset()));
+  const reference = DNA.createProjectReference(value);
+  const controller = Preview.createController({ model: DNA });
+  const failed = controller.setSavedVersion(JSON.stringify(reference));
+  assert.equal(failed.ok, false);
+  assert.equal(failed.state.readiness.diagnostics.find(function (item) {
+    return item.label === 'M20 exact-version resolver';
+  }).status, 'UNAVAILABLE');
+  const next = controller.setCandidate(candidate());
+  assert.equal(next.ok, true);
+  assert.equal(next.state.readiness.diagnostics.find(function (item) {
+    return item.label === 'M20 exact-version resolver';
+  }).status, 'NOT_CHECKED');
+  controller.close();
+});
+
+test('M22 close clears candidate-derived metadata and permanently rejects later inputs', function () {
+  const controller = Preview.createController({ model: DNA });
+  const ready = controller.setCandidate(candidate());
+  assert.equal(ready.ok, true);
+  assert.equal(ready.state.inspectionCoverage.length, 6);
+  const observed = [];
+  controller.subscribe(function (state) { observed.push(state); });
+  const closed = controller.close();
+  assert.equal(closed.status, Preview.statuses.CLOSED);
+  assert.equal(closed.renderStatus, 'CLOSED');
+  assert.equal(closed.identity, null);
+  assert.deepEqual(closed.palette, []);
+  assert.deepEqual(closed.inspectionCoverage, []);
+  assert.deepEqual(closed.tiles, []);
+  assert.equal(closed.readiness.diagnostics.find(function (item) {
+    return item.label === 'M20 exact-version resolver';
+  }).status, 'NOT_CHECKED');
+  assert.deepEqual(observed[observed.length - 1].inspectionCoverage, []);
+  const candidateAfterClose = controller.setCandidate(candidate());
+  assert.equal(candidateAfterClose.ok, false);
+  assert.equal(candidateAfterClose.code, 'CLOSED');
+  assert.equal(candidateAfterClose.state.status, Preview.statuses.CLOSED);
+  const savedAfterClose = controller.setSavedVersion('{}');
+  assert.equal(savedAfterClose.ok, false);
+  assert.equal(savedAfterClose.code, 'CLOSED');
+  assert.equal(savedAfterClose.state.status, Preview.statuses.CLOSED);
+  assert.equal(controller.getState().identity, null);
+});

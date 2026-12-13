@@ -52,7 +52,7 @@ The top-level `renderStatus` distinguishes `NOT_STARTED`, `BLOCKED_DEPENDENCY`, 
 
 This increment does **not** activate a renderer or satisfy actual-rig acceptance. M20 compatibility/authority, the M21 immutable handoff, the canonical DNA-to-M11 mapping, and an approved M12 character-preview lifecycle remain blockers. NO NOSE remains `REVIEW_REQUIRED`.
 
-## Historical QA baseline (prior code snapshot; not this revision)
+## Previous QA baseline (v1.2.0; not this revision)
 
 The earlier GitHub Actions run on code HEAD c47fc5f642eaa982492f2f3375ce78ff13892682 completed successfully (run 49109960142). It verifies only the earlier seven-test baseline, not the v1.2.0 metadata/provenance increment:
 
@@ -62,6 +62,16 @@ The earlier GitHub Actions run on code HEAD c47fc5f642eaa982492f2f3375ce78ff1389
 - Rebuilt output vs committed dist/index.html — exact match.
 - git diff --check — PASS.
 
-The v1.2.0 source, test, assembler, identity, documentation, and distribution changes require the single final verification for the current PR HEAD. Its result is recorded in the PR and Issue #40; the historical run above must not be reused as current acceptance evidence.
+The v1.2.0 run above is historical evidence only. The v1.3.0 lifecycle changes require the single final verification on the new exact PR HEAD; this older run must not be reused as current acceptance evidence.
 
 Actual browser rendering, visual NO NOSE inspection, responsive/mobile/physical-device testing, M21 integration, exact saved-version authority, and independent security review remain NOT RUN / BLOCKED. Merge remains Firman's decision.
+
+
+## M22 lifecycle hardening (v1.3.0)
+
+- Replacing an input clears the prior exact-version resolver diagnostic as well as candidate, saved-version, tile and inspection state; a failed lookup cannot leave a stale blocker label on a new candidate.
+- Closing the controller releases all candidate-derived inspection descriptors and palette metadata, clears transient tiles and resolver state, and emits the cleared terminal state to current subscribers.
+- A closed controller remains terminal: later candidate or saved-version input attempts return `CLOSED` and cannot reopen or repopulate the session.
+- The dedicated workflow now runs once for the PR-head synchronization event; the duplicate branch-push trigger is removed so the requested final verification is one exact-HEAD pass.
+
+This lifecycle increment does not activate rendering or change any M20/M21/M11/M12 contract. Actual-rig rendering remains BLOCKED; NO NOSE remains `REVIEW_REQUIRED`.

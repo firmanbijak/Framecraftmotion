@@ -5,7 +5,7 @@
 })(globalThis, function (root) {
   'use strict';
 
-  const VERSION = '1.2.0';
+  const VERSION = '1.3.0';
   const MAX_POSES = 4;
   const MAX_EXPRESSIONS = 6;
   const MAX_TILES = 24;
@@ -326,6 +326,7 @@
       generation++;
       candidate = null;
       savedVersion = null;
+      savedResolverStatus = 'NOT_CHECKED';
       tiles = [];
       inspectionCoverage = [];
     }
@@ -364,6 +365,9 @@
         message = 'M20 strict parse berhasil. Candidate/session identity masih klaim; bridge M21 belum tersedia dan preview tetap fail-closed.';
         return { ok: true, state: emit() };
       } catch (cause) {
+        if (cause && cause.code === 'CLOSED') {
+          return { ok: false, code: 'CLOSED', state: state() };
+        }
         candidate = null;
         savedVersion = null;
         tiles = [];
@@ -419,6 +423,10 @@
         message = 'Exact saved version resolved; M20 use authority, compatibility, dan adapter rig tetap wajib.';
         return { ok: true, state: emit() };
       } catch (cause) {
+        if (cause && cause.code === 'CLOSED') {
+          return { ok: false, code: 'CLOSED', state: state() };
+        }
+        savedResolverStatus = 'UNAVAILABLE';
         status = STATUS.DEPENDENCY_UNAVAILABLE;
         message = safeMessage(cause);
         return { ok: false, code: cause && cause.code || 'DEPENDENCY_UNAVAILABLE', state: emit() };
@@ -540,6 +548,8 @@
       candidate = null;
       savedVersion = null;
       tiles = [];
+      inspectionCoverage = [];
+      savedResolverStatus = 'NOT_CHECKED';
       closed = true;
       status = STATUS.CLOSED;
       message = 'Preview ditutup; state sesi sementara dibersihkan.';
