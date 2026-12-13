@@ -2,7 +2,7 @@
 
 ## Status
 
-**M24 v18 is a read-only, fail-closed assessment slice. Overall V7-5 remains HOLD / PARTIAL.** This PR is stacked on the latest V7-4 candidate branch commit `848ed895163972207e21ccb16acbd392fcc0f61a`. PR #79 remains OPEN / DRAFT / NOT MERGED; V7-5 was rebased onto that candidate without merging either PR.
+**M24 v19 is a read-only, fail-closed assessment slice. Overall V7-5 remains HOLD / PARTIAL.** This PR is stacked on the latest V7-4 candidate branch commit `848ed895163972207e21ccb16acbd392fcc0f61a`. PR #79 remains OPEN / DRAFT / NOT MERGED; V7-5 was rebased onto that candidate without merging either PR.
 
 ## Base synchronization
 
@@ -32,7 +32,7 @@
 - Own-data reads of M20 resolver and M23 catalog result records also fail closed for revoked proxies; `Array.isArray()` is kept inside the exception boundary because it can throw on a revoked proxy.
 - Invokes captured M20/M23 functions with `Reflect.apply`, preserving the dependency receiver without reading method-owned `.call` accessors.
 - Snapshots M20-normalized character-reference, style-reference, and project-contract outputs through bounded own-data inspection before reading their fields. The original M20-issued character reference is retained for resolver handoff; proxy/accessor/malformed normalized outputs fail closed without invoking property getters.
-- Validates every normalized M20 project reference and character/style pair before assessment: reference IDs are unique, pinned versions are positive safe integers, style references are well-formed, and every style pair points to the exact pinned character version. Malformed nested entries fail closed with no partial assessment.
+- Revalidates the complete normalized M20 character-reference envelope through M20 itself, including its exact format/schema, stable identity, owner/namespace, source class, rig and dependency contract; canonical JSON must round-trip unchanged. It also requires the exact M20 character/style-pair and StyleRef envelopes, revalidates each style ID through M20, rejects extra/missing fields, duplicate references/pairs and any pair that does not point to the exact pinned character version. Malformed nested entries fail closed with no partial assessment.
 - Bounds M23 catalog diagnostics to 512 characters before exposing them and formats panel detail incrementally under the 1,200-character cap without joining potentially oversized strings. Rejects C0/C1 controls, every Unicode General_Category=Cf format control (including Egyptian Hieroglyph and tag-block controls), and malformed Unicode before exposing catalog diagnostics or engine labels.
 - Uses DOM `textContent` only for a small status panel; no metadata is executed or inserted as markup.
 - Requires action-specific consent as exactly two enumerable own data properties on an ordinary plain record, a cross-realm plain record whose prototype is tied to the native Object intrinsic, or a null-prototype record. Accessors, inherited/custom-prototype, forged Object-like prototypes, symbol-extended and uninspectable consent values fail closed. No adaptation runs because no approved adapter/derived-asset/storage contract exists.

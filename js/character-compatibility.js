@@ -260,9 +260,20 @@
     const pinnedVersions = new Map();
     for (const reference of contract.characterRefs) {
       if (!reference || typeof reference !== 'object' || Array.isArray(reference) ||
+          Object.keys(reference).length !== 9 ||
+          reference.format !== 'framecraft.character-ref' || reference.schemaVersion !== 1 ||
           typeof reference.id !== 'string' || !reference.id ||
           !Number.isSafeInteger(reference.assetVersion) || reference.assetVersion < 1 ||
           pinnedVersions.has(reference.id)) {
+        return false;
+      }
+      try {
+        const canonical = snapshotCanonicalRecord(
+          normalizeReference(JSON.stringify(reference)),
+          'project character reference'
+        );
+        if (JSON.stringify(canonical) !== JSON.stringify(reference)) return false;
+      } catch (_) {
         return false;
       }
       pinnedVersions.set(reference.id, reference.assetVersion);
@@ -271,11 +282,21 @@
     const pairKeys = new Set();
     for (const pair of contract.characterStylePairs) {
       if (!pair || typeof pair !== 'object' || Array.isArray(pair) ||
+          Object.keys(pair).length !== 5 ||
+          pair.format !== 'framecraft.character-style-pair' || pair.schemaVersion !== 1 ||
           typeof pair.characterId !== 'string' || !pair.characterId ||
           !Number.isSafeInteger(pair.assetVersion) || pair.assetVersion < 1 ||
+          pinnedVersions.get(pair.characterId) !== pair.assetVersion ||
           !pair.styleRef || typeof pair.styleRef !== 'object' || Array.isArray(pair.styleRef) ||
-          typeof pair.styleRef.id !== 'string' || !pair.styleRef.id ||
-          pinnedVersions.get(pair.characterId) !== pair.assetVersion) {
+          Object.keys(pair.styleRef).length !== 3 ||
+          pair.styleRef.format !== 'framecraft.style-ref' || pair.styleRef.schemaVersion !== 1 ||
+          typeof pair.styleRef.id !== 'string' || !pair.styleRef.id) {
+        return false;
+      }
+      try {
+        const canonicalStyle = normalizeStyle(pair.styleRef.id);
+        if (JSON.stringify(canonicalStyle) !== JSON.stringify(pair.styleRef)) return false;
+      } catch (_) {
         return false;
       }
       const key = JSON.stringify([pair.characterId, pair.assetVersion, pair.styleRef.id]);
@@ -756,7 +777,7 @@
 
   function getState() {
     return freeze({
-      version: 18,
+      version: 19,
       status: 'READ_ONLY_FAIL_CLOSED',
       compatibility: 'unknown',
       selection: selectionAvailability(),
@@ -798,7 +819,7 @@
   }
 
   const api = Object.freeze({
-    version: 18,
+    version: 19,
     status: 'READ_ONLY_FAIL_CLOSED',
     assess,
     assessProject,

@@ -404,9 +404,9 @@ test('engine/runtime labels reject markup, control characters and executable URL
 test('M24 state keeps NO NOSE REVIEW_REQUIRED and all unavailable boundaries explicit', () => {
   const { api } = load();
   const state = api.getState();
-  assert.equal(api.version, 18);
+  assert.equal(api.version, 19);
 
-  assert.equal(state.version, 18);
+  assert.equal(state.version, 19);
   assert.equal(state.status, 'READ_ONLY_FAIL_CLOSED');
   assert.equal(state.compatibility, 'unknown');
   assert.equal(state.selection.status, 'blocked');
@@ -758,7 +758,7 @@ test('M24 reads global M20/M23 dependencies as own data values and publishes wit
   assert.equal(libraryGetterCalls, 0);
   assert.equal(publicationSetterCalls, 0);
   assert.equal(typeof published.value, 'object');
-  assert.equal(published.value.version, 18);
+  assert.equal(published.value.version, 19);
   assert.equal(published.value.getState().selection.status, 'blocked');
 });
 
@@ -965,6 +965,17 @@ test('M24 rejects accessor-backed and malformed M20 project-normalizer outputs w
 
 test('M24 rejects malformed M20 normalized project entries before producing partial assessments', () => {
   const pinned = reference();
+  const validPair = {
+    format: 'framecraft.character-style-pair',
+    schemaVersion: 1,
+    characterId: pinned.id,
+    assetVersion: pinned.assetVersion,
+    styleRef: {
+      format: 'framecraft.style-ref',
+      schemaVersion: 1,
+      id: 'livingtoon-classic@2'
+    }
+  };
   const projectJSON = JSON.stringify({
     characterRefs: [pinned],
     characterStylePairs: []
@@ -972,22 +983,55 @@ test('M24 rejects malformed M20 normalized project entries before producing part
   const malformedContracts = [
     { characterRefs: [null], characterStylePairs: [] },
     { characterRefs: [{}], characterStylePairs: [] },
+    { characterRefs: [{ ...pinned, format: 'framecraft.character' }], characterStylePairs: [] },
+    { characterRefs: [{ ...pinned, schemaVersion: 2 }], characterStylePairs: [] },
+    { characterRefs: [{ ...pinned, sourceClass: 'untrusted' }], characterStylePairs: [] },
+    { characterRefs: [{ ...pinned, owner: null }], characterStylePairs: [] },
+    { characterRefs: [{ ...pinned, rig: null }], characterStylePairs: [] },
+    { characterRefs: [{ ...pinned, dependencies: null }], characterStylePairs: [] },
+    { characterRefs: [{ ...pinned, extraIdentity: true }], characterStylePairs: [] },
     { characterRefs: [pinned], characterStylePairs: [null] },
+    { characterRefs: [pinned], characterStylePairs: [{ ...validPair, format: 'framecraft.character' }] },
+    { characterRefs: [pinned], characterStylePairs: [{ ...validPair, schemaVersion: 2 }] },
     {
       characterRefs: [pinned],
       characterStylePairs: [{
-        characterId: pinned.id,
-        assetVersion: pinned.assetVersion,
-        styleRef: null
+        ...validPair,
+        styleRef: { ...validPair.styleRef, format: 'framecraft.style' }
       }]
     },
     {
       characterRefs: [pinned],
       characterStylePairs: [{
-        characterId: 'char_not_pinned',
-        assetVersion: pinned.assetVersion,
-        styleRef: { id: 'livingtoon-classic@2' }
+        ...validPair,
+        styleRef: { ...validPair.styleRef, schemaVersion: 2 }
       }]
+    },
+    {
+      characterRefs: [pinned],
+      characterStylePairs: [{
+        ...validPair,
+        styleRef: { ...validPair.styleRef, id: 'INVALID STYLE' }
+      }]
+    },
+    { characterRefs: [pinned], characterStylePairs: [{ ...validPair, extraPairData: true }] },
+    {
+      characterRefs: [pinned],
+      characterStylePairs: [{
+        ...validPair,
+        characterId: 'char_not_pinned'
+      }]
+    },
+    {
+      characterRefs: [pinned],
+      characterStylePairs: [{
+        ...validPair,
+        assetVersion: pinned.assetVersion + 1
+      }]
+    },
+    {
+      characterRefs: [pinned],
+      characterStylePairs: [validPair, validPair]
     },
     { characterRefs: [pinned, pinned], characterStylePairs: [] }
   ];
