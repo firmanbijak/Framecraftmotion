@@ -3318,7 +3318,25 @@ function mountStyleStudioPersistenceQA(run) {
   const REFLECT_APPLY = ownDataValue(REFLECT_OBJECT, 'apply');
   const REFLECT_OWN_KEYS = ownDataValue(REFLECT_OBJECT, 'ownKeys');
   const UINT8_ARRAY = ownDataValue(root, 'Uint8Array');
+  const UINT8_ARRAY_PROTOTYPE = ownDataValue(UINT8_ARRAY, 'prototype');
+  // M25 v57: pin TextEncoder.encode and typed-array brand getters at module initialization.
   const TEXT_ENCODER = ownDataValue(root, 'TextEncoder');
+  const TEXT_ENCODER_PROTOTYPE = ownDataValue(TEXT_ENCODER, 'prototype');
+  const TEXT_ENCODER_ENCODE = ownDataValue(TEXT_ENCODER_PROTOTYPE, 'encode');
+  // Capture the intrinsic typed-array brand and byte-length getters at initialization.
+  const TYPED_ARRAY_INTRINSICS = (() => {
+    try {
+      const prototype = getPrototypeOf(UINT8_ARRAY_PROTOTYPE);
+      const tag = ownDescriptor(prototype, SYMBOL_TO_STRING_TAG);
+      const byteLength = ownDescriptor(prototype, 'byteLength');
+      return freezeObject({
+        tagGetter: tag && typeof tag.get === 'function' ? tag.get : null,
+        byteLengthGetter: byteLength && typeof byteLength.get === 'function' ? byteLength.get : null
+      });
+    } catch (_) {
+      return freezeObject({ tagGetter: null, byteLengthGetter: null });
+    }
+  })();
   const ARRAY_BUFFER_BYTE_LENGTH_GETTER = (() => {
     try {
       const prototype = ownDataValue(ARRAY_BUFFER_OBJECT, 'prototype');
@@ -3449,13 +3467,16 @@ function mountStyleStudioPersistenceQA(run) {
     try {
       const expectedByteLength = utf8ByteLength(value);
       const Encoder = TEXT_ENCODER;
-      if (typeof Encoder !== 'function') fail('UTF8_ENCODER_UNAVAILABLE', 'UTF-8 byte counting is unavailable.');
-      const bytes = new Encoder().encode(value);
-      const typedArrayPrototype = getPrototypeOf(Uint8Array.prototype);
-      const typeTagGetter = ownDescriptor(typedArrayPrototype, SYMBOL_TO_STRING_TAG).get;
-      const byteLengthGetter = ownDescriptor(typedArrayPrototype, 'byteLength').get;
-      if (!isArrayBufferView(bytes) || REFLECT_APPLY(typeTagGetter, bytes, []) !== 'Uint8Array' ||
-          REFLECT_APPLY(byteLengthGetter, bytes, []) !== expectedByteLength) {
+      if (typeof Encoder !== 'function' || typeof TEXT_ENCODER_ENCODE !== 'function' ||
+          typeof TYPED_ARRAY_INTRINSICS.tagGetter !== 'function' ||
+          typeof TYPED_ARRAY_INTRINSICS.byteLengthGetter !== 'function') {
+        fail('UTF8_ENCODER_UNAVAILABLE', 'UTF-8 byte counting is unavailable.');
+      }
+      const encoder = new Encoder();
+      const bytes = REFLECT_APPLY(TEXT_ENCODER_ENCODE, encoder, [value]);
+      if (!isArrayBufferView(bytes) ||
+          REFLECT_APPLY(TYPED_ARRAY_INTRINSICS.tagGetter, bytes, []) !== 'Uint8Array' ||
+          REFLECT_APPLY(TYPED_ARRAY_INTRINSICS.byteLengthGetter, bytes, []) !== expectedByteLength) {
         fail('UTF8_ENCODER_UNAVAILABLE', 'UTF-8 encoder returned an invalid byte buffer.');
       }
       // Shape and length are insufficient: a replaced host encoder could return same-length
