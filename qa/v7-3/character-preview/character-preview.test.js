@@ -1386,6 +1386,9 @@ test('M22 limits object descriptor sorting and reads to the first 12 own string 
       serialize: function () { return JSON.stringify(parsed); },
       noNoseStatus: function () {
         return { status: 'REVIEW_REQUIRED', reason: 'Fixture visual review remains required.' };
+      },
+      authorize: function () {
+        return { allowed: false, status: 'DENIED', reason: 'Descriptor inspection fixture does not exercise M20 authorization.' };
       }
     });
     const controller = Preview.createController({ model: model });
