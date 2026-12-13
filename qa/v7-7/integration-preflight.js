@@ -366,8 +366,10 @@ function findFrozenApiObject(tokens, binding) {
   return starts.length ? starts[starts.length - 1] : null;
 }
 
-function readTopLevelObjectKeys(tokens, openBraceIndex) {
-  const keys = new Set();
+function readTopLevelObjectProperties(tokens, openBraceIndex) {
+  const properties = new Map();
+  const duplicateKeys = new Set();
+  let unsafeProperties = false;
   let braceDepth = 1;
   let parenDepth = 0;
   let bracketDepth = 0;
@@ -377,24 +379,49 @@ function readTopLevelObjectKeys(tokens, openBraceIndex) {
     const token = tokens[index];
     const atTopLevel = braceDepth === 1 && parenDepth === 0 && bracketDepth === 0;
 
-    if (atTopLevel && propertyStart) {
-      let keyIndex = index;
-      if (
-        token.type === 'identifier' &&
-        ['get', 'set', 'async'].includes(token.value) &&
-        ['identifier', 'string'].includes(tokens[index + 1]?.type)
-      ) {
-        keyIndex += 1;
+    if (atTopLevel && propertyStart && token.value !== '}') {
+      if (token.value === '...' || token.value === '[') {
+        // A spread or computed key can introduce/replace an API member invisibly.
+        unsafeProperties = true;
+        propertyStart = false;
+      } else {
+        let keyIndex = index;
+        let accessor = false;
+        if (
+          ['get', 'set'].includes(token.value) &&
+          ['identifier', 'string'].includes(tokens[index + 1]?.type) &&
+          tokens[index + 2]?.value === '('
+        ) {
+          keyIndex += 1;
+          accessor = true;
+        } else if (
+          token.value === 'async' &&
+          ['identifier', 'string'].includes(tokens[index + 1]?.type) &&
+          tokens[index + 2]?.value === '('
+        ) {
+          keyIndex += 1;
+        }
+
+        const key = tokens[keyIndex];
+        const following = tokens[keyIndex + 1];
+        let kind = 'UNKNOWN';
+        if (key && ['identifier', 'string'].includes(key.type)) {
+          if (accessor) kind = 'ACCESSOR';
+          else if (following?.value === ':') kind = 'DATA';
+          else if (following?.value === '(') kind = 'METHOD';
+          else if (following && [',', '}'].includes(following.value)) kind = 'SHORTHAND';
+
+          if (kind === 'ACCESSOR' || kind === 'UNKNOWN') unsafeProperties = true;
+          if (properties.has(key.value)) {
+            duplicateKeys.add(key.value);
+            unsafeProperties = true;
+          }
+          properties.set(key.value, kind);
+        } else {
+          unsafeProperties = true;
+        }
+        propertyStart = false;
       }
-      const key = tokens[keyIndex];
-      const following = tokens[keyIndex + 1];
-      if (
-        key && ['identifier', 'string'].includes(key.type) &&
-        following && [':', ',', '(', '}'].includes(following.value)
-      ) {
-        keys.add(key.value);
-      }
-      propertyStart = false;
     }
     if (atTopLevel && token.value === ',') propertyStart = true;
 
@@ -407,9 +434,9 @@ function readTopLevelObjectKeys(tokens, openBraceIndex) {
     else if (token.value === '[') bracketDepth += 1;
     else if (token.value === ']') bracketDepth = Math.max(0, bracketDepth - 1);
   }
-  return keys;
-}
 
+  return Object.freeze({ properties, duplicateKeys, unsafeProperties });
+}
 function inspectModuleApis(root) {
   return Object.freeze(MODULES.map(module => {
     const absolute = path.join(root, module.path);
@@ -455,17 +482,26 @@ function inspectModuleApis(root) {
         missing: Object.freeze(required.slice())
       });
     }
-    const exportedKeys = readTopLevelObjectKeys(tokens, frozenApi.index);
-    const missing = required.filter(name => !exportedKeys.has(name));
+    const exported = readTopLevelObjectProperties(tokens, frozenApi.index);
+    const acceptedKinds = new Set(['DATA', 'METHOD', 'SHORTHAND']);
+    const missing = required.filter(name =>
+      !acceptedKinds.has(exported.properties.get(name)) || exported.duplicateKeys.has(name)
+    );
+    const status = exported.unsafeProperties
+      ? 'API_UNSAFE_PROPERTIES'
+      : missing.length
+        ? 'API_INCOMPLETE'
+        : 'API_SURFACE_PRESENT';
     return Object.freeze({
       id: module.id,
-      status: missing.length ? 'API_INCOMPLETE' : 'API_SURFACE_PRESENT',
+      status,
       contractStatus,
       upstreamState: module.upstreamState,
       binding: binding.kind,
       freezeStrategy: frozenApi.strategy,
       required: Object.freeze(required.slice()),
-      missing: Object.freeze(missing)
+      missing: Object.freeze(missing),
+      unsafeProperties: exported.unsafeProperties
     });
   }));
 }

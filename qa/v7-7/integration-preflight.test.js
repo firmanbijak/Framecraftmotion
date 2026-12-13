@@ -271,6 +271,71 @@ test('static API probe recognizes direct method, quoted and shorthand export key
   }
 });
 
+
+test('static API probe rejects accessor-backed required exports', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'framecraft-v7-7-api-accessor-'));
+  try {
+    fs.mkdirSync(path.join(root, 'js'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'js/character-studio.js'), [
+      '(function (root, factory) { const api = factory(); root.FramecraftCharacterStudio = api; })',
+      '(globalThis, function () {',
+      '  return Object.freeze({',
+      '    get buildPrompt() { return function () {}; },',
+      '    createSession, mount',
+      '  });',
+      '});'
+    ].join('\\n'));
+    const api = preflight.inspectModuleApis(root).find(item => item.id === 'M21');
+    assert.equal(api.status, 'API_UNSAFE_PROPERTIES');
+    assert.deepEqual(api.missing, ['buildPrompt']);
+    assert.equal(api.unsafeProperties, true);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('static API probe rejects duplicate required keys whose later accessor overrides data', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'framecraft-v7-7-api-duplicate-'));
+  try {
+    fs.mkdirSync(path.join(root, 'js'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'js/character-studio.js'), [
+      '(function (root, factory) { const api = factory(); root.FramecraftCharacterStudio = api; })',
+      '(globalThis, function () {',
+      '  return Object.freeze({',
+      '    buildPrompt, createSession, mount,',
+      '    get buildPrompt() { return function () {}; }',
+      '  });',
+      '});'
+    ].join('\\n'));
+    const api = preflight.inspectModuleApis(root).find(item => item.id === 'M21');
+    assert.equal(api.status, 'API_UNSAFE_PROPERTIES');
+    assert.deepEqual(api.missing, ['buildPrompt']);
+    assert.equal(api.unsafeProperties, true);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('static API probe rejects computed and spread properties that can conceal API overrides', () => {
+  for (const extra of ['...extra', '[dynamicName]: extra']) {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'framecraft-v7-7-api-dynamic-'));
+    try {
+      fs.mkdirSync(path.join(root, 'js'), { recursive: true });
+      fs.writeFileSync(path.join(root, 'js/character-studio.js'), [
+        '(function (root, factory) { const api = factory(); root.FramecraftCharacterStudio = api; })',
+        '(globalThis, function () {',
+        '  return Object.freeze({ buildPrompt, createSession, mount, ' + extra + ' });',
+        '});'
+      ].join('\\n'));
+      const api = preflight.inspectModuleApis(root).find(item => item.id === 'M21');
+      assert.equal(api.status, 'API_UNSAFE_PROPERTIES');
+      assert.equal(api.unsafeProperties, true);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  }
+});
+
 test('static API probe ignores frozen-object lookalikes in comments, strings and regex literals', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'framecraft-v7-7-api-marker-decoys-'));
   try {
