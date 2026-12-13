@@ -8,7 +8,7 @@ const { spawnSync } = require('node:child_process');
 const ROOT = path.resolve(__dirname, '../..');
 const MODULES = Object.freeze([
   Object.freeze({ id: 'M20', path: 'js/character-model.js', global: 'FramecraftCharacterDNA', candidateGlobal: 'FramecraftCharacterDNA', registrationAuthority: 'MERGED_BASELINE' }),
-  // V7-2 through V7-6 are not on this merged baseline. Candidate observations are informational only.
+  // M21 and M22 are merged sources; their registration remains blocked pending Scans' exact remap.
   Object.freeze({ id: 'M21', path: 'js/character-studio.js', global: null, candidateGlobal: null, registrationAuthority: 'POST_MERGE_SCANS_REMAP' }),
   Object.freeze({ id: 'M22', path: 'js/character-preview.js', global: null, candidateGlobal: 'FramecraftCharacterPreview', registrationAuthority: 'POST_MERGE_SCANS_REMAP' }),
   Object.freeze({ id: 'M23', path: 'js/character-library.js', global: null, candidateGlobal: 'FramecraftCharacterLibrary', registrationAuthority: 'POST_MERGE_SCANS_REMAP' }),
@@ -17,7 +17,7 @@ const MODULES = Object.freeze([
 ]);
 
 const API_CONTRACTS = Object.freeze({
-  // M21/M22/M23/M25 signatures are observed candidate exports, not merge/acceptance authority.
+  // Static API surfaces are observations only: M21/M22 are merged but unmapped; M23/M25 remain candidate-only.
   M20: Object.freeze([
     'parse', 'validate', 'serialize', 'authorize',
     'createProjectReference', 'normalizeProjectContract',
@@ -582,7 +582,7 @@ function inspectDependencyOrder() {
   return Object.freeze({
     status: 'NOT_MAPPED',
     source: 'Scans post-merge M20–M25 dependency and classic-script order map',
-    reason: 'The current develop baseline predates the V7-2 through V7-6 handoffs; candidate branch order is not an accepted integration map.'
+    reason: 'M21/M22 are merged, but M23-M25 remain absent or unratified and Scans has not published the post-merge dependency/classic-script map; branch order is not an accepted integration map.'
   });
 }
 

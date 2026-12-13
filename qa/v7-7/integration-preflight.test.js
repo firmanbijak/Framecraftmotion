@@ -117,7 +117,12 @@ function characterAsset(id, owner = 'qa-owner', assetVersion = 1) {
 test('module API probe is static, exact and leaves M24 contract explicitly unverified', () => {
   const api = report.apiReports;
   assert.equal(api.find(item => item.id === 'M20').status, 'API_SURFACE_PRESENT');
-  for (const id of ['M21', 'M22', 'M23', 'M25']) {
+  for (const id of ['M21', 'M22']) {
+    const mergedSurface = api.find(item => item.id === id);
+    assert.equal(mergedSurface.status, 'API_SURFACE_PRESENT');
+    assert.equal(mergedSurface.contractStatus, 'OBSERVED_CANDIDATE_SURFACE');
+  }
+  for (const id of ['M23', 'M25']) {
     assert.equal(api.find(item => item.id === id).status, 'MISSING_UPSTREAM');
   }
   const m24 = api.find(item => item.id === 'M24');
