@@ -103,3 +103,11 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - M20 authorization status tokens are capped at 64 UTF-8 bytes and denial reasons at 512 UTF-8 bytes; malformed or oversized reports remain unavailable and fail closed.
 - M20 parse/serialize failures are normalized before preflight output. Public rejection reports read only own data properties, sanitize control characters, and cap returned messages at 512 UTF-8 bytes without invoking getters.
 - This hardening changes no authority, export, import-commit, dependency-resolution, persistence or lifecycle-write capability.
+
+
+## M25 v12 runtime primitive failure boundary
+
+- TextEncoder construction, encoding, and invalid output buffers now fail as `UTF8_ENCODER_UNAVAILABLE`; there is no fallback byte counter.
+- Web Crypto property-access failures, digest-call failures, and non-32-byte or non-ArrayBuffer digest outputs fail as `INTEGRITY_UNAVAILABLE`.
+- SHA-256 is accepted only when the platform returns a genuine 32-byte ArrayBuffer. A malformed digest cannot be reinterpreted as a package-integrity mismatch or successful verification.
+- These checks are inspection/preflight error handling only. They do not add an alternate crypto provider, export, import commit, lifecycle write, or authority grant.

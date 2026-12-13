@@ -425,3 +425,39 @@ test('bounds parser rejection reports and never invokes error accessors', async 
   assert.equal(hostileResult.reason, 'Package validation failed.');
   assert.equal(hostileResult.writesPerformed, false);
 });
+
+
+test('fails closed when TextEncoder construction, encoding, or output is invalid', async () => {
+  const raw = validPackage();
+  const encoders = [
+    class { constructor() { throw new Error('encoder construction failed'); } },
+    class { encode() { throw new Error('encoder operation failed'); } },
+    class { encode() { return {}; } }
+  ];
+  for (const Encoder of encoders) {
+    const result = await withGlobal('TextEncoder', Encoder, () => portability.preflightImport(raw));
+    assert.equal(result.status, 'REJECTED');
+    assert.equal(result.code, 'UTF8_ENCODER_UNAVAILABLE');
+    assert.equal(result.writesPerformed, false);
+  }
+});
+
+test('fails closed when Web Crypto accessors or digest buffers are invalid', async () => {
+  const raw = validPackage();
+  const throwingDigest = {};
+  Object.defineProperty(throwingDigest, 'digest', {
+    get() { throw new Error('digest getter failed'); }
+  });
+  const invalidCrypto = [
+    { get subtle() { throw new Error('subtle getter failed'); } },
+    { subtle: throwingDigest },
+    { subtle: { digest: async () => new ArrayBuffer(16) } },
+    { subtle: { digest: async () => new Uint8Array(32) } }
+  ];
+  for (const cryptoObject of invalidCrypto) {
+    const result = await withGlobal('crypto', cryptoObject, () => portability.preflightImport(raw));
+    assert.equal(result.status, 'REJECTED');
+    assert.equal(result.code, 'INTEGRITY_UNAVAILABLE');
+    assert.equal(result.writesPerformed, false);
+  }
+});

@@ -23,8 +23,15 @@
     }
   }
   function utf8(value) {
-    if (typeof root.TextEncoder !== 'function') fail('UTF8_ENCODER_UNAVAILABLE', 'UTF-8 byte counting is unavailable.');
-    return new root.TextEncoder().encode(value);
+    try {
+      const Encoder = root.TextEncoder;
+      if (typeof Encoder !== 'function') fail('UTF8_ENCODER_UNAVAILABLE', 'UTF-8 byte counting is unavailable.');
+      const bytes = new Encoder().encode(value);
+      if (!(bytes instanceof Uint8Array)) fail('UTF8_ENCODER_UNAVAILABLE', 'UTF-8 encoder returned an invalid byte buffer.');
+      return bytes;
+    } catch (_) {
+      fail('UTF8_ENCODER_UNAVAILABLE', 'UTF-8 encoder construction or encoding failed.');
+    }
   }
   function boundedText(value, maxBytes = 512) {
     if (typeof value !== 'string') return '';
@@ -159,16 +166,34 @@
       payload: packagePayload(envelope.assetJson, asset.dependencies) };
   }
   async function sha256(value) {
-    const subtle = root.crypto && root.crypto.subtle;
-    if (!subtle || typeof subtle.digest !== 'function') fail('INTEGRITY_UNAVAILABLE', 'Web Crypto SHA-256 is unavailable; package inspection is blocked.');
+    let subtle;
+    let digestMethod;
+    try {
+      const cryptoObject = root.crypto;
+      subtle = cryptoObject && cryptoObject.subtle;
+      digestMethod = subtle && subtle.digest;
+    } catch (_) {
+      fail('INTEGRITY_UNAVAILABLE', 'Web Crypto SHA-256 access failed; package inspection is blocked.');
+    }
+    if (!subtle || typeof digestMethod !== 'function') fail('INTEGRITY_UNAVAILABLE', 'Web Crypto SHA-256 is unavailable; package inspection is blocked.');
     const bytes = utf8(value);
     let digest;
     try {
-      digest = await subtle.digest('SHA-256', bytes);
+      digest = await Reflect.apply(digestMethod, subtle, ['SHA-256', bytes]);
     } catch (_) {
       fail('INTEGRITY_UNAVAILABLE', 'Web Crypto SHA-256 failed; package inspection is blocked.');
     }
-    return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+    let digestBytes;
+    try {
+      const byteLengthGetter = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, 'byteLength').get;
+      if (Reflect.apply(byteLengthGetter, digest, []) !== 32) {
+        fail('INTEGRITY_UNAVAILABLE', 'Web Crypto SHA-256 returned an invalid digest; package inspection is blocked.');
+      }
+      digestBytes = new Uint8Array(digest);
+    } catch (_) {
+      fail('INTEGRITY_UNAVAILABLE', 'Web Crypto SHA-256 returned an invalid digest; package inspection is blocked.');
+    }
+    return Array.from(digestBytes, byte => byte.toString(16).padStart(2, '0')).join('');
   }
   async function inspectInternal(raw) {
     const parsed = parsePackage(raw);
