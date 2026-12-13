@@ -1,4 +1,4 @@
-// M23 v13: preserve inherited host globals during API publication.
+// M23 v14: fall back when native dialog methods fail.
 (function (root, factory) {
   let model = null;
   try {
@@ -496,17 +496,23 @@
     );
     const close = element(doc, 'button', 'small', 'Tutup');
     close.type = 'button';
+    let fallbackDialogMode = false;
     function closeDialog() {
       if (typeof dialog.close === 'function') {
-        dialog.close();
-        return;
+        try {
+          dialog.close();
+          return;
+        } catch (_) {
+          // Native close failure falls back to the non-modal close path.
+        }
       }
+      fallbackDialogMode = true;
       dialog.removeAttribute('open');
       opener.focus();
     }
     close.addEventListener('click', closeDialog);
     dialog.addEventListener('keydown', event => {
-      if (typeof dialog.showModal !== 'function' && event.key === 'Escape') {
+      if (fallbackDialogMode && event.key === 'Escape') {
         event.preventDefault();
         closeDialog();
       }
@@ -615,18 +621,24 @@
     opener.addEventListener('click', () => {
       render();
       if (typeof dialog.showModal === 'function') {
-        dialog.showModal();
-      } else {
-        dialog.setAttribute('open', '');
-        close.focus();
+        try {
+          dialog.showModal();
+          fallbackDialogMode = false;
+          return;
+        } catch (_) {
+          // Native modal failure uses the accessible non-modal fallback.
+        }
       }
+      fallbackDialogMode = true;
+      dialog.setAttribute('open', '');
+      close.focus();
     });
     mounted = true;
     return true;
   }
 
   const api = Object.freeze({
-    version: 13,
+    version: 14,
     status: 'READ_ONLY_FAIL_CLOSED',
     sourceClasses: SOURCE_CLASSES,
     catalog,

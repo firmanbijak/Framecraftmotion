@@ -877,3 +877,79 @@ test('global API publication does not shadow an inherited host data value', () =
     true
   );
 });
+
+
+// M23 v14 — dialog methods that exist but throw must still use the accessible fallback.
+test('dialog falls back when native showModal and close methods throw', () => {
+  class FakeNativeFailureNode {
+    constructor(tag) {
+      this.tagName = tag;
+      this.children = [];
+      this.listeners = Object.create(null);
+      this.dataset = Object.create(null);
+      this.attributes = Object.create(null);
+      this.textContent = '';
+      this.value = '';
+    }
+    append(...nodes) { this.children.push(...nodes); }
+    replaceChildren(...nodes) { this.children = [...nodes]; }
+    setAttribute(name, value) { this.attributes[name] = String(value); }
+    removeAttribute(name) { delete this.attributes[name]; }
+    addEventListener(type, listener) {
+      if (!this.listeners[type]) this.listeners[type] = [];
+      this.listeners[type].push(listener);
+    }
+    focus() { this.focused = true; }
+    showModal() { throw new Error('native showModal blocked'); }
+    close() { throw new Error('native close blocked'); }
+    click() {
+      for (const listener of this.listeners.click || []) {
+        listener.call(this, { target: this });
+      }
+    }
+    keyDown(key) {
+      const event = {
+        key,
+        defaultPrevented: false,
+        preventDefault() { this.defaultPrevented = true; }
+      };
+      for (const listener of this.listeners.keydown || []) listener.call(this, event);
+      return event;
+    }
+  }
+  const elements = [];
+  const createElement = tag => {
+    const node = new FakeNativeFailureNode(tag);
+    elements.push(node);
+    return node;
+  };
+  const navSummary = createElement('nav');
+  const document = {
+    readyState: 'complete',
+    head: createElement('head'),
+    body: createElement('body'),
+    createElement,
+    querySelector(selector) { return selector === '.nav-summary' ? navSummary : null; }
+  };
+  load(fakeModel(), undefined, document);
+  const opener = navSummary.children.find(node => node.id === 'fcCharacterLibraryOpen');
+  const dialog = elements.find(node => node.id === 'fcCharacterLibraryDialog');
+  const close = elements.find(node => node.tagName === 'button' && node.textContent === 'Tutup');
+  assert.ok(opener);
+  assert.ok(dialog);
+  assert.ok(close);
+
+  opener.click();
+  assert.equal(dialog.attributes.open, '');
+  assert.equal(close.focused, true, 'native showModal failure opens the accessible fallback');
+  const escape = dialog.keyDown('Escape');
+  assert.equal(escape.defaultPrevented, true);
+  assert.equal(Object.hasOwn(dialog.attributes, 'open'), false);
+  assert.equal(opener.focused, true, 'native close failure still restores focus after Escape');
+
+  opener.click();
+  assert.equal(dialog.attributes.open, '');
+  close.click();
+  assert.equal(Object.hasOwn(dialog.attributes, 'open'), false);
+  assert.equal(opener.focused, true, 'the close button also uses the fallback after native failure');
+});
