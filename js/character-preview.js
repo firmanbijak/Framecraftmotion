@@ -5,7 +5,7 @@
 })(globalThis, function (root) {
   'use strict';
 
-  const VERSION = '1.12.0';
+  const VERSION = '1.13.0';
   const MAX_POSES = 4;
   const MAX_EXPRESSIONS = 6;
   const MAX_TILES = 24;
@@ -84,7 +84,7 @@
     const message = typeof candidate === 'string' && candidate.length
       ? candidate
       : 'Kegagalan preview.';
-    return message.replace(/[\\u0000-\\u001f\\u007f]/g, ' ').slice(0, 220);
+    return message.replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 220);
   }
 
 
