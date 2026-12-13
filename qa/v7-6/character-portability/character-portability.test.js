@@ -1,4 +1,5 @@
 'use strict';
+// M25 QA v87: reject Proxy-wrapped Crypto/SubtleCrypto constructors, subtle getter and digest method.
 // M25 QA v86: assert Proxy-wrapped native decoder fails admission before any decode call.
 // M25 QA v85: extract and execute the production native getter regex without escape-sensitive matching.
 // M25 QA v84: execute the production native getter regex against both engine spellings and a forged source.
@@ -1878,6 +1879,93 @@ test('rejects substituted Crypto and SubtleCrypto constructor prototypes before 
   }
   assert.equal(forgedSubtleGetterCalls, 0);
   assert.equal(forgedDigestCalls, 0);
+});
+
+
+test('rejects Proxy-wrapped Web Crypto constructors, subtle getter and digest method before invocation', async () => {
+  let proxyConstructorCalls = 0;
+  let proxyGetterCalls = 0;
+  let proxyDigestCalls = 0;
+
+  async function assertUnavailable(Crypto, SubtleCrypto) {
+    const sandbox = vm.createContext({
+      module: { exports: {} },
+      TextEncoder: NodeTextEncoder,
+      Uint8Array: globalThis.Uint8Array,
+      ArrayBuffer: globalThis.ArrayBuffer,
+      crypto: webcrypto,
+      Crypto,
+      SubtleCrypto,
+      FramecraftCharacterDNA: Object.freeze({
+        ...dna,
+        noNoseStatus: isolatedNoNoseStatus,
+        authorize: isolatedAuthorize
+      })
+    });
+    vm.runInContext(portabilitySource, sandbox, { filename: 'js/character-portability.js' });
+    const api = sandbox.module.exports;
+    assert.equal(api.status().capabilities.inspectPackage, false);
+    assert.equal(api.status().capabilities.preflightImport, false);
+    const result = await api.preflightImport(validPackage());
+    assert.equal(result.status, 'REJECTED');
+    assert.equal(result.code, 'INTEGRITY_UNAVAILABLE');
+    assert.equal(result.writesPerformed, false);
+  }
+
+  await assertUnavailable(
+    new Proxy(nativeCryptoConstructor, {
+      construct() {
+        proxyConstructorCalls += 1;
+        return webcrypto;
+      }
+    }),
+    nativeSubtleConstructor
+  );
+  await assertUnavailable(
+    nativeCryptoConstructor,
+    new Proxy(nativeSubtleConstructor, {
+      construct() {
+        proxyConstructorCalls += 1;
+        return webcrypto.subtle;
+      }
+    })
+  );
+
+  const originalSubtleDescriptor = Object.getOwnPropertyDescriptor(nativeCryptoPrototype, 'subtle');
+  try {
+    Object.defineProperty(nativeCryptoPrototype, 'subtle', {
+      ...originalSubtleDescriptor,
+      get: new Proxy(originalSubtleDescriptor.get, {
+        apply() {
+          proxyGetterCalls += 1;
+          return webcrypto.subtle;
+        }
+      })
+    });
+    await assertUnavailable(nativeCryptoConstructor, nativeSubtleConstructor);
+  } finally {
+    Object.defineProperty(nativeCryptoPrototype, 'subtle', originalSubtleDescriptor);
+  }
+
+  const originalDigestDescriptor = Object.getOwnPropertyDescriptor(nativeSubtlePrototype, 'digest');
+  try {
+    Object.defineProperty(nativeSubtlePrototype, 'digest', {
+      ...originalDigestDescriptor,
+      value: new Proxy(originalDigestDescriptor.value, {
+        apply() {
+          proxyDigestCalls += 1;
+          return Promise.resolve(new ArrayBuffer(32));
+        }
+      })
+    });
+    await assertUnavailable(nativeCryptoConstructor, nativeSubtleConstructor);
+  } finally {
+    Object.defineProperty(nativeSubtlePrototype, 'digest', originalDigestDescriptor);
+  }
+
+  assert.equal(proxyConstructorCalls, 0);
+  assert.equal(proxyGetterCalls, 0);
+  assert.equal(proxyDigestCalls, 0);
 });
 
 test('fails closed when captured Web Crypto prototype descriptors change after initialization', async () => {
