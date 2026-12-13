@@ -432,11 +432,15 @@ test('M24 live project assessment reflects M02 pins and refreshes after edits, s
     }
   };
 
-  const first = reference();
-  const second = reference(validAsset({ id: 'char_official_2', assetVersion: 3 }));
+  const firstAsset = validAsset();
+  const secondAsset = validAsset({ id: 'char_official_2', assetVersion: 3 });
+  const first = reference(firstAsset);
+  const second = reference(secondAsset);
+  const firstPair = model.createComposition(JSON.stringify(firstAsset), 'livingtoon-classic@2');
+  const secondPair = model.createComposition(JSON.stringify(secondAsset), 'livingtoon-cinematic@2');
   context.project = {
     characterRefs: [first],
-    characterStylePairs: [],
+    characterStylePairs: [firstPair],
     creative: { styleProfile: 'livingtoon-classic@2' },
     scenes: [{ engine: 'HTML5 Canvas 2D' }, { engine: 'SVG + JavaScript' }]
   };
@@ -455,15 +459,18 @@ test('M24 live project assessment reflects M02 pins and refreshes after edits, s
   assert.match(status.textContent, /^UNKNOWN \/ NOT CHECKED · 1 pinned character$/);
   assert.match(detail.textContent, /char_official_1@1/);
   assert.match(detail.textContent, /livingtoon-classic@2/);
+  assert.match(detail.textContent, /char_official_1@1: livingtoon-classic@2 \\[pinned\\] \\[active\\]/);
   assert.match(detail.textContent, /HTML5 Canvas 2D/);
   assert.match(detail.textContent, /NO NOSE: REVIEW_REQUIRED/);
 
   context.project.characterRefs = [first, second];
+  context.project.characterStylePairs = [firstPair, secondPair];
   const beforeSave = JSON.stringify(context.project);
   context.scheduleSave();
   assert.equal(saveCalls, 1);
   assert.equal(JSON.stringify(context.project), beforeSave);
   assert.match(status.textContent, /2 pinned characters/);
+  assert.match(detail.textContent, /char_official_2@3: livingtoon-cinematic@2 \\[pinned\\]/);
 
   context.selectScene(1);
   assert.equal(sceneCalls, 1);

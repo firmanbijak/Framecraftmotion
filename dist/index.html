@@ -4048,18 +4048,28 @@ function mountStyleStudioPersistenceQA(run) {
         }).join(', ');
         const more = count > 3 ? '; +' + (count - 3) + ' more' : '';
         const first = assessment.items[0];
-        const styles = Array.isArray(first.styleAssessments)
-          ? first.styleAssessments.map(item =>
-            item.style + (item.pinned ? ' [pinned]' : '') + (item.active ? ' [active]' : '')
-          )
-          : [];
+        const styleSummaries = assessment.items.slice(0, 3).map(item => {
+          const identity = item.identity;
+          const character = identity
+            ? identity.id + '@' + identity.assetVersion
+            : 'M20 reference rejected';
+          const entries = Array.isArray(item.styleAssessments) ? item.styleAssessments : [];
+          const styles = entries.slice(0, 3).map(style =>
+            style.style + (style.pinned ? ' [pinned]' : '') +
+            (style.active ? ' [active]' : '')
+          );
+          const moreStyles = entries.length > 3 ? ', +' + (entries.length - 3) + ' more' : '';
+          return character + ': ' +
+            (styles.length ? styles.join(', ') + moreStyles : 'no pinned/active style');
+        });
+        const styleMore = count > 3 ? '; +' + (count - 3) + ' more characters' : '';
         const reasons = [...new Set(assessment.items.flatMap(item =>
           Array.isArray(item.reasons) ? item.reasons : []
         ))].slice(0, 2);
         panelDetail.textContent = [
           'Pinned: ' + pins + more + '.',
-          'Styles: ' + (styles.length ? styles.join(', ') : (first.style || 'not validated')) +
-            '; active scene engine: ' + (first.engine || 'not supplied') + '.',
+          'Styles by character: ' + styleSummaries.join('; ') + styleMore + '.',
+          'Active scene engine: ' + (first.engine || 'not supplied') + '.',
           reasons.join(' '),
           selection.reason,
           'No project, scene, batch, or asset data is changed. NO NOSE: REVIEW_REQUIRED.'
@@ -4197,7 +4207,7 @@ function mountStyleStudioPersistenceQA(run) {
 
   function getState() {
     return freeze({
-      version: 8,
+      version: 9,
       status: 'READ_ONLY_FAIL_CLOSED',
       compatibility: 'unknown',
       selection: selectionAvailability(),
@@ -4239,7 +4249,7 @@ function mountStyleStudioPersistenceQA(run) {
   }
 
   const api = Object.freeze({
-    version: 8,
+    version: 9,
     status: 'READ_ONLY_FAIL_CLOSED',
     assess,
     assessProject,
