@@ -97,7 +97,7 @@ test('V72-02 preserves Unicode, multiline and special characters as JSON-encoded
   assert.match(prompt, /\\u|🟦/);
   assert.match(prompt, /Karakter ramah/);
   assert.match(prompt, /berwarna biru/);
-  assert.match(prompt, /"aman"/);
+  assert.ok(prompt.includes(String.fromCharCode(92) + '"aman' + String.fromCharCode(92) + '"'));
 });
 
 test('V72-03 prompt describes every supported M20 DNA field', () => {
