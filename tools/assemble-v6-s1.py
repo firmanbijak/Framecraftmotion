@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v87)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v88)."""
 import argparse
 from pathlib import Path
 
@@ -32,6 +32,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # v85: M23 pins string, array, collection, JSON and numeric intrinsics after initialization.
 # v86: M23 pins Error construction and removes mutable Array iteration from runtime paths.
 # v87: M23 validates captured bootstrap intrinsics before runtime use.
+# v88: M23 avoids invoking an untrusted Error constructor during bootstrap admission.
 # v77: M23 invokes internal Library append methods only through safe data descriptors.
 # v63: M23 reads parsed asset metadata only through own enumerable data descriptors.
 # v61: M23 non-modal fallback focuses the close control and supports Escape.
@@ -151,7 +152,7 @@ ORDER = (
     # SS1 foundation: append declarations in dependency order before closing script.
     ("js/project-model.js", 9209),
     ("js/storage.js", 12095),
-    ("js/character-library.js", 57910),
+    ("js/character-library.js", 57837),
     ("src/index.html", 130),
 )
 

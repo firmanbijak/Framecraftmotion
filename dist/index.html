@@ -3229,7 +3229,7 @@ function mountStyleStudioPersistenceQA(run) {
   q("[data-fixture]").click();
   loadBtn.click();
 }
-// M23 v35: validate captured native trust intrinsics before accepting the bootstrap snapshot.
+// M23 v36: avoid invoking an untrusted Error constructor while validating bootstrap intrinsics.
 (function (root, factory) {
   // Bootstrap once from the realm's own built-in descriptors. All later calls use
   // these captured functions through the captured native Reflect.apply dispatcher.
@@ -3318,7 +3318,7 @@ function mountStyleStudioPersistenceQA(run) {
 
   function rawFunctionSource(value) {
     if (typeof nativeReflectApply !== 'function' || typeof nativeFunctionToString !== 'function') {
-      throw new nativeError('Character Library: native function inspection is unavailable.');
+      return null;
     }
     return nativeReflectApply(nativeFunctionToString, value, []);
   }

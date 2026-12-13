@@ -2392,17 +2392,30 @@ test('bootstrap rejects pre-load replacements across captured intrinsic families
         __metrics.calls += 1;
         return original(message);
       };
+    `,
+    `
+      const original = Error;
+      Error = function Error(message) {
+        __metrics.errorCalls += 1;
+        return original(message);
+      };
+      Function.prototype.toString = undefined;
     `
   ];
 
   for (const patch of patches) {
-    const context = vm.createContext({ __metrics: { calls: 0 } });
+    const context = vm.createContext({ __metrics: { calls: 0, errorCalls: 0 } });
     vm.runInContext(patch, context);
     assert.doesNotThrow(() => vm.runInContext(source, context, { filename: 'character-library.js' }));
     assert.equal(
       context.FramecraftCharacterLibrary,
       undefined,
       'a pre-load replacement must not be accepted as a trusted intrinsic'
+    );
+    assert.equal(
+      context.__metrics.errorCalls,
+      0,
+      'bootstrap validation must not construct an error with an untrusted Error global'
     );
   }
 });
