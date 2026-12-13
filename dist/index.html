@@ -1400,18 +1400,23 @@ server
       let pending = null;
       let pendingText = null;
       let rejectedAfterInput = false;
+      let allowDeletion = false;
+      let restoreNextInput = false;
 
       function otherBytes() {
         try { return typeof additionalBytes === 'function' ? additionalBytes() : 0; }
         catch (_) { return limits.aggregateStringBytes + 1; }
       }
       function reject(event, afterInput) {
-        if (event && event.cancelable !== false && typeof event.preventDefault === 'function') event.preventDefault();
+        const nonCancelable = !!event && event.cancelable === false;
+        if (event && !nonCancelable && typeof event.preventDefault === 'function') event.preventDefault();
         pending = null;
         pendingText = null;
+        allowDeletion = false;
         admissionNotice = label + ' ditolak: batas UTF-8/resource M20 akan terlampaui atau jalur input tidak dapat diperiksa.';
-        if (afterInput) rejectedAfterInput = true;
-        else render();
+        if (afterInput || nonCancelable) rejectedAfterInput = true;
+        if (nonCancelable) restoreNextInput = true;
+        if (!afterInput) render();
       }
       function readPlainText(transfer) {
         if (!transfer || typeof transfer.getData !== 'function') return null;
@@ -1431,22 +1436,9 @@ server
         }
       }
       function synchronize() {
-        const current = control.value;
-        if (current === safeValue) return true;
-        let bytes;
-        const budget = Math.min(maxBytes, Math.max(0, limits.aggregateStringBytes - otherBytes()));
-        try { bytes = utf8ByteLength(current, label, budget); }
-        catch (_) {
-          restoreSafeValue();
-          return false;
-        }
-        if (bytes > maxBytes || bytes + otherBytes() > limits.aggregateStringBytes) {
-          restoreSafeValue();
-          return false;
-        }
-        safeValue = current;
-        safeBytes = bytes;
-        return true;
+        if (control.value === safeValue) return true;
+        restoreSafeValue();
+        return false;
       }
       function predict(inserted) {
         if (typeof inserted !== 'string' || !synchronize()) return null;
@@ -1474,13 +1466,30 @@ server
           bytes: nextBytes
         };
       }
+      function isDeletionOnly(previous, next) {
+        if (typeof next !== 'string' || next.length > previous.length) return false;
+        let prefix = 0;
+        while (prefix < next.length && previous.charCodeAt(prefix) === next.charCodeAt(prefix)) prefix++;
+        let suffix = 0;
+        while (suffix < next.length - prefix &&
+               previous.charCodeAt(previous.length - suffix - 1) === next.charCodeAt(next.length - suffix - 1)) {
+          suffix++;
+        }
+        return prefix + suffix === next.length;
+      }
       function beforeInput(event) {
+        if (restoreNextInput) {
+          restoreNextInput = false;
+          rejectedAfterInput = false;
+        }
         const inputType = event && typeof event.inputType === 'string' ? event.inputType : '';
         if (inputType.startsWith('delete')) {
           pending = null;
           pendingText = null;
+          allowDeletion = true;
           return;
         }
+        allowDeletion = false;
         if (inputType === 'insertFromDrop') {
           reject(event, false);
           return;
@@ -1503,6 +1512,7 @@ server
         pendingText = null;
       }
       function onPaste(event) {
+        allowDeletion = false;
         const inserted = readPlainText(event && event.clipboardData);
         if (inserted === null) {
           reject(event, false);
@@ -1521,30 +1531,46 @@ server
       }
       function onInput() {
         const current = control.value;
-        if (pending && current === pending.value) {
-          safeValue = current;
-          safeBytes = pending.bytes;
+        if (restoreNextInput) {
+          restoreNextInput = false;
+          restoreSafeValue();
+          reject(null, true);
+          return;
+        }
+        if (pending) {
+          const expected = pending;
           pending = null;
           pendingText = null;
+          allowDeletion = false;
+          if (current === expected.value) {
+            safeValue = current;
+            safeBytes = expected.bytes;
+            return;
+          }
+          restoreSafeValue();
+          reject(null, true);
           return;
         }
-        pending = null;
         pendingText = null;
-        let bytes;
-        const budget = Math.min(maxBytes, Math.max(0, limits.aggregateStringBytes - otherBytes()));
-        try { bytes = utf8ByteLength(current, label, budget); }
-        catch (_) {
-          restoreSafeValue();
-          reject(null, true);
+        if (current === safeValue) {
+          allowDeletion = false;
           return;
         }
-        if (bytes > maxBytes || bytes + otherBytes() > limits.aggregateStringBytes) {
-          restoreSafeValue();
-          reject(null, true);
-          return;
+        if (allowDeletion && isDeletionOnly(safeValue, current)) {
+          const budget = Math.min(maxBytes, Math.max(0, limits.aggregateStringBytes - otherBytes()));
+          let bytes;
+          try { bytes = utf8ByteLength(current, label, budget); }
+          catch (_) { bytes = budget + 1; }
+          if (bytes <= maxBytes && bytes + otherBytes() <= limits.aggregateStringBytes) {
+            safeValue = current;
+            safeBytes = bytes;
+            allowDeletion = false;
+            return;
+          }
         }
-        safeValue = current;
-        safeBytes = bytes;
+        allowDeletion = false;
+        restoreSafeValue();
+        reject(null, true);
       }
       function consumeRejected() {
         const rejected = rejectedAfterInput;

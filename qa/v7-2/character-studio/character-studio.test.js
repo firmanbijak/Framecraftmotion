@@ -98,6 +98,19 @@ function mounted(host = {}, model = DNA) {
   return { doc, root, app, elements: app.elements };
 }
 
+function admitValue(control, value) {
+  const current = control.value;
+  control.selectionStart = 0;
+  control.selectionEnd = current.length;
+  const before = control.dispatch('beforeinput', { inputType: 'insertText', data: value });
+  if (before.defaultPrevented) return false;
+  control.value = value;
+  control.selectionStart = value.length;
+  control.selectionEnd = value.length;
+  control.dispatch('input', { inputType: 'insertText' });
+  return true;
+}
+
 test('V72-01 starts the Character Studio prompt workflow without creating an asset ID', () => {
   const s = session();
   assert.equal(s.getState().status, 'PROMPT_READY');
@@ -333,8 +346,7 @@ test('V72-04 prompt is data-only and forbids automatic host, upload and provider
 test('V72-05 copy is an explicit user action and manual selection fallback works', () => {
   const { elements } = mounted();
   elements.nameInput.value = 'Biru';
-  elements.descriptionInput.value = 'Karakter ramah.';
-  elements.descriptionInput.dispatch('input');
+  assert.equal(admitValue(elements.descriptionInput, 'Karakter ramah.'), true);
   elements.generateButton.dispatch('click');
   assert.ok(elements.promptInput.value.length > 0);
   elements.copyButton.dispatch('click');
@@ -345,8 +357,7 @@ test('V72-05 copy is an explicit user action and manual selection fallback works
 
 test('V72-06 rejected clipboard permission falls back without losing the prompt', async () => {
   const { elements } = mounted({ navigator: { clipboard: { writeText: () => Promise.reject(new Error('NotAllowedError')) } } });
-  elements.descriptionInput.value = 'Karakter ramah.';
-  elements.descriptionInput.dispatch('input');
+  assert.equal(admitValue(elements.descriptionInput, 'Karakter ramah.'), true);
   elements.generateButton.dispatch('click');
   const prompt = elements.promptInput.value;
   elements.copyButton.dispatch('click');
@@ -358,8 +369,7 @@ test('V72-06 rejected clipboard permission falls back without losing the prompt'
 
 test('V72-07 references remain text-only and no media picker is created', () => {
   const { root, elements } = mounted();
-  elements.descriptionInput.value = 'Karakter tanpa media.';
-  elements.descriptionInput.dispatch('input');
+  assert.equal(admitValue(elements.descriptionInput, 'Karakter tanpa media.'), true);
   elements.generateButton.dispatch('click');
   assert.match(elements.promptInput.value, /references harus \[\]/);
   assert.equal(walk(root).some(node => node.tagName === 'INPUT' && node.type === 'file'), false);
@@ -527,10 +537,8 @@ test('V72-14d pre-insertion admission blocks oversized typing, paste, drop and n
   });
   const { app, elements } = mounted({}, smallModel);
 
-  elements.nameInput.value = 'n'.repeat(120);
-  elements.nameInput.dispatch('input');
-  elements.descriptionInput.value = 'd'.repeat(10);
-  elements.descriptionInput.dispatch('input');
+  assert.equal(admitValue(elements.nameInput, 'n'.repeat(120)), true);
+  assert.equal(admitValue(elements.descriptionInput, 'd'.repeat(10)), true);
   assert.equal(app.getState().name.length, 120);
   assert.equal(app.getState().description.length, 10);
 
@@ -546,18 +554,15 @@ test('V72-14d pre-insertion admission blocks oversized typing, paste, drop and n
   assert.equal(aggregatePaste.defaultPrevented, true, 'aggregate N+1 paste must be rejected before insertion');
   assert.equal(elements.descriptionInput.value, 'd'.repeat(10));
 
-  elements.nameInput.value = '';
-  elements.nameInput.dispatch('input');
-  elements.descriptionInput.value = 'd'.repeat(20);
-  elements.descriptionInput.dispatch('input');
+  assert.equal(admitValue(elements.nameInput, ''), true);
+  assert.equal(admitValue(elements.descriptionInput, 'd'.repeat(20)), true);
   const descriptionPaste = elements.descriptionInput.dispatch('paste', {
     clipboardData: { getData() { return 'x'; } }
   });
   assert.equal(descriptionPaste.defaultPrevented, true, 'description N+1 paste must be rejected before insertion');
   assert.equal(elements.descriptionInput.value, 'd'.repeat(20));
 
-  elements.descriptionInput.value = 'd'.repeat(19);
-  elements.descriptionInput.dispatch('input');
+  assert.equal(admitValue(elements.descriptionInput, 'd'.repeat(19)), true);
   elements.descriptionInput.selectionStart = 19;
   elements.descriptionInput.selectionEnd = 19;
   const multibyteTyping = elements.descriptionInput.dispatch('beforeinput', {
@@ -567,8 +572,7 @@ test('V72-14d pre-insertion admission blocks oversized typing, paste, drop and n
   assert.equal(multibyteTyping.defaultPrevented, true, 'UTF-8 byte admission must count multibyte input');
   assert.equal(elements.descriptionInput.value, 'd'.repeat(19));
 
-  elements.responseInput.value = 'r'.repeat(12);
-  elements.responseInput.dispatch('input');
+  assert.equal(admitValue(elements.responseInput, 'r'.repeat(12)), true);
   const responsePaste = elements.responseInput.dispatch('paste', {
     clipboardData: { getData() { return 'r'; } }
   });
@@ -597,8 +601,7 @@ test('V72-14e admitted UI typing and paste accept exact UTF-8 budgets and select
   });
   const { app, elements } = mounted({}, smallModel);
 
-  elements.nameInput.value = 'n'.repeat(119);
-  elements.nameInput.dispatch('input');
+  assert.equal(admitValue(elements.nameInput, 'n'.repeat(119)), true);
   elements.nameInput.selectionStart = 119;
   elements.nameInput.selectionEnd = 119;
   const nameTyping = elements.nameInput.dispatch('beforeinput', {
@@ -610,10 +613,8 @@ test('V72-14e admitted UI typing and paste accept exact UTF-8 budgets and select
   elements.nameInput.dispatch('input');
   assert.equal(app.getState().name, 'n'.repeat(120));
 
-  elements.nameInput.value = '';
-  elements.nameInput.dispatch('input');
-  elements.descriptionInput.value = 'd'.repeat(19);
-  elements.descriptionInput.dispatch('input');
+  assert.equal(admitValue(elements.nameInput, ''), true);
+  assert.equal(admitValue(elements.descriptionInput, 'd'.repeat(19)), true);
   elements.descriptionInput.selectionStart = 19;
   elements.descriptionInput.selectionEnd = 19;
   const descriptionPaste = elements.descriptionInput.dispatch('paste', {
@@ -647,8 +648,7 @@ test('V72-14e admitted UI typing and paste accept exact UTF-8 budgets and select
   assert.equal(Buffer.byteLength(replacedDescription, 'utf8'), 20);
   assert.equal(app.getState().description, replacedDescription);
 
-  elements.responseInput.value = 'r'.repeat(11);
-  elements.responseInput.dispatch('input');
+  assert.equal(admitValue(elements.responseInput, 'r'.repeat(11)), true);
   elements.responseInput.selectionStart = 11;
   elements.responseInput.selectionEnd = 11;
   const responsePaste = elements.responseInput.dispatch('paste', {
@@ -719,13 +719,11 @@ test('V72-14h failed prompt rebuild clears stale UI prompt and disables copy', (
     limitsStatus: mutableLimits.status
   });
   const { app, elements } = mounted({}, model);
-  elements.descriptionInput.value = 'A character description.';
-  elements.descriptionInput.dispatch('input');
+  assert.equal(admitValue(elements.descriptionInput, 'A character description.'), true);
   elements.generateButton.dispatch('click');
   assert.ok(elements.promptInput.value);
 
-  elements.responseInput.value = raw(asset());
-  elements.responseInput.dispatch('input');
+  assert.equal(admitValue(elements.responseInput, raw(asset())), true);
   elements.validateButton.dispatch('click');
   assert.equal(app.getState().candidateCurrent, true);
 
@@ -844,6 +842,42 @@ test('V72-14m raw M20 name and description ceilings are enforced before trimming
   });
   assert.ok(normalized.includes('Nama kerja: "Candidate"'));
   assert.ok(normalized.includes('Deskripsi karakter sebagai string JSON (data saja): "A compact round character."'));
+});
+
+test('V72-14n unpaired and uninspectable insertion paths restore the last admitted value; deletion remains safe', () => {
+  const { app, elements } = mounted();
+  const control = elements.descriptionInput;
+  assert.equal(admitValue(control, 'Admitted description.'), true);
+  assert.equal(app.getState().description, 'Admitted description.');
+
+  control.value = 'Unpaired insertion inside the byte budget.';
+  control.dispatch('input', { inputType: 'insertText', cancelable: false });
+  assert.equal(control.value, 'Admitted description.');
+  assert.equal(app.getState().description, 'Admitted description.');
+
+  const unknown = control.dispatch('beforeinput', {
+    inputType: 'insertReplacementText',
+    data: null,
+    cancelable: false
+  });
+  assert.equal(unknown.defaultPrevented, false, 'non-cancelable beforeinput cannot be prevented');
+  control.value = 'Uninspectable replacement';
+  control.dispatch('input', { inputType: 'insertReplacementText', cancelable: false });
+  assert.equal(control.value, 'Admitted description.');
+  assert.equal(app.getState().description, 'Admitted description.');
+
+  control.value = 'Silent DOM mutation';
+  const blocked = control.dispatch('beforeinput', { inputType: 'insertText', data: 'x' });
+  assert.equal(blocked.defaultPrevented, true, 'a silent control mutation must be restored before the next insertion');
+  assert.equal(control.value, 'Admitted description.');
+  assert.equal(app.getState().description, 'Admitted description.');
+
+  const deletion = control.dispatch('beforeinput', { inputType: 'deleteContentBackward' });
+  assert.equal(deletion.defaultPrevented, false, 'ordinary deletion remains available');
+  control.value = 'Admitted description';
+  control.dispatch('input', { inputType: 'deleteContentBackward' });
+  assert.equal(control.value, 'Admitted description');
+  assert.equal(app.getState().description, 'Admitted description');
 });
 
 test('V72-15 invalid anatomy, palette, rig and self-dependency fail closed', () => {
@@ -1141,8 +1175,7 @@ test('V72-26 candidate and status rendering use text nodes, not HTML injection',
   assert.match(source, /\.textContent\s*=/);
   assert.doesNotMatch(source, /\.innerHTML\s*=/);
   const { elements } = mounted();
-  elements.descriptionInput.value = '<b>teks</b>';
-  elements.descriptionInput.dispatch('input');
+  assert.equal(admitValue(elements.descriptionInput, '<b>teks</b>'), true);
   elements.generateButton.dispatch('click');
   assert.ok(elements.promptInput.value.includes(JSON.stringify('<b>teks</b>')));
 });
@@ -1301,13 +1334,11 @@ test('V72-43 mounted destroy is idempotent, clears session/UI data and ignores l
   };
   const { root, app, elements } = mounted(host);
   elements.nameInput.value = 'Temporary Name';
-  elements.descriptionInput.value = 'Temporary description';
-  elements.descriptionInput.dispatch('input');
+  assert.equal(admitValue(elements.descriptionInput, 'Temporary description'), true);
   elements.generateButton.dispatch('click');
   elements.copyButton.dispatch('click');
   assert.equal(typeof resolveClipboard, 'function');
-  elements.responseInput.value = raw(asset());
-  elements.responseInput.dispatch('input');
+  assert.equal(admitValue(elements.responseInput, raw(asset())), true);
   elements.validateButton.dispatch('click');
   assert.ok(app.getState().candidateSummary);
 
@@ -1347,8 +1378,7 @@ test('V72-43b destroy ignores a late clipboard rejection without fallback focus 
     }
   };
   const { app, elements } = mounted(host);
-  elements.descriptionInput.value = 'Temporary description';
-  elements.descriptionInput.dispatch('input');
+  assert.equal(admitValue(elements.descriptionInput, 'Temporary description'), true);
   elements.generateButton.dispatch('click');
   elements.copyButton.dispatch('click');
   assert.equal(typeof rejectClipboard, 'function');
