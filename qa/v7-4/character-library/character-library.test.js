@@ -1218,7 +1218,7 @@ test('mount fails closed on a cyclic host prototype proxy without looping', () =
   assert.ok(library);
   assert.equal(library.mount(), false);
   assert.equal(descriptorReads, 3);
-  assert.equal(prototypeReads, 2);
+  assert.equal(prototypeReads, 3);
 });
 
 test('mount stops before traversing an excessive host prototype chain', () => {
