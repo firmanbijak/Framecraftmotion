@@ -1328,7 +1328,8 @@ test('M24 leaves accessor-backed M02 project hooks untouched', () => {
 
 test('M24 dispatch uses the captured native Reflect.apply after the global slot is replaced', () => {
   const { api, context } = load();
-  const originalApply = context.Reflect.apply;
+  const reflectObject = vm.runInContext('Reflect', context);
+  const originalApply = reflectObject.apply;
   let replacementCalls = 0;
   context.scheduleSave = function (token) {
     this.savedToken = token;
@@ -1346,7 +1347,7 @@ test('M24 dispatch uses the captured native Reflect.apply after the global slot 
 
   assert.equal(api.mount(), true);
   const wrappedSave = context.scheduleSave;
-  context.Reflect.apply = function () {
+  reflectObject.apply = function () {
     replacementCalls++;
     throw new Error('mutable Reflect.apply must not intercept M24 dispatch');
   };
@@ -1365,6 +1366,6 @@ test('M24 dispatch uses the captured native Reflect.apply after the global slot 
     assert.equal(receiver.savedToken, 'snapshot');
     assert.equal(replacementCalls, 0);
   } finally {
-    context.Reflect.apply = originalApply;
+    reflectObject.apply = originalApply;
   }
 });
