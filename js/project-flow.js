@@ -1,7 +1,10 @@
 
+// Startup restore is complete. Keep editor mutations separate from parsed input.
+project=editorProject(project);
 // The existing overwrite confirmation precedes this transaction. A quota failure
 // must not replace the in-memory project. Recovery bytes remain protected.
 function commitImportedProject(p,expectedRaw=lastPersistedRaw){
+ requireLocalProject(p);
  // One immutable baseline, including null. Never adopt an unobserved newer raw value.
  if(expectedRaw!==lastPersistedRaw)throw Error('Proyek lokal berubah sejak impor dimulai. Ulangi impor.');
  if(storageConflict||(!storageLocked()&&!checkStorageRaw(expectedRaw)))throw Error(storageStatus());
@@ -9,6 +12,7 @@ function commitImportedProject(p,expectedRaw=lastPersistedRaw){
  // Never write a candidate before all fallible UI preparation has succeeded.
  // No rollback setItem/removeItem, no extra key or format change.
  serializeProject(p);
+ p=editorProject(p);
  const previous=project, priorSelected=selected, priorTime=globalTime, priorStep=uxStep;
  let canPersist=!storageLocked();
  if(canPersist&&!checkStorageRaw(expectedRaw))throw Error(storageStatus());
@@ -40,16 +44,23 @@ function commitImportedProject(p,expectedRaw=lastPersistedRaw){
  showStorageState();
  return canPersist;
 }
-function replace(p){$('storyboardOutput').value='';$('storyboardInput').value='';$('storyboardStatus').textContent='Proyek dimuat.';pause();destroyFrame();deferImportedPreview=p.scenes.some(s=>s.code.trim());project=p;selected=0;globalTime=0;refresh();save();}
+function replace(p){requireLocalProject(p);$('storyboardOutput').value='';$('storyboardInput').value='';$('storyboardStatus').textContent='Proyek dimuat.';pause();destroyFrame();deferImportedPreview=p.scenes.some(s=>s.code.trim());project=p;selected=0;globalTime=0;refresh();save();}
 $('newBtn').onclick=()=>{if(confirm('Buat proyek baru? Simpan JSON dahulu jika ingin menyimpan proyek saat ini.'))replace(freshProject());};
 $('importBtn').onclick=()=>$('importFile').click();
-const resetProject=replace;replace=function(p){batchIndex=0;copiedTarget=null;resetProject(p);refreshBatchUI();};
-const oldReplace45=replace;replace=function(p){if(!p.creative)p.creative=legacyCreative(p);ideaRequest=storyRequest=null;clipP2Issued=null;clipPromptEpoch++;clipObserve();oldReplace45(p);syncCreative();};
-const rcReplace=replace;replace=function(p){exportController?.abort();frameCheckController?.abort();clearReadyVideo();return rcReplace(p);};
+const resetProject=replace;replace=function(p){requireLocalProject(p);batchIndex=0;copiedTarget=null;resetProject(p);refreshBatchUI();};
+const oldReplace45=replace;replace=function(p){requireLocalProject(p);if(!p.creative)p.creative=legacyCreative(p);ideaRequest=storyRequest=null;clipP2Issued=null;clipPromptEpoch++;clipObserve();oldReplace45(p);syncCreative();};
+const rcReplace=replace;replace=function(p){requireLocalProject(p);exportController?.abort();frameCheckController?.abort();clearReadyVideo();return rcReplace(p);};
 // Explicit project import resumes at useful review page; it never starts AI code automatically.
 $('importFile').onchange=async()=>{let f=$('importFile').files[0];if(!f)return;const epoch=projectEpoch,expectedRaw=lastPersistedRaw;projectIO++;try{if(f.size>FC_PROJECT_RAW_MAX)throw Error('File terlalu besar (maks. 20 MB).');let p=parseProjectRaw(await f.text());if(epoch!==projectEpoch||!confirmProjectImport()||epoch!==projectEpoch)return;const saved=commitImportedProject(p,expectedRaw);toast(saved?'Proyek berhasil diimpor.':storageStatus(),saved?'success':'info');}catch(e){toast('Impor gagal: '+e.message,'error');}finally{projectIO--;$('importFile').value='';}};
 // Keep stale status current immediately after edits and restore.
 refreshBatchUI();updateVideoSummary();if(storageLocked()){showStorageState();if(recoveryRaw!==null)toast('Backup raw lokal dilindungi. Unduh backup dari menu Proyek sebelum mengganti data; sebagian data mungkin tidak dapat diimpor oleh versi ini. '+RAM_NOTICE,'error');else toast(RAM_NOTICE,'error');}
+// Installed after the environment and export wrappers. Reject before their
+// first side effect, including aborts, clearing drafts and invalidating UI.
+const replaceLocalProject=replace;
+replace=function(p){
+ requireLocalProject(p);
+ return replaceLocalProject(editorProject(p));
+};
 // Cycle98: both entrypoints share one durable reset transaction. No new key or rollback write.
 const newProjectBtn=document.createElement('button');
 newProjectBtn.id='newProjectBtn';newProjectBtn.type='button';newProjectBtn.className='primary';newProjectBtn.textContent='Project Baru';newProjectBtn.hidden=uxStep!==0;
@@ -101,7 +112,7 @@ function requestNewProject(){
    if(!confirm(storedBackup!==null?'Pastikan KEDUA file backup JSON (aktif dan lokal) sudah tersimpan dan bisa dibuka. Lanjut mengganti proyek lama?':'Pastikan file backup JSON sudah tersimpan dan bisa dibuka. Lanjut mengganti proyek lama?'))return;
   }
   if(!checkStorageRaw(priorRaw)||project!==old||JSON.stringify(old)!==exact||resetBusy())throw Error('Proyek atau penyimpanan berubah. Ulangi dari backup terbaru.');
-  const candidate=freshProject();const raw=serializeProject(candidate);
+  const candidate=editorProject(freshProject());const raw=serializeProject(candidate);
   // Suppress all save paths during fallible preparation. Do not destroy old preview or ready download yet.
   importApplying=true;prepared=true;project=candidate;selected=0;globalTime=0;batchIndex=0;uxStep=0;
   refresh();syncCreative();goStep(0,false);refreshBatchUI();updateVideoSummary();
