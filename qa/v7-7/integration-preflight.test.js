@@ -125,6 +125,25 @@ test('module API probe is static, exact and leaves M24 contract explicitly unver
 });
 
 
+test('candidate API inspection reads source text without executing candidate code', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'framecraft-v7-7-static-api-'));
+  const marker = '__framecraft_v77_candidate_was_executed__';
+  try {
+    fs.mkdirSync(path.join(root, 'js'), { recursive: true });
+    delete globalThis[marker];
+    fs.writeFileSync(
+      path.join(root, 'js/character-studio.js'),
+      'globalThis.' + marker + ' = true;\nfunction exportCandidate() {\n  return Object.freeze({ buildPrompt, createSession, mount });\n}\n'
+    );
+    const m21 = preflight.inspectModuleApis(root).find(item => item.id === 'M21');
+    assert.equal(m21.status, 'API_SURFACE_PRESENT');
+    assert.equal(globalThis[marker], undefined);
+  } finally {
+    delete globalThis[marker];
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('duplicate IDENTITY paths are rejected instead of silently overwritten', () => {
   assert.throws(
     () => preflight.parseIdentity('js/one.js — v1\njs/one.js — v2'),
