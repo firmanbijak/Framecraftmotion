@@ -29,7 +29,7 @@ const BAD_KEYS = new Set(['__proto__', 'prototype', 'constructor']);
 const ASSET_ID = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 const STYLE_ID = /^[a-z0-9][a-z0-9_-]{0,63}(?:@[1-9][0-9]*)?$/;
 const HEX = /^#[0-9a-fA-F]{6}$/;
-const NOSE_TERMS = /\b(?:nose|nostril|nasal|snout|muzzle|beak)\b/i;
+const NOSE_TERMS = /(?:nose|nostril|nasal|snout|muzzle|beak|hidung|moncong)/iu;
 function fail(message, code = 'CHARACTER_DNA_INVALID') {
 const error = new Error('Character DNA: ' + message);
 error.code = code;
@@ -271,6 +271,8 @@ if (typeof color !== 'string' || !HEX.test(color)) fail('palette color must be #
 return color.toUpperCase();
 });
 if (palette.length < 1) fail('palette must contain at least one color');
+const expressions = list(value.expressions, LIMITS.arrayItems, 'expressions', item => noNoseText(descriptor(item, 'expression descriptor'), 'expressions'));
+if (new Set(expressions).size < 2) fail('DNA requires at least two distinct expression descriptors');
 return {
 silhouette: noNoseText(descriptor(value.silhouette, 'silhouette'), 'silhouette'),
 proportions: normalizeProportions(value.proportions),
@@ -281,7 +283,7 @@ palette,
 personality: noNoseText(descriptor(value.personality, 'personality'), 'personality'),
 actingStyle: noNoseText(descriptor(value.actingStyle, 'actingStyle'), 'actingStyle'),
 poses: list(value.poses, LIMITS.arrayItems, 'poses', item => noNoseText(descriptor(item, 'pose descriptor'), 'poses')),
-expressions: list(value.expressions, LIMITS.arrayItems, 'expressions', item => noNoseText(descriptor(item, 'expression descriptor'), 'expressions')),
+expressions,
 references: list(value.references, LIMITS.arrayItems, 'references', normalizeReference)
 };
 }
@@ -291,7 +293,7 @@ const parameters = value.parameters;
 if (!parameters || typeof parameters !== 'object' || Array.isArray(parameters) || Object.keys(parameters).length > LIMITS.rigParameters) fail('rig parameters must be a bounded object');
 const normalized = Object.create(null);
 for (const key of Object.keys(parameters).sort()) {
-if (BAD_KEYS.has(key) || utf8Bytes(key) > LIMITS.stringBytes || !key.trim() || /(?:^|[_-])(?:nose|nostril|nasal|snout|muzzle|beak)(?:$|[_-])/i.test(key)) fail('rig parameter key is invalid');
+if (BAD_KEYS.has(key) || utf8Bytes(key) > LIMITS.stringBytes || !key.trim() || NOSE_TERMS.test(key)) fail('rig parameter key is invalid');
 const item = parameters[key];
 if (typeof item === 'string') normalized[key] = noNoseText(descriptor(item, 'rig parameter', true), 'rig.parameters');
 else if (typeof item === 'boolean') normalized[key] = item;
@@ -517,9 +519,10 @@ return { status: 'version-mismatch', reason: 'Pinned Character DNA version tidak
 return { status: 'resolved-unverified', asset, reason: 'Pinned version ditemukan oleh resolver; owner/entitlement authority belum diverifikasi.' };
 }
 function newAssetId() {
-if (typeof uid !== 'function') fail('M01 uid helper unavailable; no weak fallback is permitted', 'CHARACTER_ID_UNAVAILABLE');
-const value = String(uid()).toLowerCase();
-if (!ASSET_ID.test(value)) fail('application ID generator returned an unsupported identity', 'CHARACTER_ID_UNAVAILABLE');
+const cryptoApi = globalThis.crypto;
+if (!cryptoApi || typeof cryptoApi.randomUUID !== 'function') fail('crypto.randomUUID unavailable; no weak fallback is permitted', 'CHARACTER_ID_UNAVAILABLE');
+const value = 'char_' + String(cryptoApi.randomUUID()).toLowerCase();
+if (!ASSET_ID.test(value)) fail('crypto ID generator returned an unsupported identity', 'CHARACTER_ID_UNAVAILABLE');
 return value;
 }
 function serverUnavailable(action) {

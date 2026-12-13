@@ -220,6 +220,13 @@ test('NO NOSE schema excludes nose fields and rejects explicit descriptors', () 
   assert.throws(() => DNA.validate({...character,dna:{...character.dna,face:{...character.dna.face,expressionNotes:'visible nose protrusion'}}}), error => error.code === 'CHARACTER_DNA_NO_NOSE');
   assert.throws(() => DNA.validate({...character,rig:{...character.rig,parameters:{nose_offset:0.2}}}), /rig parameter key is invalid/);
   assert.throws(() => DNA.validate({...character,dna:{...character.dna,face:{...character.dna.face,eyes:'eyes with nasal bridge'}}}), error => error.code === 'CHARACTER_DNA_NO_NOSE');
+  for (const descriptor of ['hidung', 'moncong', 'noseOffset', 'nasalBridge']) assert.throws(() => DNA.validate({...character,dna:{...character.dna,face:{...character.dna.face,expressionNotes:descriptor}}}), error => error.code === 'CHARACTER_DNA_NO_NOSE');
+  for (const key of ['noseOffset', 'hidung_offset', 'moncong']) assert.throws(() => DNA.validate({...character,rig:{...character.rig,parameters:{[key]:0.2}}}), error => error.code === 'CHARACTER_DNA_NO_NOSE');
+});
+
+test('expression DNA requires at least two distinct expression descriptors', () => {
+  const character = asset('char_alice_1');
+  assert.throws(() => DNA.validate({...character,dna:{...character.dna,expressions:['Calm']}}), /at least two distinct expression descriptors/);
 });
 
 test('server actions fail closed and never report fake success without backend', () => {
@@ -237,13 +244,12 @@ test('M02 v4 project bridge preserves V7 references and leaves legacy projects u
   const end = projectModel.indexOf('/* V7-1 M02 v4 project reference bridge END */');
   assert.ok(start >= 0 && end > start);
   const bridge = projectModel.slice(start, end + '/* V7-1 M02 v4 project reference bridge END */'.length);
-  const context = {};
+  const context = { crypto: { randomUUID: () => '12345678-1234-1234-1234-123456789abc' } };
   vm.createContext(context);
   const stubs = [
     "function normalize(input) { return {version:4,name:input.name,scenes:input.scenes || []}; }",
     "function packLocalProject(input) { return input; }",
     "function serializeProject(input) { return JSON.stringify(packLocalProject(input)); }",
-    "function uid() { return '12345678-1234-1234-1234-123456789abc'; }"
   ].join('\n');
   vm.runInContext(source + '\n' + bridge + '\n' + stubs, context);
   const legacy = vm.runInContext("normalize({name:'Legacy',scenes:[]})", context);
@@ -257,5 +263,10 @@ test('M02 v4 project bridge preserves V7 references and leaves legacy projects u
   const invalid = vm.runInContext('Object.assign({}, normalized, {characterStylePairs:[{bad:true}]})', context);
   context.invalid = invalid;
   assert.throws(() => vm.runInContext('serializeProject(invalid)', context), /character\/style pair/);
-  assert.match(context.FramecraftCharacterDNA.newAssetId(), /^[a-z0-9][a-z0-9_-]{0,63}$/);
+  assert.match(context.FramecraftCharacterDNA.newAssetId(), /^char_[a-f0-9-]{36}$/);
+  const noCryptoContext = {};
+  vm.createContext(noCryptoContext);
+  vm.runInContext(source, noCryptoContext);
+  assert.throws(() => noCryptoContext.FramecraftCharacterDNA.newAssetId(), error => error.code === 'CHARACTER_ID_UNAVAILABLE');
+  assert.doesNotMatch(source, /Math\.random|Date\.now/);
 });

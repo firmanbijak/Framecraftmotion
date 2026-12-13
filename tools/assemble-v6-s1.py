@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v42)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v43)."""
 import argparse
 from pathlib import Path
 
@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 # v33: SS4 mutation-removal history, section ownership and pre-handoff context validation.
 
-# v42: insert M20 after M01; M02 v4 explicitly round-trips Character DNA project refs.
+# v43: crypto-only Character DNA IDs and broader NO NOSE guards; M20 remains after M01.
 # Each entry consumes the next N bytes from that source pack.
 ORDER = (
     ("src/index.html", 193),
@@ -22,7 +22,7 @@ ORDER = (
     ("css/host.css", 1806),
     ("src/index.html", 3315),
     ("js/core.js", 537),
-    ("js/character-model.js", 27112),
+    ("js/character-model.js", 27286),
     ("js/project-model.js", 2604),
     ("js/demos.js", 4085),
     ("js/project-model.js", 555),

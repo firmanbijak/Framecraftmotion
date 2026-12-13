@@ -5,7 +5,7 @@ Status: V7-1 foundation candidate. M20 is js/character-model.js v1. This contrac
 ## Identity and versioning
 
 - format is framecraft.character; schemaVersion is exactly 1.
-- id is stable and independent of name. newAssetId() reuses M01 uid() only; if that helper is unavailable, ID generation throws. No Math.random/timestamp fallback.
+- id is stable and independent of name. newAssetId() uses crypto.randomUUID() only; if unavailable, ID generation throws. It does not use M01 uid(), Math.random(), or timestamps.
 - assetVersion is a positive safe integer for immutable content revisions; schemaVersion versions the envelope. A revision never mutates an earlier pinned version. Revision writes remain unavailable without an authoritative backend.
 - sourceClass is exactly official, personal, or owned_marketplace.
 - owner and namespace are separate opaque identifiers. Payload claims do not prove identity, ownership, namespace, license, or entitlement.
@@ -20,11 +20,11 @@ Exact root fields: format, schemaVersion, id, assetVersion, name, sourceClass, o
 - license: exact {id,version,reference}; these are opaque identifier/version/reference metadata only. They do not grant use, modify, duplicate/fork, or redistribute rights. No license-scope authority is wired in V7-1; access remains denied.
 - dependencies: up to 128 pinned references with exact {id,version,kind,namespace}; kind is an opaque descriptor, not a newly invented enum. Duplicate and self references are rejected.
 
-DNA has exact fields silhouette, proportions, anatomy, face, clothingAccessories, palette, personality, actingStyle, poses, expressions, references. Descriptors are bounded non-empty strings and reject URL/path/executable references. proportions has exact headToBody, torsoToLegs, shoulderToHip, armToTorso fields; each is finite and positive. anatomy has hands, fingers, wrists as descriptive strings. clothingAccessories, palette, poses, expressions, and references arrays use the proposed 128-item cap. palette requires at least one #RRGGBB value and canonical output uppercases hex. Each reference has exact kind, id, mimeType, sha256 fields; kind is descriptive, MIME is limited to inert raster image/video types, and SHA-256 is 64 lowercase hex. No raw media, font, executable content, arbitrary URL/path, remote fetch, or file reference is part of DNA.
+DNA has exact fields silhouette, proportions, anatomy, face, clothingAccessories, palette, personality, actingStyle, poses, expressions, references. Descriptors are bounded non-empty strings and reject URL/path/executable references. proportions has exact headToBody, torsoToLegs, shoulderToHip, armToTorso fields; each is finite and positive. anatomy has hands, fingers, wrists as descriptive strings. clothingAccessories, palette, poses, expressions, and references arrays use the proposed 128-item cap; expressions require at least two distinct descriptors. palette requires at least one #RRGGBB value and canonical output uppercases hex. Each reference has exact kind, id, mimeType, sha256 fields; kind is descriptive, MIME is limited to inert raster image/video types, and SHA-256 is 64 lowercase hex. No raw media, font, executable content, arbitrary URL/path, remote fetch, or file reference is part of DNA.
 
 ### NO NOSE invariant
 
-The face object has exactly eyes, eyebrows, mouth, and expressionNotes. There is no nose field; unknown face keys are rejected. Explicit nose/nostril/nasal/snout/muzzle/beak descriptors and nose-like rig parameter keys are rejected. This structural/textual guard is not visual proof: noNoseStatus returns REVIEW_REQUIRED for every accepted asset. Visual/rig verification remains a later QA gate; V7-1 does not claim visual NO NOSE PASS.
+The face object has exactly eyes, eyebrows, mouth, and expressionNotes. There is no nose field; unknown face keys are rejected. Explicit nose/nostril/nasal/snout/muzzle/beak/hidung/moncong descriptors and camelCase or delimited rig parameter keys are rejected. This structural/textual guard is not visual proof: noNoseStatus returns REVIEW_REQUIRED for every accepted asset. Visual/rig verification remains a later QA gate; V7-1 does not claim visual NO NOSE PASS.
 
 ### Rig and dependency descriptors
 
