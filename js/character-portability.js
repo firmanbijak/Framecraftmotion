@@ -31,7 +31,7 @@
   'use strict';
   const PACKAGE_FORMAT = 'framecraft.character-package';
   const PACKAGE_VERSION = 1;
-  // M25 v37: require visible NO NOSE reason content after bounded diagnostic normalization.
+  // M25 v38: neutralize extended invisible Unicode diagnostic controls.
   // Defensive parser ceiling only. M20 labels its numeric limits PROPOSED_NOT_RATIFIED.
   // Snapshot M20 members as own data; accessor getters are never invoked.
   // Proxy descriptor traps may run, but ownDataValue contains failures as unavailable.
@@ -93,9 +93,14 @@
     }
   }
   function isInvisibleDiagnosticControl(point) {
-    return point === 0x061c || point === 0x200b || point === 0x200e || point === 0x200f ||
-      (point >= 0x202a && point <= 0x202e) || point === 0x2060 ||
-      (point >= 0x2066 && point <= 0x206f) || point === 0xfeff;
+    // Neutralize invisible formatting and annotation controls that can disguise diagnostic text.
+    // Keep variation selectors intact so visible emoji/text presentation is not needlessly altered.
+    return point === 0x00ad || point === 0x034f || point === 0x061c || point === 0x180e ||
+      (point >= 0x200b && point <= 0x200f) ||
+      (point >= 0x202a && point <= 0x202e) ||
+      (point >= 0x2060 && point <= 0x206f) || point === 0xfeff ||
+      (point >= 0xfff9 && point <= 0xfffb) || point === 0xe0001 ||
+      (point >= 0xe0020 && point <= 0xe007f);
   }
   function boundedText(value, maxBytes = 512) {
     if (typeof value !== 'string') return '';

@@ -291,3 +291,11 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - The reason must now contain visible content after the same bounded diagnostic normalization used for authorization messages. Whitespace-only, C0/C1, bidi and selected zero-width-only reasons fail closed instead of satisfying the non-empty check.
 - Regression coverage rejects a reason made only of normalized-away controls and confirms a readable reason with embedded controls still leaves visual status REVIEW_REQUIRED.
 - This does not approve NO NOSE, grant authority, or enable export/import/lifecycle writes. NO NOSE remains REVIEW_REQUIRED; writes remain false.
+
+
+## M25 v38 extended invisible Unicode diagnostic sanitization
+
+- Bounded M20 authorization and NO NOSE diagnostics now also normalize soft hyphen, combining grapheme joiner, Mongolian vowel separator, zero-width joiners/non-joiners, invisible mathematical operators, interlinear annotation controls and Unicode tag characters.
+- These code points become separators so they cannot silently join, split or visually disguise words in a denial or review reason. Variation selectors are deliberately preserved to avoid changing visible emoji/text presentation.
+- Regression coverage verifies readable authorization text remains DENIED, controls-only NO NOSE reasons fail closed, and readable NO NOSE reasons remain REVIEW_REQUIRED with no writes.
+- This is display-diagnostic hardening only. It grants no owner/license authority and enables no export, import commit, dependency resolution, persistence or lifecycle writes. NO NOSE remains REVIEW_REQUIRED.
