@@ -9,14 +9,11 @@ const vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname, '../../../js/character-library.js'), 'utf8');
 const realModel = require('../../../js/character-model.js');
 
-function load(model, metrics, document) {
-  const context = vm.createContext({ FramecraftCharacterDNA: model, __metrics: metrics, document });
-  if (metrics) {
-    vm.runInContext(
-      'const originalTrim = String.prototype.trim; String.prototype.trim = function () { if (this.length > 512) __metrics.oversizedTrimCalls++; return originalTrim.call(this); };',
-      context
-    );
-  }
+function load(model, _metrics, document) {
+  // Keep realm intrinsics native during bootstrap. M23 intentionally rejects
+  // pre-load replacements, so reason-boundary tests inspect the guard order
+  // rather than poisoning String.prototype.trim before initialization.
+  const context = vm.createContext({ FramecraftCharacterDNA: model, document });
   vm.runInContext(source, context, { filename: 'character-library.js' });
   return context.FramecraftCharacterLibrary;
 }
@@ -497,7 +494,6 @@ test('malformed M20 use decisions cannot authorize selection or leak unsafe reas
 
 test('oversized M20 NO NOSE and authorization reasons are rejected before trim scans them', () => {
   const reason = ' '.repeat(1024 * 1024);
-  const metrics = { oversizedTrimCalls: 0 };
   const model = {
     parse(raw) { return Object.freeze(JSON.parse(raw)); },
     authorize(asset, action) {
@@ -506,14 +502,25 @@ test('oversized M20 NO NOSE and authorization reasons are rejected before trim s
     noNoseStatus() { return { status: 'REVIEW_REQUIRED', reason }; },
     createProjectReference() { throw new Error('Selection remains blocked.'); }
   };
-  const library = load(model, metrics);
+  const library = load(model);
   const result = library.catalog(JSON.stringify([JSON.stringify(fixture())]));
   assert.equal(result.items.length, 1);
   assert.equal(result.items[0].permissionStatus, 'Use not authorized by M20');
   assert.equal(result.items[0].selectReason, 'M20 did not authorize use.');
   assert.equal(result.items[0].noNoseStatus, 'REVIEW_REQUIRED');
   assert.match(result.items[0].noNoseReason, /M20 NO NOSE status is unavailable/);
-  assert.equal(metrics.oversizedTrimCalls, 0);
+
+  // The oversized byte bound must short-circuit before trim for both external
+  // reason channels. The runtime fixture above verifies both bounded fallbacks.
+  const noNoseGuard = source.match(/function noNoseReview\\(asset\\) \\{[\\s\\S]*?\\n  \\}/);
+  const authorizationGuard = source.match(/function authorizationReason\\(decision\\) \\{[\\s\\S]*?\\n  \\}/);
+  assert.ok(noNoseGuard, 'NO NOSE reason validator must be present');
+  assert.ok(authorizationGuard, 'authorization reason validator must be present');
+  for (const [label, guard] of [['NO NOSE', noNoseGuard[0]], ['authorization', authorizationGuard[0]]]) {
+    const byteBound = guard.indexOf('utf8ByteLength(');
+    const trim = guard.indexOf('stringTrim(');
+    assert.ok(byteBound >= 0 && trim > byteBound, label + ' reason byte bound must precede trim');
+  }
 });
 
 test('M20 authorization data objects from another realm remain readable but NO NOSE still blocks selection', () => {
