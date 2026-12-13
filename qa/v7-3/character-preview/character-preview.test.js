@@ -102,6 +102,19 @@ test('M22 rejects invalid JSON, invalid M20 DNA, and forged candidate identity b
   controller.close();
 });
 
+test('M22 rejects candidate accessors without invoking them', () => {
+  const controller = Preview.createController({ model: DNA });
+  let accessed = false;
+  const input = { sessionId: 'session-a', assetJSON: JSON.stringify(asset()) };
+  Object.defineProperty(input, 'candidateId', {
+    enumerable: true,
+    get: function () { accessed = true; return 'candidate-a'; }
+  });
+  assert.equal(controller.setCandidate(input).ok, false);
+  assert.equal(accessed, false);
+  controller.close();
+});
+
 test('M22 never treats M20 structural NO NOSE status as visual approval', async () => {
   const controller = Preview.createController({ model: DNA });
   controller.setCandidate(candidate());
@@ -136,7 +149,7 @@ test('candidate preview does not invent a rig adapter or substitute a generic im
   controller.close();
 });
 
-test('runtime adapter must be trusted M11 source with an exact rig contract', () => {
+test('runtime adapter must be trusted M11 source with an exact rig contract', async () => {
   const controller = Preview.createController({ model: DNA });
   assert.equal(controller.configureRuntime(adapter({ source: 'user-data' })).ok, false);
   assert.equal(controller.configureRuntime(adapter({ compatibilityStatus: 'REVIEW_REQUIRED' })).ok, false);
@@ -173,6 +186,63 @@ test('unsupported tiles remain explicit and are not silently replaced', async ()
   assert.equal(result.status, Preview.statuses.UNSUPPORTED);
   assert.ok(result.tiles.every(function (tile) { return tile.status === 'UNSUPPORTED'; }));
   assert.ok(result.tiles.every(function (tile) { return !tile.url; }));
+  controller.close();
+});
+
+test('rendered tiles require exact request identity and keep visual review required', async () => {
+  const controller = Preview.createController({ model: DNA });
+  controller.configureRuntime(adapter({
+    renderTile: async function (request) {
+      return {
+        status: 'RENDERED',
+        candidateId: request.candidateId,
+        sessionId: request.sessionId,
+        assetId: request.assetId,
+        assetVersion: request.assetVersion,
+        schemaVersion: request.schemaVersion,
+        rigId: request.rigId,
+        rigVersion: request.rigVersion,
+        runtimeVersion: request.runtimeVersion,
+        pose: request.pose,
+        expression: request.expression,
+        requestId: request.requestId,
+        blob: new Blob(['fixture'], { type: 'image/png' })
+      };
+    }
+  }));
+  controller.setCandidate(candidate());
+  const result = await controller.preview();
+  assert.equal(result.status, Preview.statuses.RENDERED);
+  assert.ok(result.tiles.every(function (tile) { return tile.url && tile.status === 'RENDERED'; }));
+  assert.equal(result.visualStatus, 'REVIEW_REQUIRED');
+  controller.close();
+});
+
+test('M22 rejects a rendered tile whose echoed request generation is wrong', async () => {
+  const controller = Preview.createController({ model: DNA });
+  controller.configureRuntime(adapter({
+    renderTile: async function (request) {
+      return {
+        status: 'RENDERED',
+        candidateId: request.candidateId,
+        sessionId: request.sessionId,
+        assetId: request.assetId,
+        assetVersion: request.assetVersion,
+        schemaVersion: request.schemaVersion,
+        rigId: request.rigId,
+        rigVersion: request.rigVersion,
+        runtimeVersion: request.runtimeVersion,
+        pose: request.pose,
+        expression: request.expression,
+        requestId: request.requestId + 1,
+        blob: new Blob(['fixture'], { type: 'image/png' })
+      };
+    }
+  }));
+  controller.setCandidate(candidate());
+  const result = await controller.preview();
+  assert.equal(result.status, Preview.statuses.RENDER_FAILED);
+  assert.ok(result.tiles.every(function (tile) { return tile.status === 'FAILED' && !tile.url; }));
   controller.close();
 });
 
