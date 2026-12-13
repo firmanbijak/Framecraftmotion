@@ -223,7 +223,7 @@ function findFrozenApiObject(tokens) {
       tokens[index + 2]?.value === '=' &&
       isFreezeObject(index + 3)
     ) {
-      starts.push(index + 8);
+      starts.push(index + 7);
     }
   }
   return starts.length ? starts[starts.length - 1] : -1;

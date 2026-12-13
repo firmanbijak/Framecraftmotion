@@ -201,6 +201,23 @@ test('static API probe ignores frozen-object lookalikes in comments, strings and
   }
 });
 
+
+test('static API probe reads const api Object.freeze exports from the opening brace', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'framecraft-v7-7-api-const-'));
+  try {
+    fs.mkdirSync(path.join(root, 'js'), { recursive: true });
+    fs.writeFileSync(
+      path.join(root, 'js/character-studio.js'),
+      'const api = Object.freeze({ buildPrompt, createSession, mount }); return api;'
+    );
+    const m21 = preflight.inspectModuleApis(root).find(item => item.id === 'M21');
+    assert.equal(m21.status, 'API_SURFACE_PRESENT');
+    assert.deepEqual(m21.missing, []);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('duplicate IDENTITY paths are rejected instead of silently overwritten', () => {
   assert.throws(
     () => preflight.parseIdentity('js/one.js — v1\njs/one.js — v2'),
