@@ -5,7 +5,7 @@
 })(globalThis, function (root) {
   'use strict';
 
-  const VERSION = '1.42.0';
+  const VERSION = '1.43.0';
   const NativeObject = Object;
   const NativeArray = Array;
   const NativeString = String;
@@ -13,6 +13,8 @@
   const NativeFunction = Function;
   const NativeError = Error;
   const NativeJSON = JSON;
+  // Pin JSON serialization before external code can replace JSON.stringify.
+  const jsonStringifyMethod = NativeJSON.stringify;
   const NativeReflect = Reflect;
   const objectPrototype = NativeObject.prototype;
   const functionToString = NativeFunction.prototype.toString;
@@ -46,6 +48,12 @@
 
   function invoke(method, receiver, args) {
     return reflectApply(method, receiver, args);
+  }
+  function stringify(value) {
+    if (typeof jsonStringifyMethod !== 'function') {
+      throw error('SERIALIZATION_UNAVAILABLE', 'Native JSON serialization is unavailable.');
+    }
+    return invoke(jsonStringifyMethod, NativeJSON, [value]);
   }
   function nativeFunctionSourceMatches(source, expectedName) {
     if (typeof source !== 'string' || source.length > 160) return false;
@@ -177,8 +185,10 @@
   function freezeValue(value) {
     return invoke(objectFreezeMethod, NativeObject, [value]);
   }
-  function assign(target, source) {
-    return invoke(objectAssignMethod, NativeObject, [target, source]);
+  // Preserve the complete Object.assign argument list. Several state transitions
+  // intentionally merge multiple sources (for example, tile cancellation).
+  function assign(target) {
+    return invoke(objectAssignMethod, NativeObject, arguments);
   }
   function isArray(value) {
     // If the pre-load Array constructor/type guard is not native, reject all
