@@ -306,6 +306,10 @@
     function configureRuntime(adapter) {
       try {
         requireOpen();
+        requireModel();
+        if (model.compatibility !== 'supported') {
+          throw error('RIG_COMPATIBILITY_UNAVAILABLE', 'M20.compatibility belum supported; kontrak M20 melarang registry/callback mengaktifkan visual use sebelum ratifikasi.');
+        }
         const record = dataRecord(adapter, 'M11 runtime adapter',
           ['source', 'runtimeVersion', 'rigId', 'rigVersion', 'rigType', 'contractVersion', 'compatibilityStatus', 'supports', 'renderTile', 'disposeTile'],
           ['source', 'runtimeVersion', 'rigId', 'rigVersion', 'rigType', 'contractVersion', 'compatibilityStatus', 'supports', 'renderTile']);
@@ -448,6 +452,9 @@
         const plan = makePlan(asset);
         if (asset.dependencies.length) {
           return unsupportedPlan(plan, 'DEPENDENCY_UNAVAILABLE: dependency graph/asset resolver tepercaya belum tersedia.');
+        }
+        if (model.compatibility !== 'supported') {
+          return unsupportedPlan(plan, 'DEPENDENCY_UNAVAILABLE: M20.compatibility belum supported; tidak ada adapter/callback yang boleh melewati ratifikasi kontrak.');
         }
         if (!runtime) {
           return unsupportedPlan(plan,
