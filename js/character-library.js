@@ -395,6 +395,12 @@
       opener.focus();
     }
     close.addEventListener('click', closeDialog);
+    dialog.addEventListener('keydown', event => {
+      if (typeof dialog.showModal !== 'function' && event.key === 'Escape') {
+        event.preventDefault();
+        closeDialog();
+      }
+    });
     head.append(titleWrap, close);
 
     const tabs = element(doc, 'div', 'fc-library-tabs');
@@ -498,15 +504,19 @@
     search.addEventListener('input', render);
     opener.addEventListener('click', () => {
       render();
-      if (typeof dialog.showModal === 'function') dialog.showModal();
-      else dialog.setAttribute('open', '');
+      if (typeof dialog.showModal === 'function') {
+        dialog.showModal();
+      } else {
+        dialog.setAttribute('open', '');
+        close.focus();
+      }
     });
     mounted = true;
     return true;
   }
 
   const api = Object.freeze({
-    version: 8,
+    version: 9,
     status: 'READ_ONLY_FAIL_CLOSED',
     sourceClasses: SOURCE_CLASSES,
     catalog,
