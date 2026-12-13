@@ -198,3 +198,7 @@ An authorized metadata plan remains metadata-only: every tile is BLOCKED, has a 
 Nested plain-object DNA inspection now examines at most 64 own keys in enumeration order, including symbol keys, before stopping with a truncation marker. Within that scan window it still selects at most 12 own string keys, sorts only that bounded selection, and reads only own enumerable data descriptors. A symbol-heavy or adversarial key list therefore cannot force an unbounded post-enumeration loop or descriptor scan; unselected string-key descriptors and accessors are not read.
 
 The cap applies after ECMAScript `Reflect.ownKeys` has returned its key array; it does not bound work performed inside a hostile Proxy `ownKeys` trap or the engine's creation of that array. This remains read-only diagnostic hardening only. NO NOSE remains `REVIEW_REQUIRED`; actual-rig rendering remains disabled and acceptance remains HOLD; paid/provider/backend/payment remain OFF.
+
+## M22 v1.20.0 QA fixture isolation
+
+The 12-key and 64-own-key descriptor regressions serialize a separate canonical DNA fixture while returning the hostile nested descriptor only from the controlled test parser. This keeps JSON serialization and M20 schema/NO NOSE validation from traversing the synthetic accessor or proxy before M22's own read-only inspector runs. The assertions therefore isolate M22's bounded descriptor walk; production M20 validation and runtime behavior are unchanged.

@@ -1383,7 +1383,8 @@ test('M22 limits object descriptor sorting and reads to the first 12 own string 
   try {
     const model = Object.assign({}, DNA, {
       parse: function () { return parsed; },
-      serialize: function () { return JSON.stringify(parsed); },
+      // Keep serialization canonical; exercise the hostile descriptor only in M22 inspection.
+      serialize: function () { return JSON.stringify(asset()); },
       noNoseStatus: function () {
         return { status: 'REVIEW_REQUIRED', reason: 'Fixture visual review remains required.' };
       },
@@ -1475,7 +1476,8 @@ test('M22 caps own-key iteration for symbol-heavy DNA descriptors', function () 
     controller = Preview.createController({
       model: authorizedModel({
         parse: function () { return parsed; },
-        serialize: function () { return JSON.stringify(parsed); }
+        // Keep M20's serialized schema input canonical while M22 inspects the proxy.
+        serialize: function () { return JSON.stringify(asset()); }
       })
     });
     const result = controller.setCandidate(candidate());
