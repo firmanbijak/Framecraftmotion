@@ -308,6 +308,16 @@
 
   function select(item) {
     if (!issuedItems.has(item)) throw libraryError('selection must use an authorized library item.', 'CHARACTER_LIBRARY_SELECTION');
+    let readDecision;
+    try {
+      readDecision = model.authorize(item.asset, 'read');
+    } catch (_) {
+      readDecision = null;
+    }
+    if (!authorizationAllowed(readDecision)) {
+      throw libraryError('M20 did not authorize read; no project or asset data was changed.', 'CHARACTER_LIBRARY_READ_DENIED');
+    }
+
     let decision;
     try {
       decision = model.authorize(item.asset, 'use');

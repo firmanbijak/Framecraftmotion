@@ -166,6 +166,33 @@ test('selection revalidates use authorization at the moment of selection', () =>
   assert.throws(() => library.select(result.items[0]), /did not authorize use/);
 });
 
+test('selection revalidates read authorization at the moment of selection', () => {
+  let readAllowed = true;
+  let useCalls = 0;
+  const model = {
+    parse(raw) { return Object.freeze(JSON.parse(raw)); },
+    authorize(asset, action) {
+      if (action === 'read') return { allowed: readAllowed };
+      useCalls++;
+      return { allowed: true };
+    },
+    noNoseStatus() {
+      return { status: 'REVIEW_REQUIRED', reason: 'Visual and rig review remains required.' };
+    },
+    createProjectReference() {
+      throw new Error('A revoked read permission must prevent selection.');
+    }
+  };
+  const library = load(model);
+  const result = library.catalog(JSON.stringify([JSON.stringify(fixture())]));
+  assert.equal(result.items.length, 1);
+  assert.equal(useCalls, 1);
+
+  readAllowed = false;
+  assert.throws(() => library.select(result.items[0]), /M20 did not authorize read/);
+  assert.equal(useCalls, 1, 'use authorization is not consulted after read access is revoked');
+});
+
 test('malformed M20 read decisions with accessors or proxy traps are withheld fail-closed', () => {
   const decisions = [
     ['throwing allowed getter', () => Object.defineProperty({}, 'allowed', {
