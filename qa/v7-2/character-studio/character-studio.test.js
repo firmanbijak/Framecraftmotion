@@ -345,7 +345,7 @@ test('V72-04 prompt is data-only and forbids automatic host, upload and provider
 
 test('V72-05 copy is an explicit user action and manual selection fallback works', () => {
   const { elements } = mounted();
-  elements.nameInput.value = 'Biru';
+  assert.equal(admitValue(elements.nameInput, 'Biru'), true);
   assert.equal(admitValue(elements.descriptionInput, 'Karakter ramah.'), true);
   elements.generateButton.dispatch('click');
   assert.ok(elements.promptInput.value.length > 0);
@@ -1333,7 +1333,7 @@ test('V72-43 mounted destroy is idempotent, clears session/UI data and ignores l
     }
   };
   const { root, app, elements } = mounted(host);
-  elements.nameInput.value = 'Temporary Name';
+  assert.equal(admitValue(elements.nameInput, 'Temporary Name'), true);
   assert.equal(admitValue(elements.descriptionInput, 'Temporary description'), true);
   elements.generateButton.dispatch('click');
   elements.copyButton.dispatch('click');
