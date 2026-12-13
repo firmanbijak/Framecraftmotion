@@ -268,6 +268,44 @@ test('M22 never substitutes a latest asset when exact-version resolver is unavai
   controller.close();
 });
 
+test('M22 rejects exact-version resolver snapshots that do not match the requested character reference', function () {
+  const pinnedAsset = asset();
+  const reference = DNA.createProjectReference(DNA.parse(JSON.stringify(pinnedAsset)));
+  const mismatches = [
+    { label: 'asset ID', resolved: asset({ id: 'char-qa-other' }) },
+    { label: 'asset version', resolved: asset({ assetVersion: 2 }) },
+    { label: 'owner', resolved: asset({ owner: 'owner-other' }) },
+    { label: 'namespace', resolved: asset({ namespace: 'namespace-other' }) },
+    { label: 'rig version', resolved: asset({
+      rig: Object.assign({}, pinnedAsset.rig, { version: 2 })
+    }) }
+  ];
+
+  for (const item of mismatches) {
+    let authorizationCalls = 0;
+    const model = Object.assign({}, DNA, {
+      resolveProjectReference: function () {
+        return { status: 'available', assetJSON: JSON.stringify(item.resolved) };
+      },
+      authorize: function () {
+        authorizationCalls++;
+        return { allowed: true, status: 'AUTHORIZED', reason: 'Fixture authority grant.' };
+      }
+    });
+    const controller = Preview.createController({ model: model });
+    const result = controller.setSavedVersion(JSON.stringify(reference));
+    assert.equal(result.ok, false, item.label);
+    assert.equal(result.code, 'EXACT_VERSION_MISMATCH', item.label);
+    assert.equal(result.state.identity, null, item.label);
+    assert.equal(result.state.tileCount, 0, item.label);
+    assert.equal(result.state.readiness.diagnostics.find(function (entry) {
+      return entry.label === 'M20 exact-version resolver';
+    }).status, 'UNAVAILABLE', item.label);
+    assert.equal(authorizationCalls, 0, item.label);
+    controller.close();
+  }
+});
+
 test('M22 refuses to truncate a pose sheet above its explicit technical bound', async function () {
   const value = asset();
   value.dna.poses = [

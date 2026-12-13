@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v60)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v61)."""
 import argparse
 from pathlib import Path
 
@@ -8,6 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # v33: SS4 mutation-removal history, section ownership and pre-handoff context validation.
 
 # v53: require explicit M20 limits status and invalidate candidates on contract failure.
+# v61: bind resolved DNA to the exact requested M20 character reference before read authorization.
 # v60: reject non-string M20 authorization reason fields before accepting an allow decision.
 # v59: bound M20 resolver status/reason and validate exact snapshot payload types.
 # v58: validate strict M20 exact-version resolver response data before reading payload fields.
@@ -126,7 +127,7 @@ ORDER = (
     # SS1 foundation: append declarations in dependency order before closing script.
     ("js/project-model.js", 9209),
     ("js/storage.js", 12095),
-    ("js/character-preview.js", 39101),
+    ("js/character-preview.js", 39737),
     ("src/index.html", 130),
 )
 

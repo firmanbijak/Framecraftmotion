@@ -128,3 +128,9 @@ This increment only tightens the existing M20 read boundary. It does not change 
 If M20 supplies an optional authorization `reason`, its value must be a string data property. A present non-string value (including null, number, object, or array) is malformed and cannot accompany a positive `allowed` decision. Accessor-backed reason fields remain rejected without invoking the getter. A missing reason remains optional and uses the existing neutral bounded diagnostic; blank or oversized string reasons retain the documented neutral fallback.
 
 This is response-shape hardening only. It does not alter M20 authority policy, grant read/use access, enable actual-rig rendering, or change NO NOSE `REVIEW_REQUIRED`. Paid/provider/backend/payment remain OFF.
+
+## M22 exact-version reference binding (v1.11.0)
+
+Before accepting a saved snapshot, M22 now normalizes the requested M20 character reference and independently derives a canonical reference from the resolved DNA snapshot. The two canonical references must match exactly across character ID, asset version, source class, owner, namespace, rig contract/parameters, and dependencies. Any mismatch returns `EXACT_VERSION_MISMATCH` before read authorization or metadata planning. A resolver response that supplies a different/latest asset can no longer satisfy a request for a pinned version.
+
+This is a read-boundary consistency check only. It does not create a resolver, grant authority, add a latest-version fallback, enable actual-rig rendering, or change NO NOSE `REVIEW_REQUIRED` / actual-rig HOLD. Paid/provider/backend/payment remain OFF.

@@ -5,7 +5,7 @@
 })(globalThis, function (root) {
   'use strict';
 
-  const VERSION = '1.10.0';
+  const VERSION = '1.11.0';
   const MAX_POSES = 4;
   const MAX_EXPRESSIONS = 6;
   const MAX_TILES = 24;
@@ -497,9 +497,12 @@
         requireModel();
         if (typeof referenceJSON !== 'string' ||
             typeof model.resolveProjectReference !== 'function' ||
-            typeof model.authorize !== 'function') {
-          throw error('EXACT_VERSION_UNAVAILABLE', 'M20 exact-version resolver/authority tidak tersedia.');
+            typeof model.authorize !== 'function' ||
+            typeof model.normalizeCharacterReference !== 'function' ||
+            typeof model.createProjectReference !== 'function') {
+          throw error('EXACT_VERSION_UNAVAILABLE', 'M20 exact-version resolver, authority, atau canonical reference API tidak tersedia.');
         }
+        const requestedReference = model.normalizeCharacterReference(referenceJSON);
         const resolution = dataRecord(
           model.resolveProjectReference(referenceJSON),
           'M20 exact-version resolver response',
@@ -545,6 +548,11 @@
         }
         const raw = typeof value === 'string' ? value : model.serialize(value);
         const asset = model.parse(raw);
+        const resolvedReference = model.createProjectReference(asset);
+        if (JSON.stringify(resolvedReference) !== JSON.stringify(requestedReference)) {
+          throw error('EXACT_VERSION_MISMATCH',
+            'Snapshot M20 tidak cocok dengan exact character reference yang diminta (ID/versi/owner/namespace/rig/dependency). Tidak ada fallback ke versi latest.');
+        }
         const authorizationResult = readAuthorization(raw, 'read');
         if (!authorizationResult.valid || !authorizationResult.allowed) {
           savedResolverStatus = 'AUTHORITY_DENIED';
