@@ -1180,8 +1180,8 @@ test('mount catches a throwing element factory before changing the DOM', () => {
   const navSummary = { children: [], append(...nodes) { this.children.push(...nodes); } };
   const document = {
     readyState: 'complete',
-    head: { children: [] },
-    body: { children: [] },
+    head: { children: [], append(...nodes) { this.children.push(...nodes); } },
+    body: { children: [], append(...nodes) { this.children.push(...nodes); } },
     querySelector(selector) { return selector === '.nav-summary' ? navSummary : null; },
     getElementById() { return null; },
     createElement() {
@@ -1217,7 +1217,7 @@ test('mount fails closed on a cyclic host prototype proxy without looping', () =
   const library = load(fakeModel(), undefined, document);
   assert.ok(library);
   assert.equal(library.mount(), false);
-  assert.equal(descriptorReads, 2);
+  assert.equal(descriptorReads, 3);
   assert.equal(prototypeReads, 2);
 });
 
@@ -1470,7 +1470,7 @@ test('bootstrap retries DOMContentLoaded without reading readyState, head, or bo
 
   const library = load(fakeModel(), undefined, document);
   assert.ok(library);
-  assert.equal(library.version, 23);
+  assert.equal(library.version, 24);
   assert.equal(typeof domContentLoaded, 'function');
   assert.equal(readyStateReads, 0);
   assert.equal(headReads, 0);
