@@ -1526,3 +1526,81 @@ test('M22 caps own-key iteration for symbol-heavy DNA descriptors', function () 
     }
   }
 });
+
+
+test('M22 rejects oversized M20 response envelopes before reading property descriptors', function () {
+  const originalDescriptor = Object.getOwnPropertyDescriptor;
+  const authorization = {
+    allowed: true,
+    status: 'AUTHORIZED',
+    reason: 'Oversized fixture must not authorize.'
+  };
+  for (let index = 0; index < 32; index++) {
+    Object.defineProperty(authorization, 'extra' + index, {
+      value: index,
+      enumerable: true,
+      configurable: true
+    });
+  }
+
+  let authorizationDescriptorReads = 0;
+  Object.getOwnPropertyDescriptor = function (value, key) {
+    if (value === authorization) authorizationDescriptorReads++;
+    return originalDescriptor.call(Object, value, key);
+  };
+  let authorizationController = null;
+  try {
+    authorizationController = Preview.createController({
+      model: Object.assign({}, DNA, {
+        authorize: function () { return authorization; }
+      })
+    });
+    const authorizationResult = authorizationController.setCandidate(candidate());
+    assert.equal(authorizationResult.ok, true);
+    const diagnostic = authorizationResult.state.readiness.diagnostics.find(function (item) {
+      return item.label === 'M20 read/use authority';
+    });
+    assert.equal(diagnostic.status, 'MALFORMED');
+    assert.equal(diagnostic.blocking, true);
+    assert.equal(authorizationDescriptorReads, 0);
+    authorizationController.close();
+  } finally {
+    Object.getOwnPropertyDescriptor = originalDescriptor;
+  }
+
+  const reference = DNA.createProjectReference(DNA.parse(JSON.stringify(asset())));
+  const resolution = {
+    status: 'available',
+    assetJSON: JSON.stringify(asset())
+  };
+  for (let index = 0; index < 32; index++) {
+    Object.defineProperty(resolution, 'extra' + index, {
+      value: index,
+      enumerable: true,
+      configurable: true
+    });
+  }
+
+  let resolverDescriptorReads = 0;
+  Object.getOwnPropertyDescriptor = function (value, key) {
+    if (value === resolution) resolverDescriptorReads++;
+    return originalDescriptor.call(Object, value, key);
+  };
+  let resolverController = null;
+  try {
+    resolverController = Preview.createController({
+      model: Object.assign({}, DNA, {
+        resolveProjectReference: function () { return resolution; }
+      })
+    });
+    const resolverResult = resolverController.setSavedVersion(JSON.stringify(reference));
+    assert.equal(resolverResult.ok, false);
+    assert.equal(resolverResult.code, 'INVALID_RECORD');
+    assert.equal(resolverResult.state.identity, null);
+    assert.equal(resolverResult.state.tileCount, 0);
+    assert.equal(resolverDescriptorReads, 0);
+    resolverController.close();
+  } finally {
+    Object.getOwnPropertyDescriptor = originalDescriptor;
+  }
+});

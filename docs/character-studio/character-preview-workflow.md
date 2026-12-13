@@ -209,3 +209,9 @@ The 12-key and 64-own-key descriptor regressions serialize a separate canonical 
 M20 authorization envelopes may be ordinary objects from another JavaScript realm, so their prototype is accepted only when its own constructor is the genuine native `Object` constructor for that exact prototype. A custom null-rooted prototype cannot authorize merely by supplying a function named `Object`; constructor identity, prototype identity, and native-function source are checked without invoking getters. Same-realm plain objects and genuine cross-realm plain objects remain supported; malformed/custom-prototype envelopes fail closed.
 
 This is response-shape validation only. It does not grant M20 authority, create a trusted candidate handoff, enable actual-rig rendering, or change NO NOSE `REVIEW_REQUIRED`. Actual-rig acceptance remains HOLD; paid/provider/backend/payment remain OFF.
+
+## M22 bounded M20 response-envelope key cardinality (v1.22.0)
+
+M22 now rejects authorization envelopes with more than three own keys before inspecting any property descriptor. The generic M20 candidate/resolver record parser similarly rejects an envelope whose own-key count exceeds the number of keys allowed by that record schema (candidate: 3; exact-version resolver: 5). This prevents iteration over attacker-supplied extra keys and avoids invoking their descriptor traps after Reflect.ownKeys has returned.
+
+This cap is post-enumeration: a hostile Proxy ownKeys trap and allocation of the returned key array are not bounded by it. Proxy failures continue to fail closed. No M20 authority is granted, no resolver fallback is added, no actual-rig rendering is enabled, and NO NOSE remains REVIEW_REQUIRED. Paid/provider/backend/payment remain OFF.

@@ -3996,12 +3996,13 @@ function mountStyleStudioPersistenceQA(run) {
 })(globalThis, function (root) {
   'use strict';
 
-  const VERSION = '1.21.0';
+  const VERSION = '1.22.0';
   const functionToString = Function.prototype.toString;
   const nativeObjectConstructorSource = /^function Object\(\)\s*\{\s*\[native code\]\s*\}$/;
   const MAX_POSES = 4;
   const MAX_EXPRESSIONS = 6;
   const MAX_TILES = 24;
+  const MAX_AUTHORIZATION_KEYS = 3;
   const MAX_DESCRIPTOR_DEPTH = 4;
   const MAX_DESCRIPTOR_ITEMS = 12;
   const MAX_DESCRIPTOR_KEY_SCAN = 64;
@@ -4048,7 +4049,11 @@ function mountStyleStudioPersistenceQA(run) {
       }
       const allowed = new Set(allowedKeys);
       const output = Object.create(null);
-      for (const key of Reflect.ownKeys(value)) {
+      const keys = Reflect.ownKeys(value);
+      if (keys.length > allowedKeys.length) {
+        throw error('INVALID_RECORD', label + ' memiliki terlalu banyak key.');
+      }
+      for (const key of keys) {
         if (typeof key !== 'string' || !allowed.has(key)) {
           throw error('INVALID_RECORD', label + ' memiliki key yang tidak dikenal.');
         }
@@ -4129,7 +4134,7 @@ function mountStyleStudioPersistenceQA(run) {
       }
       if (!plain) return rejected;
       const keys = Reflect.ownKeys(value);
-      if (!keys.includes('allowed') ||
+      if (keys.length > MAX_AUTHORIZATION_KEYS || !keys.includes('allowed') ||
           keys.some(function (key) {
             return typeof key !== 'string' || !['allowed', 'status', 'reason'].includes(key);
           })) return rejected;
