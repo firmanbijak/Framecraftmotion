@@ -1,4 +1,5 @@
 'use strict';
+// M25 QA v79: reject pre-initialization Web Crypto prototype poisoning and borrowed-prototype constructors.
 // M25 QA v78: fail closed when captured Web Crypto prototypes change after initialization.
 // M25 QA v77: reject substituted Crypto/SubtleCrypto constructors before digest invocation.
 // M25 QA v76: reject shared UTF-8 backing stores and ignore shadowing view accessors.
@@ -1919,6 +1920,87 @@ test('fails closed when captured Web Crypto prototype descriptors change after i
     assert.equal(forgedDigestCalls, 0);
   } finally {
     Object.defineProperty(nativeSubtlePrototype, 'digest', originalDigestDescriptor);
+  }
+});
+
+test('rejects pre-initialization Web Crypto prototype poisoning and borrowed-prototype constructors', async () => {
+  const raw = validPackage();
+  const originalSubtleDescriptor = Object.getOwnPropertyDescriptor(nativeCryptoPrototype, 'subtle');
+  const originalDigestDescriptor = Object.getOwnPropertyDescriptor(nativeSubtlePrototype, 'digest');
+  let forgedSubtleGetterCalls = 0;
+  let forgedDigestCalls = 0;
+
+  try {
+    Object.defineProperty(nativeCryptoPrototype, 'subtle', {
+      ...originalSubtleDescriptor,
+      get: function get subtle() {
+        forgedSubtleGetterCalls += 1;
+        return webcrypto.subtle;
+      }
+    });
+    const isolated = isolatedPortability();
+    assert.equal(isolated.status().capabilities.inspectPackage, false);
+    assert.equal(isolated.status().capabilities.preflightImport, false);
+    const result = await isolated.preflightImport(raw);
+    assert.equal(result.status, 'REJECTED');
+    assert.equal(result.code, 'INTEGRITY_UNAVAILABLE');
+    assert.equal(result.writesPerformed, false);
+    assert.equal(forgedSubtleGetterCalls, 0);
+  } finally {
+    Object.defineProperty(nativeCryptoPrototype, 'subtle', originalSubtleDescriptor);
+  }
+
+  try {
+    Object.defineProperty(nativeSubtlePrototype, 'digest', {
+      ...originalDigestDescriptor,
+      value: async function digest() {
+        forgedDigestCalls += 1;
+        return new ArrayBuffer(32);
+      }
+    });
+    const isolated = isolatedPortability();
+    assert.equal(isolated.status().capabilities.inspectPackage, false);
+    assert.equal(isolated.status().capabilities.preflightImport, false);
+    const result = await isolated.preflightImport(raw);
+    assert.equal(result.status, 'REJECTED');
+    assert.equal(result.code, 'INTEGRITY_UNAVAILABLE');
+    assert.equal(result.writesPerformed, false);
+    assert.equal(forgedDigestCalls, 0);
+  } finally {
+    Object.defineProperty(nativeSubtlePrototype, 'digest', originalDigestDescriptor);
+  }
+
+  function ForgedCrypto() {}
+  ForgedCrypto.prototype = nativeCryptoPrototype;
+  function ForgedSubtleCrypto() {}
+  ForgedSubtleCrypto.prototype = nativeSubtlePrototype;
+  const constructorFixtures = [
+    { Crypto: ForgedCrypto, SubtleCrypto: nativeSubtleConstructor },
+    { Crypto: nativeCryptoConstructor, SubtleCrypto: ForgedSubtleCrypto }
+  ];
+  for (const fixture of constructorFixtures) {
+    const sandbox = vm.createContext({
+      module: { exports: {} },
+      TextEncoder: NodeTextEncoder,
+      Uint8Array: globalThis.Uint8Array,
+      ArrayBuffer: globalThis.ArrayBuffer,
+      crypto: webcrypto,
+      Crypto: fixture.Crypto,
+      SubtleCrypto: fixture.SubtleCrypto,
+      FramecraftCharacterDNA: Object.freeze({
+        ...dna,
+        noNoseStatus: isolatedNoNoseStatus,
+        authorize: isolatedAuthorize
+      })
+    });
+    vm.runInContext(portabilitySource, sandbox, { filename: 'js/character-portability.js' });
+    const isolated = sandbox.module.exports;
+    assert.equal(isolated.status().capabilities.inspectPackage, false);
+    assert.equal(isolated.status().capabilities.preflightImport, false);
+    const result = await isolated.preflightImport(raw);
+    assert.equal(result.status, 'REJECTED');
+    assert.equal(result.code, 'INTEGRITY_UNAVAILABLE');
+    assert.equal(result.writesPerformed, false);
   }
 });
 
