@@ -1,4 +1,5 @@
 'use strict';
+// V7-2 QA v55: cover post-load M21 numeric, freeze/create and allowlist primitive substitution.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -2602,6 +2603,55 @@ test('V72-73 M21 descriptor inspection remains pinned after Object.getOwnPropert
 
 
 
+test('V72-74 accessor-backed Reflect fixture uses a null-prototype M20 limits record across VM realms', () => {
+  let reflectGetterCalls = 0;
+  const api = loadStudioWithReflect({
+    configurable: true,
+    enumerable: false,
+    get() {
+      reflectGetterCalls++;
+      throw new Error('global Reflect getter must not run');
+    }
+  });
+  let limitsWereNullPrototype = false;
+  const observedApi = {
+    createSession(model) {
+      limitsWereNullPrototype = Object.getPrototypeOf(model.limits) === null;
+      return api.createSession(model);
+    }
+  };
+  const result = validateWithoutTrustedApply(observedApi);
+  assert.equal(limitsWereNullPrototype, true, 'the M20 limits record remains null-prototype in the foreign VM realm');
+  assert.equal(reflectGetterCalls, 0, 'the accessor-backed global Reflect is never invoked');
+  assert.equal(result.parserCalls, 0, 'validation fails before invoking M20 parser without a trusted call primitive');
+  assert.equal(result.state.status, 'INVALID');
+  assert.equal(result.state.candidateCurrent, false);
+});
+
+test('V72-75 isolated-realm helper returns the expected INVALID state without leaking validation failure', () => {
+  let reflectGetterCalls = 0;
+  const api = loadStudioWithReflect({
+    configurable: true,
+    enumerable: false,
+    get() {
+      reflectGetterCalls++;
+      throw new Error('global Reflect getter must not run');
+    }
+  });
+  let result = null;
+  let helperThrew = false;
+  try {
+    result = validateWithoutTrustedApply(api);
+  } catch (_) {
+    helperThrew = true;
+  }
+  assert.equal(helperThrew, false, 'the fixture helper captures the expected fail-closed validation result');
+  assert.equal(reflectGetterCalls, 0);
+  assert.equal(result.parserCalls, 0);
+  assert.equal(result.state.status, 'INVALID');
+  assert.equal(result.state.candidateCurrent, false);
+});
+
 test('V72-76 M21 pins prototype and array inspection against post-load global replacement', () => {
   const { app, elements } = mounted();
   const originalGetPrototypeOf = Object.getPrototypeOf;
@@ -2651,3 +2701,91 @@ test('V72-76 M21 pins prototype and array inspection against post-load global re
   assert.equal(prototypeReplacementCalls, 0, 'post-load Object.getPrototypeOf replacement is never invoked');
   assert.equal(arrayReplacementCalls, 0, 'post-load Array.isArray replacement is never invoked');
 });
+
+test('V72-77 M21 pins numeric, freeze/create and allowlist intrinsics after module initialization', () => {
+  const targets = [
+    [Object, 'freeze'],
+    [Object, 'create'],
+    [Object.prototype, 'hasOwnProperty'],
+    [Array.prototype, 'includes'],
+    [Number, 'isSafeInteger'],
+    [Number, 'isInteger']
+  ];
+  const saved = targets.map(([target, key]) => ({
+    target,
+    key,
+    descriptor: Object.getOwnPropertyDescriptor(target, key)
+  }));
+  const invalidModel = Object.assign({}, DNA, {
+    limits: Object.assign({}, DNA.limits, { rawBytes: Infinity })
+  });
+  const model = Object.assign({}, DNA, {
+    parse() {
+      return asset('char_v72_77_intrinsics');
+    },
+    noNoseStatus() {
+      return { status: 'REVIEW_REQUIRED', reason: 'Visual review remains required.' };
+    }
+  });
+  const { app, elements } = mounted();
+  let getterCalls = 0;
+  let invalidLimitsRejected = false;
+  let nullInputRejected = false;
+  let prompt = '';
+  let candidateCurrent = false;
+  let blockedInputPrevented = false;
+  try {
+    for (const { target, key, descriptor } of saved) {
+      Object.defineProperty(target, key, {
+        configurable: true,
+        enumerable: descriptor.enumerable,
+        get() {
+          getterCalls++;
+          throw new Error('post-load intrinsic accessor must not run: ' + key);
+        }
+      });
+    }
+
+    try {
+      Studio.buildPrompt({ name: 'Pinned', description: 'A bounded prompt.' }, invalidModel);
+    } catch (error) {
+      invalidLimitsRejected = !!(error && typeof error.message === 'string' &&
+        error.message.indexOf('Batas resource M20') !== -1);
+    }
+    prompt = Studio.buildPrompt({ name: 'Pinned', description: 'A bounded prompt.' }, DNA);
+    try {
+      Studio.buildPrompt(null, DNA);
+    } catch (error) {
+      nullInputRejected = !!(error && typeof error.message === 'string' &&
+        error.message.indexOf('Isi deskripsi karakter') !== -1);
+    }
+
+    const candidateSession = Studio.createSession(model);
+    candidateSession.setDescription('Pinned', 'A bounded prompt.');
+    candidateSession.generatePrompt();
+    candidateSession.setRawResponse(raw(asset('char_v72_77_intrinsics')));
+    candidateSession.validate();
+    candidateCurrent = candidateSession.getState().candidateCurrent;
+
+    elements.descriptionInput.value = 'Safe admitted value.';
+    elements.descriptionInput.selectionStart = 4;
+    const blockedInput = elements.descriptionInput.dispatch('beforeinput', {
+      inputType: 'insertUnknown',
+      data: 'untrusted'
+    });
+    blockedInputPrevented = blockedInput.defaultPrevented;
+  } finally {
+    for (const { target, key, descriptor } of saved) {
+      Object.defineProperty(target, key, descriptor);
+    }
+    app.destroy();
+  }
+
+  assert.equal(getterCalls, 0, 'post-load intrinsic accessors are never invoked');
+  assert.equal(invalidLimitsRejected, true, 'captured Number.isSafeInteger rejects an infinite M20 budget');
+  assert.match(prompt, /FRAMECRAFT M21/);
+  assert.equal(nullInputRejected, true, 'captured Object.create preserves the null-prototype default');
+  assert.equal(candidateCurrent, true, 'captured Object.freeze preserves valid candidate admission');
+  assert.equal(blockedInputPrevented, true, 'explicit insertion allowlist rejects unknown input without Array.includes');
+});
+

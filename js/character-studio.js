@@ -9,7 +9,7 @@
   }
 })(globalThis, function(root) {
   'use strict';
-  // M21 v39: pin descriptor, prototype and array inspection plus Reflect own-key invocation against post-load substitution.
+  // M21 v40: pin numeric, freeze/create and allowlist primitives against post-load substitution.
   const intrinsicGetOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
   function ownDescriptor(target, key) {
     if (typeof intrinsicGetOwnPropertyDescriptor !== 'function') {
@@ -39,6 +39,47 @@
   function isArrayValue(value) {
     if (typeof intrinsicArrayIsArray !== 'function') throw new Error('Native Array.isArray is unavailable.');
     return intrinsicArrayIsArray(value);
+  }
+  const freezeDescriptor = ownDescriptor(Object, 'freeze');
+  const intrinsicObjectFreeze = descriptorHasValue(freezeDescriptor) &&
+    typeof freezeDescriptor.value === 'function'
+    ? freezeDescriptor.value
+    : null;
+  const createDescriptor = ownDescriptor(Object, 'create');
+  const intrinsicObjectCreate = descriptorHasValue(createDescriptor) &&
+    typeof createDescriptor.value === 'function'
+    ? createDescriptor.value
+    : null;
+  const numberGlobalDescriptor = ownDescriptor(root, 'Number');
+  const numberConstructor = numberGlobalDescriptor && descriptorHasValue(numberGlobalDescriptor)
+    ? numberGlobalDescriptor.value
+    : null;
+  const safeIntegerDescriptor = numberConstructor && ownDescriptor(numberConstructor, 'isSafeInteger');
+  const intrinsicNumberIsSafeInteger = safeIntegerDescriptor && descriptorHasValue(safeIntegerDescriptor) &&
+    typeof safeIntegerDescriptor.value === 'function'
+    ? safeIntegerDescriptor.value
+    : null;
+  const integerDescriptor = numberConstructor && ownDescriptor(numberConstructor, 'isInteger');
+  const intrinsicNumberIsInteger = integerDescriptor && descriptorHasValue(integerDescriptor) &&
+    typeof integerDescriptor.value === 'function'
+    ? integerDescriptor.value
+    : null;
+
+  function isSafeIntegerValue(value) {
+    return typeof intrinsicNumberIsSafeInteger === 'function' &&
+      intrinsicNumberIsSafeInteger(value);
+  }
+  function isIntegerValue(value) {
+    return typeof intrinsicNumberIsInteger === 'function' &&
+      intrinsicNumberIsInteger(value);
+  }
+  function freezeValue(value) {
+    if (typeof intrinsicObjectFreeze !== 'function') throw new Error('Native Object.freeze is unavailable.');
+    return intrinsicObjectFreeze(value);
+  }
+  function createObject(prototype) {
+    if (typeof intrinsicObjectCreate !== 'function') throw new Error('Native Object.create is unavailable.');
+    return intrinsicObjectCreate(prototype);
   }
 
   let intrinsicApply = null;
@@ -79,7 +120,7 @@
     return intrinsicOwnKeys(value);
   }
   // Only insertion types with an explicit, bounded payload path are admitted.
-  const SUPPORTED_INSERTION_TYPES = Object.freeze([
+  const SUPPORTED_INSERTION_TYPES = freezeValue([
     'insertText',
     'insertReplacementText',
     'insertCompositionText',
@@ -88,6 +129,13 @@
     'insertLineBreak',
     'insertParagraph'
   ]);
+
+  function isSupportedInsertionType(inputType) {
+    for (let index = 0; index < SUPPORTED_INSERTION_TYPES.length; index++) {
+      if (SUPPORTED_INSERTION_TYPES[index] === inputType) return true;
+    }
+    return false;
+  }
 
   function safeError(error) {
     let message = 'Respons tidak dapat divalidasi oleh M20.';
@@ -107,7 +155,7 @@
   }
   function utf8ByteLength(value, label, maxBytes) {
     if (typeof value !== 'string') throw new Error(label + ' harus berupa teks.');
-    if (!Number.isSafeInteger(maxBytes) || maxBytes < 0) throw new Error('Batas UTF-8 M20 tidak valid.');
+    if (!isSafeIntegerValue(maxBytes) || maxBytes < 0) throw new Error('Batas UTF-8 M20 tidak valid.');
     let total = 0;
     for (const character of value) {
       const point = character.codePointAt(0);
@@ -165,9 +213,9 @@
       throw new Error('Batas resource M20 tidak tersedia atau tidak dapat diperiksa secara aman; prompt dan respons ditolak.');
     }
     if (typeof status !== 'string' || typeof limitsStatus !== 'string' ||
-        !Number.isSafeInteger(rawBytes) || rawBytes <= 0 ||
-        !Number.isSafeInteger(stringBytes) || stringBytes <= 0 ||
-        !Number.isSafeInteger(aggregateStringBytes) || aggregateStringBytes <= 0) {
+        !isSafeIntegerValue(rawBytes) || rawBytes <= 0 ||
+        !isSafeIntegerValue(stringBytes) || stringBytes <= 0 ||
+        !isSafeIntegerValue(aggregateStringBytes) || aggregateStringBytes <= 0) {
       throw new Error('Batas resource M20 tidak tersedia; prompt dan respons ditolak.');
     }
     // Bound M20-supplied status text before equality or trim can scan it.
@@ -176,16 +224,19 @@
         limitsStatus !== status || !status.trim()) {
       throw new Error('Batas resource M20 tidak tersedia; prompt dan respons ditolak.');
     }
-    return Object.freeze({ status, rawBytes, stringBytes, aggregateStringBytes });
+    return freezeValue({ status, rawBytes, stringBytes, aggregateStringBytes });
   }
   function isCanonicalReviewRequired(value, maxReasonBytes) {
     try {
-      if (!Number.isSafeInteger(maxReasonBytes) || maxReasonBytes <= 0) return false;
+      if (!isSafeIntegerValue(maxReasonBytes) || maxReasonBytes <= 0) return false;
       if (!value || typeof value !== 'object' || isArrayValue(value)) return false;
       const prototype = prototypeOf(value);
       if (prototype !== intrinsicObjectPrototype && prototype !== null) return false;
       const keys = ownKeysCaptured(value);
-      if (keys.length !== 2 || !keys.includes('status') || !keys.includes('reason')) return false;
+      if (keys.length !== 2) return false;
+      const hasStatus = keys[0] === 'status' || keys[1] === 'status';
+      const hasReason = keys[0] === 'reason' || keys[1] === 'reason';
+      if (!hasStatus || !hasReason) return false;
       const status = ownDescriptor(value, 'status');
       const reason = ownDescriptor(value, 'reason');
       if (!status || !descriptorHasValue(status) || status.enumerable !== true) return false;
@@ -199,7 +250,7 @@
   }
   function checkedWorkingInput(input, model) {
     let value = input;
-    if (value === undefined || value === null) value = Object.create(null);
+    if (value === undefined || value === null) value = createObject(null);
     if (typeof value !== 'object') throw new Error('Input prompt harus berupa objek data biasa.');
     let isArray;
     let prototype;
@@ -273,15 +324,15 @@
   }
 
   function summarize(candidate) {
-    return Object.freeze({
+    return freezeValue({
       name: candidate.name,
       assetVersion: candidate.assetVersion,
       silhouette: candidate.dna.silhouette,
       personality: candidate.dna.personality,
       actingStyle: candidate.dna.actingStyle,
-      expressions: Object.freeze(candidate.dna.expressions.slice()),
-      poses: Object.freeze(candidate.dna.poses.slice()),
-      palette: Object.freeze(candidate.dna.palette.slice()),
+      expressions: freezeValue(candidate.dna.expressions.slice()),
+      poses: freezeValue(candidate.dna.poses.slice()),
+      palette: freezeValue(candidate.dna.palette.slice()),
       rigType: candidate.rig.type,
       visualStatus: 'REVIEW_REQUIRED'
     });
@@ -323,7 +374,7 @@
 
     function getState() {
       if (disposed) {
-        return Object.freeze({
+        return freezeValue({
           name: '',
           description: '',
           prompt: '',
@@ -337,7 +388,7 @@
         });
       }
       const hasCandidate = !!state.candidate;
-      return Object.freeze({
+      return freezeValue({
         name: state.name,
         description: state.description,
         prompt: state.prompt,
@@ -514,7 +565,7 @@
       return getState();
     }
 
-    return Object.freeze({ getState, setDescription, invalidatePrompt, generatePrompt, setRawResponse, validate, retry, cancel, dispose });
+    return freezeValue({ getState, setDescription, invalidatePrompt, generatePrompt, setRawResponse, validate, retry, cancel, dispose });
   }
 
   function mount(rootElement, model, documentOverride, hostOverride) {
@@ -694,7 +745,7 @@
       function liveBudget() {
         const current = resourceLimits(activeModel);
         const fieldLimit = typeof maxBytes === 'function' ? maxBytes(current) : maxBytes;
-        if (!Number.isSafeInteger(fieldLimit) || fieldLimit < 0) {
+        if (!isSafeIntegerValue(fieldLimit) || fieldLimit < 0) {
           throw new Error('Batas input M20 tidak valid; input ditolak.');
         }
         return {
@@ -810,7 +861,7 @@
         }
       }
       function restoreSafeValue() {
-        const start = Number.isInteger(control.selectionStart) ? control.selectionStart : safeValue.length;
+        const start = isIntegerValue(control.selectionStart) ? control.selectionStart : safeValue.length;
         control.value = safeValue;
         if (typeof control.setSelectionRange === 'function') {
           const position = Math.max(0, Math.min(safeValue.length, start));
@@ -840,7 +891,7 @@
       }
       // Normalize only while the resulting insertion remains inside the existing M20 byte budget.
       function normalizeInserted(inserted, maxBytes) {
-        if (typeof inserted !== 'string' || !Number.isSafeInteger(maxBytes) || maxBytes < 0) return null;
+        if (typeof inserted !== 'string' || !isSafeIntegerValue(maxBytes) || maxBytes < 0) return null;
         const multiline = control.tagName === 'TEXTAREA';
         const parts = [];
         let bytes = 0;
@@ -882,8 +933,8 @@
         try { budget = liveBudget(); } catch (_) { return null; }
         if (!refreshSafeValueBudget(budget) || !synchronize()) return null;
         const current = control.value;
-        const startValue = Number.isInteger(control.selectionStart) ? control.selectionStart : current.length;
-        const endValue = Number.isInteger(control.selectionEnd) ? control.selectionEnd : startValue;
+        const startValue = isIntegerValue(control.selectionStart) ? control.selectionStart : current.length;
+        const endValue = isIntegerValue(control.selectionEnd) ? control.selectionEnd : startValue;
         const start = Math.max(0, Math.min(current.length, startValue));
         const end = Math.max(start, Math.min(current.length, endValue));
         let removedBytes;
@@ -939,7 +990,7 @@
           allowDeletion = true;
           return;
         }
-        if (!SUPPORTED_INSERTION_TYPES.includes(inputType)) {
+        if (!isSupportedInsertionType(inputType)) {
           reject(event, false);
           return;
         }
@@ -1137,7 +1188,7 @@
         allowDeletion = false;
         restoreNextInput = false;
       }
-      return Object.freeze({
+      return freezeValue({
         beforeInput,
         onPaste,
         onDrop,
@@ -1308,12 +1359,12 @@
     render();
     if (rootElement.dataset) rootElement.dataset.fcMounted = 'true';
     if (typeof rootElement.setAttribute === 'function') rootElement.setAttribute('data-fc-mounted', 'true');
-    const elements = Object.freeze({
+    const elements = freezeValue({
       nameInput, descriptionInput, generateButton, promptInput, copyButton,
       responseInput, validateButton, summary, status, copyStatus,
       retryButton, cancelButton, saveButton
     });
-    return Object.freeze({
+    return freezeValue({
       getState: session.getState,
       elements,
       destroy() {
@@ -1345,5 +1396,5 @@
     });
   }
 
-  return Object.freeze({ buildPrompt, createSession, mount });
+  return freezeValue({ buildPrompt, createSession, mount });
 });
