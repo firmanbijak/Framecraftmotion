@@ -92,8 +92,8 @@
       throw new Error('Batas resource M20 tidak tersedia; prompt dan respons ditolak.');
     }
     // Bound M20-supplied status text before equality or trim can scan it.
-    if (utf8ByteLength(status, 'Status batas resource M20', stringBytes) > stringBytes ||
-        utf8ByteLength(limitsStatus, 'Status resource M20', stringBytes) > stringBytes ||
+    if (utf8ByteLength(status, 'Status batas resource M20', aggregateStringBytes) > aggregateStringBytes ||
+        utf8ByteLength(limitsStatus, 'Status resource M20', aggregateStringBytes) > aggregateStringBytes ||
         limitsStatus !== status || !status.trim()) {
       throw new Error('Batas resource M20 tidak tersedia; prompt dan respons ditolak.');
     }

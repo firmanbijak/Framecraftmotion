@@ -1570,7 +1570,7 @@ test('V72-51 revoked M20 resource/review proxies and throwing inspection traps f
 
 
 test('V72-52 M20 resource status and NO NOSE reason are byte-bounded before trim', () => {
-  const oversizedStatus = ' '.repeat(DNA.limits.stringBytes + 1);
+  const oversizedStatus = ' '.repeat(DNA.limits.aggregateStringBytes + 1);
   const statusLimits = Object.assign({}, DNA.limits, { status: oversizedStatus });
   const statusModel = Object.assign({}, DNA, {
     limits: statusLimits,
