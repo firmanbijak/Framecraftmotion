@@ -609,6 +609,37 @@ test('workflow inspector rejects extra jobs and unreviewed steps', () => {
   }
 });
 
+test('workflow inspector rejects inline extra jobs, trigger events and paths', () => {
+  const original = fs.readFileSync(path.join(preflight.ROOT, preflight.WORKFLOW_PATH), 'utf8');
+  const cases = [
+    {
+      source: original.replace('  pull_request:\\n', '  push: {}\\n  pull_request:\\n'),
+      expected: 'only on pull_request'
+    },
+    {
+      source: original.replace('  integration-preflight:\\n', '  unreviewed: { runs-on: ubuntu-latest, steps: [] }\\n  integration-preflight:\\n'),
+      expected: 'exactly the reviewed integration-preflight job'
+    },
+    {
+      source: original.replace('      - '.github/workflows/v7-7-integration-preflight.yml'', '      - '.github/workflows/v7-7-integration-preflight.yml'\\n      - '**''),
+      expected: 'only the two reviewed V7-7 paths'
+    }
+  ];
+  for (const fixture of cases) {
+    assert.notEqual(fixture.source, original, 'fixture must modify the workflow');
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'framecraft-v7-7-inline-workflow-'));
+    try {
+      const workflowPath = path.join(root, preflight.WORKFLOW_PATH);
+      fs.mkdirSync(path.dirname(workflowPath), { recursive: true });
+      fs.writeFileSync(workflowPath, fixture.source);
+      const result = preflight.inspectWorkflow(root);
+      assert.equal(result.ok, false);
+      assert.ok(result.errors.some(error => error.includes(fixture.expected)), result.errors.join('\\n'));
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  }
+});
 test('workflow inspector rejects unreviewed job and step properties', () => {
   const original = fs.readFileSync(path.join(preflight.ROOT, preflight.WORKFLOW_PATH), 'utf8');
   const cases = [
@@ -629,6 +660,10 @@ test('workflow inspector rejects unreviewed job and step properties', () => {
     {
       source: original.replace("          node-version: '22'", "          node-version: '24'"),
       expected: 'Node 22 runtime input'
+    },
+    {
+      source: original.replace('    runs-on: ubuntu-latest', '    runs-on: self-hosted'),
+      expected: 'runner must be ubuntu-latest'
     }
   ];
   for (const fixture of cases) {
