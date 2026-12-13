@@ -74,7 +74,7 @@
 
   function safeText(value, label) {
     if (typeof value !== 'string' || value.length < 1 || value.length > 128 ||
-        /[\\u0000-\\u001f\\u007f]/.test(value)) {
+        /[\u0000-\u001f\u007f]/.test(value)) {
       throw error('INVALID_RUNTIME', label + ' tidak valid.');
     }
     return value;
