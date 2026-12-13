@@ -1638,3 +1638,43 @@ test('V72-52 M20 resource status and NO NOSE reason are byte-bounded before trim
     String.prototype.trim = originalTrim;
   }
 });
+
+test('V72-53 programmatic response clears reset admission state for edit, generate, retry and cancel', () => {
+  for (const clearPath of ['description', 'generate', 'retry', 'cancel']) {
+    const { app, elements } = mounted();
+    assert.equal(admitValue(elements.descriptionInput, 'Initial character description.'), true);
+    elements.generateButton.dispatch('click');
+
+    const firstRaw = raw(asset('char_before_' + clearPath));
+    assert.equal(admitValue(elements.responseInput, firstRaw), true);
+    elements.validateButton.dispatch('click');
+    assert.equal(app.getState().candidateCurrent, true);
+
+    if (clearPath === 'description') {
+      assert.equal(admitValue(elements.descriptionInput, 'Updated character description.'), true);
+    } else if (clearPath === 'generate') {
+      elements.generateButton.dispatch('click');
+    } else if (clearPath === 'retry') {
+      elements.retryButton.dispatch('click');
+    } else {
+      elements.cancelButton.dispatch('click');
+    }
+
+    assert.equal(elements.responseInput.value, '', clearPath + ' must clear the response control');
+    const nextRaw = raw(asset('char_after_' + clearPath));
+    assert.equal(
+      admitValue(elements.responseInput, nextRaw),
+      true,
+      clearPath + ' must admit a fresh response after resetting the guard baseline'
+    );
+    assert.equal(app.getState().status, 'RESPONSE_READY');
+    elements.validateButton.dispatch('click');
+    assert.equal(app.getState().candidateCurrent, true);
+    assert.equal(
+      app.getState().candidateSummary.name,
+      'Sample Character char_after_' + clearPath
+    );
+    app.destroy();
+  }
+});
+

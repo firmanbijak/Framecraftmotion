@@ -769,12 +769,30 @@
         rejectedAfterInput = false;
         return rejected;
       }
+      function reset(value) {
+        if (typeof value !== 'string') throw new Error(label + ' reset value must be text.');
+        const extraBytes = otherBytes();
+        const budget = Math.min(maxBytes, Math.max(0, limits.aggregateStringBytes - extraBytes));
+        const bytes = utf8ByteLength(value, label, budget);
+        if (bytes > budget || bytes > maxBytes || bytes + extraBytes > limits.aggregateStringBytes) {
+          throw new Error(label + ' reset value exceeds the M20 resource budget.');
+        }
+        safeValue = value;
+        safeBytes = bytes;
+        pending = null;
+        pendingText = null;
+        rejectedAfterInput = false;
+        allowDeletion = false;
+        restoreNextInput = false;
+        return safeBytes;
+      }
       return Object.freeze({
         beforeInput,
         onPaste,
         onDrop,
         onInput,
         consumeRejected,
+        reset,
         getBytes() { return safeBytes; }
       });
     }
@@ -782,7 +800,7 @@
     function updateDescription() {
       invalidateCopy();
       promptInput.value = '';
-      responseInput.value = '';
+      clearResponse();
       try {
         session.setDescription(nameInput.value, descriptionInput.value);
         inputValid = !!descriptionInput.value.trim();
@@ -803,6 +821,11 @@
     const responseGuard = createInputAdmission(responseInput, limits.rawBytes, 'Respons AI', function() {
       return 0;
     });
+
+    function clearResponse() {
+      responseInput.value = '';
+      responseGuard.reset('');
+    }
 
     for (const [control, guard] of [
       [nameInput, nameGuard],
@@ -828,7 +851,7 @@
       admissionNotice = '';
       invalidateCopy();
       promptInput.value = '';
-      responseInput.value = '';
+      clearResponse();
       try {
         session.setDescription(nameInput.value, descriptionInput.value);
         inputValid = !!descriptionInput.value.trim();
@@ -888,14 +911,14 @@
     listen(retryButton, 'click', function() {
       admissionNotice = '';
       session.retry();
-      responseInput.value = '';
+      clearResponse();
       uiMessage = 'Siap menerima respons baru. Candidate sebelumnya tetap stale dan tidak dapat digunakan.';
       render();
     });
     listen(cancelButton, 'click', function() {
       admissionNotice = '';
       session.cancel();
-      responseInput.value = '';
+      clearResponse();
       uiMessage = 'Candidate dibatalkan. Tidak ada data proyek atau aset yang diubah.';
       render();
     });
