@@ -2603,3 +2603,67 @@ test('M22 fails closed when String.prototype.charCodeAt is non-native at initial
   assert.equal(result.ok, false);
   assert.equal(result.code, 'NO_NOSE_REVIEW_REQUIRED');
 });
+
+test('M22 bounded descriptor inspection ignores replaced numeric, string, and sort helpers', function () {
+  const parsed = asset();
+  const proportions = {};
+  for (let index = 0; index < 13; index++) {
+    proportions['key' + String(index).padStart(3, '0')] = 'value';
+  }
+  parsed.dna.proportions = proportions;
+
+  const originals = {
+    mathMin: Object.getOwnPropertyDescriptor(Math, 'min'),
+    numberInteger: Object.getOwnPropertyDescriptor(Number, 'isInteger'),
+    numberFinite: Object.getOwnPropertyDescriptor(Number, 'isFinite'),
+    numberSafeInteger: Object.getOwnPropertyDescriptor(Number, 'isSafeInteger'),
+    stringGlobal: Object.getOwnPropertyDescriptor(globalThis, 'String'),
+    arraySort: Object.getOwnPropertyDescriptor(Array.prototype, 'sort')
+  };
+  const calls = [];
+  const poison = function (name) {
+    return function () {
+      calls[calls.length] = name;
+      throw new Error(name + ' must not be called by bounded M22 descriptor inspection');
+    };
+  };
+  const controller = Preview.createController({
+    model: authorizedModel({
+      parse: function () { return parsed; },
+      serialize: function () { return JSON.stringify(asset()); }
+    })
+  });
+  let result;
+  try {
+    Object.defineProperty(Math, 'min', { ...originals.mathMin, value: poison('Math.min') });
+    Object.defineProperty(Number, 'isInteger', { ...originals.numberInteger, value: poison('Number.isInteger') });
+    Object.defineProperty(Number, 'isFinite', { ...originals.numberFinite, value: poison('Number.isFinite') });
+    Object.defineProperty(Number, 'isSafeInteger', { ...originals.numberSafeInteger, value: poison('Number.isSafeInteger') });
+    Object.defineProperty(globalThis, 'String', { ...originals.stringGlobal, value: poison('String') });
+    Object.defineProperty(Array.prototype, 'sort', { ...originals.arraySort, value: poison('Array.prototype.sort') });
+
+    result = controller.setCandidate(candidate());
+  } finally {
+    Object.defineProperty(Math, 'min', originals.mathMin);
+    Object.defineProperty(Number, 'isInteger', originals.numberInteger);
+    Object.defineProperty(Number, 'isFinite', originals.numberFinite);
+    Object.defineProperty(Number, 'isSafeInteger', originals.numberSafeInteger);
+    Object.defineProperty(globalThis, 'String', originals.stringGlobal);
+    Object.defineProperty(Array.prototype, 'sort', originals.arraySort);
+  }
+
+  const proportionsSummary = result.state.inspectionCoverage.find(function (item) {
+    return item.key === 'proportions';
+  }).summary;
+  const paletteSummary = result.state.inspectionCoverage.find(function (item) {
+    return item.key === 'palette';
+  }).summary;
+  assert.equal(result.ok, true);
+  assert.match(proportionsSummary, /key000: value/);
+  assert.match(proportionsSummary, /key011: value/);
+  assert.doesNotMatch(proportionsSummary, /key012/);
+  assert.match(proportionsSummary, /…$/);
+  assert.equal(paletteSummary, '#112233');
+  assert.deepEqual(calls, []);
+  controller.close();
+});

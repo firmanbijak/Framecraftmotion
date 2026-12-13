@@ -335,3 +335,10 @@ M22 now captures `String.prototype.charCodeAt` through an own data descriptor an
 Regression coverage replaces the string iterator and `codePointAt` after initialization, verifies the exact 512-byte NO NOSE reason boundary, rejects a 516-byte reason, and checks fail-closed behavior when `charCodeAt` is replaced before M22 initialization.
 
 This protects the existing bounded NO NOSE evidence contract only. It grants no M20 authority, does not ratify compatibility or DNA→M11 mapping, does not enable actual-rig rendering, and leaves NO NOSE `REVIEW_REQUIRED`, actual-rig acceptance HOLD, and paid/provider/backend/payment OFF.
+
+
+## M22 bounds descriptor inspection without mutable numeric/string/sort dispatch (v1.39.0)
+
+The bounded DNA descriptor inspector no longer calls mutable `Number.isInteger`, `Number.isFinite`, `Number.isSafeInteger`, `Math.min`, the global `String` constructor for array indexes, or `Array.prototype.sort`. Array length admission now uses direct finite-integer/range checks, the twelve permitted index property names are fixed literals, and the at-most-twelve object keys are ordered with a bounded local insertion sort. Summary assembly uses indexed writes and a character ceiling rather than array push/join dispatch.
+
+A regression replaces those helpers after M22 initialization and confirms that candidate inspection still succeeds, the first twelve object keys remain ordered, later keys remain excluded, array summaries remain correct, and none of the replacement callbacks run. This is bounded metadata-inspection hardening only; it does not grant M20 authority, ratify compatibility or DNA-to-M11 mapping, enable actual-rig rendering, or change NO NOSE `REVIEW_REQUIRED`, actual-rig HOLD, or paid/provider/backend/payment OFF.

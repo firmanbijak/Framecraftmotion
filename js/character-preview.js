@@ -5,7 +5,7 @@
 })(globalThis, function (root) {
   'use strict';
 
-  const VERSION = '1.38.0';
+  const VERSION = '1.39.0';
   const functionToString = Function.prototype.toString;
   const reflectApply = Reflect.apply;
   const stringCharCodeAtDescriptor = (function () {
@@ -45,6 +45,7 @@
   const MAX_DESCRIPTOR_ITEMS = 12;
   const MAX_DESCRIPTOR_KEY_SCAN = 64;
   const MAX_DESCRIPTOR_NODES = 64;
+  const ARRAY_INDEX_KEYS = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11'];
   const STATUS = Object.freeze({
     EMPTY: 'EMPTY',
     CANDIDATE_READY: 'CANDIDATE_READY',
@@ -263,13 +264,13 @@
 
 
   function descriptorText(value, depth, seen, budget) {
-    const level = Number.isInteger(depth) && depth > 0 ? depth : 0;
+    const level = typeof depth === 'number' && depth > 0 && depth % 1 === 0 ? depth : 0;
     const visited = seen || new NativeWeakSet();
     const limits = budget || { remaining: MAX_DESCRIPTOR_NODES };
     if (typeof value === 'string') {
-      return value.slice(0, 220).replace(/[\u0000-\u001f\u007f]/g, ' ').trim() || '—';
+      return value.slice(0, 220).replace(/[\\u0000-\\u001f\\u007f]/g, ' ').trim() || '—';
     }
-    if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+    if (typeof value === 'number' && value === value && value !== Infinity && value !== -Infinity) return '' + value;
     if (!value || typeof value !== 'object') return '—';
     if (level >= MAX_DESCRIPTOR_DEPTH) return '[depth limit]';
     try {
@@ -280,17 +281,25 @@
       try {
         if (Array.isArray(value)) {
           const length = readOwnDataField(value, 'length');
-          if (!Number.isSafeInteger(length) || length < 0) return '[unavailable]';
+          if (typeof length !== 'number' || length < 0 || length > 4294967295 || length % 1 !== 0) {
+            return '[unavailable]';
+          }
           const parts = [];
-          const count = Math.min(length, MAX_DESCRIPTOR_ITEMS);
+          const count = length < MAX_DESCRIPTOR_ITEMS ? length : MAX_DESCRIPTOR_ITEMS;
           for (let index = 0; index < count; index++) {
-            const descriptor = Object.getOwnPropertyDescriptor(value, String(index));
+            const descriptor = Object.getOwnPropertyDescriptor(value, ARRAY_INDEX_KEYS[index]);
             if (!descriptor || !descriptor.enumerable || !Object.hasOwn(descriptor, 'value')) continue;
             const part = descriptorText(descriptor.value, level + 1, visited, limits);
-            if (part !== '—') parts.push(part);
+            if (part !== '—') parts[parts.length] = part;
           }
-          if (length > count) parts.push('…');
-          return parts.join(', ').slice(0, 220) || '—';
+          if (length > count) parts[parts.length] = '…';
+          let summary = '';
+          for (let index = 0; index < parts.length; index++) {
+            if (summary) summary += ', ';
+            summary += parts[index];
+            if (summary.length > 220) return summary.slice(0, 220);
+          }
+          return summary || '—';
         }
         const prototype = Object.getPrototypeOf(value);
         if (prototype !== Object.prototype && prototype !== null) return '—';
@@ -304,26 +313,41 @@
               hasMoreKeys = true;
               break;
             }
-            keys.push(key);
+            keys[keys.length] = key;
           }
           if (scannedKeys >= MAX_DESCRIPTOR_KEY_SCAN) {
             hasMoreKeys = true;
             break;
           }
         }
-        keys.sort();
+        // Sort the bounded key list without dispatching through mutable Array.prototype.sort.
+        for (let index = 1; index < keys.length; index++) {
+          const current = keys[index];
+          let position = index;
+          while (position > 0 && keys[position - 1] > current) {
+            keys[position] = keys[position - 1];
+            position--;
+          }
+          keys[position] = current;
+        }
         const parts = [];
         for (const key of keys) {
           const descriptor = Object.getOwnPropertyDescriptor(value, key);
           if (!descriptor || !descriptor.enumerable || !Object.hasOwn(descriptor, 'value')) continue;
           const part = descriptorText(descriptor.value, level + 1, visited, limits);
           if (part !== '—') {
-            const safeKey = key.slice(0, 64).replace(/[\u0000-\u001f\u007f]/g, ' ');
-            parts.push(safeKey + ': ' + part);
+            const safeKey = key.slice(0, 64).replace(/[\\u0000-\\u001f\\u007f]/g, ' ');
+            parts[parts.length] = safeKey + ': ' + part;
           }
         }
-        if (hasMoreKeys) parts.push('…');
-        return parts.join('; ').slice(0, 220) || '—';
+        if (hasMoreKeys) parts[parts.length] = '…';
+        let summary = '';
+        for (let index = 0; index < parts.length; index++) {
+          if (summary) summary += '; ';
+          summary += parts[index];
+          if (summary.length > 220) return summary.slice(0, 220);
+        }
+        return summary || '—';
       } finally {
         reflectApply(weakSetDelete, visited, [value]);
       }
