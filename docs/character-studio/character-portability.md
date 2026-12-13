@@ -1,6 +1,6 @@
 # V7-6 M25 Character Portability — bounded implementation slice
 
-Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v47 module-initialized Web Crypto provider pinning).
+Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v48 module-initialized JSON intrinsic pinning).
 
 ## Baseline and implementation
 
@@ -371,3 +371,11 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - If provider lookup or bounded descriptor inspection fails during initialization, SHA-256 inspection remains unavailable and fails closed. The method is not re-read from mutable global state for each package.
 - Regression coverage replaces the global provider after module initialization with an inherited fake digest that returns a forged all-zero digest; M25 continues using its captured provider and rejects the forged package.
 - This hardens the integrity trust boundary only. It does not establish owner/license authority or enable export, import commit, dependency resolution, persistence or lifecycle writes. NO NOSE remains `REVIEW_REQUIRED`; writes remain false.
+
+
+## M25 v48 module-initialized JSON intrinsic pinning
+
+- M25 snapshots `JSON.parse` and `JSON.stringify` as own data-property functions when the module initializes, then uses those pinned references for package parsing, canonical-envelope checks, dependency comparison and payload serialization.
+- Later host replacement of either JSON method with an accessor or a different function cannot silently substitute the package parser or serializer. Missing or malformed primitives remain fail-closed.
+- Regression coverage replaces both methods with throwing getters after module initialization; package preflight still verifies integrity, remains BLOCKED by authority policy and performs no writes.
+- This is parser/serializer integrity hardening only. It grants no owner/license authority and enables no export, import commit, dependency resolution, persistence or lifecycle writes. NO NOSE remains `REVIEW_REQUIRED`; writes remain false.
