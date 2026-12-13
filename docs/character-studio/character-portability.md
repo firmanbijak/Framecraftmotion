@@ -140,3 +140,8 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - Package size is counted from Unicode code points before invoking `TextEncoder`; oversized input is rejected before encoder allocation.
 - Encoded output must be a genuine `Uint8Array` whose intrinsic byte length matches the expected UTF-8 length. Detached, truncated, empty-for-nonempty-input, or otherwise inconsistent buffers fail as `UTF8_ENCODER_UNAVAILABLE`.
 - Cross-realm typed-array support remains intact. This does not alter the defensive, `PROPOSED_NOT_RATIFIED` M20 byte ceiling or enable any lifecycle writes.
+
+## M25 v17 supplementary Unicode byte accounting
+
+- UTF-8 preflight byte counting now assigns four bytes to supplementary-plane Unicode code points, matching the platform encoder; unpaired surrogates continue to match TextEncoder replacement behavior.
+- Added a regression that inspects and verifies a canonical package containing a four-byte character without weakening the defensive byte ceiling or no-write lifecycle boundary.

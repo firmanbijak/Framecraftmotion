@@ -559,3 +559,14 @@ test('rejects oversized packages before invoking or allocating through TextEncod
   assert.equal(result.writesPerformed, false);
   assert.equal(encoderCalls, 0);
 });
+
+test('accepts supplementary Unicode code points with their four-byte UTF-8 length', async () => {
+  const asset = sampleAsset();
+  asset.name = 'Demo character 😀';
+  const assetJson = dna.serialize(JSON.stringify(asset));
+  const result = await portability.inspectPackage(packageForAssetJson(assetJson));
+  assert.equal(result.status, 'INSPECTED');
+  assert.equal(result.integrity, 'VERIFIED');
+  assert.equal(result.summary.name, 'Demo character 😀');
+  assert.equal(result.writesPerformed, false);
+});
