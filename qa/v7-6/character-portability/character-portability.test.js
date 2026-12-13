@@ -610,3 +610,23 @@ test('bounds oversized M20 NO NOSE and authorization reasons without allocating 
   assert.equal(authorization.writesPerformed, false);
   assert.equal(encoderCalls, 2, 'oversized authorization reason must be bounded without a third encoder allocation');
 });
+
+
+test('does not invoke thrown NO NOSE error accessors while normalizing proxy failures', async () => {
+  let codeGetterCalls = 0;
+  const hostileError = Object.create(null);
+  Object.defineProperty(hostileError, 'code', {
+    get() {
+      codeGetterCalls += 1;
+      throw new Error('thrown error code getter must not execute');
+    }
+  });
+  const isolated = isolatedPortability(() => new Proxy(Object.create(null), {
+    ownKeys() { throw hostileError; }
+  }));
+  const result = await isolated.preflightImport(validPackage());
+  assert.equal(result.status, 'REJECTED');
+  assert.equal(result.code, 'M20_NO_NOSE_INVALID');
+  assert.equal(result.writesPerformed, false);
+  assert.equal(codeGetterCalls, 0);
+});

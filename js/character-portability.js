@@ -109,7 +109,7 @@
         fail('M20_NO_NOSE_INVALID', 'M20 NO NOSE result must remain REVIEW_REQUIRED with a reason of at most 512 UTF-8 bytes.');
       }
     } catch (error) {
-      if (error && error.code === 'M20_NO_NOSE_INVALID') throw error;
+      if (ownDataValue(error, 'code') === 'M20_NO_NOSE_INVALID') throw error;
       fail('M20_NO_NOSE_INVALID', 'M20 NO NOSE result is malformed or unavailable.');
     }
     return 'REVIEW_REQUIRED';
