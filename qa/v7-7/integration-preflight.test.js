@@ -671,6 +671,14 @@ test('workflow inspector rejects unreviewed job and step properties', () => {
     {
       source: original.replace('    runs-on: ubuntu-latest', '    runs-on: self-hosted'),
       expected: 'runner must be ubuntu-latest'
+    },
+    {
+      source: original.replace('    timeout-minutes: 5', '    timeout-minutes: 10'),
+      expected: 'timeout must be exactly five minutes'
+    },
+    {
+      source: original.replace('          ref: ${{ github.event.pull_request.head.sha }}', '          ref: develop'),
+      expected: 'exact PR-head inputs'
     }
   ];
   for (const fixture of cases) {
