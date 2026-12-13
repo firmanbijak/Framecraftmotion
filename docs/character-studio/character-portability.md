@@ -57,3 +57,10 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - The runtime contract guard now requires M20's canonical `noNoseStatus()` API before producing an asset summary; a missing method is reported as `M20_UNAVAILABLE` instead of surfacing as an unclassified runtime error.
 - Added negative-path tests proving that missing `TextEncoder` or Web Crypto SHA-256 returns a rejected, no-write preflight result.
 - These checks do not relax the `PROPOSED_NOT_RATIFIED` parser ceiling or change the `REVIEW_REQUIRED` NO NOSE disposition.
+
+
+## M25 v5 immutable reports and canonical-validator negative paths
+
+- Public blocker arrays returned by status, import preflight, export denial, import-commit denial and lifecycle denial are now frozen, as are their individual blocker records.
+- Regression coverage verifies unsupported package formats, malformed integrity algorithms, non-canonical envelope whitespace, unsafe embedded JSON keys and self-referential dependencies.
+- Embedded DNA rejection continues to come from the canonical M20 parser; M25 does not add a parallel DNA validator or resolve external dependencies.

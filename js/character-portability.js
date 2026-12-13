@@ -110,6 +110,7 @@
     });
   }
   function blocker(code, module, reason) { return Object.freeze({ code, module, reason }); }
+  function immutableBlockers(items) { return Object.freeze(items.slice()); }
   function importBlockers(asset) {
     const blockers = [];
     let authorization;
@@ -134,7 +135,7 @@
     return Object.freeze({
       status: 'BLOCKED', code: 'IMPORT_AUTHORITY_UNAVAILABLE', summary: parsed.summary,
       integrity: 'VERIFIED', authorization: 'DENIED', dependencyResolution: 'NOT_RUN',
-      blockers: importBlockers(parsed.asset), writesPerformed: false
+      blockers: immutableBlockers(importBlockers(parsed.asset)), writesPerformed: false
     });
   }
   function exportPackage(assetJson) {
@@ -154,13 +155,13 @@
       'The Library export and license-distribution policy is not present on this base.'));
     return Object.freeze({
       status: 'BLOCKED', code: 'EXPORT_AUTHORITY_UNAVAILABLE',
-      summary: assetSummary(asset), blockers, package: null, writesPerformed: false
+      summary: assetSummary(asset), blockers: immutableBlockers(blockers), package: null, writesPerformed: false
     });
   }
   function lifecycleBlocked(operation, codes) {
     return Object.freeze({
       status: 'BLOCKED', code: 'LIFECYCLE_AUTHORITY_UNAVAILABLE', operation,
-      blockers: codes.map(item => blocker(item[0], item[1], item[2])),
+      blockers: immutableBlockers(codes.map(item => blocker(item[0], item[1], item[2]))),
       writesPerformed: false
     });
   }
@@ -196,12 +197,12 @@
       reason: approved === true && preflight && preflight.status === 'READY'
         ? 'A ready preflight cannot be produced until trusted M20/M23/M24 and storage transaction contracts are available.'
         : 'Import requires a READY preflight and explicit approval; neither grants missing owner/license authority.',
-      blockers: [
+      blockers: immutableBlockers([
         blocker('M20_AUTHORITY_UNAVAILABLE', 'M20', 'M20 currently denies all asset actions.'),
         blocker('M23_LIBRARY_UNAVAILABLE', 'M23', 'The authoritative Library is not present on this base.'),
         blocker('M24_COMPATIBILITY_UNAVAILABLE', 'M24', 'The compatibility resolver is not present on this base.'),
         blocker('M03_CHARACTER_TRANSACTION_UNAVAILABLE', 'M03', 'No verified atomic Character Library transaction is available.')
-      ],
+      ]),
       writesPerformed: false
     });
   }

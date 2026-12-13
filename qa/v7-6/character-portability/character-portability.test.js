@@ -23,8 +23,7 @@ function sampleAsset() {
     dependencies: []
   };
 }
-function validPackage() {
-  const assetJson = dna.serialize(JSON.stringify(sampleAsset()));
+function packageForAssetJson(assetJson) {
   const asset = JSON.parse(assetJson);
   const payload = JSON.stringify({
     format: 'framecraft.character-package', packageVersion: 1,
@@ -36,6 +35,9 @@ function validPackage() {
     assetJson, dependencies: asset.dependencies,
     integrity: { algorithm: 'SHA-256', digest }
   });
+}
+function validPackage() {
+  return packageForAssetJson(dna.serialize(JSON.stringify(sampleAsset())));
 }
 async function withoutGlobal(name, callback) {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, name);
@@ -165,4 +167,65 @@ test('fails closed when Web Crypto SHA-256 is unavailable', async () => {
   assert.equal(result.status, 'REJECTED');
   assert.equal(result.code, 'INTEGRITY_UNAVAILABLE');
   assert.equal(result.writesPerformed, false);
+});
+
+test('rejects unsupported package formats', async () => {
+  const envelope = JSON.parse(validPackage());
+  envelope.format = 'framecraft.other-package';
+  await assert.rejects(
+    portability.inspectPackage(JSON.stringify(envelope)),
+    error => error.code === 'PACKAGE_FORMAT_UNSUPPORTED'
+  );
+});
+test('rejects malformed integrity algorithm metadata', async () => {
+  const envelope = JSON.parse(validPackage());
+  envelope.integrity.algorithm = 'SHA-1';
+  await assert.rejects(
+    portability.inspectPackage(JSON.stringify(envelope)),
+    error => error.code === 'PACKAGE_INTEGRITY_INVALID'
+  );
+});
+test('rejects non-canonical envelope whitespace', async () => {
+  const raw = validPackage().replace(/,/g, ', ');
+  await assert.rejects(
+    portability.inspectPackage(raw),
+    error => error.code === 'PACKAGE_NOT_CANONICAL'
+  );
+});
+test('rejects unsafe embedded JSON keys through canonical M20 validation', async () => {
+  const canonical = dna.serialize(JSON.stringify(sampleAsset()));
+  const unsafe = canonical.replace(
+    '"name":"Demo character"',
+    '"__proto__":{},"name":"Demo character"'
+  );
+  assert.notEqual(unsafe, canonical);
+  await assert.rejects(
+    portability.inspectPackage(packageForAssetJson(unsafe)),
+    error => error.code === 'PACKAGE_ASSET_INVALID'
+  );
+});
+test('rejects self-referential dependencies through canonical M20 validation', async () => {
+  const asset = JSON.parse(dna.serialize(JSON.stringify(sampleAsset())));
+  asset.dependencies = [{
+    id: asset.id, version: asset.assetVersion, kind: 'self', namespace: asset.namespace
+  }];
+  await assert.rejects(
+    portability.inspectPackage(packageForAssetJson(JSON.stringify(asset))),
+    error => error.code === 'PACKAGE_ASSET_INVALID'
+  );
+});
+test('returns immutable blocker collections for every blocked report', async () => {
+  const status = portability.status();
+  const preflight = await portability.preflightImport(validPackage());
+  const exportResult = portability.exportPackage(dna.serialize(JSON.stringify(sampleAsset())));
+  const lifecycle = [
+    portability.commitImport({ status: 'READY' }, true),
+    portability.revise(), portability.duplicate(), portability.archive(), portability.restore()
+  ];
+  for (const result of [status, preflight, exportResult, ...lifecycle]) {
+    assert.equal(Object.isFrozen(result), true);
+    assert.equal(Object.isFrozen(result.blockers), true);
+    assert.ok(result.blockers.every(Object.isFrozen));
+    assert.throws(() => result.blockers.push({ code: 'MUTATED' }), TypeError);
+  }
 });
