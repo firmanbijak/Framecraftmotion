@@ -1,6 +1,6 @@
 # V7-6 M25 Character Portability — bounded implementation slice
 
-Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v18 bounded UTF-8 preflight and report-allocation hardening).
+Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v22 bounded diagnostics and export/import parser-error regression correction).
 
 ## Baseline and implementation
 
@@ -167,3 +167,10 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - Rejection-message normalization now streams through the input and retains only a 512-byte UTF-8 result; it collapses whitespace/control characters without creating full-size normalized copies or splitting supplementary Unicode code points.
 - The disabled export path now rejects non-string and oversized canonical DNA JSON before invoking M20 parsing. The byte ceiling remains defensive and `PROPOSED_NOT_RATIFIED`; export still returns BLOCKED for valid input while M20 denies read authority and M23 export policy is unavailable.
 - Added regressions for multibyte export-size enforcement before parser invocation and bounded Unicode-safe parser-error output. No export package, authority, dependency resolution or lifecycle write capability is enabled.
+
+
+## M25 v22 parser-error regression correction
+
+- The bounded diagnostic regression now exercises the direct export parser-rejection path, where sanitized source error text is returned through the bounded rejection normalizer.
+- Import preflight continues to normalize canonical M20 parser exceptions to the fixed `PACKAGE_ASSET_INVALID` message; raw parser diagnostics are not exposed through that path.
+- This is a test and documentation correction only. M20 authority remains deny-only and no export, import-commit, dependency-resolution or lifecycle-write capability is enabled.

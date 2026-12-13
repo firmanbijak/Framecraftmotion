@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v63)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v64)."""
 import argparse
 from pathlib import Path
 
@@ -7,7 +7,9 @@ ROOT = Path(__file__).resolve().parents[1]
 
 # v33: SS4 mutation-removal history, section ownership and pre-handoff context validation.
 
-# v63: bound rejection-message normalization and reject oversized export JSON before M20 parsing.\n# v62: inspect thrown NO NOSE error codes through own data descriptors only.
+# v64: correct bounded parser-diagnostic regression coverage and assembler history formatting.
+# v63: bound rejection-message normalization and reject oversized export JSON before M20 parsing.
+# v62: inspect thrown NO NOSE error codes through own data descriptors only.
 # v61: bound UTF-8 preflight scans and avoid encoding oversized M20 reports.
 # v59: bound UTF-8 encoder allocation and verify intrinsic output byte length.
 # v57: validate genuine cross-realm UTF-8 byte buffers by internal-slot brand.

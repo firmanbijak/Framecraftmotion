@@ -654,15 +654,22 @@ test('rejects oversized export DNA before calling the canonical M20 parser', () 
   assert.equal(parseCalls, 0);
 });
 
-test('bounds parser rejection text while normalizing controls and preserving UTF-8 code points', async () => {
+test('bounds export parser diagnostics and keeps import parser failures generic', async () => {
   const longMessage = String.fromCharCode(32, 9, 65, 10, 66, 0, 67, 32) + '😀'.repeat(200);
   const isolated = isolatedPortability(isolatedNoNoseStatus, isolatedAuthorize, {
     parse() { throw new Error(longMessage); }
   });
-  const result = await isolated.preflightImport(validPackage());
-  assert.equal(result.status, 'REJECTED');
-  assert.equal(result.code, 'PACKAGE_INVALID');
-  assert.equal(result.reason, 'A B C ' + '😀'.repeat(126));
-  assert.equal(Buffer.byteLength(result.reason, 'utf8'), 510);
-  assert.equal(result.writesPerformed, false);
+
+  const exportResult = isolated.exportPackage('{}');
+  assert.equal(exportResult.status, 'REJECTED');
+  assert.equal(exportResult.code, 'PACKAGE_INVALID');
+  assert.equal(exportResult.reason, 'A B C ' + '😀'.repeat(126));
+  assert.equal(Buffer.byteLength(exportResult.reason, 'utf8'), 510);
+  assert.equal(exportResult.writesPerformed, false);
+
+  const importResult = await isolated.preflightImport(validPackage());
+  assert.equal(importResult.status, 'REJECTED');
+  assert.equal(importResult.code, 'PACKAGE_ASSET_INVALID');
+  assert.equal(importResult.reason, 'M20 rejected the package asset.');
+  assert.equal(importResult.writesPerformed, false);
 });
