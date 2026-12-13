@@ -2,27 +2,34 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const preflight = require('./integration-preflight');
 const report = preflight.createReport(preflight.ROOT);
 
-test('M20 exposes the canonical DNA and project-reference surface', () => {
-  const result = report.m20;
-  assert.equal(result.status, 'AVAILABLE');
-  assert.deepEqual(result.missing, []);
-  assert.equal(result.compatibility, 'unavailable');
-  assert.equal(result.limitsStatus, 'PROPOSED_NOT_RATIFIED');
-  assert.equal(result.noNoseStatus, 'REVIEW_REQUIRED');
+test('official Python assembler ORDER assignment is parsed', () => {
+  const source = fs.readFileSync(path.join(preflight.ROOT, 'tools/assemble-v6-s1.py'), 'utf8');
+  const entries = preflight.parseAssemblerOrder(source);
+  assert.ok(entries.length > 0);
+  assert.equal(entries.filter(entry => entry.path === 'js/character-model.js').length, 1);
 });
 
-test('assembler ORDER consumes every source pack byte exactly', () => {
-  const result = report.sourcePacks;
-  assert.equal(result.ok, true, JSON.stringify(result.files.filter(file => file.status !== 'MATCH'), null, 2));
+test('M20 exposes the canonical DNA and project-reference surface', () => {
+  assert.equal(report.m20.status, 'AVAILABLE');
+  assert.deepEqual(report.m20.missing, []);
+  assert.equal(report.m20.compatibility, 'unavailable');
+  assert.equal(report.m20.limitsStatus, 'PROPOSED_NOT_RATIFIED');
+  assert.equal(report.m20.noNoseStatus, 'REVIEW_REQUIRED');
+});
+
+test('assembler ORDER consumes every source-pack byte exactly', () => {
+  assert.equal(report.sourcePacks.ok, true,
+    JSON.stringify(report.sourcePacks.files.filter(file => file.status !== 'MATCH'), null, 2));
 });
 
 test('official assembler rebuild is byte-identical to committed distribution', () => {
-  const result = report.assemblerParity;
-  assert.equal(result.ok, true, JSON.stringify(result));
-  assert.equal(result.committedBytes, result.rebuiltBytes);
+  assert.equal(report.assemblerParity.ok, true, JSON.stringify(report.assemblerParity));
+  assert.equal(report.assemblerParity.committedBytes, report.assemblerParity.rebuiltBytes);
 });
 
 test('missing upstream modules remain BLOCKED and never become acceptance PASS', () => {
@@ -41,11 +48,21 @@ test('missing upstream modules remain BLOCKED and never become acceptance PASS',
   }
 });
 
-test('registered module requires file, IDENTITY, assembler entry, and one dist global', () => {
+test('14-step user journey stays blocked/not-run until real modules are integrated', () => {
+  assert.equal(report.journey.length, 14);
+  assert.ok(report.journey.every(step =>
+    step.acceptance === 'NOT_RUN' &&
+    ['BLOCKED_MISSING_MODULES', 'NOT_RUN'].includes(step.status)
+  ));
+  assert.ok(report.journey.some(step => step.status === 'BLOCKED_MISSING_MODULES'));
+});
+
+test('registered module requires file, IDENTITY, assembler entry, source global and one dist global', () => {
   const m20 = report.modules.find(module => module.id === 'M20');
   assert.equal(m20.status, 'REGISTERED');
   assert.ok(m20.identityVersion);
   assert.ok(m20.assemblerEntries > 0);
+  assert.equal(m20.sourceExportsExpectedGlobal, true);
   assert.equal(m20.distributionSymbols, 1);
   for (const module of report.modules.filter(item => item.status === 'MISSING_UPSTREAM')) {
     assert.equal(module.identityVersion, null);
