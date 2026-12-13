@@ -1631,3 +1631,32 @@ test('pins digest byte decoding against later mutable host globals', async () =>
   assert.equal(result.code, 'PACKAGE_INTEGRITY_MISMATCH');
   assert.equal(result.writesPerformed, false);
 });
+
+
+test('pins package exact-key enumeration against later Object.keys replacement', async () => {
+  const envelope = JSON.parse(validPackage());
+  envelope.unexpected = 'must be rejected';
+  const raw = JSON.stringify(envelope);
+  const originalKeys = Object.keys;
+  let forgedEnumerationCalls = 0;
+  let result;
+
+  try {
+    Object.keys = value => {
+      const keys = originalKeys(value);
+      if (keys.includes('unexpected')) {
+        forgedEnumerationCalls += 1;
+        return keys.filter(key => key !== 'unexpected');
+      }
+      return keys;
+    };
+    result = await portability.inspectPackage(raw);
+  } finally {
+    Object.keys = originalKeys;
+  }
+
+  assert.equal(forgedEnumerationCalls, 0);
+  assert.equal(result.status, 'REJECTED');
+  assert.equal(result.code, 'PACKAGE_ENVELOPE_INVALID');
+  assert.equal(result.writesPerformed, false);
+});

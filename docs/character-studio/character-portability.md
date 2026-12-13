@@ -1,6 +1,6 @@
 # V7-6 M25 Character Portability — bounded implementation slice
 
-Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v49 pinned Web Crypto invocation and digest decoding).
+Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v50 pinned exact-key schema enumeration).
 
 ## Baseline and implementation
 
@@ -387,3 +387,11 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - Digest invocation and byte-length validation use the captured invocation/getter; digest decoding uses the captured typed-array constructor and a bounded fixed 32-byte hexadecimal loop. It no longer trusts mutable `Array.from`, number-to-string or string-padding helpers for the integrity result.
 - Regression coverage replaces `Reflect.apply` with a forged digest path and separately replaces the global `Uint8Array`, `Array.from` and ArrayBuffer byte-length getter after initialization. Forged all-zero digest metadata remains rejected as an integrity mismatch.
 - This is integrity-boundary hardening only. It does not establish owner/license authority or enable export, import commit, dependency resolution, persistence or lifecycle writes. NO NOSE remains `REVIEW_REQUIRED`; writes remain false.
+
+
+## M25 v50 pinned exact-key schema enumeration
+
+- M25 snapshots the native `Object.keys` function at module initialization and uses that captured function for exact package-envelope and integrity-object field validation.
+- A later host replacement of `Object.keys` can no longer hide unknown fields from the strict package schema check. Missing key-enumeration support fails closed.
+- Regression coverage appends an unexpected top-level package field, then replaces `Object.keys` with a same-shape filter that hides it. Inspection still returns `REJECTED / PACKAGE_ENVELOPE_INVALID` with `writesPerformed: false`.
+- This is parser/schema integrity hardening only. It does not establish owner/license authority or enable export, import commit, dependency resolution, persistence or lifecycle writes. NO NOSE remains `REVIEW_REQUIRED`; writes remain false.

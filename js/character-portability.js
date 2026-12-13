@@ -37,7 +37,7 @@
   const UNICODE_DEFAULT_IGNORABLE = /\p{Default_Ignorable_Code_Point}/u;
   const UNICODE_VARIATION_SELECTOR = /\p{Variation_Selector}/u;
   const UNICODE_MARK = /\p{M}/u;
-  // M25 v49: pin Web Crypto invocation and digest byte-decoding intrinsics at module initialization.
+  // M25 v50: pin exact-key enumeration for canonical package schema validation.
   // Defensive parser ceiling only. M20 labels its numeric limits PROPOSED_NOT_RATIFIED.
   // Snapshot M20 members as own data; accessor getters are never invoked.
   // Proxy descriptor traps may run, but ownDataValue contains failures as unavailable.
@@ -53,6 +53,8 @@
   const JSON_OBJECT = ownDataValue(root, 'JSON');
   const JSON_PARSE = ownDataValue(JSON_OBJECT, 'parse');
   const JSON_STRINGIFY = ownDataValue(JSON_OBJECT, 'stringify');
+  // Pin exact-key enumeration so a later Object.keys replacement cannot hide package fields.
+  const OBJECT_KEYS = ownDataValue(ownDataValue(root, 'Object'), 'keys');
   // Pin invocation and digest decoding as well as the provider; mutable globals must not
   // be able to substitute a forged digest result after module initialization.
   const REFLECT_APPLY = ownDataValue(ownDataValue(root, 'Reflect'), 'apply');
@@ -266,7 +268,8 @@
   }
   function exactKeys(value, expected, code, label) {
     if (!isPlainObject(value)) fail(code, label + ' must be a plain JSON object.');
-    const keys = Object.keys(value);
+    if (typeof OBJECT_KEYS !== 'function') fail(code, label + ' key enumeration is unavailable.');
+    const keys = OBJECT_KEYS(value);
     if (keys.length !== expected.length || keys.some((key, index) => key !== expected[index])) {
       fail(code, label + ' has missing, extra, duplicated, or non-canonical fields.');
     }
