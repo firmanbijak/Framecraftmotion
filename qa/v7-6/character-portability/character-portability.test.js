@@ -1,4 +1,5 @@
 'use strict';
+// M25 QA v77: reject substituted Crypto/SubtleCrypto constructors before digest invocation.
 // M25 QA v76: reject shared UTF-8 backing stores and ignore shadowing view accessors.
 // M25 QA v75: isolate typed-array getter poisoning from the host Web Crypto realm.
 // M25 QA v74: cache UTF-8 bytes for both the raw envelope and canonical digest payload.
@@ -1815,6 +1816,59 @@ test('pins Reflect invocation and own-key intrinsics across M25 runtime checks',
   assert.equal(isolatedResult.code, 'IMPORT_AUTHORITY_UNAVAILABLE');
   assert.equal(isolatedResult.integrity, 'VERIFIED');
   assert.equal(isolatedResult.writesPerformed, false);
+});
+
+test('rejects substituted Crypto and SubtleCrypto constructor prototypes before SHA-256 invocation', async () => {
+  let forgedSubtleGetterCalls = 0;
+  let forgedDigestCalls = 0;
+  function ForgedCrypto() {}
+  Object.defineProperty(ForgedCrypto.prototype, 'subtle', {
+    configurable: true,
+    get() {
+      forgedSubtleGetterCalls += 1;
+      return { digest: async () => new ArrayBuffer(32) };
+    }
+  });
+  function ForgedSubtleCrypto() {}
+  Object.defineProperty(ForgedSubtleCrypto.prototype, 'digest', {
+    configurable: true,
+    writable: true,
+    value: async function digest() {
+      forgedDigestCalls += 1;
+      return new ArrayBuffer(32);
+    }
+  });
+
+  const fixtures = [
+    { Crypto: ForgedCrypto, SubtleCrypto: nativeSubtleConstructor },
+    { Crypto: nativeCryptoConstructor, SubtleCrypto: ForgedSubtleCrypto }
+  ];
+  for (const fixture of fixtures) {
+    const sandbox = vm.createContext({
+      module: { exports: {} },
+      TextEncoder: NodeTextEncoder,
+      Uint8Array: globalThis.Uint8Array,
+      ArrayBuffer: globalThis.ArrayBuffer,
+      crypto: webcrypto,
+      Crypto: fixture.Crypto,
+      SubtleCrypto: fixture.SubtleCrypto,
+      FramecraftCharacterDNA: Object.freeze({
+        ...dna,
+        noNoseStatus: isolatedNoNoseStatus,
+        authorize: isolatedAuthorize
+      })
+    });
+    vm.runInContext(portabilitySource, sandbox, { filename: 'js/character-portability.js' });
+    const api = sandbox.module.exports;
+    const result = await api.preflightImport(validPackage());
+    assert.equal(result.status, 'REJECTED');
+    assert.equal(result.code, 'INTEGRITY_UNAVAILABLE');
+    assert.equal(result.writesPerformed, false);
+    assert.equal(api.status().capabilities.inspectPackage, false);
+    assert.equal(api.status().capabilities.preflightImport, false);
+  }
+  assert.equal(forgedSubtleGetterCalls, 0);
+  assert.equal(forgedDigestCalls, 0);
 });
 
 test('does not invoke accessor-backed global crypto or subtle providers', async () => {
