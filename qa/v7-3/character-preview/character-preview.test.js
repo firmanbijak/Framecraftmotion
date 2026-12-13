@@ -2369,3 +2369,65 @@ test('M22 blocks reentrant M20 authorization while a state read is in progress',
   assert.equal(nestedAuthority.blocking, true);
   controller.close();
 });
+
+test('M22 stops stale outer subscriber fan-out after a subscriber changes state', function () {
+  const controller = Preview.createController({ model: DNA });
+  assert.equal(controller.setCandidate(candidate()).ok, true);
+
+  let armed = false;
+  let reentered = false;
+  const secondListenerEvents = [];
+  const unsubscribeFirst = controller.subscribe(function (current) {
+    if (armed && !reentered && current.status === Preview.statuses.CANDIDATE_READY) {
+      reentered = true;
+      controller.clearCandidate();
+    }
+  });
+  const unsubscribeSecond = controller.subscribe(function (current) {
+    secondListenerEvents.push(current.status);
+  });
+
+  const initialEventCount = secondListenerEvents.length;
+  armed = true;
+  const returned = controller.refresh();
+
+  assert.equal(reentered, true);
+  assert.equal(returned.status, Preview.statuses.EMPTY);
+  assert.deepEqual(secondListenerEvents.slice(initialEventCount), [Preview.statuses.EMPTY]);
+  assert.equal(controller.getState().status, Preview.statuses.EMPTY);
+
+  unsubscribeFirst();
+  unsubscribeSecond();
+  controller.close();
+});
+
+test('M22 stops stale outer subscriber fan-out when a subscriber closes the controller', function () {
+  const controller = Preview.createController({ model: DNA });
+  assert.equal(controller.setCandidate(candidate()).ok, true);
+
+  let armed = false;
+  let closedByListener = false;
+  const secondListenerEvents = [];
+  const unsubscribeFirst = controller.subscribe(function (current) {
+    if (armed && !closedByListener && current.status === Preview.statuses.CANDIDATE_READY) {
+      closedByListener = true;
+      controller.close();
+    }
+  });
+  const unsubscribeSecond = controller.subscribe(function (current) {
+    secondListenerEvents.push(current.status);
+  });
+
+  const initialEventCount = secondListenerEvents.length;
+  armed = true;
+  const returned = controller.refresh();
+
+  assert.equal(closedByListener, true);
+  assert.equal(returned.status, Preview.statuses.CLOSED);
+  assert.deepEqual(secondListenerEvents.slice(initialEventCount), [Preview.statuses.CLOSED]);
+  assert.equal(controller.getState().status, Preview.statuses.CLOSED);
+
+  unsubscribeFirst();
+  unsubscribeSecond();
+});
+

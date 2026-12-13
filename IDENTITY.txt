@@ -7,11 +7,11 @@ css/host.css — v2
 js/runtime-sources.js — v1
 js/style-media.js — v8
 src/legacy.js — v9
-tools/assemble-v6-s1.py — v85
+tools/assemble-v6-s1.py — v86
 js/core.js — v1
 js/character-model.js — v3
 js/character-studio.js — v9
-js/character-preview.js — v36
+js/character-preview.js — v37
 js/muxer.js — v1
 js/project-model.js — v7
 js/project-flow.js — v3
@@ -28,14 +28,14 @@ js/storage.js — v7
 js/narration.js — v1
 js/demos.js — v1
 js/environment.js — v1
-dist/index.html — v76
+dist/index.html — v77
 docs/style-studio/ss1-policy.md — v3
 docs/character-studio/character-dna-schema.md — v3
 docs/character-studio/character-studio-workflow.md — v8
-docs/character-studio/character-preview-workflow.md — v37
+docs/character-studio/character-preview-workflow.md — v38
 qa/v7-1/character-dna/character-model.test.js — v5
 qa/v7-2/character-studio/character-studio.test.js — v13
-qa/v7-3/character-preview/character-preview.test.js — v43
+qa/v7-3/character-preview/character-preview.test.js — v44
 tests/rc66_compact_guard.js — v2
 tests/rc66_compact_qa.py — v2
 

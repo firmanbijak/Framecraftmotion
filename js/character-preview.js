@@ -5,7 +5,7 @@
 })(globalThis, function (root) {
   'use strict';
 
-  const VERSION = '1.35.0';
+  const VERSION = '1.36.0';
   const functionToString = Function.prototype.toString;
   const nativeObjectConstructorSource = /^function Object\(\)\s*\{\s*\[native code\]\s*\}$/;
   const MAX_POSES = 4;
@@ -611,15 +611,18 @@
       if (generation !== emissionGeneration) return current;
       for (const listener of Array.from(listeners)) {
         try { listener(current); } catch (_) {}
+        // A nested operation emits its newer snapshot synchronously. Stop this
+        // outer fan-out immediately so later listeners cannot receive an older
+        // snapshot after they have already observed the newer state.
+        if (generation !== emissionGeneration) {
+          return state({
+            status: 'STALE_SNAPSHOT',
+            allowed: false,
+            reason: 'State M22 berubah selama notifikasi subscriber; authority ditahan sampai pemeriksaan berikutnya.'
+          });
+        }
       }
-      // A subscriber may synchronously re-enter M22. Rebuild from current
-      // state without calling M20 again; its authority diagnostic stays blocked
-      // until a later explicit refresh/check.
-      return generation === emissionGeneration ? current : state({
-        status: 'STALE_SNAPSHOT',
-        allowed: false,
-        reason: 'State M22 berubah selama notifikasi subscriber; authority ditahan sampai pemeriksaan berikutnya.'
-      });
+      return current;
     }
 
     function invalidate() {

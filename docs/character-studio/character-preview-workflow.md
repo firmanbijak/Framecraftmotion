@@ -311,3 +311,9 @@ A focused regression makes a subscriber install a newer candidate while `clearCa
 M22 state snapshots now detect when an M20 read/use authority callback synchronously re-enters the controller and changes its generation while diagnostics are being built. The outer snapshot is rebuilt from the current state with a temporary `STALE_SNAPSHOT` deny result; a nested diagnostic read during the same authority callback reports `CHECK_IN_PROGRESS` and remains blocking. M22 does not recursively invoke M20 authority while a prior authority check is still on the stack.
 
 The state emitter now suppresses an outer stale notification when a nested controller operation has already emitted the current state. If a subscriber itself re-enters M22, the returned snapshot is rebuilt without another M20 call and the authority diagnostic stays blocked until a later explicit refresh/check. This is a state-integrity and diagnostic reentrancy guard only: it grants no authority, does not activate rendering, and leaves NO NOSE `REVIEW_REQUIRED`, actual-rig HOLD, and paid/provider/backend/payment OFF unchanged.
+
+## M22 stops stale subscriber fan-out after reentrant state changes (v1.36.0)
+
+The M22 emitter now checks its generation immediately after each subscriber callback. If a callback synchronously changes or closes the controller, the nested operation's newer snapshot is allowed to complete its notification, and the stale outer fan-out stops before later subscribers can receive the older snapshot. Regression coverage exercises both candidate invalidation and terminal controller close during notification.
+
+This is an in-memory notification-ordering correction only. It grants no authority, does not activate rendering, and does not change the fail-closed actual-rig boundary. NO NOSE remains `REVIEW_REQUIRED`; paid/provider/backend/payment, upload, and persistent writes remain OFF.
