@@ -780,6 +780,34 @@ test('V72-14k empty response validation records an INVALID state', () => {
   assert.equal(s.getState().candidateCurrent, false);
 });
 
+test('V72-14l UTF-8 scans stop at the first byte beyond the existing M20 budget', () => {
+  const oversizedDescription = 'd'.repeat(DNA.limits.stringBytes + 1) + '\uD800';
+  assert.throws(
+    () => Studio.buildPrompt({ description: oversizedDescription }),
+    /Deskripsi melebihi batas string teknis M20/
+  );
+
+  const oversizedResponse = 'r'.repeat(DNA.limits.rawBytes + 1) + '\uD800';
+  const s = session();
+  assert.throws(
+    () => s.setRawResponse(oversizedResponse),
+    /Respons AI melebihi batas raw-byte teknis M20/
+  );
+  assert.equal(s.getState().status, 'INVALID');
+
+  const { app, elements } = mounted();
+  const rejectedBeforeInput = elements.responseInput.dispatch('beforeinput', {
+    inputType: 'insertText',
+    data: oversizedResponse
+  });
+  assert.equal(rejectedBeforeInput.defaultPrevented, true, 'oversized insertion is rejected before DOM admission');
+
+  elements.responseInput.value = oversizedResponse;
+  elements.responseInput.dispatch('input');
+  assert.equal(elements.responseInput.value, '', 'unexpected oversized input is restored to the last admitted value');
+  app.destroy();
+});
+
 test('V72-15 invalid anatomy, palette, rig and self-dependency fail closed', () => {
   const anatomy = asset(); anatomy.dna.anatomy.fingers = 5;
   assert.throws(() => DNA.parse(raw(anatomy)));

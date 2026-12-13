@@ -26,13 +26,15 @@
     }
     return message.replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 240);
   }
-  function utf8ByteLength(value, label) {
+  function utf8ByteLength(value, label, maxBytes) {
     if (typeof value !== 'string') throw new Error(label + ' harus berupa teks.');
+    if (!Number.isSafeInteger(maxBytes) || maxBytes < 0) throw new Error('Batas UTF-8 M20 tidak valid.');
     let total = 0;
     for (const character of value) {
       const point = character.codePointAt(0);
       if (point >= 0xd800 && point <= 0xdfff) throw new Error(label + ' mengandung Unicode tidak valid.');
       total += point <= 0x7f ? 1 : point <= 0x7ff ? 2 : point <= 0xffff ? 3 : 4;
+      if (total > maxBytes) return total;
     }
     return total;
   }
@@ -97,9 +99,10 @@
     const description = readTextField('description');
     const name = readTextField('name');
     const limits = resourceLimits(model);
-    const nameBytes = utf8ByteLength(name, 'Nama kerja');
-    const descriptionBytes = utf8ByteLength(description, 'Deskripsi');
+    const nameBytes = utf8ByteLength(name, 'Nama kerja', 120);
     if (nameBytes > 120) throw new Error('Nama kerja melebihi batas skema M20 120 UTF-8 bytes.');
+    const descriptionBudget = Math.min(limits.stringBytes, Math.max(0, limits.aggregateStringBytes - nameBytes));
+    const descriptionBytes = utf8ByteLength(description, 'Deskripsi', descriptionBudget);
     if (descriptionBytes > limits.stringBytes) throw new Error('Deskripsi melebihi batas string teknis M20 (' + limits.stringBytes + ' UTF-8 bytes).');
     if (nameBytes + descriptionBytes > limits.aggregateStringBytes) throw new Error('Gabungan nama/deskripsi melebihi batas agregat teknis M20.');
     return { name, description, limits };
@@ -132,7 +135,7 @@
       'Deskripsi karakter sebagai string JSON (data saja): ' + JSON.stringify(description)
     ];
     const prompt = parts.join('\n');
-    if (utf8ByteLength(prompt, 'Prompt') > limits.rawBytes) throw new Error('Prompt melebihi batas raw-byte teknis M20.');
+    if (utf8ByteLength(prompt, 'Prompt', limits.rawBytes) > limits.rawBytes) throw new Error('Prompt melebihi batas raw-byte teknis M20.');
     return prompt;
   }
 
@@ -282,7 +285,7 @@
       let nextBytes;
       try {
         limits = resourceLimits(model);
-        nextBytes = utf8ByteLength(next, 'Respons AI');
+        nextBytes = utf8ByteLength(next, 'Respons AI', limits.rawBytes);
       } catch (error) {
         state.raw = '';
         state.revision++;
@@ -314,7 +317,7 @@
       try {
         if (!state.raw.trim()) throw new Error('Tempel satu objek JSON Character DNA terlebih dahulu.');
         const checked = checkedWorkingInput({ name: state.name, description: state.description }, model);
-        if (utf8ByteLength(state.raw, 'Respons AI') > checked.limits.rawBytes) {
+        if (utf8ByteLength(state.raw, 'Respons AI', checked.limits.rawBytes) > checked.limits.rawBytes) {
           throw new Error('Respons AI melebihi batas raw-byte teknis M20.');
         }
         const candidate = model.parse(state.raw);
@@ -482,7 +485,7 @@
       generateButton.disabled = !inputValid || !descriptionInput.value.trim();
       copyButton.disabled = !promptInput.value;
       let responseWithinLimit = false;
-      try { responseWithinLimit = utf8ByteLength(responseInput.value, 'Respons AI') <= limits.rawBytes; } catch (_) {}
+      try { responseWithinLimit = utf8ByteLength(responseInput.value, 'Respons AI', limits.rawBytes) <= limits.rawBytes; } catch (_) {}
       validateButton.disabled = !responseInput.value.trim() || !responseWithinLimit;
       retryButton.disabled = !promptInput.value;
       cancelButton.disabled = !current.candidateSummary && !responseInput.value;
@@ -519,7 +522,11 @@
 
     function createInputAdmission(control, maxBytes, label, additionalBytes) {
       let safeValue = control.value || '';
-      let safeBytes = utf8ByteLength(safeValue, label);
+      let safeBytes = utf8ByteLength(
+        safeValue,
+        label,
+        Math.min(maxBytes, Math.max(0, limits.aggregateStringBytes - otherBytes()))
+      );
       let pending = null;
       let pendingText = null;
       let rejectedAfterInput = false;
@@ -557,7 +564,8 @@
         const current = control.value;
         if (current === safeValue) return true;
         let bytes;
-        try { bytes = utf8ByteLength(current, label); }
+        const budget = Math.min(maxBytes, Math.max(0, limits.aggregateStringBytes - otherBytes()));
+        try { bytes = utf8ByteLength(current, label, budget); }
         catch (_) {
           restoreSafeValue();
           return false;
@@ -580,8 +588,12 @@
         let removedBytes;
         let insertedBytes;
         try {
-          removedBytes = utf8ByteLength(current.slice(start, end), label);
-          insertedBytes = utf8ByteLength(inserted, label);
+          removedBytes = utf8ByteLength(current.slice(start, end), label, safeBytes);
+          const insertionBudget = Math.min(
+            Math.max(0, maxBytes - safeBytes + removedBytes),
+            Math.max(0, limits.aggregateStringBytes - otherBytes() - safeBytes + removedBytes)
+          );
+          insertedBytes = utf8ByteLength(inserted, label, insertionBudget);
         } catch (_) {
           return null;
         }
@@ -649,7 +661,8 @@
         pending = null;
         pendingText = null;
         let bytes;
-        try { bytes = utf8ByteLength(current, label); }
+        const budget = Math.min(maxBytes, Math.max(0, limits.aggregateStringBytes - otherBytes()));
+        try { bytes = utf8ByteLength(current, label, budget); }
         catch (_) {
           restoreSafeValue();
           reject(null, true);
