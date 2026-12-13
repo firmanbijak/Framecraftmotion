@@ -1,6 +1,6 @@
 # V7-6 M25 Character Portability — bounded implementation slice
 
-Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v64 rejects Proxy-wrapped native digest decoders; lifecycle writes remain disabled).
+Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v65 reports inspection capability only when captured integrity primitives are available; lifecycle writes remain disabled).
 
 ## Baseline and implementation
 
@@ -547,3 +547,11 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - M25 now rejects that wrapper before digest decoding. SHA-256 inspection fails closed with INTEGRITY_UNAVAILABLE, so a forged all-zero digest cannot be reported as verified.
 - QA v72 installs a Proxy-wrapped native constructor on the captured typed-array prototype, supplies an all-zero digest, and asserts that the constructor trap is never called, the result is REJECTED, and writesPerformed remains false.
 - This changes inspection-integrity admission only. M20 owner/license/entitlement authority remains deny-only; export, import commit, dependency resolution, persistence and lifecycle writes remain disabled. NO NOSE remains REVIEW_REQUIRED; paid/provider/backend/payment remain OFF.
+
+
+## M25 v65 truthful integrity-capability reporting
+
+- `status().capabilities.inspectPackage` and `preflightImport` now require both the canonical M20 contract and the captured UTF-8/Web Crypto SHA-256/digest-decoding primitives used by the actual inspection path.
+- If a required integrity primitive is missing, status explicitly reports `INTEGRITY_UNAVAILABLE` under M25 and both inspection capability flags are false. M20 being present alone no longer advertises inspection when package integrity cannot be checked.
+- QA v73 covers missing Web Crypto and missing TextEncoder fixtures; both must preserve the inspection-only status while accurately reporting unavailable capabilities and no authority promotion.
+- This is truthful capability/blocker reporting only. No authority, export, import commit, dependency resolution, persistence or lifecycle writes are enabled. NO NOSE remains `REVIEW_REQUIRED`; paid/provider/backend/payment remain OFF.
