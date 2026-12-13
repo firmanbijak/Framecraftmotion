@@ -533,14 +533,20 @@ test('workflow inspector ignores action-shaped text inside YAML block scalars', 
     fs.mkdirSync(path.dirname(workflowPath), { recursive: true });
     const original = fs.readFileSync(path.join(preflight.ROOT, preflight.WORKFLOW_PATH), 'utf8');
     const source = original.replace(
-      '        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683',
+      [
+        '        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683',
+        '        with:',
+        '          ref: ${{ github.event.pull_request.head.sha }}',
+        '          fetch-depth: 0',
+        '          persist-credentials: false'
+      ].join('\n'),
       [
         '        run: |',
         '          uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683',
         '          ref: ${{ github.event.pull_request.head.sha }}',
         '          fetch-depth: 0',
         '          persist-credentials: false'
-      ].join(String.fromCharCode(10))
+      ].join('\n')
     );
     assert.notEqual(source, original, 'fixture must replace the real checkout action');
     fs.writeFileSync(workflowPath, source);
