@@ -141,7 +141,7 @@ test('mount shows an explicit unavailable state when M20 is missing', () => {
 });
 
 
-test('dialog fallback closes without HTMLDialogElement.close and restores focus', () => {
+test('dialog fallback focuses its close control, handles Escape and restores focus without native dialog methods', () => {
   class FakeFallbackNode {
     constructor(tag) {
       this.tagName = tag;
@@ -162,6 +162,11 @@ test('dialog fallback closes without HTMLDialogElement.close and restores focus'
     }
     focus() { this.focused = true; }
     click() { for (const listener of this.listeners.click || []) listener.call(this, { target: this }); }
+    keyDown(key) {
+      const event = { key, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
+      for (const listener of this.listeners.keydown || []) listener.call(this, event);
+      return event;
+    }
   }
   const elements = [];
   const createElement = tag => {
@@ -186,9 +191,17 @@ test('dialog fallback closes without HTMLDialogElement.close and restores focus'
   assert.ok(close);
   opener.click();
   assert.equal(dialog.attributes.open, '');
+  assert.equal(close.focused, true, 'fallback open moves keyboard focus into the dialog');
+  const escape = dialog.keyDown('Escape');
+  assert.equal(escape.defaultPrevented, true);
+  assert.equal(Object.hasOwn(dialog.attributes, 'open'), false);
+  assert.equal(opener.focused, true, 'Escape restores focus to the opener');
+
+  opener.click();
+  assert.equal(dialog.attributes.open, '');
   close.click();
   assert.equal(Object.hasOwn(dialog.attributes, 'open'), false);
-  assert.equal(opener.focused, true);
+  assert.equal(opener.focused, true, 'close button restores focus to the opener');
 });
 test('catalog rejects malformed input and non-canonical records without throwing', () => {
   const library = load(fakeModel());
