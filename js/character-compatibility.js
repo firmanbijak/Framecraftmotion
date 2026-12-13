@@ -653,9 +653,121 @@
       : nativeReflectOwnKeys(value);
   }
 
+  const MAX_DOM_PROTOTYPE_DEPTH = 32;
   let mounted = false;
+  let panelDocument = null;
   let panelStatus = null;
   let panelDetail = null;
+
+  // Host DOM integration is observational only. Resolve methods as data
+  // descriptors and never execute custom accessors on Window/Document/Element.
+  function safeDataMethod(target, name) {
+    try {
+      let current = target;
+      for (let depth = 0; current !== null && depth < MAX_DOM_PROTOTYPE_DEPTH; depth++) {
+        if (typeof current !== 'object' && typeof current !== 'function') return null;
+        const descriptor = getOwnPropertyDescriptor(current, name);
+        if (descriptor) {
+          return hasOwn(descriptor, 'value') && typeof descriptor.value === 'function'
+            ? descriptor.value
+            : null;
+        }
+        current = getPrototypeOf(current);
+      }
+    } catch (_) {
+      return null;
+    }
+    return null;
+  }
+
+  // Window.document may be an inherited native Web IDL getter. Accept only
+  // that native accessor shape; own/custom accessors are never evaluated.
+  function safeNativeObjectProperty(target, name) {
+    try {
+      let current = target;
+      for (let depth = 0; current !== null && depth < MAX_DOM_PROTOTYPE_DEPTH; depth++) {
+        if (typeof current !== 'object' && typeof current !== 'function') return null;
+        const descriptor = getOwnPropertyDescriptor(current, name);
+        if (descriptor) {
+          if (hasOwn(descriptor, 'value')) {
+            const value = descriptor.value;
+            return value && typeof value === 'object' ? value : null;
+          }
+          if (current === target || typeof descriptor.get !== 'function') return null;
+          const getterName = getOwnPropertyDescriptor(descriptor.get, 'name');
+          const getterLength = getOwnPropertyDescriptor(descriptor.get, 'length');
+          if (!getterName || !hasOwn(getterName, 'value') ||
+              getterName.value !== 'get ' + name ||
+              !getterLength || !hasOwn(getterLength, 'value') ||
+              getterLength.value !== 0) return null;
+          const getterSource = functionToString(descriptor.get);
+          const prefix = 'function get ' + name + '(';
+          const suffix = ' { [native code] }';
+          if (stringSlice(getterSource, 0, prefix.length) !== prefix ||
+              stringSlice(getterSource, -suffix.length) !== suffix) return null;
+          const value = applyCaptured(descriptor.get, target, []);
+          return value && typeof value === 'object' ? value : null;
+        }
+        current = getPrototypeOf(current);
+      }
+    } catch (_) {
+      return null;
+    }
+    return null;
+  }
+
+  function setDomAttribute(target, name, value) {
+    try {
+      const method = safeDataMethod(target, 'setAttribute');
+      if (!method) return false;
+      applyCaptured(method, target, [name, stringFrom(value)]);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function appendChildren(target, ...children) {
+    try {
+      const method = safeDataMethod(target, 'append');
+      if (!method) return false;
+      applyCaptured(method, target, children);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function setNodeText(doc, target, value) {
+    try {
+      const text = stringFrom(value);
+      const own = getOwnPropertyDescriptor(target, 'textContent');
+      if (own) {
+        if (!hasOwn(own, 'value') || own.writable !== true) return false;
+        defineProperty(target, 'textContent', {
+          configurable: own.configurable,
+          enumerable: own.enumerable,
+          writable: true,
+          value: text
+        });
+        return true;
+      }
+      const createTextNode = safeDataMethod(doc, 'createTextNode');
+      const replaceChildren = safeDataMethod(target, 'replaceChildren');
+      if (!createTextNode || !replaceChildren) return false;
+      const textNode = applyCaptured(createTextNode, doc, [text]);
+      applyCaptured(replaceChildren, target, [textNode]);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function setPanelText(statusText, detailText) {
+    if (!panelDocument || !panelStatus || !panelDetail) return false;
+    return setNodeText(panelDocument, panelStatus, statusText) &&
+      setNodeText(panelDocument, panelDetail, detailText);
+  }
 
   function createFreezeTracker() {
     if (!nativeReflectApply) return { weak: null, list: [] };
@@ -1378,18 +1490,17 @@
 
   function refreshProjectPanel() {
     const assessment = assessCurrentProject();
-    if (!panelStatus || !panelDetail) return assessment;
+    if (!panelDocument || !panelStatus || !panelDetail) return assessment;
     try {
       const selection = selectionAvailability();
       if (assessment.status === 'not_checked') {
-        panelStatus.textContent = 'NOT CHECKED · 0 pinned characters';
-        panelDetail.textContent = panelDetailText([
-          assessment.reason,
-          selection.reason
-        ]);
+        setPanelText(
+          'NOT CHECKED · 0 pinned characters',
+          panelDetailText([assessment.reason, selection.reason])
+        );
       } else if (assessment.items && assessment.items.length) {
         const count = assessment.items.length;
-        panelStatus.textContent = 'UNKNOWN / NOT CHECKED · ' + count +
+        const statusText = 'UNKNOWN / NOT CHECKED · ' + count +
           ' pinned character' + (count === 1 ? '' : 's');
         const pins = arrayJoin(arrayMap(arraySlice(assessment.items, 0, 3), item => {
           const identity = item.identity;
@@ -1432,19 +1543,21 @@
             if (typeof reason === 'string' && !arrayIncludes(reasons, reason)) arrayPush(reasons, reason);
           }
         }
-        panelDetail.textContent = panelDetailText([
-          'Pinned: ' + pins + more + '.',
-          'Styles by character: ' + arrayJoin(styleSummaries, '; ') + styleMore + '.',
-          'Active scene engine: ' + (first.engine || 'not supplied') + '.',
-          arrayJoin(arraySlice(reasons, 0, 2), ' '),
-          selection.reason
-        ]);
+        setPanelText(
+          statusText,
+          panelDetailText([
+            'Pinned: ' + pins + more + '.',
+            'Styles by character: ' + arrayJoin(styleSummaries, '; ') + styleMore + '.',
+            'Active scene engine: ' + (first.engine || 'not supplied') + '.',
+            arrayJoin(arraySlice(reasons, 0, 2), ' '),
+            selection.reason
+          ])
+        );
       } else {
-        panelStatus.textContent = 'UNKNOWN / NOT CHECKED · project pin contract unavailable';
-        panelDetail.textContent = panelDetailText([
-          assessment.reason,
-          selection.reason
-        ]);
+        setPanelText(
+          'UNKNOWN / NOT CHECKED · project pin contract unavailable',
+          panelDetailText([assessment.reason, selection.reason])
+        );
       }
     } catch (_) {
       // Status rendering is observational and must never interrupt project actions.
@@ -1615,7 +1728,7 @@
 
   function getState() {
     return freeze({
-      version: 43,
+      version: 44,
       status: 'READ_ONLY_FAIL_CLOSED',
       compatibility: 'unknown',
       selection: selectionAvailability(),
@@ -1626,38 +1739,57 @@
     });
   }
 
-  function mount() {
-    const doc = root.document;
-    if (!doc || mounted) return false;
-    const host = doc.querySelector('.nav-summary');
-    if (!host || doc.getElementById('fcCharacterCompatibilityStatus')) return false;
+  function mount(documentOverride) {
+    try {
+      const doc = arguments.length
+        ? documentOverride
+        : safeNativeObjectProperty(root, 'document');
+      if (!doc || mounted) return false;
 
-    const panel = doc.createElement('section');
-    panel.id = 'fcCharacterCompatibilityStatus';
-    panel.className = 'subcard';
-    panel.setAttribute('aria-label', 'Character compatibility status');
-    panel.setAttribute('role', 'status');
+      const querySelector = safeDataMethod(doc, 'querySelector');
+      const getElementById = safeDataMethod(doc, 'getElementById');
+      const createElement = safeDataMethod(doc, 'createElement');
+      if (!querySelector || !getElementById || !createElement) return false;
 
-    const title = doc.createElement('h3');
-    title.textContent = 'Character compatibility';
-    const status = doc.createElement('p');
-    status.className = 'note';
-    status.textContent = 'UNKNOWN / NOT CHECKED';
-    const detail = doc.createElement('p');
-    detail.className = 'note';
-    detail.textContent = 'Read-only M02 project-pin assessment. Compatibility remains UNKNOWN until trusted M20/M17/M11 metadata is available.';
-    panel.append(title, status, detail);
-    host.append(panel);
-    panelStatus = status;
-    panelDetail = detail;
-    mounted = true;
-    wrapProjectHooks();
-    refreshProjectPanel();
-    return true;
+      const host = applyCaptured(querySelector, doc, ['.nav-summary']);
+      if (!host || applyCaptured(getElementById, doc, ['fcCharacterCompatibilityStatus'])) return false;
+
+      const panel = applyCaptured(createElement, doc, ['section']);
+      const title = applyCaptured(createElement, doc, ['h3']);
+      const status = applyCaptured(createElement, doc, ['p']);
+      const detail = applyCaptured(createElement, doc, ['p']);
+      if (!panel || !title || !status || !detail) return false;
+
+      if (!setDomAttribute(panel, 'id', 'fcCharacterCompatibilityStatus') ||
+          !setDomAttribute(panel, 'class', 'subcard') ||
+          !setDomAttribute(panel, 'aria-label', 'Character compatibility status') ||
+          !setDomAttribute(panel, 'role', 'status') ||
+          !setDomAttribute(status, 'class', 'note') ||
+          !setDomAttribute(detail, 'class', 'note')) return false;
+
+      if (!setNodeText(doc, title, 'Character compatibility') ||
+          !setNodeText(doc, status, 'UNKNOWN / NOT CHECKED') ||
+          !setNodeText(doc, detail,
+            'Read-only M02 project-pin assessment. Compatibility remains UNKNOWN until trusted M20/M17/M11 metadata is available.')) {
+        return false;
+      }
+      if (!appendChildren(panel, title, status, detail) || !appendChildren(host, panel)) return false;
+
+      panelDocument = doc;
+      panelStatus = status;
+      panelDetail = detail;
+      mounted = true;
+      wrapProjectHooks();
+      refreshProjectPanel();
+      return true;
+    } catch (_) {
+      // A hostile or partially initialized host DOM only disables this read-only panel.
+      return false;
+    }
   }
 
   const api = freezeObject({
-    version: 43,
+    version: 44,
     status: 'READ_ONLY_FAIL_CLOSED',
     assess,
     assessProject,
@@ -1672,12 +1804,21 @@
     mount
   });
 
-  if (root.document) {
-    if (root.document.readyState === 'loading') {
-      root.document.addEventListener('DOMContentLoaded', mount, { once: true });
-    } else {
-      mount();
+  const initialDocument = safeNativeObjectProperty(root, 'document');
+  if (initialDocument) {
+    const addEventListener = safeDataMethod(initialDocument, 'addEventListener');
+    if (addEventListener) {
+      try {
+        applyCaptured(addEventListener, initialDocument, [
+          'DOMContentLoaded',
+          () => mount(initialDocument),
+          { once: true }
+        ]);
+      } catch (_) {
+        // Immediate mounting remains available if readiness registration is blocked.
+      }
     }
+    mount(initialDocument);
   }
   return api;
 });

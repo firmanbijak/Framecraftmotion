@@ -1,6 +1,6 @@
 'use strict';
 
-// QA v63 — synchronize runtime assertions with M24 v43.
+// QA v64 — M24 resolves the document and status-panel DOM through fail-closed descriptors.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -413,9 +413,9 @@ test('engine/runtime labels reject markup, control characters and executable URL
 test('M24 state keeps NO NOSE REVIEW_REQUIRED and all unavailable boundaries explicit', () => {
   const { api } = load();
   const state = api.getState();
-  assert.equal(api.version, 43);
+  assert.equal(api.version, 44);
 
-  assert.equal(state.version, 43);
+  assert.equal(state.version, 44);
   assert.equal(state.status, 'READ_ONLY_FAIL_CLOSED');
   assert.equal(state.compatibility, 'unknown');
   assert.equal(state.selection.status, 'blocked');
@@ -458,6 +458,88 @@ test('M24 status panel mounts without injecting markup', () => {
   assert.match(host.children[0].children[1].textContent, /^UNKNOWN \/ NOT CHECKED/);
 });
 
+
+test('M24 does not invoke accessor-backed document or DOM methods during panel mounting', () => {
+  let documentGetterCalls = 0;
+  const documentAccessor = load(model, null, context => {
+    Object.defineProperty(context, 'document', {
+      configurable: true,
+      enumerable: true,
+      get() {
+        documentGetterCalls++;
+        throw new Error('custom global document getter must not run');
+      }
+    });
+  });
+  assert.equal(documentAccessor.api.mount(), false);
+  assert.equal(documentGetterCalls, 0);
+
+  for (const methodName of ['querySelector', 'getElementById', 'createElement']) {
+    let getterCalls = 0;
+    const { api, context } = load();
+    const host = { append() {} };
+    const doc = {
+      querySelector() { return host; },
+      getElementById() { return null; },
+      createElement() { return { setAttribute() {}, append() {}, textContent: '' }; }
+    };
+    Object.defineProperty(doc, methodName, {
+      configurable: true,
+      get() {
+        getterCalls++;
+        throw new Error('custom DOM method getter must not run');
+      }
+    });
+    context.document = doc;
+    assert.equal(api.mount(), false, methodName);
+    assert.equal(getterCalls, 0, methodName);
+  }
+});
+
+test('M24 updates panel text through text nodes without invoking DOM textContent accessors', () => {
+  const { api, context } = load();
+  let getterCalls = 0;
+  let setterCalls = 0;
+  const elementPrototype = {
+    setAttribute(name, value) { this.attributes[name] = value; },
+    append(...nodes) { this.children.push(...nodes); },
+    replaceChildren(...nodes) { this.children = nodes; }
+  };
+  Object.defineProperty(elementPrototype, 'textContent', {
+    configurable: true,
+    get() {
+      getterCalls++;
+      throw new Error('DOM textContent getter must not run');
+    },
+    set() {
+      setterCalls++;
+      throw new Error('DOM textContent setter must not run');
+    }
+  });
+  function createElement(tagName) {
+    const element = Object.create(elementPrototype);
+    element.tagName = tagName;
+    element.attributes = {};
+    element.children = [];
+    return element;
+  }
+  const host = createElement('nav');
+  context.document = {
+    querySelector() { return host; },
+    getElementById() { return null; },
+    createElement,
+    createTextNode(text) { return { text }; }
+  };
+
+  assert.equal(api.mount(), true);
+  api.refreshProjectAssessment();
+  assert.equal(getterCalls, 0);
+  assert.equal(setterCalls, 0);
+  const panel = host.children[0];
+  assert.equal(panel.children[0].children[0].text, 'Character compatibility');
+  assert.match(panel.children[1].children[0].text, /UNKNOWN/);
+  assert.match(panel.children[2].children[0].text, /NO NOSE: REVIEW_REQUIRED/);
+});
 
 test('M24 bounds M23 diagnostics before panel formatting and preserves the fail-closed notice', () => {
   const diagnostic = 'dependency diagnostic '.repeat(100000);
@@ -779,7 +861,7 @@ test('M24 reads global M20/M23 dependencies as own data values and publishes wit
   assert.equal(libraryGetterCalls, 0);
   assert.equal(publicationSetterCalls, 0);
   assert.equal(typeof published.value, 'object');
-  assert.equal(published.value.version, 43);
+  assert.equal(published.value.version, 44);
   assert.equal(published.value.getState().selection.status, 'blocked');
 });
 
@@ -2274,7 +2356,7 @@ test('M24 rejects a pre-load Reflect.apply replacement without self-authenticati
       'livingtoon-classic@2',
       'HTML5 Canvas 2D'
     );
-    assert.equal(api.version, 43);
+    assert.equal(api.version, 44);
     assert.equal(result.status, 'unknown');
     assert.equal(result.identity, null);
     assert.equal(result.evidence.referenceResolution, 'not-attempted');

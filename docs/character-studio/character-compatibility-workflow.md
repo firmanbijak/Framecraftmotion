@@ -207,3 +207,11 @@ NO NOSE = `REVIEW_REQUIRED` · fail-closed · paid/provider OFF · no merge.
 - Updated all four explicit runtime-version assertions from M24 v42 to v43 after canonical native Object.prototype method-name admission was added.
 - The accessor-backed M23 diagnostic dependency regression remains included; QA contains 66 test declarations.
 - No runtime source or distribution change in this synchronization commit. M24 v43; assembler v99; dist v86; docs v50; QA v63.
+
+
+## Accessor-safe M24 status panel — M24 v44
+
+- M24 resolves the host document only through an own data property or an inherited native `get document` accessor whose name, arity and native source are checked. Own/custom document accessors fail closed without invocation.
+- `querySelector`, `getElementById`, `createElement`, `addEventListener`, `setAttribute`, `append`, `createTextNode` and `replaceChildren` are resolved through own/inherited data descriptors and invoked with the captured native dispatcher. Accessor-backed host methods are never evaluated.
+- Panel text uses writable own data slots in simple adapters or native text nodes plus `replaceChildren`; M24 no longer reads or assigns DOM `textContent` accessors. A blocked/partial mount only suppresses this observational panel and cannot interrupt project actions.
+- QA v64 adds global-document, DOM-method and inherited-textContent accessor regressions; the suite contains 68 declarations. M24 remains read-only and fail-closed.
