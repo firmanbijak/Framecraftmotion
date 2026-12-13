@@ -1,5 +1,5 @@
 'use strict';
-// V7-2 QA v73: cover M21 immutable candidate handoff and lifecycle subscriptions.
+// V7-2 QA v74: cover safe M21 panel publication and inherited/own host accessor boundaries.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -1436,6 +1436,104 @@ test('V72-43c failed M20 mount initialization does not poison a later retry', ()
 test.skip('V72-44 [BLOCKED] full V6 browser project round-trip/preview smoke requires supported browser runner', () => {});
 test.skip('V72-45 [BLOCKED] SS1–SS7 visual/gallery/import lifecycle regression requires supported browser runner', () => {});
 
+
+
+test('V72-98 M21 publishes its panel as an own data property without invoking inherited host accessors', () => {
+  let getterCalls = 0;
+  let setterCalls = 0;
+  const prototype = {};
+  Object.defineProperty(prototype, 'FramecraftCharacterStudioPanel', {
+    configurable: true,
+    get() {
+      getterCalls++;
+      throw new Error('inherited panel getter must not run');
+    },
+    set() {
+      setterCalls++;
+      throw new Error('inherited panel setter must not run');
+    }
+  });
+  const host = Object.create(prototype);
+  const { app } = mounted(host);
+  assert.ok(app);
+  const published = Object.getOwnPropertyDescriptor(host, 'FramecraftCharacterStudioPanel');
+  assert.ok(published);
+  assert.equal(Object.prototype.hasOwnProperty.call(published, 'value'), true);
+  assert.equal(published.value, app);
+  assert.equal(getterCalls, 0);
+  assert.equal(setterCalls, 0);
+
+  app.destroy();
+  const cleared = Object.getOwnPropertyDescriptor(host, 'FramecraftCharacterStudioPanel');
+  assert.ok(cleared);
+  assert.equal(Object.prototype.hasOwnProperty.call(cleared, 'value'), true);
+  assert.equal(cleared.value, null);
+  assert.equal(getterCalls, 0);
+  assert.equal(setterCalls, 0);
+});
+
+test('V72-99 M21 leaves an existing own host accessor untouched and never invokes it', () => {
+  let accessorCalls = 0;
+  const getter = function () {
+    accessorCalls++;
+    throw new Error('own panel getter must not run');
+  };
+  const setter = function () {
+    accessorCalls++;
+    throw new Error('own panel setter must not run');
+  };
+  const host = {};
+  Object.defineProperty(host, 'FramecraftCharacterStudioPanel', {
+    configurable: true,
+    enumerable: false,
+    get: getter,
+    set: setter
+  });
+  const { app } = mounted(host);
+  assert.ok(app);
+  const beforeDestroy = Object.getOwnPropertyDescriptor(host, 'FramecraftCharacterStudioPanel');
+  assert.equal(beforeDestroy.get, getter);
+  assert.equal(beforeDestroy.set, setter);
+  assert.equal(accessorCalls, 0);
+
+  app.destroy();
+  const afterDestroy = Object.getOwnPropertyDescriptor(host, 'FramecraftCharacterStudioPanel');
+  assert.equal(afterDestroy.get, getter);
+  assert.equal(afterDestroy.set, setter);
+  assert.equal(accessorCalls, 0);
+});
+
+test('V72-100 M21 panel publication and cleanup use the captured native defineProperty', () => {
+  const descriptor = Object.getOwnPropertyDescriptor(Object, 'defineProperty');
+  const nativeDefineProperty = descriptor.value;
+  let replacementCalls = 0;
+  const host = Object.create(null);
+  let app;
+  try {
+    nativeDefineProperty(Object, 'defineProperty', {
+      configurable: true,
+      enumerable: descriptor.enumerable,
+      writable: true,
+      value: function definePropertyReplacement() {
+        replacementCalls++;
+        throw new Error('post-load Object.defineProperty replacement must not run');
+      }
+    });
+    const mountedPanel = mounted(host);
+    app = mountedPanel.app;
+    assert.ok(app);
+    const published = Object.getOwnPropertyDescriptor(host, 'FramecraftCharacterStudioPanel');
+    assert.ok(published);
+    assert.equal(published.value, app);
+    app.destroy();
+    assert.equal(Object.getOwnPropertyDescriptor(host, 'FramecraftCharacterStudioPanel').value, null);
+  } finally {
+    nativeDefineProperty(Object, 'defineProperty', descriptor);
+    if (app && app.getState().status !== 'DISPOSED') app.destroy();
+  }
+  assert.equal(replacementCalls, 0);
+  assert.equal(STUDIO_SOURCE.includes('root.FramecraftCharacterStudioPanel = panel'), false);
+});
 
 test('V72-96 M21 exposes only a current immutable canonical DNA snapshot to M22', function () {
   const session = Studio.createSession(DNA);
