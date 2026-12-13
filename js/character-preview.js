@@ -5,7 +5,7 @@
 })(globalThis, function (root) {
   'use strict';
 
-  const VERSION = '1.14.0';
+  const VERSION = '1.15.0';
   const MAX_POSES = 4;
   const MAX_EXPRESSIONS = 6;
   const MAX_TILES = 24;
@@ -141,14 +141,17 @@
         if (typeof record.status !== 'string') return rejected;
         const statusBytes = utf8ByteLength(record.status);
         if (statusBytes < 1 || statusBytes > 128 || !record.status.trim()) return rejected;
-        status = safeMessage(record.status).trim().slice(0, 64);
+        const normalizedStatus = safeMessage(record.status).trim().slice(0, 64);
+        if (!normalizedStatus) return rejected;
+        status = normalizedStatus;
       }
       let reason = 'M20 tidak memberikan alasan otorisasi yang aman; akses tetap dibatasi.';
       if (Object.hasOwn(record, 'reason')) {
         if (typeof record.reason !== 'string') return rejected;
         const reasonBytes = utf8ByteLength(record.reason);
-        if (reasonBytes > 0 && reasonBytes <= 512 && record.reason.trim()) {
-          reason = safeMessage(record.reason);
+        const normalizedReason = safeMessage(record.reason).trim();
+        if (reasonBytes > 0 && reasonBytes <= 512 && record.reason.trim() && normalizedReason) {
+          reason = normalizedReason;
         }
       }
       return { valid: true, allowed: record.allowed, status: status, reason: reason };

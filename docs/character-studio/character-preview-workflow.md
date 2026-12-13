@@ -154,3 +154,10 @@ This is diagnostic-output hardening only. It does not alter M20 authority, exact
 Character inspection summaries now read only own enumerable data properties; accessor-backed fields are omitted without invoking getters. Nested arrays and plain objects are traversed with a maximum depth of 4, 12 entries per collection, 64 inspected object/array nodes, and a 220-character summary. Cycles, hostile proxy inspection, and unsupported object prototypes produce bounded unavailable/depth diagnostics instead of escaping the inspection path. Unreadable top-level descriptors are reported as `UNAVAILABLE`, not as available visual evidence.
 
 This changes only read-only descriptor presentation. It does not grant M20 authority, establish a trusted M21 handoff, create a rig adapter, enable rendering, or promote visual review. NO NOSE remains `REVIEW_REQUIRED`; actual-rig acceptance remains HOLD; paid/provider/backend/payment remain OFF.
+
+
+## M22 authorization diagnostic sanitization guard (v1.15.0)
+
+M20 authorization status is sanitized before it is exposed in readiness diagnostics. If a present, otherwise bounded status consists only of C0/DEL control characters and becomes empty after sanitization, the complete decision is treated as malformed; a positive `allowed` value cannot pass with an empty diagnostic status. A control-only optional reason falls back to the existing neutral bounded diagnostic rather than exposing an empty reason.
+
+This hardens only the M20 response boundary. It does not grant read/use authority, change M20 policy, enable actual-rig rendering, or alter NO NOSE `REVIEW_REQUIRED`. Paid/provider/backend/payment remain OFF.

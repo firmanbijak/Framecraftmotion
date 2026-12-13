@@ -1012,3 +1012,37 @@ test('M22 inspects hostile DNA descriptors without invoking accessors or unbound
   assert.equal(result.state.noNoseStatus, 'REVIEW_REQUIRED');
   controller.close();
 });
+
+
+test('M22 rejects authorization status that sanitizes to empty and keeps control-only reasons neutral', function () {
+  const controlOnly = '\u0000\u001f\u007f';
+  const malformedModel = Object.assign({}, DNA, {
+    authorize: function () {
+      return { allowed: true, status: controlOnly, reason: 'Fixture authorization response.' };
+    }
+  });
+  const malformedController = Preview.createController({ model: malformedModel });
+  const malformedResult = malformedController.setCandidate(candidate());
+  assert.equal(malformedResult.ok, true);
+  const malformedDiagnostic = malformedResult.state.readiness.diagnostics.find(function (item) {
+    return item.label === 'M20 read/use authority';
+  });
+  assert.equal(malformedDiagnostic.status, 'MALFORMED');
+  assert.equal(malformedDiagnostic.blocking, true);
+  malformedController.close();
+
+  const neutralModel = Object.assign({}, DNA, {
+    authorize: function () {
+      return { allowed: true, status: 'AUTHORIZED', reason: controlOnly };
+    }
+  });
+  const neutralController = Preview.createController({ model: neutralModel });
+  const neutralResult = neutralController.setCandidate(candidate());
+  const neutralDiagnostic = neutralResult.state.readiness.diagnostics.find(function (item) {
+    return item.label === 'M20 read/use authority';
+  });
+  assert.equal(neutralDiagnostic.status, 'AUTHORIZED');
+  assert.equal(neutralDiagnostic.blocking, false);
+  assert.equal(neutralDiagnostic.detail, 'M20 tidak memberikan alasan otorisasi yang aman; akses tetap dibatasi.');
+  neutralController.close();
+});
