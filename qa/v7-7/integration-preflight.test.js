@@ -388,7 +388,7 @@ test('M20 NO NOSE probe reads the real method result and detects policy drift', 
     fs.writeFileSync(path.join(root, 'js/character-model.js'), [
       'module.exports = {',
       '  parse() {}, validate() { return {}; }, serialize() {},',
-      '  authorize() { return { allowed: false, status: "authority-unavailable" }; },',
+      '  authorize() { return { allowed: false, status: "authority-unavailable", reason: "authority withheld" }; },',
       '  createProjectReference() {}, normalizeProjectContract() {},',
       '  validateProjectContract() {}, resolveProjectReference() {},',
       '  noNoseStatus() { return { status: "PASS", reason: "test-only drift" }; },',
@@ -579,7 +579,7 @@ test('M20 API accessor properties are rejected without invoking their getters', 
       '  compatibility: "unavailable", limitsStatus: "PROPOSED_NOT_RATIFIED"',
       '};',
       'module.exports = model;'
-    ].join('\\n'));
+    ].join('\n'));
     const result = preflight.inspectM20(root);
     assert.equal(result.status, 'API_INCOMPLETE');
     assert.ok(result.missing.includes('validate'));
@@ -611,7 +611,7 @@ test('M20 NO NOSE and authority response accessors are rejected without getter e
       '  normalizeProjectContract() {}, validateProjectContract() {}, resolveProjectReference() {},',
       '  noNoseStatus, compatibility: "unavailable", limitsStatus: "PROPOSED_NOT_RATIFIED"',
       '});'
-    ].join('\\n'));
+    ].join('\n'));
     const result = preflight.inspectM20(root);
     assert.equal(result.status, 'AVAILABLE');
     assert.equal(result.noNoseStatus, 'UNAVAILABLE');
@@ -643,7 +643,7 @@ test('M20 proxy exports and proxy response records fail closed without invoking 
       'module.exports = new Proxy(target, {',
       '  getOwnPropertyDescriptor(target, key) { globalThis.' + marker + ' = true; return Reflect.getOwnPropertyDescriptor(target, key); }',
       '});'
-    ].join('\\n'));
+    ].join('\n'));
     const result = preflight.inspectM20(root);
     assert.equal(result.status, 'UNSAFE_EXPORT');
     assert.equal(result.noNoseStatus, 'UNAVAILABLE');
