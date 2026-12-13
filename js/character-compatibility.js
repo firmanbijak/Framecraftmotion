@@ -724,15 +724,31 @@
     return result + (truncated ? '…' : '');
   }
 
+  function m23DiagnosticCatalogDispatchIsSafe() {
+    if (!nativeWeakSetAdd || !nativeObjectFreeze) return false;
+    try {
+      const globalObject = getOwnPropertyDescriptor(root, 'Object');
+      const objectFreeze = getOwnPropertyDescriptor(objectConstructor, 'freeze');
+      const weakSetAdd = getOwnPropertyDescriptor(weakSetPrototype, 'add');
+      return !!(globalObject && hasOwn(globalObject, 'value') &&
+        globalObject.value === objectConstructor &&
+        objectFreeze && hasOwn(objectFreeze, 'value') &&
+        objectFreeze.value === nativeObjectFreeze &&
+        weakSetAdd && hasOwn(weakSetAdd, 'value') &&
+        weakSetAdd.value === nativeWeakSetAdd);
+    } catch (_) {
+      return false;
+    }
+  }
+
   function selectionAvailability() {
     let snapshot = null;
     try {
       const catalog = ownEnumerableDataValue(library, 'catalog');
-      // M23 catalog(null) creates an issued snapshot with WeakSet.prototype.add.
-      // Do not call into that dependency when this realm's add intrinsic was
-      // replaced before M24 loaded; the catalog is diagnostic-only and remains
-      // blocked, so skipping it cannot remove an authorized selection path.
-      if (typeof catalog === 'function' && nativeWeakSetAdd) {
+      // M23 catalog(null) dynamically calls Object.freeze and WeakSet.add.
+      // Recheck both live descriptors before crossing into that diagnostic-only
+      // dependency; captured M24 references alone do not protect M23's lookups.
+      if (typeof catalog === 'function' && m23DiagnosticCatalogDispatchIsSafe()) {
         snapshot = applyCaptured(catalog, library, [null]);
       }
     } catch (_) {
@@ -1596,7 +1612,7 @@
 
   function getState() {
     return freeze({
-      version: 41,
+      version: 42,
       status: 'READ_ONLY_FAIL_CLOSED',
       compatibility: 'unknown',
       selection: selectionAvailability(),
@@ -1638,7 +1654,7 @@
   }
 
   const api = freezeObject({
-    version: 41,
+    version: 42,
     status: 'READ_ONLY_FAIL_CLOSED',
     assess,
     assessProject,

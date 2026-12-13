@@ -2,7 +2,7 @@
 
 ## Status
 
-**M24 v41 is a read-only, fail-closed assessment slice. Overall V7-5 remains HOLD / PARTIAL.** This PR is stacked on the latest V7-4 candidate branch commit `848ed895163972207e21ccb16acbd392fcc0f61a`. PR #79 remains OPEN / DRAFT / NOT MERGED; V7-5 was rebased onto that candidate without merging either PR.
+**M24 v42 is a read-only, fail-closed assessment slice. Overall V7-5 remains HOLD / PARTIAL.** This PR is stacked on the latest V7-4 candidate branch commit `848ed895163972207e21ccb16acbd392fcc0f61a`. PR #79 remains OPEN / DRAFT / NOT MERGED; V7-5 was rebased onto that candidate without merging either PR.
 
 ## Base synchronization
 
@@ -178,3 +178,10 @@ NO NOSE = `REVIEW_REQUIRED` · fail-closed · paid/provider OFF · no merge.
 - M24 no longer calls the M23 diagnostic catalog when the current realm's WeakSet.prototype.add failed native admission. M23's catalog(null) path creates an issued snapshot and invokes that mutable method; calling it would cross M24's boundary and execute a rejected replacement.
 - The catalog is diagnostic-only on this candidate and selection remains blocked, so skipping the call preserves the fail-closed result without removing an authorized path. With native WeakSet.add, the existing guarded-catalog diagnostics remain available.
 - QA v59 adds a direct regression and the prior pre-load WeakSet.add replacement case now stays at zero calls. Production M24 v41; 63 QA declarations.
+
+## Live M23 diagnostic dependency checks — M24 v42
+
+- Before invoking the diagnostic-only M23 catalog, M24 now rechecks the live global Object binding, Object.freeze descriptor, and WeakSet.prototype.add descriptor against the native references admitted at initialization.
+- This closes the post-load replacement gap: M23 resolves Object.freeze and WeakSet.add dynamically inside catalog(null), so a captured M24 intrinsic alone does not make that dependency safe to call.
+- If either live descriptor is replaced or accessor-backed, M24 skips the catalog call and retains the explicit blocked-selection reason. No selection authority is lost because M23 catalog/selection remains unavailable on this candidate.
+- QA v60 covers post-load WeakSet.add and Object.freeze replacement; the pre-load WeakSet.add counter regression remains. Production M24 v42; 64 test declarations.

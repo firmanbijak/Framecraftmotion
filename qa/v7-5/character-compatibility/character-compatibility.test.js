@@ -1,6 +1,6 @@
 'use strict';
 
-// QA v59 — M23 catalog dispatch is skipped when WeakSet.add is untrusted.
+// QA v60 — M23 catalog dispatch rechecks live WeakSet.add/Object.freeze.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -413,9 +413,9 @@ test('engine/runtime labels reject markup, control characters and executable URL
 test('M24 state keeps NO NOSE REVIEW_REQUIRED and all unavailable boundaries explicit', () => {
   const { api } = load();
   const state = api.getState();
-  assert.equal(api.version, 41);
+  assert.equal(api.version, 42);
 
-  assert.equal(state.version, 41);
+  assert.equal(state.version, 42);
   assert.equal(state.status, 'READ_ONLY_FAIL_CLOSED');
   assert.equal(state.compatibility, 'unknown');
   assert.equal(state.selection.status, 'blocked');
@@ -779,7 +779,7 @@ test('M24 reads global M20/M23 dependencies as own data values and publishes wit
   assert.equal(libraryGetterCalls, 0);
   assert.equal(publicationSetterCalls, 0);
   assert.equal(typeof published.value, 'object');
-  assert.equal(published.value.version, 41);
+  assert.equal(published.value.version, 42);
   assert.equal(published.value.getState().selection.status, 'blocked');
 });
 
@@ -2274,7 +2274,7 @@ test('M24 rejects a pre-load Reflect.apply replacement without self-authenticati
       'livingtoon-classic@2',
       'HTML5 Canvas 2D'
     );
-    assert.equal(api.version, 41);
+    assert.equal(api.version, 42);
     assert.equal(result.status, 'unknown');
     assert.equal(result.identity, null);
     assert.equal(result.evidence.referenceResolution, 'not-attempted');
@@ -2377,4 +2377,35 @@ test('M24 skips diagnostic M23 catalog calls when WeakSet.prototype.add is untru
   assert.equal(availability.available, false);
   assert.match(availability.reason, /M23 has no trusted catalog\/selection source/i);
   assert.equal(context.replacementCalls, 0);
+});
+
+test('M24 skips M23 diagnostics when live WeakSet.add or Object.freeze is replaced', () => {
+  const cases = [
+    { target: 'WeakSet.prototype', key: 'add' },
+    { target: 'Object', key: 'freeze' }
+  ];
+
+  for (const entry of cases) {
+    const { api, context } = load();
+    const target = vm.runInContext(entry.target, context);
+    const original = Object.getOwnPropertyDescriptor(target, entry.key);
+    context.replacementCalls = 0;
+    Object.defineProperty(target, entry.key, {
+      ...original,
+      value: function replacement() {
+        context.replacementCalls++;
+        throw new Error('post-load M23 dependency replacement must not run');
+      }
+    });
+
+    try {
+      const availability = api.selectionAvailability();
+      assert.equal(availability.status, 'blocked', entry.key);
+      assert.equal(availability.available, false, entry.key);
+      assert.match(availability.reason, /M23 has no trusted catalog\/selection source/i);
+      assert.equal(context.replacementCalls, 0, entry.key);
+    } finally {
+      Object.defineProperty(target, entry.key, original);
+    }
+  }
 });
