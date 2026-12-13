@@ -858,18 +858,61 @@ server
     }
     return total;
   }
+  function ownDataValue(record, key, label) {
+    if (!record || (typeof record !== 'object' && typeof record !== 'function')) {
+      throw new Error(label + ' tidak tersedia.');
+    }
+    let descriptor;
+    try {
+      descriptor = Object.getOwnPropertyDescriptor(record, key);
+    } catch (_) {
+      throw new Error(label + ' tidak dapat diperiksa secara aman.');
+    }
+    if (!descriptor || !Object.prototype.hasOwnProperty.call(descriptor, 'value')) {
+      throw new Error(label + ' harus berupa properti data sendiri.');
+    }
+    return descriptor.value;
+  }
+  function modelFunction(model, key, label) {
+    let value;
+    try {
+      value = ownDataValue(model, key, label);
+    } catch (_) {
+      throw new Error(label + ' tidak tersedia atau tidak dapat diperiksa secara aman.');
+    }
+    if (typeof value !== 'function') throw new Error(label + ' tidak tersedia.');
+    return value;
+  }
   // Existing M20 parser budgets are technical guards, not ratified product quotas.
   function resourceLimits(model) {
     const authority = model || root.FramecraftCharacterDNA;
-    const limits = authority && authority.limits;
-    const required = ['rawBytes', 'stringBytes', 'aggregateStringBytes'];
-    if (!limits ||
-        typeof limits.status !== 'string' || !limits.status.trim() ||
-        typeof authority.limitsStatus !== 'string' || authority.limitsStatus !== limits.status ||
-        !required.every(key => Number.isSafeInteger(limits[key]) && limits[key] > 0)) {
+    let limits;
+    let status;
+    let limitsStatus;
+    let rawBytes;
+    let stringBytes;
+    let aggregateStringBytes;
+    try {
+      limits = ownDataValue(authority, 'limits', 'Batas resource M20');
+      limitsStatus = ownDataValue(authority, 'limitsStatus', 'Status resource M20');
+      if (!limits || typeof limits !== 'object' || Array.isArray(limits)) throw new Error('invalid limits record');
+      const prototype = Object.getPrototypeOf(limits);
+      if (prototype !== Object.prototype && prototype !== null) throw new Error('invalid limits prototype');
+      status = ownDataValue(limits, 'status', 'Status batas resource M20');
+      rawBytes = ownDataValue(limits, 'rawBytes', 'Batas raw-byte M20');
+      stringBytes = ownDataValue(limits, 'stringBytes', 'Batas string M20');
+      aggregateStringBytes = ownDataValue(limits, 'aggregateStringBytes', 'Batas agregat M20');
+    } catch (_) {
+      throw new Error('Batas resource M20 tidak tersedia atau tidak dapat diperiksa secara aman; prompt dan respons ditolak.');
+    }
+    if (typeof status !== 'string' || !status.trim() ||
+        typeof limitsStatus !== 'string' || limitsStatus !== status ||
+        !Number.isSafeInteger(rawBytes) || rawBytes <= 0 ||
+        !Number.isSafeInteger(stringBytes) || stringBytes <= 0 ||
+        !Number.isSafeInteger(aggregateStringBytes) || aggregateStringBytes <= 0) {
       throw new Error('Batas resource M20 tidak tersedia; prompt dan respons ditolak.');
     }
-    return limits;
+    return Object.freeze({ status, rawBytes, stringBytes, aggregateStringBytes });
   }
   function isCanonicalReviewRequired(value) {
     try {
@@ -979,9 +1022,7 @@ server
 
   function createSession(model) {
     model = model || root.FramecraftCharacterDNA;
-    if (!model || typeof model.parse !== 'function') {
-      throw new Error('M20 Character DNA parser tidak tersedia.');
-    }
+    const parse = modelFunction(model, 'parse', 'M20 Character DNA parser');
     const state = {
       name: '',
       description: '',
@@ -1143,12 +1184,10 @@ server
         if (utf8ByteLength(state.raw, 'Respons AI', checked.limits.rawBytes) > checked.limits.rawBytes) {
           throw new Error('Respons AI melebihi batas raw-byte teknis M20.');
         }
-        const candidate = model.parse(state.raw);
+        const candidate = Reflect.apply(parse, model, [state.raw]);
         if (token !== state.revision) throw new Error('Respons sudah stale; validasi ulang respons terbaru.');
-        if (typeof model.noNoseStatus !== 'function') {
-          throw new Error('Pemeriksaan NO NOSE M20 tidak tersedia; candidate ditolak.');
-        }
-        const visual = model.noNoseStatus(candidate);
+        const noNoseStatus = modelFunction(model, 'noNoseStatus', 'Pemeriksaan NO NOSE M20');
+        const visual = Reflect.apply(noNoseStatus, model, [candidate]);
         if (!isCanonicalReviewRequired(visual)) {
           throw new Error('Status visual M20 tidak valid atau tidak lengkap; review visual tetap wajib.');
         }

@@ -1416,3 +1416,68 @@ test('V72-48 source, workflow and docs stay within M21 draft-only scope', () => 
   assert.match(docs, /draft-only/i);
   assert.match(docs, /V7-4/);
 });
+
+test('V72-49 M20 parser, NO NOSE and resource contracts reject accessors without invoking getters', () => {
+  let limitsGetterCalls = 0;
+  const limitsAccessorModel = Object.assign({}, DNA);
+  Object.defineProperty(limitsAccessorModel, 'limits', {
+    configurable: true,
+    enumerable: true,
+    get() {
+      limitsGetterCalls++;
+      throw new Error('M20 limits getter must not run');
+    }
+  });
+  assert.throws(
+    () => Studio.buildPrompt({ description: 'A safe character.' }, limitsAccessorModel),
+    /Batas resource M20/
+  );
+  assert.equal(limitsGetterCalls, 0);
+
+  let rawBytesGetterCalls = 0;
+  const accessorLimits = Object.assign({}, DNA.limits);
+  Object.defineProperty(accessorLimits, 'rawBytes', {
+    configurable: true,
+    enumerable: true,
+    get() {
+      rawBytesGetterCalls++;
+      throw new Error('M20 rawBytes getter must not run');
+    }
+  });
+  const nestedAccessorModel = Object.assign({}, DNA, { limits: accessorLimits });
+  assert.throws(
+    () => Studio.buildPrompt({ description: 'A safe character.' }, nestedAccessorModel),
+    /Batas resource M20/
+  );
+  assert.equal(rawBytesGetterCalls, 0);
+
+  let parseGetterCalls = 0;
+  const parseAccessorModel = Object.assign({}, DNA);
+  Object.defineProperty(parseAccessorModel, 'parse', {
+    configurable: true,
+    enumerable: true,
+    get() {
+      parseGetterCalls++;
+      throw new Error('M20 parse getter must not run');
+    }
+  });
+  assert.throws(() => Studio.createSession(parseAccessorModel), /M20 Character DNA parser/);
+  assert.equal(parseGetterCalls, 0);
+
+  let visualGetterCalls = 0;
+  const visualAccessorModel = Object.assign({}, DNA);
+  Object.defineProperty(visualAccessorModel, 'noNoseStatus', {
+    configurable: true,
+    enumerable: true,
+    get() {
+      visualGetterCalls++;
+      throw new Error('M20 NO NOSE getter must not run');
+    }
+  });
+  const s = session(visualAccessorModel);
+  s.setRawResponse(raw(asset('char_no_nose_accessor')));
+  assert.throws(() => s.validate(), /Pemeriksaan NO NOSE M20/);
+  assert.equal(visualGetterCalls, 0);
+  assert.equal(s.getState().status, 'INVALID');
+  assert.equal(s.getState().candidateCurrent, false);
+});
