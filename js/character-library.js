@@ -1,4 +1,4 @@
-// M23 v28: keep tab state outside host DOM collections and dispatch selection safely.
+// M23 v29: snapshot native Reflect.apply before any DOM host dispatch.
 (function (root, factory) {
   let model = null;
   try {
@@ -24,6 +24,32 @@
   }
 })(globalThis, function (model, root) {
   'use strict';
+
+  // Capture Reflect.apply only through own data descriptors. A later host replacement
+  // cannot change the dispatcher; an accessor-backed or missing intrinsic disables DOM work.
+  function captureNativeApply() {
+    try {
+      const reflectDescriptor = Object.getOwnPropertyDescriptor(root, 'Reflect');
+      if (!reflectDescriptor || !Object.hasOwn(reflectDescriptor, 'value')) return null;
+      const reflectObject = reflectDescriptor.value;
+      if (!reflectObject || (typeof reflectObject !== 'object' && typeof reflectObject !== 'function')) return null;
+      const applyDescriptor = Object.getOwnPropertyDescriptor(reflectObject, 'apply');
+      if (!applyDescriptor || !Object.hasOwn(applyDescriptor, 'value') ||
+          typeof applyDescriptor.value !== 'function') return null;
+      return applyDescriptor.value;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  const nativeReflectApply = captureNativeApply();
+
+  function applyMethod(method, receiver, args) {
+    if (typeof nativeReflectApply !== 'function') {
+      throw libraryError('native method dispatch is unavailable; DOM actions are disabled.', 'CHARACTER_LIBRARY_DOM');
+    }
+    return nativeReflectApply(method, receiver, args);
+  }
 
   const MAX_RECORDS = 128;
   const MAX_CATALOG_BYTES = 1048576;
@@ -451,7 +477,7 @@
     if (!createElement) {
       throw libraryError('host document cannot create elements through a data method.', 'CHARACTER_LIBRARY_DOM');
     }
-    const node = Reflect.apply(createElement, doc, [tag]);
+    const node = applyMethod(createElement, doc, [tag]);
     if (className) node.className = className;
     if (value !== undefined) node.textContent = value;
     return node;
@@ -486,7 +512,7 @@
     const method = safeDataMethod(target, name);
     if (!method) return false;
     try {
-      Reflect.apply(method, target, args);
+      applyMethod(method, target, args);
       return true;
     } catch (_) {
       return false;
@@ -539,7 +565,7 @@
       // Resolve host lookup methods through descriptors; never invoke an accessor.
       querySelector = safeDataMethod(doc, 'querySelector');
       if (!querySelector) return false;
-      navSummary = Reflect.apply(querySelector, doc, ['.nav-summary']);
+      navSummary = applyMethod(querySelector, doc, ['.nav-summary']);
     } catch (_) {
       return false;
     }
@@ -550,8 +576,8 @@
       // whether a prior module instance already mounted this Library.
       const getElementById = safeDataMethod(doc, 'getElementById');
       if (!getElementById) return false;
-      if (Reflect.apply(getElementById, doc, ['fcCharacterLibraryOpen']) ||
-          Reflect.apply(getElementById, doc, ['fcCharacterLibraryDialog'])) return false;
+      if (applyMethod(getElementById, doc, ['fcCharacterLibraryOpen']) ||
+          applyMethod(getElementById, doc, ['fcCharacterLibraryDialog'])) return false;
     } catch (_) {
       // Existing mount state cannot be inspected safely; do not create duplicate controls.
       return false;
@@ -569,9 +595,9 @@
       // Document.head/body are native accessors in browsers. Accept data properties
       // when supplied, otherwise resolve the native containers through vetted querySelector.
       headNode = safeDataValue(doc, 'head');
-      if (!headNode) headNode = Reflect.apply(querySelector, doc, ['head']);
+      if (!headNode) headNode = applyMethod(querySelector, doc, ['head']);
       bodyNode = safeDataValue(doc, 'body');
-      if (!bodyNode) bodyNode = Reflect.apply(querySelector, doc, ['body']);
+      if (!bodyNode) bodyNode = applyMethod(querySelector, doc, ['body']);
       appendHead = safeDataMethod(headNode, 'append');
       appendBody = safeDataMethod(bodyNode, 'append');
       appendNavSummary = safeDataMethod(navSummary, 'append');
@@ -627,7 +653,7 @@
       const closeMethod = safeDataMethod(dialog, 'close');
       if (closeMethod) {
         try {
-          Reflect.apply(closeMethod, dialog, []);
+          applyMethod(closeMethod, dialog, []);
           return;
         } catch (_) {
           // Native close failure falls back to the non-modal close path.
@@ -637,14 +663,14 @@
       const removeAttribute = safeDataMethod(dialog, 'removeAttribute');
       if (removeAttribute) {
         try {
-          Reflect.apply(removeAttribute, dialog, ['open']);
+          applyMethod(removeAttribute, dialog, ['open']);
         } catch (_) {
           // An unsafe fallback DOM method leaves the dialog closed only when possible.
         }
       }
       try {
         const focusOpener = safeDataMethod(opener, 'focus');
-        if (focusOpener) Reflect.apply(focusOpener, opener, []);
+        if (focusOpener) applyMethod(focusOpener, opener, []);
       } catch (_) {
         // Focus restoration is best-effort for an untrusted host DOM.
       }
@@ -682,7 +708,7 @@
     if (!addListener(dialog, 'close', () => {
       try {
         const focusOpener = safeDataMethod(opener, 'focus');
-        if (focusOpener) Reflect.apply(focusOpener, opener, []);
+        if (focusOpener) applyMethod(focusOpener, opener, []);
       } catch (_) {
         // Native close must not be disrupted by a hostile focus method.
       }
@@ -821,7 +847,7 @@
       const showModal = safeDataMethod(dialog, 'showModal');
       if (showModal) {
         try {
-          Reflect.apply(showModal, dialog, []);
+          applyMethod(showModal, dialog, []);
           fallbackDialogMode = false;
           return;
         } catch (_) {
@@ -831,13 +857,13 @@
       fallbackDialogMode = true;
       try {
         const setAttribute = safeDataMethod(dialog, 'setAttribute');
-        if (setAttribute) Reflect.apply(setAttribute, dialog, ['open', '']);
+        if (setAttribute) applyMethod(setAttribute, dialog, ['open', '']);
       } catch (_) {
         // A host DOM that cannot expose a safe open-state method remains inert.
       }
       try {
         const focusClose = safeDataMethod(close, 'focus');
-        if (focusClose) Reflect.apply(focusClose, close, []);
+        if (focusClose) applyMethod(focusClose, close, []);
       } catch (_) {
         // Focus is best-effort in the non-modal fallback.
       }
@@ -846,9 +872,9 @@
     // Commit only after every node and listener has been prepared off-document.
     // A late factory/listener failure therefore cannot leave an orphaned style or opener.
     try {
-      Reflect.apply(appendHead, headNode, [style]);
-      Reflect.apply(appendNavSummary, navSummary, [opener]);
-      Reflect.apply(appendBody, bodyNode, [dialog]);
+      applyMethod(appendHead, headNode, [style]);
+      applyMethod(appendNavSummary, navSummary, [opener]);
+      applyMethod(appendBody, bodyNode, [dialog]);
     } catch (_) {
       return false;
     }
@@ -858,7 +884,7 @@
 
   function mount(documentOverride) {
     try {
-      return Reflect.apply(mountInternal, undefined, arguments);
+      return applyMethod(mountInternal, undefined, arguments);
     } catch (_) {
       // Any late host DOM factory/listener failure remains a contained, failed mount.
       return false;
@@ -885,7 +911,7 @@
       const addEventListener = safeDataMethod(doc, 'addEventListener');
       if (addEventListener) {
         try {
-          Reflect.apply(addEventListener, doc, ['DOMContentLoaded', () => mount(doc), { once: true }]);
+          applyMethod(addEventListener, doc, ['DOMContentLoaded', () => mount(doc), { once: true }]);
         } catch (_) {
           // An unavailable readiness listener does not prevent an immediate safe attempt.
         }
