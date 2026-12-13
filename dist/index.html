@@ -829,13 +829,18 @@ server
   }
 })(globalThis, function(root) {
   'use strict';
-  // M21 v47: prefer native Reflect.apply and avoid mutable call/bind bootstrap when available.
+  // M21 v48: guard the initial descriptor primitive capture and keep bootstrap failure closed.
   let intrinsicErrorConstructor = null;
   function createM21Error(message) {
     if (typeof intrinsicErrorConstructor !== 'function') throw 'Native Error constructor is unavailable.';
     return new intrinsicErrorConstructor(message);
   }
-  let intrinsicGetOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
+  let intrinsicGetOwnPropertyDescriptor = null;
+  try {
+    intrinsicGetOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
+  } catch (_) {
+    intrinsicGetOwnPropertyDescriptor = null;
+  }
   function ownDescriptor(target, key) {
     if (typeof intrinsicGetOwnPropertyDescriptor !== 'function') {
       throw createM21Error('Native Object.getOwnPropertyDescriptor is unavailable.');
