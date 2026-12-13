@@ -1,5 +1,5 @@
 'use strict';
-// M25 QA v65: pin TextEncoder.encode and typed-array brand getters.
+// M25 QA v66: pin node:util TextEncoder as a trusted data property.
 // M25 QA v64: install Node Web Crypto constructors and assert inspection rejections.
 // M25 QA v62: wrapper-scope M20 data-contract regression.
 // M25 QA v59: post-init reflection and collection intrinsic poisoning regressions.
@@ -8,6 +8,7 @@ const assert = require('node:assert/strict');
 const { createHash, webcrypto } = require('node:crypto');
 const fs = require('node:fs');
 const vm = require('node:vm');
+const { TextEncoder: NodeTextEncoder } = require('node:util');
 // Node 20 may expose global crypto as an own accessor and may not expose the
 // Web Crypto constructors globally. M25 rejects arbitrary own accessors, so pin the
 // trusted node:crypto provider and its matching platform constructors as data slots.
@@ -15,7 +16,7 @@ const nativeCryptoPrototype = Object.getPrototypeOf(webcrypto);
 const nativeSubtlePrototype = Object.getPrototypeOf(webcrypto.subtle);
 const nativeCryptoConstructor = Object.getOwnPropertyDescriptor(nativeCryptoPrototype, 'constructor')?.value;
 const nativeSubtleConstructor = Object.getOwnPropertyDescriptor(nativeSubtlePrototype, 'constructor')?.value;
-if (typeof nativeCryptoConstructor !== 'function' || typeof nativeSubtleConstructor !== 'function') {
+if (typeof NodeTextEncoder !== 'function' || typeof nativeCryptoConstructor !== 'function' || typeof nativeSubtleConstructor !== 'function') {
   throw new Error('Node Web Crypto platform constructors are unavailable.');
 }
 function setTrustedDataGlobal(name, value, enumerable) {
@@ -34,10 +35,12 @@ function setTrustedDataGlobal(name, value, enumerable) {
 setTrustedDataGlobal('crypto', webcrypto, true);
 setTrustedDataGlobal('Crypto', nativeCryptoConstructor, false);
 setTrustedDataGlobal('SubtleCrypto', nativeSubtleConstructor, false);
+setTrustedDataGlobal('TextEncoder', NodeTextEncoder, false);
 for (const [name, value] of [
   ['crypto', webcrypto],
   ['Crypto', nativeCryptoConstructor],
-  ['SubtleCrypto', nativeSubtleConstructor]
+  ['SubtleCrypto', nativeSubtleConstructor],
+  ['TextEncoder', NodeTextEncoder]
 ]) {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, name);
   if (!descriptor || !Object.hasOwn(descriptor, 'value') || descriptor.value !== value) {
