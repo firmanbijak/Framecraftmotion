@@ -5,7 +5,7 @@
 })(globalThis, function (root) {
   'use strict';
 
-  const VERSION = '1.17.0';
+  const VERSION = '1.18.0';
   const MAX_POSES = 4;
   const MAX_EXPRESSIONS = 6;
   const MAX_TILES = 24;
@@ -226,11 +226,19 @@
         }
         const prototype = Object.getPrototypeOf(value);
         if (prototype !== Object.prototype && prototype !== null) return '—';
-        const keys = Reflect.ownKeys(value).filter(function (key) {
-          return typeof key === 'string';
-        }).sort();
+        const keys = [];
+        let hasMoreKeys = false;
+        for (const key of Reflect.ownKeys(value)) {
+          if (typeof key !== 'string') continue;
+          if (keys.length >= MAX_DESCRIPTOR_ITEMS) {
+            hasMoreKeys = true;
+            break;
+          }
+          keys.push(key);
+        }
+        keys.sort();
         const parts = [];
-        for (const key of keys.slice(0, MAX_DESCRIPTOR_ITEMS)) {
+        for (const key of keys) {
           const descriptor = Object.getOwnPropertyDescriptor(value, key);
           if (!descriptor || !descriptor.enumerable || !Object.hasOwn(descriptor, 'value')) continue;
           const part = descriptorText(descriptor.value, level + 1, visited, limits);
@@ -239,7 +247,7 @@
             parts.push(safeKey + ': ' + part);
           }
         }
-        if (keys.length > MAX_DESCRIPTOR_ITEMS) parts.push('…');
+        if (hasMoreKeys) parts.push('…');
         return parts.join('; ').slice(0, 220) || '—';
       } finally {
         visited.delete(value);

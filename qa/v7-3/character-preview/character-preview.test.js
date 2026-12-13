@@ -1319,3 +1319,64 @@ test('M22 bounds descriptor and thrown-error sanitization before replacement', f
     String.prototype.replace = originalReplace;
   }
 });
+
+
+test('M22 limits object descriptor sorting and reads to the first 12 own string keys', function () {
+  const parsed = asset();
+  const proportions = {};
+  for (let index = 0; index < 12; index++) {
+    proportions['key' + String(index).padStart(3, '0')] = 'value';
+  }
+  let lateGetterReads = 0;
+  Object.defineProperty(proportions, 'key012', {
+    enumerable: true,
+    get: function () {
+      lateGetterReads++;
+      return 'must not be inspected';
+    }
+  });
+  for (let index = 13; index < 128; index++) {
+    proportions['key' + String(index).padStart(3, '0')] = 'value';
+  }
+  parsed.dna.proportions = proportions;
+
+  const originalSort = Array.prototype.sort;
+  const originalDescriptor = Object.getOwnPropertyDescriptor;
+  let largestSortLength = 0;
+  let lateDescriptorReads = 0;
+  Array.prototype.sort = function () {
+    largestSortLength = Math.max(largestSortLength, this.length);
+    return originalSort.apply(this, arguments);
+  };
+  Object.getOwnPropertyDescriptor = function (value, key) {
+    if (value === proportions && key === 'key012') lateDescriptorReads++;
+    return originalDescriptor.call(Object, value, key);
+  };
+
+  try {
+    const model = Object.assign({}, DNA, {
+      parse: function () { return parsed; },
+      serialize: function () { return JSON.stringify(parsed); },
+      noNoseStatus: function () {
+        return { status: 'REVIEW_REQUIRED', reason: 'Fixture visual review remains required.' };
+      }
+    });
+    const controller = Preview.createController({ model: model });
+    const result = controller.setCandidate(candidate());
+    assert.equal(result.ok, true);
+    const proportionsSummary = result.state.inspectionCoverage.find(function (item) {
+      return item.key === 'proportions';
+    }).summary;
+    assert.match(proportionsSummary, /key000: value/);
+    assert.match(proportionsSummary, /key011: value/);
+    assert.doesNotMatch(proportionsSummary, /key012/);
+    assert.match(proportionsSummary, /…$/);
+    assert.equal(largestSortLength, 12);
+    assert.equal(lateDescriptorReads, 0);
+    assert.equal(lateGetterReads, 0);
+    controller.close();
+  } finally {
+    Array.prototype.sort = originalSort;
+    Object.getOwnPropertyDescriptor = originalDescriptor;
+  }
+});

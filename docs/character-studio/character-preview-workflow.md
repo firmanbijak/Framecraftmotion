@@ -177,3 +177,10 @@ This is bounded-input hardening only. It does not grant M20 authority, add a can
 M22 now rechecks M20 `use` authorization immediately before constructing a pose × expression metadata plan. A denied, unavailable, or malformed response clears any previous tiles, returns `USE_AUTHORITY_DENIED`, and emits no metadata tile. The validated authorization result is reused for that operation's readiness snapshot so one planning attempt does not observe inconsistent repeated authorization reads.
 
 An explicit allow still does not authorize rendering: every prepared tile remains `BLOCKED`, has a null URL, and reports `renderInvoked: false` while M20 compatibility, the immutable M21 handoff, the DNA→M11 adapter, the M12 character-rig lifecycle, and NO NOSE visual review remain unresolved. NO NOSE stays `REVIEW_REQUIRED`; paid/provider/backend/payment remain OFF.
+
+
+## M22 bounded object descriptor key selection (v1.18.0)
+
+For nested plain-object DNA descriptors, M22 now selects at most the first 12 own string keys before sorting and reading property descriptors. The remaining keys are represented by an ellipsis; accessors beyond the selected window are not inspected or invoked. This avoids sorting the entire attacker-controlled key list before applying the existing per-collection display cap.
+
+This is read-only diagnostic hardening. It does not change M20 authority, candidate/session trust, pose/expression planning, renderer availability, or NO NOSE `REVIEW_REQUIRED`. Actual-rig acceptance remains HOLD; paid/provider/backend/payment remain OFF.
