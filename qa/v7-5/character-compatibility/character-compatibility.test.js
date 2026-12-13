@@ -1207,6 +1207,109 @@ test('M24 requires versioned style IDs to exist in the M17 data catalog', () => 
   assert.equal(getterCalls, 0);
 });
 
+test('M24 does not invoke an accessor-backed global M17 STYLE_PROFILES binding', () => {
+  const { api, context } = load();
+  let getterCalls = 0;
+  delete context.STYLE_PROFILES;
+  Object.defineProperty(context, 'STYLE_PROFILES', {
+    configurable: true,
+    enumerable: true,
+    get() {
+      getterCalls++;
+      return { 'livingtoon-classic@2': {} };
+    }
+  });
+
+  const result = api.assess(
+    JSON.stringify(reference()),
+    'livingtoon-classic@2',
+    'HTML5 Canvas 2D'
+  );
+  assert.equal(result.style, null);
+  assert.equal(getterCalls, 0);
+});
+
+
+test('M24 resolves the M17 STYLE_PROFILES lexical binding without a global object property', () => {
+  const { api, context } = load();
+  delete context.STYLE_PROFILES;
+  vm.runInContext("const STYLE_PROFILES = { 'livingtoon-classic@2': {} };", context);
+
+  const result = api.assess(
+    JSON.stringify(reference()),
+    'livingtoon-classic@2',
+    'HTML5 Canvas 2D'
+  );
+  assert.equal(result.style, 'livingtoon-classic@2');
+});
+
+
+test('M24 canonical reference checks use captured Object.keys after global replacement', () => {
+  const modelWithExtraField = {
+    ...model,
+    normalizeCharacterReference(raw) {
+      return { ...model.normalizeCharacterReference(raw), unexpected: true };
+    }
+  };
+  const { api, context } = load(modelWithExtraField);
+  const objectConstructor = vm.runInContext('Object', context);
+  const originalKeys = objectConstructor.keys;
+  objectConstructor.keys = function (value) {
+    return originalKeys(value).filter(key => key !== 'unexpected');
+  };
+
+  try {
+    const result = api.assess(
+      JSON.stringify(reference()),
+      'livingtoon-classic@2',
+      'HTML5 Canvas 2D'
+    );
+    assert.equal(result.identity, null);
+    assert.equal(result.evidence.referenceResolution, 'not-attempted');
+  } finally {
+    objectConstructor.keys = originalKeys;
+  }
+});
+
+
+test('M24 project snapshots use captured Reflect.ownKeys after global replacement', () => {
+  const modelWithHiddenArrayField = {
+    ...model,
+    normalizeProjectContract(raw) {
+      const contract = model.normalizeProjectContract(raw);
+      if (contract) {
+        Object.defineProperty(contract.characterRefs, 'hidden', {
+          configurable: true,
+          enumerable: false,
+          value: 'untrusted'
+        });
+      }
+      return contract;
+    }
+  };
+  const { api, context } = load(modelWithHiddenArrayField);
+  const reflectObject = vm.runInContext('Reflect', context);
+  const originalOwnKeys = reflectObject.ownKeys;
+  reflectObject.ownKeys = function (value) {
+    const keys = originalOwnKeys(value);
+    return Array.isArray(value)
+      ? keys.filter(key => key === 'length' || /^(?:0|[1-9]\d*)$/.test(key))
+      : keys;
+  };
+
+  try {
+    const result = api.assessProject(JSON.stringify({
+      characterRefs: [reference()],
+      characterStylePairs: []
+    }), 'livingtoon-classic@2', 'HTML5 Canvas 2D');
+    assert.equal(result.characterCount, 0);
+    assert.match(result.reason, /uninspectable or malformed contract/i);
+  } finally {
+    reflectObject.ownKeys = originalOwnKeys;
+  }
+});
+
+
 test('M24 exposes only the current M20 compatibility status token', () => {
   const modelWithUnsupportedStatus = { ...model, compatibility: 'compatible' };
   const result = load(modelWithUnsupportedStatus).api.assess(

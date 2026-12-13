@@ -60,9 +60,41 @@
     ? reflectApplyDescriptor.value
     : null;
 
+  // Pin native key enumeration so later host mutation cannot hide non-canonical fields.
+  const objectGlobalDescriptor = Object.getOwnPropertyDescriptor(root, 'Object');
+  const objectConstructor = objectGlobalDescriptor &&
+    Object.hasOwn(objectGlobalDescriptor, 'value') &&
+    typeof objectGlobalDescriptor.value === 'function'
+    ? objectGlobalDescriptor.value
+    : null;
+  const objectKeysDescriptor = objectConstructor &&
+    Object.getOwnPropertyDescriptor(objectConstructor, 'keys');
+  const capturedObjectKeys = objectKeysDescriptor &&
+    Object.hasOwn(objectKeysDescriptor, 'value') &&
+    typeof objectKeysDescriptor.value === 'function'
+    ? objectKeysDescriptor.value
+    : null;
+  const reflectOwnKeysDescriptor = reflectObject &&
+    Object.getOwnPropertyDescriptor(reflectObject, 'ownKeys');
+  const capturedReflectOwnKeys = reflectOwnKeysDescriptor &&
+    Object.hasOwn(reflectOwnKeysDescriptor, 'value') &&
+    typeof reflectOwnKeysDescriptor.value === 'function'
+    ? reflectOwnKeysDescriptor.value
+    : null;
+
   function applyCaptured(target, receiver, args) {
     if (!capturedReflectApply) throw new Error('Native Reflect.apply is unavailable.');
     return capturedReflectApply(target, receiver, args);
+  }
+
+  function objectKeys(value) {
+    if (!capturedObjectKeys) throw new Error('Native Object.keys is unavailable.');
+    return capturedObjectKeys(value);
+  }
+
+  function reflectOwnKeys(value) {
+    if (!capturedReflectOwnKeys) throw new Error('Native Reflect.ownKeys is unavailable.');
+    return capturedReflectOwnKeys(value);
   }
 
   let mounted = false;
@@ -72,7 +104,7 @@
   function freeze(value, seen = new WeakSet()) {
     if (!value || typeof value !== 'object' || seen.has(value)) return value;
     seen.add(value);
-    for (const key of Object.keys(value)) freeze(value[key], seen);
+    for (const key of objectKeys(value)) freeze(value[key], seen);
     return Object.freeze(value);
   }
 
@@ -146,7 +178,7 @@
 
   function canonicalReferenceSnapshot(value, label) {
     const snapshot = snapshotCanonicalRecord(value, label);
-    if (Object.keys(snapshot).length !== 9 ||
+    if (objectKeys(snapshot).length !== 9 ||
         snapshot.format !== 'framecraft.character-ref' ||
         snapshot.schemaVersion !== 1 ||
         typeof snapshot.id !== 'string' || !snapshot.id ||
@@ -172,11 +204,35 @@
     return snapshot;
   }
 
+  function readM17StyleProfiles() {
+    try {
+      const own = Object.getOwnPropertyDescriptor(root, 'STYLE_PROFILES');
+      if (own) return Object.hasOwn(own, 'value') ? own.value : undefined;
+      let prototype = Object.getPrototypeOf(root);
+      let depth = 0;
+      while (prototype && depth++ < 32) {
+        if (Object.getOwnPropertyDescriptor(prototype, 'STYLE_PROFILES')) return undefined;
+        prototype = Object.getPrototypeOf(prototype);
+      }
+      if (prototype) return undefined;
+    } catch (_) {
+      return undefined;
+    }
+
+    // M17 declares STYLE_PROFILES as a classic-script lexical binding in production.
+    // Resolve that binding only after proving no global object accessor can intercept it.
+    try {
+      return typeof STYLE_PROFILES === 'undefined' ? undefined : STYLE_PROFILES;
+    } catch (_) {
+      return undefined;
+    }
+  }
+
   function hasM17StyleProfile(styleId) {
     try {
-      if (typeof STYLE_PROFILES === 'undefined' || !STYLE_PROFILES ||
-          typeof STYLE_PROFILES !== 'object') return false;
-      const profile = ownEnumerableDataValue(STYLE_PROFILES, styleId);
+      const profiles = readM17StyleProfiles();
+      if (!profiles || typeof profiles !== 'object' || Array.isArray(profiles)) return false;
+      const profile = ownEnumerableDataValue(profiles, styleId);
       return !!profile && typeof profile === 'object' && !Array.isArray(profile);
     } catch (_) {
       return false;
@@ -185,7 +241,7 @@
 
   function canonicalStyleSnapshot(value, label) {
     const snapshot = snapshotCanonicalRecord(value, label);
-    if (Object.keys(snapshot).length !== 3 ||
+    if (objectKeys(snapshot).length !== 3 ||
         snapshot.format !== 'framecraft.style-ref' ||
         snapshot.schemaVersion !== 1 ||
         typeof snapshot.id !== 'string' || !snapshot.id) {
@@ -337,7 +393,7 @@
     const pinnedVersions = new Map();
     for (const reference of contract.characterRefs) {
       if (!reference || typeof reference !== 'object' || Array.isArray(reference) ||
-          Object.keys(reference).length !== 9 ||
+          objectKeys(reference).length !== 9 ||
           reference.format !== 'framecraft.character-ref' || reference.schemaVersion !== 1 ||
           typeof reference.id !== 'string' || !reference.id ||
           !Number.isSafeInteger(reference.assetVersion) || reference.assetVersion < 1 ||
@@ -355,13 +411,13 @@
     const pairKeys = new Set();
     for (const pair of contract.characterStylePairs) {
       if (!pair || typeof pair !== 'object' || Array.isArray(pair) ||
-          Object.keys(pair).length !== 5 ||
+          objectKeys(pair).length !== 5 ||
           pair.format !== 'framecraft.character-style-pair' || pair.schemaVersion !== 1 ||
           typeof pair.characterId !== 'string' || !pair.characterId ||
           !Number.isSafeInteger(pair.assetVersion) || pair.assetVersion < 1 ||
           pinnedVersions.get(pair.characterId) !== pair.assetVersion ||
           !pair.styleRef || typeof pair.styleRef !== 'object' || Array.isArray(pair.styleRef) ||
-          Object.keys(pair.styleRef).length !== 3 ||
+          objectKeys(pair.styleRef).length !== 3 ||
           pair.styleRef.format !== 'framecraft.style-ref' || pair.styleRef.schemaVersion !== 1 ||
           typeof pair.styleRef.id !== 'string' || !pair.styleRef.id) {
         return false;
@@ -417,7 +473,7 @@
 
     try {
       contract = snapshotCanonicalRecord(contract, 'project character contract');
-      const contractKeys = Object.keys(contract);
+      const contractKeys = objectKeys(contract);
       if (contractKeys.length !== 2 ||
           !Object.hasOwn(contract, 'characterRefs') ||
           !Object.hasOwn(contract, 'characterStylePairs') ||
@@ -523,7 +579,7 @@
             !Number.isInteger(lengthDescriptor.value) || lengthDescriptor.value < 0 ||
             lengthDescriptor.value > 128) return { ok: false };
         const length = lengthDescriptor.value;
-        const keys = Reflect.ownKeys(value);
+        const keys = reflectOwnKeys(value);
         if (keys.length !== length + 1 || keys.some(key => typeof key !== 'string')) {
           return { ok: false };
         }
@@ -555,7 +611,7 @@
       }
       if (!plain) return { ok: false };
 
-      const keys = Reflect.ownKeys(value);
+      const keys = reflectOwnKeys(value);
       if (keys.length > 128 || keys.some(key => typeof key !== 'string')) {
         return { ok: false };
       }
@@ -913,7 +969,7 @@
           isNativeObjectConstructor(constructor.value, prototype);
       }
       if (!plainPrototype) return false;
-      const keys = Reflect.ownKeys(consent);
+      const keys = reflectOwnKeys(consent);
       if (keys.length !== 2 || keys.some(key => typeof key !== 'string')) return false;
       const action = Object.getOwnPropertyDescriptor(consent, 'action');
       const approved = Object.getOwnPropertyDescriptor(consent, 'approved');
@@ -944,7 +1000,7 @@
 
   function getState() {
     return freeze({
-      version: 27,
+      version: 28,
       status: 'READ_ONLY_FAIL_CLOSED',
       compatibility: 'unknown',
       selection: selectionAvailability(),
@@ -986,7 +1042,7 @@
   }
 
   const api = Object.freeze({
-    version: 27,
+    version: 28,
     status: 'READ_ONLY_FAIL_CLOSED',
     assess,
     assessProject,
