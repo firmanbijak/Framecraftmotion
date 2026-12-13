@@ -1144,3 +1144,21 @@ test('neutralizes bidi and invisible formatting controls in M20 authorization di
   assert.doesNotMatch(authority.reason, /[\u061c\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u206f\ufeff]/u);
   assert.equal(result.writesPerformed, false);
 });
+
+
+test('normalizes C1 control characters in M20 authorization diagnostics', async () => {
+  const isolated = isolatedPortability(
+    isolatedNoNoseStatus,
+    () => Object.assign(Object.create(null), {
+      allowed: false,
+      status: 'authority-unavailable',
+      reason: 'M20\u008b authorization\u009b is\u009c unavailable.'
+    })
+  );
+  const result = await isolated.preflightImport(validPackage());
+  const authority = result.blockers.find(item => item.code === 'M20_AUTHORITY_UNAVAILABLE');
+  assert.equal(result.authorization, 'DENIED');
+  assert.equal(authority.reason, 'M20 authorization is unavailable.');
+  assert.doesNotMatch(authority.reason, /[\u007f-\u009f]/u);
+  assert.equal(result.writesPerformed, false);
+});

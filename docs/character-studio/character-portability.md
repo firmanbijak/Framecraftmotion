@@ -1,6 +1,6 @@
 # V7-6 M25 Character Portability — bounded implementation slice
 
-Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v35 fixed defensive package ceiling).
+Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v36 C1 diagnostic control sanitization).
 
 ## Baseline and implementation
 
@@ -278,3 +278,10 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - A smaller positive M20 rawBytes value may tighten the defensive ceiling; missing, malformed, or non-positive metadata retains the 256 KiB fallback.
 - Regression coverage verifies oversized import preflight and disabled export are rejected before M20 parsing when metadata advertises Number.MAX_SAFE_INTEGER, while a smaller limit is still enforced.
 - No product quota is ratified and no export, import commit, authority, dependency resolution, persistence, or lifecycle-write capability is enabled. NO NOSE remains REVIEW_REQUIRED.
+
+## M25 v36 C1 diagnostic control sanitization
+
+- Bounded M20 authorization diagnostics now normalize the complete C1 control range (U+0080–U+009F), in addition to C0/DEL, Unicode direction controls and whitespace.
+- The complete range is treated as a separator before display because ECMAScript whitespace matching does not cover every C1 control.
+- Added a regression using C1 control values in an authority-denial reason; the visible diagnostic remains readable, authorization remains DENIED, and writes remain false.
+- This is diagnostic hardening only. It grants no owner/license authority and enables no export, import commit, dependency resolution, persistence or lifecycle writes. NO NOSE remains REVIEW_REQUIRED.

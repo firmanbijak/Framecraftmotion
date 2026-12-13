@@ -3262,7 +3262,7 @@ function mountStyleStudioPersistenceQA(run) {
   'use strict';
   const PACKAGE_FORMAT = 'framecraft.character-package';
   const PACKAGE_VERSION = 1;
-  // M25 v35: cap unratified M20 raw-byte metadata at a local 256 KiB ceiling.
+  // M25 v36: normalize C1 control characters in bounded user-facing diagnostics.
   // Defensive parser ceiling only. M20 labels its numeric limits PROPOSED_NOT_RATIFIED.
   // Snapshot M20 members as own data; accessor getters are never invoked.
   // Proxy descriptor traps may run, but ownDataValue contains failures as unavailable.
@@ -3341,7 +3341,8 @@ function mountStyleStudioPersistenceQA(run) {
       // Bound input scanning as well as retained output, including whitespace-only attacker text.
       if (scannedBytes + size > limit) break;
       scannedBytes += size;
-      if (point <= 0x1f || point === 0x7f || isInvisibleDiagnosticControl(point) || /\s/u.test(character)) {
+      // C1 controls are not all ECMAScript whitespace; normalize the complete range explicitly.
+      if (point <= 0x1f || (point >= 0x7f && point <= 0x9f) || isInvisibleDiagnosticControl(point) || /\s/u.test(character)) {
         if (output.length) pendingSpace = true;
         continue;
       }
