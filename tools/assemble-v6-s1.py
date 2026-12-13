@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v68)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v69)."""
 import argparse
 from pathlib import Path
 
@@ -7,7 +7,9 @@ ROOT = Path(__file__).resolve().parents[1]
 
 # v33: SS4 mutation-removal history, section ownership and pre-handoff context validation.
 
-# v68: fail closed on hostile M21 clipboard/DataTransfer event access.\n# v67: dispose M21 input-admission references and listeners on teardown.
+# v69: reject unknown M21 insertion input types even when data is present.
+# v68: fail closed on hostile M21 clipboard/DataTransfer event access.
+# v67: dispose M21 input-admission references and listeners on teardown.
 # v66: reset M21 response admission state after programmatic response clears.
 # v65: consume a paste-event admission exactly once when the following beforeinput fires.
 # v64: close unpaired M21 UI insertion paths and admit only deletion-only fallback.
@@ -47,7 +49,7 @@ ORDER = (
     ("src/index.html", 3350),
     ("js/core.js", 537),
     ("js/character-model.js", 30001),
-    ("js/character-studio.js", 43295),
+    ("js/character-studio.js", 43622),
     ("js/project-model.js", 4991),
     ("js/demos.js", 4085),
     ("js/project-model.js", 555),
