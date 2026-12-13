@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v76)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v77)."""
 import argparse
 from pathlib import Path
 
@@ -22,6 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # v74: M23 preflights external container append methods before creating or attaching UI.
 # v75: M23 resolves native head/body accessors through querySelector and retries DOMContentLoaded without readyState.
 # v76: M23 stages the full UI before external DOM insertion and contains late factory failures.
+# v77: M23 invokes internal Library append methods only through safe data descriptors.
 # v63: M23 reads parsed asset metadata only through own enumerable data descriptors.
 # v61: M23 non-modal fallback focuses the close control and supports Escape.
 # v60: M23 fallback dialog close works without HTMLDialogElement.close and restores opener focus.
@@ -140,7 +141,7 @@ ORDER = (
     # SS1 foundation: append declarations in dependency order before closing script.
     ("js/project-model.js", 9209),
     ("js/storage.js", 12095),
-    ("js/character-library.js", 33723),
+    ("js/character-library.js", 35274),
     ("src/index.html", 130),
 )
 

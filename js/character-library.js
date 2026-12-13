@@ -1,4 +1,4 @@
-// M23 v24: stage the complete Library UI before attaching any host DOM nodes.
+// M23 v25: invoke Library-owned append methods through bounded descriptor-safe lookup.
 (function (root, factory) {
   let model = null;
   try {
@@ -481,6 +481,18 @@
     return null;
   }
 
+  // Invoke only an own/inherited data-method append; accessor and Proxy traps fail closed.
+  function appendChildren(target, ...children) {
+    const append = safeDataMethod(target, 'append');
+    if (!append) return false;
+    try {
+      Reflect.apply(append, target, children);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   function safeDataValue(target, name) {
     try {
       let current = target;
@@ -594,10 +606,11 @@
     const titleWrap = element(doc, 'div');
     const title = element(doc, 'h2', '', 'Character Library');
     title.id = 'fcLibraryTitle';
-    titleWrap.append(
+    if (!appendChildren(
+      titleWrap,
       title,
       element(doc, 'p', 'fc-library-intro', 'Katalog read-only. Akses aset tetap mengikuti otorisasi M20; tidak ada perubahan proyek.')
-    );
+    )) return false;
     const close = element(doc, 'button', 'small', 'Tutup');
     close.type = 'button';
     let fallbackDialogMode = false;
@@ -634,7 +647,7 @@
         closeDialog();
       }
     });
-    head.append(titleWrap, close);
+    if (!appendChildren(head, titleWrap, close)) return false;
 
     const tabs = element(doc, 'div', 'fc-library-tabs');
     tabs.setAttribute('role', 'group');
@@ -646,17 +659,17 @@
     status.setAttribute('role', 'status');
     status.setAttribute('aria-live', 'polite');
     const searchWrap = element(doc, 'label', 'fc-library-search');
-    searchWrap.append(element(doc, 'span', '', 'Cari aset yang sudah diizinkan'));
+    if (!appendChildren(searchWrap, element(doc, 'span', '', 'Cari aset yang sudah diizinkan'))) return false;
     const search = element(doc, 'input');
     search.type = 'search';
     search.maxLength = 160;
     search.placeholder = 'Nama, ID, owner, namespace, atau lisensi';
     search.setAttribute('aria-label', 'Cari karakter');
-    searchWrap.append(search);
+    if (!appendChildren(searchWrap, search)) return false;
     const metadataNote = element(doc, 'p', 'fc-library-note',
       'Kategori/tag, status arsip, dependency, dan kompatibilitas tidak tersedia pada kontrak ini. License hanya metadata, bukan bukti hak. Preview M22 belum tersedia. NO NOSE tetap REVIEW_REQUIRED; seleksi dinonaktifkan dan verifikasi visual/rig belum tersedia pada kontrak ini.');
-    shell.append(head, tabs, searchWrap, metadataNote, status, list);
-    dialog.append(shell);
+    if (!appendChildren(shell, head, tabs, searchWrap, metadataNote, status, list)) return false;
+    if (!appendChildren(dialog, shell)) return false;
     dialog.addEventListener('close', () => {
       try {
         const focusOpener = safeDataMethod(opener, 'focus');
@@ -675,7 +688,9 @@
       const message = emptyStateMessage(snapshot, activeClass, search.value);
       box.textContent = message;
       status.textContent = message;
-      list.append(box);
+      if (!appendChildren(list, box)) {
+        status.textContent = 'Character Library tidak dapat memperbarui tampilan karena metode DOM host tidak aman.';
+      }
     }
 
     function render() {
@@ -691,7 +706,10 @@
       }
       for (const item of items) {
         const card = element(doc, 'article', 'fc-library-card');
-        card.append(element(doc, 'h3', '', item.name));
+        if (!appendChildren(card, element(doc, 'h3', '', item.name))) {
+          status.textContent = 'Character Library tidak dapat memperbarui tampilan karena metode DOM host tidak aman.';
+          return;
+        }
         const meta = element(doc, 'div', 'fc-library-meta');
         const rows = [
           'Source: ' + item.sourceLabel,
@@ -709,8 +727,16 @@
           'Compatibility: ' + item.compatibilityStatus,
           'Preview: ' + item.previewStatus
         ];
-        for (const row of rows) meta.append(element(doc, 'p', '', row));
-        card.append(meta);
+        for (const row of rows) {
+          if (!appendChildren(meta, element(doc, 'p', '', row))) {
+            status.textContent = 'Character Library tidak dapat memperbarui tampilan karena metode DOM host tidak aman.';
+            return;
+          }
+        }
+        if (!appendChildren(card, meta)) {
+          status.textContent = 'Character Library tidak dapat memperbarui tampilan karena metode DOM host tidak aman.';
+          return;
+        }
         const choose = element(doc, 'button', item.selectable ? 'primary' : 'small', 'Pilih');
         choose.type = 'button';
         choose.disabled = !item.selectable;
@@ -724,8 +750,14 @@
             status.textContent = error.message;
           }
         });
-        card.append(choose);
-        list.append(card);
+        if (!appendChildren(card, choose)) {
+          status.textContent = 'Character Library tidak dapat memperbarui tampilan karena metode DOM host tidak aman.';
+          return;
+        }
+        if (!appendChildren(list, card)) {
+          status.textContent = 'Character Library tidak dapat memperbarui tampilan karena metode DOM host tidak aman.';
+          return;
+        }
       }
     }
 
@@ -738,7 +770,7 @@
         activeClass = sourceClass;
         render();
       });
-      tabs.append(button);
+      if (!appendChildren(tabs, button)) return false;
     }
     search.addEventListener('input', render);
     opener.addEventListener('click', () => {

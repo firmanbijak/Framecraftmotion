@@ -1535,3 +1535,71 @@ test('mount stages the complete UI before attaching any host DOM containers', ()
   assert.equal(navSummary.children.length, 0, 'no orphaned opener is attached');
   assert.equal(body.children.length, 0, 'no partial dialog is attached');
 });
+// M23 v25 — internal append accessors and Proxy descriptor traps fail before host insertion.
+test('mount rejects unsafe append methods on detached Library nodes without changing host containers', () => {
+  for (const hostileMode of ['accessor', 'descriptor-trap']) {
+    let getterCalls = 0;
+    let descriptorTrapCalls = 0;
+
+    class FakeNode {
+      constructor(tag) {
+        this.tagName = tag;
+        this.children = [];
+        this.listeners = Object.create(null);
+        this.dataset = Object.create(null);
+        this.attributes = Object.create(null);
+        this.textContent = '';
+        this.value = '';
+      }
+      append(...nodes) { this.children.push(...nodes); }
+      replaceChildren(...nodes) { this.children = [...nodes]; }
+      setAttribute(name, value) { this.attributes[name] = String(value); }
+      removeAttribute(name) { delete this.attributes[name]; }
+      addEventListener(type, listener) { this.listeners[type] = listener; }
+      focus() { this.focused = true; }
+    }
+
+    const createElement = tag => {
+      const node = new FakeNode(tag);
+      if (tag !== 'div') return node;
+      if (hostileMode === 'accessor') {
+        Object.defineProperty(node, 'append', {
+          configurable: true,
+          get() {
+            getterCalls++;
+            throw new Error('Library node append accessor must not run');
+          }
+        });
+        return node;
+      }
+      return new Proxy(node, {
+        getOwnPropertyDescriptor(target, property) {
+          if (property === 'append') {
+            descriptorTrapCalls++;
+            throw new Error('Library node append descriptor trap');
+          }
+          return Reflect.getOwnPropertyDescriptor(target, property);
+        }
+      });
+    };
+
+    const navSummary = new FakeNode('nav');
+    const headNode = new FakeNode('head');
+    const bodyNode = new FakeNode('body');
+    const document = {
+      head: headNode,
+      body: bodyNode,
+      createElement,
+      querySelector(selector) { return selector === '.nav-summary' ? navSummary : null; },
+      getElementById() { return null; }
+    };
+
+    const library = load(fakeModel());
+    assert.equal(library.mount(document), false, hostileMode);
+    assert.equal(getterCalls, 0, hostileMode);
+    if (hostileMode === 'descriptor-trap') assert.equal(descriptorTrapCalls, 1);
+    assert.equal(navSummary.children.length, 0, hostileMode);
+    assert.equal(headNode.children.length, 0, hostileMode);
+    assert.equal(bodyNode.children.length, 0, hostileMode);
+  }
+});
