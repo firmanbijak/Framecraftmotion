@@ -1,0 +1,41 @@
+# V7-6 M25 Character Portability — bounded implementation slice
+
+Status: **INSPECTION-ONLY / NOT MERGE-READY**.
+
+## Baseline and implementation
+
+- Repository: \`firmanbijak/Framecraftmotion\`
+- Base \`develop\`: \`eec8e10795b17f5749b3fc871abb7234bc5d00c6\`
+- Branch: \`feature/40-v7-6-character-portability\`
+- New module: \`js/character-portability.js\` (M25)
+- Scope: canonical package inspection and integrity verification, with fail-closed import/export/lifecycle gates.
+
+M25 defines the versioned envelope \`framecraft.character-package\` v1. The envelope contains canonical M20 DNA JSON, a dependency manifest that must exactly match the canonical M20 dependency list, and SHA-256 integrity metadata over the canonical package payload. The inspector rejects unknown fields, non-canonical envelopes, unsupported package versions, malformed DNA, mismatched dependency manifests, and corrupt digests.
+
+A valid checksum proves only that the inspected payload matches its digest. It does **not** prove publisher identity, owner, namespace, license, entitlement, or redistribution rights.
+
+## Deliberate fail-closed boundary
+
+The exact base contains M20, M02, M03, M09 and M10. The following modules are not merged into this base: M21, M22, M23 and M24. Current M20 \`authorize()\` denies all asset actions and \`compatibility\` is unavailable. M03 does not expose a verified Character Library transaction/rollback contract.
+
+Therefore this slice:
+- permits read-only package inspection and integrity verification;
+- permits import preflight only as a validation report, always returning \`BLOCKED\`;
+- does not create an export package;
+- does not commit imports, revise, duplicate, archive or restore assets;
+- does not write to M03, M02, M10, localStorage, IndexedDB, project pins or batch snapshots;
+- does not invent M23/M24 APIs or duplicate their future authority/resolver responsibilities.
+
+M21/M22 are also not present on this base; Studio/preview handoffs are not implemented here. The project, batch and clipboard modules remain unchanged and are not used as substitute Character Library authorities.
+
+## Limits and acceptance
+
+The package parser uses the current M20 raw-byte limit as a defensive parser ceiling. M20 labels its numeric limits \`PROPOSED_NOT_RATIFIED\`; this implementation does not convert them into approved product quotas.
+
+NO NOSE remains \`REVIEW_REQUIRED\`. Dependency resolution, owner verification, license verification, actual import/export, immutable revision, duplication rights, archive/restore continuity, browser UI, visual/rig acceptance, physical-device behavior and storage transaction atomicity are **NOT RUN / BLOCKED**.
+
+No backend, provider, payment, upload, remote fetch, executable payload, dynamic code execution, deployment or merge is included. Paid/provider remain OFF. Merge remains Firman's decision.
+
+## Final check
+
+The dedicated workflow performs one exact-head pass: Node syntax, focused M25 tests, canonical assembler rebuild versus committed \`dist/index.html\`, and \`git diff --check\`. A green run covers only this inspection-only slice; it does not clear the upstream authority or lifecycle blockers.

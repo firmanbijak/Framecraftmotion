@@ -1,0 +1,229 @@
+(function (root, factory) {
+  const api = factory(root.FramecraftCharacterDNA);
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  root.FramecraftCharacterPortability = api;
+})(globalThis, function (dna) {
+  'use strict';
+  const PACKAGE_FORMAT = 'framecraft.character-package';
+  const PACKAGE_VERSION = 1;
+  // Defensive parser ceiling only. M20 labels its numeric limits PROPOSED_NOT_RATIFIED.
+  const PACKAGE_MAX_BYTES = Number.isSafeInteger(dna?.limits?.rawBytes) && dna.limits.rawBytes > 0 ? dna.limits.rawBytes : 262144;
+  const BASELINE = Object.freeze({
+    M20: 'present', M21: 'not-in-develop', M22: 'not-in-develop',
+    M23: 'not-in-develop', M24: 'not-in-develop',
+    M02: 'present-not-mutated', M03: 'present-character-transaction-unavailable',
+    M09: 'present-not-used-for-binary-transfer', M10: 'present-not-mutated'
+  });
+  function fail(code, message) { const error = new Error(message); error.code = code; throw error; }
+  function requireM20() {
+    if (!dna || dna.format !== 'framecraft.character' || typeof dna.parse !== 'function' ||
+        typeof dna.serialize !== 'function' || typeof dna.authorize !== 'function') {
+      fail('M20_UNAVAILABLE', 'Canonical M20 Character DNA contract is unavailable.');
+    }
+  }
+  function utf8(value) {
+    if (typeof root.TextEncoder !== 'function') fail('UTF8_ENCODER_UNAVAILABLE', 'UTF-8 byte counting is unavailable.');
+    return new root.TextEncoder().encode(value);
+  }
+  function isPlainObject(value) {
+    if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
+    const prototype = Object.getPrototypeOf(value);
+    return prototype === Object.prototype || prototype === null;
+  }
+  function exactKeys(value, expected, code, label) {
+    if (!isPlainObject(value)) fail(code, label + ' must be a plain JSON object.');
+    const keys = Object.keys(value);
+    if (keys.length !== expected.length || keys.some((key, index) => key !== expected[index])) {
+      fail(code, label + ' has missing, extra, duplicated, or non-canonical fields.');
+    }
+  }
+  function packagePayload(assetJson, dependencies) {
+    return JSON.stringify({ format: PACKAGE_FORMAT, packageVersion: PACKAGE_VERSION, assetJson, dependencies });
+  }
+  function assetSummary(asset) {
+    const visual = dna.noNoseStatus(asset);
+    return Object.freeze({
+      id: asset.id, assetVersion: asset.assetVersion, schemaVersion: asset.schemaVersion,
+      sourceClass: asset.sourceClass, name: asset.name,
+      dependencyCount: asset.dependencies.length, visualStatus: visual.status
+    });
+  }
+  function parsePackage(raw) {
+    requireM20();
+    if (typeof raw !== 'string') fail('PACKAGE_INPUT_REQUIRED', 'Import requires the original package JSON text.');
+    if (utf8(raw).byteLength > PACKAGE_MAX_BYTES) fail('PACKAGE_TOO_LARGE', 'Package exceeds the current defensive M20 byte ceiling.');
+    let envelope;
+    try { envelope = JSON.parse(raw); }
+    catch (_) { fail('PACKAGE_JSON_INVALID', 'Package is not valid JSON.'); }
+    exactKeys(envelope, ['format', 'packageVersion', 'assetJson', 'dependencies', 'integrity'], 'PACKAGE_FIELDS_INVALID', 'Package envelope');
+    if (envelope.format !== PACKAGE_FORMAT) fail('PACKAGE_FORMAT_UNSUPPORTED', 'Unsupported character package format.');
+    if (envelope.packageVersion !== PACKAGE_VERSION) fail('PACKAGE_VERSION_UNSUPPORTED', 'Unsupported character package version.');
+    if (typeof envelope.assetJson !== 'string') fail('PACKAGE_ASSET_INVALID', 'Package assetJson must contain canonical M20 JSON text.');
+    if (!Array.isArray(envelope.dependencies)) fail('PACKAGE_DEPENDENCIES_INVALID', 'Package dependency manifest must be an array.');
+    exactKeys(envelope.integrity, ['algorithm', 'digest'], 'PACKAGE_INTEGRITY_INVALID', 'Package integrity');
+    if (envelope.integrity.algorithm !== 'SHA-256' || typeof envelope.integrity.digest !== 'string' ||
+        !/^[a-f0-9]{64}$/.test(envelope.integrity.digest)) {
+      fail('PACKAGE_INTEGRITY_INVALID', 'Package integrity metadata is malformed.');
+    }
+    // Re-serialization rejects duplicate keys, unsafe extra fields and alternate encodings.
+    if (JSON.stringify(envelope) !== raw) fail('PACKAGE_NOT_CANONICAL', 'Package envelope must use canonical JSON encoding.');
+    let asset;
+    try { asset = dna.parse(envelope.assetJson); }
+    catch (error) { fail('PACKAGE_ASSET_INVALID', 'M20 rejected the package asset: ' + error.message); }
+    let canonicalAsset;
+    try { canonicalAsset = dna.serialize(asset); }
+    catch (error) { fail('PACKAGE_ASSET_INVALID', 'M20 could not canonicalize the package asset: ' + error.message); }
+    if (canonicalAsset !== envelope.assetJson) fail('PACKAGE_ASSET_NOT_CANONICAL', 'Embedded DNA must match canonical M20 serialization.');
+    if (JSON.stringify(envelope.dependencies) !== JSON.stringify(asset.dependencies)) {
+      fail('PACKAGE_DEPENDENCY_MANIFEST_MISMATCH', 'Envelope dependencies do not match the canonical M20 asset.');
+    }
+    return { asset, summary: assetSummary(asset), integrity: envelope.integrity,
+      payload: packagePayload(envelope.assetJson, asset.dependencies) };
+  }
+  async function sha256(value) {
+    const subtle = root.crypto && root.crypto.subtle;
+    if (!subtle || typeof subtle.digest !== 'function') fail('INTEGRITY_UNAVAILABLE', 'Web Crypto SHA-256 is unavailable; package inspection is blocked.');
+    const digest = await subtle.digest('SHA-256', utf8(value));
+    return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+  }
+  async function inspectInternal(raw) {
+    const parsed = parsePackage(raw);
+    const actual = await sha256(parsed.payload);
+    if (actual !== parsed.integrity.digest) fail('PACKAGE_INTEGRITY_MISMATCH', 'Package SHA-256 does not match its canonical payload.');
+    return parsed;
+  }
+  async function inspectPackage(raw) {
+    const parsed = await inspectInternal(raw);
+    return Object.freeze({
+      status: 'INSPECTED', format: PACKAGE_FORMAT, packageVersion: PACKAGE_VERSION,
+      summary: parsed.summary, integrity: 'VERIFIED', ownerAuthority: 'NOT_VERIFIED',
+      licenseAuthority: 'NOT_VERIFIED', dependencyResolution: 'NOT_RUN',
+      visualAcceptance: 'REVIEW_REQUIRED', writesPerformed: false
+    });
+  }
+  function rejection(error) {
+    return Object.freeze({
+      status: 'REJECTED', code: error && error.code ? error.code : 'PACKAGE_INVALID',
+      reason: error && error.message ? error.message : 'Package validation failed.',
+      writesPerformed: false
+    });
+  }
+  function blocker(code, module, reason) { return Object.freeze({ code, module, reason }); }
+  function importBlockers(asset) {
+    const blockers = [];
+    let authorization;
+    try { authorization = dna.authorize(asset, 'modify'); }
+    catch (error) { authorization = { allowed: false, reason: error.message }; }
+    if (!authorization || authorization.allowed !== true) {
+      blockers.push(blocker('M20_AUTHORITY_UNAVAILABLE', 'M20',
+        authorization && authorization.reason ? authorization.reason : 'M20 did not grant trusted modify authority.'));
+    }
+    blockers.push(blocker('M23_LIBRARY_UNAVAILABLE', 'M23',
+      'The authoritative Character Library, owner scope and license-action policy are not present on this base.'));
+    blockers.push(blocker('M24_COMPATIBILITY_UNAVAILABLE', 'M24',
+      'The canonical project/scene/batch compatibility resolver is not present on this base.'));
+    blockers.push(blocker('M03_CHARACTER_TRANSACTION_UNAVAILABLE', 'M03',
+      'No verified Character Library staging and rollback transaction contract is available.'));
+    return blockers;
+  }
+  async function preflightImport(raw) {
+    let parsed;
+    try { parsed = await inspectInternal(raw); }
+    catch (error) { return rejection(error); }
+    return Object.freeze({
+      status: 'BLOCKED', code: 'IMPORT_AUTHORITY_UNAVAILABLE', summary: parsed.summary,
+      integrity: 'VERIFIED', authorization: 'DENIED', dependencyResolution: 'NOT_RUN',
+      blockers: importBlockers(parsed.asset), writesPerformed: false
+    });
+  }
+  function exportPackage(assetJson) {
+    requireM20();
+    let asset;
+    try { asset = dna.parse(assetJson); }
+    catch (error) { return rejection(error); }
+    let authorization;
+    try { authorization = dna.authorize(asset, 'read'); }
+    catch (error) { authorization = { allowed: false, reason: error.message }; }
+    const blockers = [];
+    if (!authorization || authorization.allowed !== true) {
+      blockers.push(blocker('M20_AUTHORITY_UNAVAILABLE', 'M20',
+        authorization && authorization.reason ? authorization.reason : 'M20 did not grant trusted read authority.'));
+    }
+    blockers.push(blocker('M23_EXPORT_POLICY_UNAVAILABLE', 'M23',
+      'The Library export and license-distribution policy is not present on this base.'));
+    return Object.freeze({
+      status: 'BLOCKED', code: 'EXPORT_AUTHORITY_UNAVAILABLE',
+      summary: assetSummary(asset), blockers, package: null, writesPerformed: false
+    });
+  }
+  function lifecycleBlocked(operation, codes) {
+    return Object.freeze({
+      status: 'BLOCKED', code: 'LIFECYCLE_AUTHORITY_UNAVAILABLE', operation,
+      blockers: codes.map(item => blocker(item[0], item[1], item[2])),
+      writesPerformed: false
+    });
+  }
+  function revise() {
+    return lifecycleBlocked('revise', [
+      ['M20_REVISION_BACKEND_UNAVAILABLE', 'M20', 'M20 has no trusted immutable asset revision writer.'],
+      ['M23_LIBRARY_UNAVAILABLE', 'M23', 'The authoritative Character Library is not present on this base.'],
+      ['M03_CHARACTER_TRANSACTION_UNAVAILABLE', 'M03', 'No verified character version transaction exists.']
+    ]);
+  }
+  function duplicate() {
+    return lifecycleBlocked('duplicate', [
+      ['M20_AUTHORITY_UNAVAILABLE', 'M20', 'Trusted owner and modify authority is unavailable.'],
+      ['M23_LICENSE_POLICY_UNAVAILABLE', 'M23', 'Same-owner duplication and license-action policy is unavailable.'],
+      ['M03_CHARACTER_TRANSACTION_UNAVAILABLE', 'M03', 'No verified character transaction exists.']
+    ]);
+  }
+  function archive() {
+    return lifecycleBlocked('archive', [
+      ['M23_LIBRARY_UNAVAILABLE', 'M23', 'The authoritative Library availability/archive contract is not present.'],
+      ['M03_CHARACTER_TRANSACTION_UNAVAILABLE', 'M03', 'No verified archive metadata transaction exists.']
+    ]);
+  }
+  function restore() {
+    return lifecycleBlocked('restore', [
+      ['M23_LIBRARY_UNAVAILABLE', 'M23', 'The authoritative Library availability/restore contract is not present.'],
+      ['M03_CHARACTER_TRANSACTION_UNAVAILABLE', 'M03', 'No verified restore transaction exists.']
+    ]);
+  }
+  function commitImport(preflight, approved) {
+    return Object.freeze({
+      status: 'BLOCKED', code: 'IMPORT_COMMIT_UNAVAILABLE',
+      reason: approved === true && preflight && preflight.status === 'READY'
+        ? 'A ready preflight cannot be produced until trusted M20/M23/M24 and storage transaction contracts are available.'
+        : 'Import requires a READY preflight and explicit approval; neither grants missing owner/license authority.',
+      blockers: [
+        blocker('M20_AUTHORITY_UNAVAILABLE', 'M20', 'M20 currently denies all asset actions.'),
+        blocker('M23_LIBRARY_UNAVAILABLE', 'M23', 'The authoritative Library is not present on this base.'),
+        blocker('M24_COMPATIBILITY_UNAVAILABLE', 'M24', 'The compatibility resolver is not present on this base.'),
+        blocker('M03_CHARACTER_TRANSACTION_UNAVAILABLE', 'M03', 'No verified atomic Character Library transaction is available.')
+      ],
+      writesPerformed: false
+    });
+  }
+  function status() {
+    return Object.freeze({
+      status: 'INSPECTION_ONLY', packageFormat: PACKAGE_FORMAT, packageVersion: PACKAGE_VERSION,
+      capabilities: Object.freeze({
+        inspectPackage: true, preflightImport: true, exportPackage: false,
+        commitImport: false, revise: false, duplicate: false, archive: false, restore: false
+      }),
+      integrations: BASELINE, limitsStatus: dna && dna.limitsStatus ? dna.limitsStatus : 'UNKNOWN',
+      blockers: Object.freeze([
+        blocker('M20_AUTHORITY_UNAVAILABLE', 'M20', 'Current M20 authorize() denies read/use/modify/revise/delete.'),
+        blocker('M21_NOT_IN_BASE', 'M21', 'Character Studio revision workflow is not merged into develop.'),
+        blocker('M22_NOT_IN_BASE', 'M22', 'Character preview workflow is not merged into develop.'),
+        blocker('M23_NOT_IN_BASE', 'M23', 'Character Library owner/license/availability authority is not merged into develop.'),
+        blocker('M24_NOT_IN_BASE', 'M24', 'Character compatibility resolver is not merged into develop.'),
+        blocker('M03_CHARACTER_TRANSACTION_UNAVAILABLE', 'M03', 'No Character Library transaction and rollback contract is available.')
+      ])
+    });
+  }
+  return Object.freeze({
+    packageFormat: PACKAGE_FORMAT, packageVersion: PACKAGE_VERSION, status,
+    inspectPackage, preflightImport, exportPackage, commitImport, revise, duplicate, archive, restore
+  });
+});

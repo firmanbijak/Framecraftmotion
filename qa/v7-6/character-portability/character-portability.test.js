@@ -1,0 +1,121 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { createHash, webcrypto } = require('node:crypto');
+if (!globalThis.crypto) globalThis.crypto = webcrypto;
+const dna = require('../../../js/character-model.js');
+const portability = require('../../../js/character-portability.js');
+function sampleAsset() {
+  return {
+    format: 'framecraft.character', schemaVersion: 1, id: 'char_demo_01',
+    assetVersion: 1, name: 'Demo character', sourceClass: 'personal',
+    owner: 'owner_demo', namespace: 'personal_demo',
+    license: { id: 'license_demo', version: '1', reference: 'license_ref' },
+    dna: {
+      silhouette: 'Round',
+      proportions: { headToBody: 1, torsoToLegs: 1, shoulderToHip: 1, armToTorso: 1 },
+      anatomy: { hands: 'Open hands', fingers: 'Five fingers per hand', wrists: 'Rounded wrists' },
+      face: { eyes: 'Large expressive eyes', eyebrows: 'Soft curved brows', mouth: 'Small expressive mouth', expressionNotes: [] },
+      clothingAccessories: ['Shirt'], palette: ['#FFFFFF'], personality: 'Friendly',
+      actingStyle: 'Calm', poses: ['Neutral standing'], expressions: ['Calm', 'Happy'], references: []
+    },
+    rig: { id: 'rig_demo', version: 1, type: '2d articulated', contractVersion: '2d-rig/1', parameters: {} },
+    dependencies: []
+  };
+}
+function validPackage() {
+  const assetJson = dna.serialize(JSON.stringify(sampleAsset()));
+  const asset = JSON.parse(assetJson);
+  const payload = JSON.stringify({
+    format: 'framecraft.character-package', packageVersion: 1,
+    assetJson, dependencies: asset.dependencies
+  });
+  const digest = createHash('sha256').update(payload, 'utf8').digest('hex');
+  return JSON.stringify({
+    format: 'framecraft.character-package', packageVersion: 1,
+    assetJson, dependencies: asset.dependencies,
+    integrity: { algorithm: 'SHA-256', digest }
+  });
+}
+test('reports inspection-only capability and explicit upstream blockers', () => {
+  const result = portability.status();
+  assert.equal(result.status, 'INSPECTION_ONLY');
+  assert.equal(result.capabilities.inspectPackage, true);
+  assert.equal(result.capabilities.exportPackage, false);
+  assert.equal(result.capabilities.commitImport, false);
+  assert.ok(result.blockers.some(item => item.code === 'M23_NOT_IN_BASE'));
+  assert.ok(result.blockers.some(item => item.code === 'M24_NOT_IN_BASE'));
+  assert.equal(result.integrations.M20, 'present');
+});
+test('inspects canonical package and verifies SHA-256 without claiming authority', async () => {
+  const result = await portability.inspectPackage(validPackage());
+  assert.equal(result.status, 'INSPECTED');
+  assert.equal(result.integrity, 'VERIFIED');
+  assert.equal(result.ownerAuthority, 'NOT_VERIFIED');
+  assert.equal(result.licenseAuthority, 'NOT_VERIFIED');
+  assert.equal(result.dependencyResolution, 'NOT_RUN');
+  assert.equal(result.visualAcceptance, 'REVIEW_REQUIRED');
+  assert.equal(result.summary.id, 'char_demo_01');
+  assert.equal(result.writesPerformed, false);
+});
+test('rejects duplicate-key and non-canonical package envelopes', async () => {
+  const duplicate = validPackage().replace(
+    '"format":"framecraft.character-package"',
+    '"format":"framecraft.character-package","format":"framecraft.character-package"'
+  );
+  await assert.rejects(portability.inspectPackage(duplicate), error => error.code === 'PACKAGE_NOT_CANONICAL');
+});
+test('rejects unknown envelope fields', async () => {
+  const envelope = JSON.parse(validPackage());
+  envelope.untrustedExtra = true;
+  await assert.rejects(portability.inspectPackage(JSON.stringify(envelope)), error => error.code === 'PACKAGE_FIELDS_INVALID');
+});
+test('rejects a mismatched dependency manifest before import', async () => {
+  const envelope = JSON.parse(validPackage());
+  envelope.dependencies.push({ id: 'missing_dep', version: 1, kind: 'external', namespace: 'public' });
+  await assert.rejects(
+    portability.inspectPackage(JSON.stringify(envelope)),
+    error => error.code === 'PACKAGE_DEPENDENCY_MANIFEST_MISMATCH'
+  );
+});
+test('rejects a corrupt package digest', async () => {
+  const envelope = JSON.parse(validPackage());
+  envelope.integrity.digest = '0'.repeat(64);
+  await assert.rejects(portability.inspectPackage(JSON.stringify(envelope)), error => error.code === 'PACKAGE_INTEGRITY_MISMATCH');
+});
+test('valid import preflight remains blocked and performs no writes', async () => {
+  const result = await portability.preflightImport(validPackage());
+  assert.equal(result.status, 'BLOCKED');
+  assert.equal(result.integrity, 'VERIFIED');
+  assert.equal(result.authorization, 'DENIED');
+  assert.equal(result.writesPerformed, false);
+  assert.ok(result.blockers.some(item => item.code === 'M20_AUTHORITY_UNAVAILABLE'));
+  assert.ok(result.blockers.some(item => item.code === 'M23_LIBRARY_UNAVAILABLE'));
+  assert.ok(result.blockers.some(item => item.code === 'M24_COMPATIBILITY_UNAVAILABLE'));
+  assert.ok(result.blockers.some(item => item.code === 'M03_CHARACTER_TRANSACTION_UNAVAILABLE'));
+});
+test('export is fail-closed when M20 read authority and Library policy are unavailable', () => {
+  const assetJson = dna.serialize(JSON.stringify(sampleAsset()));
+  const result = portability.exportPackage(assetJson);
+  assert.equal(result.status, 'BLOCKED');
+  assert.equal(result.package, null);
+  assert.equal(result.writesPerformed, false);
+  assert.ok(result.blockers.some(item => item.code === 'M20_AUTHORITY_UNAVAILABLE'));
+  assert.ok(result.blockers.some(item => item.code === 'M23_EXPORT_POLICY_UNAVAILABLE'));
+});
+test('commit and lifecycle operations never mutate without trusted contracts', () => {
+  const results = [
+    portability.commitImport({ status: 'READY' }, true),
+    portability.revise(), portability.duplicate(), portability.archive(), portability.restore()
+  ];
+  for (const result of results) {
+    assert.equal(result.status, 'BLOCKED');
+    assert.equal(result.writesPerformed, false);
+  }
+});
+test('rejects non-string input without side effects', async () => {
+  const result = await portability.preflightImport({ format: 'framecraft.character-package' });
+  assert.equal(result.status, 'REJECTED');
+  assert.equal(result.code, 'PACKAGE_INPUT_REQUIRED');
+  assert.equal(result.writesPerformed, false);
+});
