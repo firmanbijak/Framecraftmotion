@@ -3971,6 +3971,96 @@ function mountStyleStudioPersistenceQA(run) {
     }
   }
 
+  function boundedUtf8Bytes(value, limit) {
+    if (typeof value !== 'string') return -1;
+    let bytes = 0;
+    for (const character of value) {
+      const point = character.codePointAt(0);
+      if (point >= 0xd800 && point <= 0xdfff) return -1;
+      bytes += point <= 0x7f ? 1 : point <= 0x7ff ? 2 : point <= 0xffff ? 3 : 4;
+      if (bytes > limit) return -1;
+    }
+    return bytes;
+  }
+
+  function snapshotJSONValue(value, state, depth = 0) {
+    if (depth > 8 || ++state.nodes > 2048) return { ok: false };
+    if (value === null || typeof value === 'boolean') return { ok: true, value };
+    if (typeof value === 'string') {
+      const bytes = boundedUtf8Bytes(value, 16384);
+      if (bytes < 0 || state.stringBytes + bytes > 131072) return { ok: false };
+      state.stringBytes += bytes;
+      return { ok: true, value };
+    }
+    if (typeof value === 'number') {
+      return Number.isFinite(value) ? { ok: true, value } : { ok: false };
+    }
+    if (!value || typeof value !== 'object') return { ok: false };
+
+    try {
+      if (Array.isArray(value)) {
+        const lengthDescriptor = Object.getOwnPropertyDescriptor(value, 'length');
+        if (!lengthDescriptor || !Object.hasOwn(lengthDescriptor, 'value') ||
+            !Number.isInteger(lengthDescriptor.value) || lengthDescriptor.value < 0 ||
+            lengthDescriptor.value > 128) return { ok: false };
+        const length = lengthDescriptor.value;
+        const keys = Reflect.ownKeys(value);
+        if (keys.length !== length + 1 || keys.some(key => typeof key !== 'string')) {
+          return { ok: false };
+        }
+        const copy = [];
+        for (let index = 0; index < length; index++) {
+          const descriptor = Object.getOwnPropertyDescriptor(value, String(index));
+          if (!descriptor || descriptor.enumerable !== true ||
+              !Object.hasOwn(descriptor, 'value')) return { ok: false };
+          const nested = snapshotJSONValue(descriptor.value, state, depth + 1);
+          if (!nested.ok) return nested;
+          copy.push(nested.value);
+        }
+        return { ok: true, value: copy };
+      }
+
+      const prototype = Object.getPrototypeOf(value);
+      let plain = prototype === Object.prototype || prototype === null;
+      if (!plain && prototype && typeof prototype === 'object') {
+        const parent = Object.getPrototypeOf(prototype);
+        const actualNames = Object.getOwnPropertyNames(prototype).sort();
+        const expectedNames = Object.getOwnPropertyNames(Object.prototype).sort();
+        const constructor = Object.getOwnPropertyDescriptor(prototype, 'constructor');
+        plain = parent === null &&
+          Object.getOwnPropertySymbols(prototype).length === 0 &&
+          actualNames.length === expectedNames.length &&
+          actualNames.every((name, index) => name === expectedNames[index]) &&
+          constructor && !constructor.enumerable && Object.hasOwn(constructor, 'value') &&
+          isNativeObjectConstructor(constructor.value, prototype);
+      }
+      if (!plain) return { ok: false };
+
+      const keys = Reflect.ownKeys(value);
+      if (keys.length > 128 || keys.some(key => typeof key !== 'string')) {
+        return { ok: false };
+      }
+      const copy = Object.create(null);
+      for (const key of keys) {
+        if (key === '__proto__' || key === 'prototype' || key === 'constructor') {
+          return { ok: false };
+        }
+        const keyBytes = boundedUtf8Bytes(key, 16384);
+        if (keyBytes < 0 || state.stringBytes + keyBytes > 131072) return { ok: false };
+        state.stringBytes += keyBytes;
+        const descriptor = Object.getOwnPropertyDescriptor(value, key);
+        if (!descriptor || descriptor.enumerable !== true ||
+            !Object.hasOwn(descriptor, 'value')) return { ok: false };
+        const nested = snapshotJSONValue(descriptor.value, state, depth + 1);
+        if (!nested.ok) return nested;
+        copy[key] = nested.value;
+      }
+      return { ok: true, value: copy };
+    } catch (_) {
+      return { ok: false };
+    }
+  }
+
   function unavailableProjectAssessment(reason) {
     return freeze({ status: 'unknown', characterCount: 0, items: [], reason });
   }
@@ -3993,7 +4083,7 @@ function mountStyleStudioPersistenceQA(run) {
         );
       }
 
-      const contract = {};
+      const contract = Object.create(null);
       if (refs.present) contract.characterRefs = refs.value;
       if (pairs.present) contract.characterStylePairs = pairs.value;
 
@@ -4010,10 +4100,26 @@ function mountStyleStudioPersistenceQA(run) {
         if (typeof selected === 'number' && Number.isInteger(selected) && selected >= 0) {
           index = selected;
         }
-        const activeScene = ownData(scenes.value[index], 'engine');
-        if (activeScene.valid && activeScene.present) engineId = activeScene.value;
+        const activeScene = ownData(scenes.value, String(index));
+        if (activeScene.valid && activeScene.present) {
+          const engine = ownData(activeScene.value, 'engine');
+          if (engine.valid && engine.present) engineId = engine.value;
+        }
       }
-      return assessProject(JSON.stringify(contract), styleId, engineId);
+      const snapshot = snapshotJSONValue(contract, { nodes: 0, stringBytes: 0 });
+      if (!snapshot.ok) {
+        return unavailableProjectAssessment(
+          'M02 project character fields contain accessors, unsupported values, or exceed the bounded M20 inspection limits; no compatibility conclusion is possible.'
+        );
+      }
+      const projectJSON = JSON.stringify(snapshot.value);
+      if (typeof projectJSON !== 'string' || projectJSON.length > 262144 ||
+          boundedUtf8Bytes(projectJSON, 262144) < 0) {
+        return unavailableProjectAssessment(
+          'M02 project character fields exceed the bounded M20 JSON input limits; no compatibility conclusion is possible.'
+        );
+      }
+      return assessProject(projectJSON, styleId, engineId);
     } catch (_) {
       return unavailableProjectAssessment(
         'M24 could not safely inspect the current M02 project contract; no compatibility conclusion is possible.'
@@ -4043,8 +4149,13 @@ function mountStyleStudioPersistenceQA(run) {
           const scope = [identity.owner, identity.namespace]
             .filter(value => typeof value === 'string' && value)
             .join('/');
+          const resolution = item.evidence &&
+            ['resolved', 'missing', 'restricted', 'unavailable'].includes(item.evidence.referenceResolution)
+            ? item.evidence.referenceResolution
+            : 'unavailable';
           return identity.id + '@' + identity.assetVersion + ' (' +
-            identity.sourceClass + (scope ? '; ' + scope : '') + ')';
+            identity.sourceClass + (scope ? '; ' + scope : '') +
+            '; exact-version: ' + resolution + ')';
         }).join(', ');
         const more = count > 3 ? '; +' + (count - 3) + ' more' : '';
         const first = assessment.items[0];
@@ -4207,7 +4318,7 @@ function mountStyleStudioPersistenceQA(run) {
 
   function getState() {
     return freeze({
-      version: 9,
+      version: 10,
       status: 'READ_ONLY_FAIL_CLOSED',
       compatibility: 'unknown',
       selection: selectionAvailability(),
@@ -4249,7 +4360,7 @@ function mountStyleStudioPersistenceQA(run) {
   }
 
   const api = Object.freeze({
-    version: 9,
+    version: 10,
     status: 'READ_ONLY_FAIL_CLOSED',
     assess,
     assessProject,
