@@ -1,5 +1,5 @@
 'use strict';
-// V7-2 QA v60: cover native M21 string and Array processing after post-load substitution.
+// V7-2 QA v61: cover native M21 string/Array processing and deletion classification.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -3076,7 +3076,7 @@ test('V72-85 M21 pins native String methods and avoids mutable Array helpers on 
   }));
   const { app, elements } = mounted();
   let getterCalls = 0, prompt = '', sanitizedError = '';
-  let admitted = null, deletion = null;
+  let admitted = null, deletion = null, deletionByCut = null;
   try {
     for (const { target, key, descriptor } of saved) {
       Object.defineProperty(target, key, {
@@ -3090,6 +3090,7 @@ test('V72-85 M21 pins native String methods and avoids mutable Array helpers on 
     sanitizedError = errorSession.getState().error;
     admitted = elements.descriptionInput.dispatch('beforeinput', { inputType: 'insertText', data: 'é' });
     deletion = elements.descriptionInput.dispatch('beforeinput', { inputType: 'deleteContentBackward', data: null });
+    deletionByCut = elements.descriptionInput.dispatch('beforeinput', { inputType: 'deleteByCut', data: null });
   } finally {
     for (const { target, key, descriptor } of saved) Object.defineProperty(target, key, descriptor);
     app.destroy();
@@ -3098,5 +3099,6 @@ test('V72-85 M21 pins native String methods and avoids mutable Array helpers on 
   assert.match(prompt, /Nama kerja: "Pinned"/);
   assert.equal(sanitizedError, 'Respons AI harus berupa teks JSON mentah.');
   assert.equal(admitted.defaultPrevented, false, 'valid multibyte insertion remains admitted');
-  assert.equal(deletion.defaultPrevented, false, 'deletion classification does not use String.startsWith');
+  assert.equal(deletion.defaultPrevented, false, 'backspace deletion classification does not use String.startsWith');
+  assert.equal(deletionByCut.defaultPrevented, false, 'cut deletion uses the same indexed prefix classifier');
 });

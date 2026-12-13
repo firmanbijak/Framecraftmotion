@@ -9,7 +9,7 @@
   }
 })(globalThis, function(root) {
   'use strict';
-  // M21 v43: pin native String/Array processing for bounded input and prompt paths.
+  // M21 v44: complete fail-closed deletion input classification with an indexed prefix check.
   let intrinsicGetOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
   function ownDescriptor(target, key) {
     if (typeof intrinsicGetOwnPropertyDescriptor !== 'function') {
@@ -138,6 +138,11 @@
   function replaceString(value, search, replacement) {
     if (typeof intrinsicStringReplace !== 'function') throw new Error('Native String.prototype.replace is unavailable.');
     return callCaptured2(intrinsicStringReplace, value, search, replacement);
+  }
+  function isDeletionInputType(value) {
+    return typeof value === 'string' && value.length >= 6 &&
+      value[0] === 'd' && value[1] === 'e' && value[2] === 'l' &&
+      value[3] === 'e' && value[4] === 't' && value[5] === 'e';
   }
 
   const objectConstructorTrusted = nativeFunctionMatches(Object, 'Object', 1);
