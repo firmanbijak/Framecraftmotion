@@ -1,0 +1,26 @@
+name: V7-4 Character Library
+on:
+  push:
+    branches:
+      - feature/40-v7-4-character-library-chatgpt-draft
+permissions:
+  contents: read
+jobs:
+  character-library:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check M23 syntax
+        run: node --check js/character-library.js
+      - name: Run M23 unit tests
+        run: node --test qa/v7-4/character-library/character-library.test.js
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Rebuild canonical distribution
+        run: python tools/assemble-v6-s1.py --output /tmp/framecraft-v7-4.html
+      - name: Verify generated distribution
+        run: cmp /tmp/framecraft-v7-4.html dist/index.html
