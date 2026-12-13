@@ -128,13 +128,69 @@ test('module API probe recognizes merged M20-M22 contracts and leaves M24 unspec
   assert.equal(api.find(item => item.id === 'M22').binding, 'UMD_GLOBAL');
   assert.equal(api.find(item => item.id === 'M22').freezeStrategy, 'CAPTURED_FREEZE_HELPER');
   for (const id of ['M23', 'M25']) {
-    assert.equal(api.find(item => item.id === id).status, 'MISSING_UPSTREAM');
-    assert.equal(api.find(item => item.id === id).contractStatus, 'OBSERVED_CANDIDATE_SURFACE');
+    const apiReport = api.find(item => item.id === id);
+    const module = preflight.MODULES.find(item => item.id === id);
+    const presentOnHead = fs.existsSync(path.join(preflight.ROOT, module.path));
+    assert.equal(apiReport.status === 'MISSING_UPSTREAM', !presentOnHead, id);
+    assert.equal(apiReport.contractStatus, 'OBSERVED_CANDIDATE_SURFACE', id);
+    if (presentOnHead) {
+      assert.notEqual(report.modules.find(item => item.id === id).status, 'REGISTERED', id);
+    }
   }
   const m24 = api.find(item => item.id === 'M24');
-  assert.equal(m24.status, 'MISSING_UPSTREAM');
+  const m24Module = preflight.MODULES.find(item => item.id === 'M24');
+  const m24PresentOnHead = fs.existsSync(path.join(preflight.ROOT, m24Module.path));
+  assert.equal(m24.status, m24PresentOnHead ? 'CONTRACT_UNSPECIFIED' : 'MISSING_UPSTREAM');
   assert.equal(m24.contractStatus, 'UNSPECIFIED');
   assert.deepEqual(m24.required, []);
+});
+
+test('unmerged M23/M25 candidate APIs never gain registration without Scans remapping', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'framecraft-v7-7-upstream-candidates-'));
+  try {
+    fs.mkdirSync(path.join(root, 'js'), { recursive: true });
+    for (const id of ['M23', 'M25']) {
+      const module = preflight.MODULES.find(item => item.id === id);
+      const methods = preflight.API_CONTRACTS[id].map(name => name + '() {}').join(', ');
+      const source = [
+        '(function (root, factory) {',
+        '  const api = factory();',
+        '  root.' + module.candidateGlobal + ' = api;',
+        '})(globalThis, function () {',
+        '  return Object.freeze({ ' + methods + ' });',
+        '});',
+        ''
+      ].join('\\n');
+      fs.writeFileSync(path.join(root, module.path), source);
+    }
+
+    const identity = new Map([
+      ['js/character-library.js', '1'],
+      ['js/character-portability.js', '1']
+    ]);
+    const entries = [
+      { path: 'js/character-library.js', bytes: 1 },
+      { path: 'js/character-portability.js', bytes: 1 }
+    ];
+    const distribution = [
+      'root.FramecraftCharacterLibrary = api;',
+      'root.FramecraftCharacterPortability = api;'
+    ].join('\\n');
+    const apiReports = preflight.inspectModuleApis(root);
+    const modules = preflight.inspectModules(root, identity, entries, distribution, apiReports);
+
+    for (const id of ['M23', 'M25']) {
+      const api = apiReports.find(item => item.id === id);
+      const module = modules.find(item => item.id === id);
+      assert.equal(api.status, 'API_SURFACE_PRESENT', id);
+      assert.equal(api.contractStatus, 'OBSERVED_CANDIDATE_SURFACE', id);
+      assert.equal(module.upstreamState, 'NOT_MERGED', id);
+      assert.equal(module.registrationAuthority, 'POST_MERGE_SCANS_REMAP', id);
+      assert.equal(module.status, 'SCANS_REMAP_REQUIRED', id);
+    }
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test('merged M21/M22 files are accounted but not registered without Scans remapping', () => {
