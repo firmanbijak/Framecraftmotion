@@ -3230,12 +3230,17 @@ function mountStyleStudioPersistenceQA(run) {
   loadBtn.click();
 }
 (function (root, factory) {
+  // M25 v55: keep pre-factory M20 resolution within wrapper-local captured intrinsics.
+  const wrapperObject = Object;
+  const wrapperGetOwnPropertyDescriptor = wrapperObject.getOwnPropertyDescriptor;
+  const wrapperHasOwn = wrapperObject.hasOwn;
+  const wrapperDefineProperty = wrapperObject.defineProperty;
   // Resolve the optional M20 global only from an own data descriptor. A host getter
   // is not a trusted dependency provider and must not execute during module loading.
   let dna = null;
   try {
-    const descriptor = ownDescriptor(root, 'FramecraftCharacterDNA');
-    if (descriptor && hasOwn(descriptor, 'value')) dna = descriptor.value;
+    const descriptor = wrapperGetOwnPropertyDescriptor(root, 'FramecraftCharacterDNA');
+    if (descriptor && wrapperHasOwn(descriptor, 'value')) dna = descriptor.value;
   } catch (_) {
     // Treat a hostile global descriptor trap as an unavailable M20 contract.
   }
@@ -3244,16 +3249,16 @@ function mountStyleStudioPersistenceQA(run) {
   // Publish without invoking a pre-existing host setter. A non-configurable,
   // non-writable or accessor slot is left untouched; CommonJS export still works.
   try {
-    const existing = ownDescriptor(root, 'FramecraftCharacterPortability');
+    const existing = wrapperGetOwnPropertyDescriptor(root, 'FramecraftCharacterPortability');
     if (!existing || existing.configurable) {
-      Object.defineProperty(root, 'FramecraftCharacterPortability', {
+      wrapperDefineProperty(root, 'FramecraftCharacterPortability', {
         configurable: true,
         enumerable: existing ? existing.enumerable : true,
         writable: true,
         value: api
       });
-    } else if (hasOwn(existing, 'value') && existing.writable) {
-      Object.defineProperty(root, 'FramecraftCharacterPortability', { value: api });
+    } else if (wrapperHasOwn(existing, 'value') && existing.writable) {
+      wrapperDefineProperty(root, 'FramecraftCharacterPortability', { value: api });
     }
   } catch (_) {
     // Optional browser-global publication must never invoke host accessors or escape.
