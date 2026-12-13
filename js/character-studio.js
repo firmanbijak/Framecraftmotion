@@ -580,7 +580,7 @@
       }
     }
 
-    // M21 v21: dispose transient admitted text and pending paste references on teardown.
+    // M21 v24: confirm cancellation and gate action-time input; retain teardown disposal.
     function createInputAdmission(control, maxBytes, label, additionalBytes) {
       let safeValue = control.value || '';
       let safeBytes = utf8ByteLength(
@@ -606,7 +606,7 @@
             const preventDefault = event.preventDefault;
             if (cancelable && typeof preventDefault === 'function') {
               Reflect.apply(preventDefault, event, []);
-              prevented = true;
+              prevented = event.defaultPrevented === true;
             }
           } catch (_) {
             // Uninspectable event metadata must use the restoration path.
@@ -620,7 +620,7 @@
         if (event && !prevented) restoreNextInput = true;
         if (!afterInput) render();
       }
-      // M21 v23: clipboard lookup is guarded; insertion inputTypes use a finite allowlist.
+      // M21 v24: clipboard lookup stays guarded; cancellation and action-time admission are confirmed.
       function readPlainText(transfer) {
         try {
           if (!transfer) return null;
@@ -643,6 +643,17 @@
       function synchronize() {
         if (control.value === safeValue) return true;
         restoreSafeValue();
+        return false;
+      }
+      function verifyAdmitted() {
+        if (control.value === safeValue && pending === null && pendingText === null && !allowDeletion && !restoreNextInput) return true;
+        if (control.value !== safeValue) restoreSafeValue();
+        pending = null;
+        pendingText = null;
+        rejectedAfterInput = false;
+        allowDeletion = false;
+        restoreNextInput = false;
+        admissionNotice = label + ' ditolak: nilai kontrol tidak cocok dengan input yang telah diterima.';
         return false;
       }
       function predict(inserted) {
@@ -859,6 +870,7 @@
         onInput,
         consumeRejected,
         reset,
+        verifyAdmitted,
         disposeAdmission,
         getBytes() { return safeBytes; }
       });
@@ -916,6 +928,13 @@
     });
     listen(generateButton, 'click', function() {
       admissionNotice = '';
+      const nameAdmitted = nameGuard.verifyAdmitted();
+      const descriptionAdmitted = descriptionGuard.verifyAdmitted();
+      if (!nameAdmitted || !descriptionAdmitted) {
+        uiMessage = 'Pembuatan prompt dibatalkan karena input berubah di luar jalur yang telah diterima.';
+        render();
+        return;
+      }
       invalidateCopy();
       promptInput.value = '';
       clearResponse();
@@ -942,6 +961,12 @@
       render();
     });
     listen(validateButton, 'click', function() {
+      admissionNotice = '';
+      if (!responseGuard.verifyAdmitted()) {
+        uiMessage = 'Validasi dibatalkan karena respons berubah di luar jalur yang telah diterima.';
+        render();
+        return;
+      }
       try {
         session.setRawResponse(responseInput.value);
         session.validate();

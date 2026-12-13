@@ -1829,3 +1829,72 @@ test('V72-55 hostile clipboard and DataTransfer inspection fails closed', () => 
 
   app.destroy();
 });
+
+
+test('V72-57 no-op preventDefault is not accepted as cancellation and keeps Validate gated', () => {
+  const { app, elements } = mounted();
+  assert.equal(admitValue(elements.descriptionInput, 'Admitted response-gate description.'), true);
+  elements.generateButton.dispatch('click');
+  assert.equal(app.getState().status, 'PROMPT_READY');
+
+  const response = elements.responseInput;
+  const rejectedBytes = Math.min(DNA.limits.rawBytes, DNA.limits.aggregateStringBytes) + 1;
+  const noOpCancellation = {
+    clipboardData: { getData() { return 'x'.repeat(rejectedBytes); } },
+    cancelable: true,
+    defaultPrevented: false,
+    preventDefault() {}
+  };
+  assert.doesNotThrow(() => response.listeners.paste[0](noOpCancellation));
+  assert.equal(noOpCancellation.defaultPrevented, false);
+  assert.equal(response.value, '');
+  elements.validateButton.dispatch('click');
+  assert.equal(app.getState().status, 'PROMPT_READY');
+  assert.equal(app.getState().candidateCurrent, false);
+  assert.match(elements.status.textContent, /input yang telah diterima/);
+  app.destroy();
+});
+
+test('V72-58 Generate and Validate reject silent or pending DOM input before consuming it', () => {
+  const { app, elements } = mounted();
+  assert.equal(admitValue(elements.nameInput, 'Safe working name'), true);
+  assert.equal(admitValue(elements.descriptionInput, 'Admitted character description.'), true);
+
+  elements.nameInput.value = 'Silent name mutation';
+  elements.descriptionInput.value = 'Silent description mutation within budget.';
+  elements.generateButton.dispatch('click');
+  assert.equal(elements.nameInput.value, 'Safe working name');
+  assert.equal(elements.descriptionInput.value, 'Admitted character description.');
+  assert.equal(elements.promptInput.value, '');
+  assert.equal(app.getState().name, 'Safe working name');
+  assert.equal(app.getState().description, 'Admitted character description.');
+  assert.match(elements.status.textContent, /input yang telah diterima/);
+
+  elements.generateButton.dispatch('click');
+  assert.ok(elements.promptInput.value);
+  assert.equal(app.getState().status, 'PROMPT_READY');
+
+  elements.responseInput.value = raw(asset('char_silent_dom_mutation'));
+  elements.validateButton.dispatch('click');
+  assert.equal(elements.responseInput.value, '');
+  assert.equal(app.getState().status, 'PROMPT_READY');
+  assert.equal(app.getState().candidateCurrent, false);
+
+  const pendingPaste = {
+    clipboardData: { getData() { return raw(asset('char_pending_paste')); } },
+    cancelable: true,
+    defaultPrevented: false,
+    preventDefault() { this.defaultPrevented = true; }
+  };
+  elements.responseInput.listeners.paste[0](pendingPaste);
+  assert.equal(elements.responseInput.value, '');
+  elements.validateButton.dispatch('click');
+  assert.equal(app.getState().status, 'PROMPT_READY');
+  assert.equal(app.getState().candidateCurrent, false);
+
+  assert.equal(admitValue(elements.responseInput, raw(asset('char_admitted_after_gate'))), true);
+  elements.validateButton.dispatch('click');
+  assert.equal(app.getState().candidateCurrent, true);
+  assert.equal(app.getState().candidateSummary.name, 'Sample Character char_admitted_after_gate');
+  app.destroy();
+});
