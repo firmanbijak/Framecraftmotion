@@ -118,3 +118,10 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - The isolated test runtime now supplies matching `TextEncoder`, `Uint8Array`, and `ArrayBuffer` intrinsics so valid cross-context fixtures are not rejected by realm-specific `instanceof` checks.
 - Default M20 authorization and NO NOSE reports are adapted as null-prototype data records, allowing tests to exercise the actual canonical deny result as well as malformed-report paths.
 - No export, import commit, dependency resolution, persistence or lifecycle-write capability is added.
+
+
+## M25 v14 cross-realm byte-buffer validation
+
+- UTF-8 encoder output is validated using typed-array internal-slot branding instead of realm-local `instanceof`.
+- Genuine `Uint8Array` output and Web Crypto `ArrayBuffer` digests from another JavaScript realm are accepted; DataView, other typed-array kinds, and non-buffer values remain rejected.
+- Added an isolated cross-realm regression proving the canonical package can still be inspected and integrity-verified without weakening the no-write boundary.

@@ -27,7 +27,11 @@
       const Encoder = root.TextEncoder;
       if (typeof Encoder !== 'function') fail('UTF8_ENCODER_UNAVAILABLE', 'UTF-8 byte counting is unavailable.');
       const bytes = new Encoder().encode(value);
-      if (!(bytes instanceof Uint8Array)) fail('UTF8_ENCODER_UNAVAILABLE', 'UTF-8 encoder returned an invalid byte buffer.');
+      const typedArrayPrototype = Object.getPrototypeOf(Uint8Array.prototype);
+      const typeTagGetter = Object.getOwnPropertyDescriptor(typedArrayPrototype, Symbol.toStringTag).get;
+      if (!ArrayBuffer.isView(bytes) || Reflect.apply(typeTagGetter, bytes, []) !== 'Uint8Array') {
+        fail('UTF8_ENCODER_UNAVAILABLE', 'UTF-8 encoder returned an invalid byte buffer.');
+      }
       return bytes;
     } catch (_) {
       fail('UTF8_ENCODER_UNAVAILABLE', 'UTF-8 encoder construction or encoding failed.');

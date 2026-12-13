@@ -26,6 +26,20 @@ function isolatedNoNoseStatus(asset) {
 function isolatedAuthorize(asset, action) {
   return Object.assign(Object.create(null), dna.authorize(asset, action));
 }
+function isolatedPortabilityWithForeignPrimitives() {
+  const sandbox = vm.createContext({
+    module: { exports: {} },
+    TextEncoder: globalThis.TextEncoder,
+    crypto: globalThis.crypto,
+    FramecraftCharacterDNA: Object.freeze({
+      ...dna,
+      noNoseStatus: isolatedNoNoseStatus,
+      authorize: isolatedAuthorize
+    })
+  });
+  vm.runInContext(portabilitySource, sandbox, { filename: 'js/character-portability.js' });
+  return sandbox.module.exports;
+}
 function noNoseResult(status, reason = 'Visual/rig review remains pending.') {
   const result = Object.create(null);
   result.status = status;
@@ -494,4 +508,13 @@ test('accepts only the current M20 deny-only authorization contract', async () =
     assert.equal(denied.reason, 'M20 authorization report is unavailable or malformed.');
     assert.equal(result.writesPerformed, false);
   }
+});
+
+
+test('accepts genuine cross-realm TextEncoder and Web Crypto buffers', async () => {
+  const isolated = isolatedPortabilityWithForeignPrimitives();
+  const result = await isolated.preflightImport(validPackage());
+  assert.equal(result.status, 'BLOCKED');
+  assert.equal(result.integrity, 'VERIFIED');
+  assert.equal(result.writesPerformed, false);
 });
