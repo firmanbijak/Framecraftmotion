@@ -613,15 +613,18 @@ test('workflow inspector rejects inline extra jobs, trigger events and paths', (
   const original = fs.readFileSync(path.join(preflight.ROOT, preflight.WORKFLOW_PATH), 'utf8');
   const cases = [
     {
-      source: original.replace('  pull_request:\\n', '  push: {}\\n  pull_request:\\n'),
+      source: original.replace('  pull_request:\n', '  push: {}\n  pull_request:\n'),
       expected: 'only on pull_request'
     },
     {
-      source: original.replace('  integration-preflight:\\n', '  unreviewed: { runs-on: ubuntu-latest, steps: [] }\\n  integration-preflight:\\n'),
+      source: original.replace('  integration-preflight:\n', '  unreviewed: { runs-on: ubuntu-latest, steps: [] }\n  integration-preflight:\n'),
       expected: 'exactly the reviewed integration-preflight job'
     },
     {
-      source: original.replace('      - '.github/workflows/v7-7-integration-preflight.yml'', '      - '.github/workflows/v7-7-integration-preflight.yml'\\n      - '**''),
+      source: original.replace(
+        "      - '.github/workflows/v7-7-integration-preflight.yml'",
+        "      - '.github/workflows/v7-7-integration-preflight.yml'\n      - '**'"
+      ),
       expected: 'only the two reviewed V7-7 paths'
     }
   ];
