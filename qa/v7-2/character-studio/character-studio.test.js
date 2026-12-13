@@ -117,6 +117,14 @@ test('V72-03 prompt contract is checked against exact M20 source and assembled d
     assert.ok(match, 'prompt declaration missing: ' + expression);
     return match[1].split(',').map(value => value.trim());
   };
+  const quotedBetween = (start, end) => {
+    const from = prompt.indexOf(start);
+    assert.notEqual(from, -1, 'missing prompt options: ' + start);
+    const to = prompt.indexOf(end, from + start.length);
+    assert.notEqual(to, -1, 'missing prompt option terminator: ' + end);
+    return [...prompt.slice(from + start.length, to).matchAll(/"([^"]*)"/g)].map(match => match[1]);
+  };
+
   const m20Root = extractArray(m20Source, /shape\(value,\s*\[([^\]]+)\],\s*'Character DNA envelope'\)/, 'root fields');
   const m20Dna = extractArray(m20Source, /shape\(value,\s*\[([^\]]+)\],\s*'DNA'\)/, 'DNA fields');
   const m20Face = extractArray(m20Source, /shape\(value,\s*\[([^\]]+)\],\s*'DNA face'\)/, 'face fields');
@@ -125,11 +133,13 @@ test('V72-03 prompt contract is checked against exact M20 source and assembled d
   const proportionsStart = m20Source.indexOf('function normalizeProportions');
   const proportionsEnd = m20Source.indexOf('function normalizeFace', proportionsStart);
   assert.ok(proportionsStart >= 0 && proportionsEnd > proportionsStart, 'M20 proportions normalizer missing');
-  const m20Proportions = extractArray(
-    m20Source.slice(proportionsStart, proportionsEnd),
-    /const keys = \[([^\]]+)\]/,
-    'proportions fields'
-  );
+  const m20Proportions = extractArray(m20Source.slice(proportionsStart, proportionsEnd), /const keys = \[([^\]]+)\]/, 'proportions fields');
+  const rigStart = m20Source.indexOf('function normalizeRig');
+  const rigEnd = m20Source.indexOf('function normalizeDependency', rigStart);
+  assert.ok(rigStart >= 0 && rigEnd > rigStart, 'M20 rig normalizer missing');
+  const m20RigBlock = m20Source.slice(rigStart, rigEnd);
+  const m20RigParameterKeys = [...m20RigBlock.matchAll(/key === '([^']+)'/g)].map(match => match[1]).sort();
+  const m20HandModes = extractArray(m20RigBlock, /key === 'hand_mode' && \[([^\]]+)\]\.includes\(item\)/, 'rig hand modes');
 
   assert.ok(prompt.includes('envelope ' + DNA.format + ' schemaVersion ' + DNA.schemaVersion));
   assert.deepEqual(m20Root, Object.keys(candidate));
@@ -143,22 +153,29 @@ test('V72-03 prompt contract is checked against exact M20 source and assembled d
   assert.deepEqual(promptFields(/proportions harus memiliki ([a-zA-Z, ]+) sebagai/), m20Proportions);
   assert.deepEqual(promptFields(/anatomy harus memiliki ([a-zA-Z, ]+)\./), m20Anatomy);
   assert.deepEqual(promptFields(/face harus memiliki tepat empat field: ([a-zA-Z, ]+)\./), m20Face);
+  const promptRigFields = promptFields(/rig harus memiliki field persis: ([^.]+)\./);
+  assert.deepEqual(promptRigFields, rigFields);
+  const promptRigParameterKeys = [...prompt.matchAll(/\b(arm_bend|hand_mode)\b/g)].map(match => match[1]);
+  assert.deepEqual([...new Set(promptRigParameterKeys)].sort(), m20RigParameterKeys);
+  assert.match(m20RigBlock, /key === 'arm_bend' && typeof item === 'number' && item >= 0 && item <= 1/);
+  assert.match(prompt, /arm_bend \(angka finite 0 sampai 1\)/);
+  const promptHandModes = quotedBetween('hand_mode (', '); keduanya');
+  assert.deepEqual(promptHandModes.slice().sort(), m20HandModes.slice().sort());
 
-  const rig = prompt.match(/rig harus berupa metadata inert persis dengan id ("[^"]+"), version (\d+), type ("[^"]+"), contractVersion ("[^"]+"), parameters (\{[^}]+\})\./);
-  assert.ok(rig, 'M20 rig metadata missing from prompt');
-  assert.equal(JSON.parse(rig[1]), candidate.rig.id);
-  assert.equal(Number(rig[2]), candidate.rig.version);
-  assert.equal(JSON.parse(rig[3]), candidate.rig.type);
-  assert.equal(JSON.parse(rig[4]), candidate.rig.contractVersion);
-  assert.deepEqual(JSON.parse(rig[5]), candidate.rig.parameters);
+  for (const mode of promptHandModes) {
+    const probe = asset();
+    probe.rig.parameters.hand_mode = mode;
+    assert.doesNotThrow(() => DNA.parse(raw(probe)), 'M20 rejected prompt hand_mode ' + mode);
+  }
+  for (const bend of [0, 0.5, 1]) {
+    const probe = asset();
+    probe.rig.parameters.arm_bend = bend;
+    assert.doesNotThrow(() => DNA.parse(raw(probe)), 'M20 rejected prompt arm_bend ' + bend);
+  }
+  const invalidBend = asset();
+  invalidBend.rig.parameters.arm_bend = 1.01;
+  assert.throws(() => DNA.parse(raw(invalidBend)));
 
-  const quotedBetween = (start, end) => {
-    const from = prompt.indexOf(start);
-    assert.notEqual(from, -1, 'missing prompt options: ' + start);
-    const to = prompt.indexOf(end, from + start.length);
-    assert.notEqual(to, -1, 'missing prompt option terminator: ' + end);
-    return [...prompt.slice(from + start.length, to).matchAll(/"([^"]*)"/g)].map(match => match[1]);
-  };
   const groups = [
     ['dna.silhouette', quotedBetween('silhouette pilih salah satu: ', '.')],
     ['dna.anatomy.hands', quotedBetween('hands = ', '; fingers')],
@@ -306,6 +323,55 @@ test('V72-14 M20 raw-byte boundary accepts N and rejects N+1; bounds remain unra
   assert.throws(() => DNA.parse(exact + ' '));
 });
 
+test('V72-14b M21 technical UTF-8 limits reject N+1 without truncation and invalidate stale state', () => {
+  assert.equal(DNA.limitsStatus, 'PROPOSED_NOT_RATIFIED');
+  assert.doesNotThrow(() => Studio.buildPrompt({ name: 'n'.repeat(119), description: 'x' }));
+  assert.doesNotThrow(() => Studio.buildPrompt({ name: 'n'.repeat(120), description: 'x' }));
+  assert.throws(() => Studio.buildPrompt({ name: 'n'.repeat(121), description: 'x' }), /Nama kerja/);
+  assert.doesNotThrow(() => Studio.buildPrompt({ name: 'é'.repeat(60), description: 'x' }));
+  assert.throws(() => Studio.buildPrompt({ name: 'é'.repeat(61), description: 'x' }), /Nama kerja/);
+
+  const descriptionN = 'd'.repeat(DNA.limits.stringBytes);
+  assert.doesNotThrow(() => Studio.buildPrompt({ description: descriptionN }));
+  assert.throws(() => Studio.buildPrompt({ description: descriptionN + 'd' }), /Deskripsi/);
+  assert.throws(() => Studio.buildPrompt({ description: 'a'.repeat(DNA.limits.stringBytes - 1) + 'é' }), /Deskripsi/);
+
+  const aggregateLimits = Object.assign({}, DNA.limits, { aggregateStringBytes: 130 });
+  const aggregateModel = Object.assign({}, DNA, { limits: aggregateLimits, limitsStatus: aggregateLimits.status });
+  assert.doesNotThrow(() => Studio.buildPrompt({ name: 'n'.repeat(120), description: 'd'.repeat(10) }, aggregateModel));
+  assert.throws(() => Studio.buildPrompt({ name: 'n'.repeat(120), description: 'd'.repeat(11) }, aggregateModel), /Gabungan/);
+
+  const promptInput = { name: 'n', description: 'd' };
+  const prompt = Studio.buildPrompt(promptInput);
+  const promptBytes = Buffer.byteLength(prompt, 'utf8');
+  const promptAtLimit = Object.assign({}, DNA.limits, { rawBytes: promptBytes });
+  const promptAtLimitModel = Object.assign({}, DNA, { limits: promptAtLimit, limitsStatus: promptAtLimit.status });
+  assert.doesNotThrow(() => Studio.buildPrompt(promptInput, promptAtLimitModel));
+  const promptBelowLimit = Object.assign({}, DNA.limits, { rawBytes: promptBytes - 1 });
+  const promptBelowLimitModel = Object.assign({}, DNA, { limits: promptBelowLimit, limitsStatus: promptBelowLimit.status });
+  assert.throws(() => Studio.buildPrompt(promptInput, promptBelowLimitModel), /Prompt/);
+  const promptAboveLimit = Object.assign({}, DNA.limits, { rawBytes: promptBytes + 1 });
+  const promptAboveLimitModel = Object.assign({}, DNA, { limits: promptAboveLimit, limitsStatus: promptAboveLimit.status });
+  assert.doesNotThrow(() => Studio.buildPrompt(promptInput, promptAboveLimitModel));
+
+  const empty = validSession();
+  empty.setDescription('', '');
+  assert.equal(empty.getState().candidateCurrent, false);
+  assert.equal(empty.getState().status, 'EMPTY');
+  assert.throws(() => Studio.buildPrompt({ description: '' }), /Isi deskripsi/);
+
+  const overDescription = validSession();
+  assert.throws(() => overDescription.setDescription('', 'd'.repeat(DNA.limits.stringBytes + 1)), /Deskripsi/);
+  assert.equal(overDescription.getState().candidateCurrent, false);
+  assert.equal(overDescription.getState().status, 'INVALID');
+  assert.equal(overDescription.getState().description, '');
+
+  const overResponse = validSession();
+  assert.throws(() => overResponse.setRawResponse('x'.repeat(DNA.limits.rawBytes + 1)), /raw-byte/);
+  assert.equal(overResponse.getState().candidateCurrent, false);
+  assert.equal(overResponse.getState().status, 'INVALID');
+  assert.equal(overResponse.getState().candidateSummary !== null, true);
+});
 test('V72-15 invalid anatomy, palette, rig and self-dependency fail closed', () => {
   const anatomy = asset(); anatomy.dna.anatomy.fingers = 5;
   assert.throws(() => DNA.parse(raw(anatomy)));

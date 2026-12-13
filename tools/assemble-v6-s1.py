@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v48)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v49)."""
 import argparse
 from pathlib import Path
 
@@ -7,6 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 # v33: SS4 mutation-removal history, section ownership and pre-handoff context validation.
 
+# v49: fail-closed M21 UTF-8 bounds and invalid-input lifecycle handling.
 # v48: fail-closed NO NOSE status and dispose M21 session on teardown.
 # v47: add M21 draft-only Character Studio after M20 and before M02.
 # v46: detach editable state from checked project candidates.
@@ -28,7 +29,7 @@ ORDER = (
     ("src/index.html", 3350),
     ("js/core.js", 537),
     ("js/character-model.js", 30001),
-    ("js/character-studio.js", 21038),
+    ("js/character-studio.js", 24985),
     ("js/project-model.js", 4991),
     ("js/demos.js", 4085),
     ("js/project-model.js", 555),

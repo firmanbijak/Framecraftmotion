@@ -24,13 +24,13 @@ Status: implementation candidate, draft-only. This document describes only the V
 - References remain empty/text-only. There is no file picker, media upload, resolver, or remote fetch.
 - The prompt is copied only after an explicit user action. There is no auto-send or provider integration.
 - Candidate fields are rendered as text, never as HTML or executable content.
-- M20's current resource bounds are enforced by M20 but remain PROPOSED_NOT_RATIFIED; this implementation does not present them as approved product quotas.
+- M21 rejects working names above 120 UTF-8 bytes and applies M20 technical ceilings (`stringBytes`, `aggregateStringBytes`, `rawBytes`) to description, combined input, prompt and pasted response. M20 `limitsStatus` remains PROPOSED_NOT_RATIFIED: these are fail-closed technical guards, not ratified product quotas or membership limits. V7-2-S03 remains subject to Firman’s explicit policy ratification.
 - Visual/rig compliance is not proven by prompt text or schema. M20 reports REVIEW_REQUIRED; no visual PASS is claimed.
 - Character Library, gallery, catalog, search and collection UI remain V7-4. Rig editor/renderer remains V7-3. No Style Studio or project mutation is included.
 
 ## Failure and lifecycle behavior
 
-Malformed, unsupported, stale, over-bound, or otherwise invalid responses are rejected by M20. Errors are bounded before display. A last valid candidate may remain visible as stale after a newer invalid response, but cannot be treated as current. Cancel clears the transient candidate; retry clears the response and leaves any prior candidate stale. On unmount/destroy, M21 disposes the session, increments its revision, clears candidate/raw response/prompt/name/description/error state, and returns only an empty DISPOSED snapshot to later readers; later mutations reject. The UI clears all input values and candidate summary, detaches listeners, and ignores late clipboard completion/failure callbacks. Destroy is idempotent. Reload starts a new empty session; no recovery or persistence is claimed.
+M21 rejects over-bound working input/prompt before prompt construction; M20 rejects malformed, unsupported, stale, over-bound, or otherwise invalid pasted candidate JSON. Errors are bounded before display. A last valid candidate may remain visible as stale after a newer invalid response, but cannot be treated as current. Cancel clears the transient candidate; retry clears the response and leaves any prior candidate stale. On unmount/destroy, M21 disposes the session, increments its revision, clears candidate/raw response/prompt/name/description/error state, and returns only an empty DISPOSED snapshot to later readers; later mutations reject. The UI clears all input values and candidate summary, detaches listeners, and ignores late clipboard completion/failure callbacks. Destroy is idempotent. Reload starts a new empty session; no recovery or persistence is claimed.
 
 ## QA disposition mapping
 
