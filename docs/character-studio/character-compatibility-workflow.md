@@ -2,13 +2,14 @@
 
 ## Status
 
-**M24 v45 is a read-only, fail-closed assessment slice. Overall V7-5 remains HOLD / PARTIAL.** This PR is stacked on the latest V7-4 candidate branch commit `848ed895163972207e21ccb16acbd392fcc0f61a`. PR #79 remains OPEN / DRAFT / NOT MERGED; V7-5 was rebased onto that candidate without merging either PR.
+**M24 v47 is a read-only, fail-closed assessment slice. Overall V7-5 remains HOLD / PARTIAL.** PR #82 remains OPEN / DRAFT / NOT MERGED. Its base is `feature/40-v7-4-character-library-chatgpt-draft` at `28fe29140d70c73ffe78ffc9ea4f418ce1c3bf1b`, which already includes current `develop` `5d06ce86e3e003d61c6497e30b42446351b23138`. Merge remains Firman's decision.
 
 ## Base synchronization
 
-- V7-4 candidate base: `848ed895163972207e21ccb16acbd392fcc0f61a` (PR #79 HEAD).
-- V7-5 branch replays its 56 M24 commits on top of that exact base. The V7-4 source, registry, identity and canonical distribution remain inherited from the base; M24 is appended after M23 in the canonical assembler.
-- PR #82 remains a separate OPEN / DRAFT candidate. No merge was performed.
+- PR #82 base branch: `feature/40-v7-4-character-library-chatgpt-draft` @ `28fe29140d70c73ffe78ffc9ea4f418ce1c3bf1b`.
+- The V7-4 base already contains current `develop` @ `5d06ce86e3e003d61c6497e30b42446351b23138`; V7-5 synchronization is recorded by merge commit `dc8208ebe23b3cb67d9f18350f765790ecf331ea`.
+- V7-4 source, registry and distribution remain inherited from the base; the V7-5 diff stays limited to its seven registered paths, with M24 appended after M23 by the canonical assembler.
+- PR #82 remains OPEN / DRAFT / NOT MERGED. No merge was performed.
 
 ## Implemented
 
@@ -245,3 +246,12 @@ NO NOSE = `REVIEW_REQUIRED` · fail-closed · paid/provider OFF · no merge.
 - Added two isolated-VM regressions that return canonical M20-shaped reference snapshots from a separate JavaScript realm, matching the cross-realm object boundary M24 must inspect.
 - A getter-only inherited `Object.prototype.toJSON` accessor and an inherited `Array.prototype.toJSON` accessor must both remain completely uninvoked. The exact pinned identity and M20 resolution evidence must remain inspectable.
 - Production remains M24 v46; QA v68 (**73 test declarations**); documentation v55. Assembler v102 and distribution v89 remain unchanged because no production source changed.
+
+
+## Native DOM method admission — M24 v47
+
+- Production panel mounting now admits only the exact allowlisted Web IDL methods used by the status panel (`querySelector`, `getElementById`, `createElement`, `addEventListener`, `setAttribute`, `append`, `createTextNode`, and `replaceChildren`) when own `name` and `length` descriptors plus captured native `Function.prototype.toString` match the expected native function signature.
+- Same-name/same-arity JavaScript replacements and Proxy-wrapped methods are rejected before invocation. Accessor-backed methods remain rejected by descriptor-only lookup. If a host method is not admitted, the observational panel is skipped; project behavior is unaffected.
+- The automatic/global-document and DOMContentLoaded paths never use the explicit document override. The override remains available only as an isolated QA adapter so deterministic DOM behavior can be tested without treating mock functions as browser intrinsics.
+- QA v69 adds a production-path regression for same-name and Proxy-wrapped method replacements; existing panel behavior tests use the explicit adapter path.
+- Production M24 v47; QA v69 (**74 test declarations**); assembler v103; distribution v90.

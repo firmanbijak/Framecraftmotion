@@ -1,6 +1,6 @@
 'use strict';
 
-// QA v67 — cover rejected toJSON descriptor shapes and array conversion isolation in M24 v46.
+// QA v69 — verify native DOM method admission in M24 v47.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -413,9 +413,9 @@ test('engine/runtime labels reject markup, control characters and executable URL
 test('M24 state keeps NO NOSE REVIEW_REQUIRED and all unavailable boundaries explicit', () => {
   const { api } = load();
   const state = api.getState();
-  assert.equal(api.version, 46);
+  assert.equal(api.version, 47);
 
-  assert.equal(state.version, 46);
+  assert.equal(state.version, 47);
   assert.equal(state.status, 'READ_ONLY_FAIL_CLOSED');
   assert.equal(state.compatibility, 'unknown');
   assert.equal(state.selection.status, 'blocked');
@@ -453,7 +453,7 @@ test('M24 status panel mounts without injecting markup', () => {
     }
   };
   context.document = doc;
-  assert.equal(api.mount(), true);
+  assert.equal(api.mount(context.document), true);
   assert.equal(host.children.length, 1);
   assert.match(host.children[0].children[1].textContent, /^UNKNOWN \/ NOT CHECKED/);
 });
@@ -491,8 +491,33 @@ test('M24 does not invoke accessor-backed document or DOM methods during panel m
       }
     });
     context.document = doc;
-    assert.equal(api.mount(), false, methodName);
+    assert.equal(api.mount(doc), false, methodName);
     assert.equal(getterCalls, 0, methodName);
+  }
+});
+
+test('M24 production panel rejects same-name and Proxy-wrapped querySelector replacements before invocation', () => {
+  for (const useProxy of [false, true]) {
+    const { api, context } = load();
+    let calls = 0;
+    const replacement = function querySelector(selector) {
+      calls++;
+      return null;
+    };
+    const querySelector = useProxy
+      ? new Proxy(replacement, {
+          apply(target, receiver, args) {
+            calls++;
+            return null;
+          }
+        })
+      : replacement;
+    context.document = { querySelector };
+
+    // The no-argument path is production: matching names/arity do not
+    // authorize JavaScript replacements or Proxy-wrapped host methods.
+    assert.equal(api.mount(), false);
+    assert.equal(calls, 0);
   }
 });
 
@@ -531,7 +556,7 @@ test('M24 updates panel text through text nodes without invoking DOM textContent
     createTextNode(text) { return { text }; }
   };
 
-  assert.equal(api.mount(), true);
+  assert.equal(api.mount(context.document), true);
   api.refreshProjectAssessment();
   assert.equal(getterCalls, 0);
   assert.equal(setterCalls, 0);
@@ -577,7 +602,7 @@ test('M24 bounds M23 diagnostics before panel formatting and preserves the fail-
     }
   };
 
-  assert.equal(api.mount(), true);
+  assert.equal(api.mount(context.document), true);
   const detail = host.children[0].children[2].textContent;
   assert.ok(detail.length <= 1200);
   assert.ok(detail.endsWith('No project, scene, batch, or asset data is changed. NO NOSE: REVIEW_REQUIRED.'));
@@ -709,7 +734,7 @@ test('M24 live project assessment reflects M02 pins and refreshes after edits, s
   context.replace = withHostApplyGetter(next => { replaceCalls++; context.project = next; }, 'replace');
   context.selectScene = withHostApplyGetter(index => { sceneCalls++; context.selected = index; }, 'selectScene');
 
-  assert.equal(api.mount(), true);
+  assert.equal(api.mount(context.document), true);
   const panel = host.children[0];
   const status = panel.children[1];
   const detail = panel.children[2];
@@ -861,7 +886,7 @@ test('M24 reads global M20/M23 dependencies as own data values and publishes wit
   assert.equal(libraryGetterCalls, 0);
   assert.equal(publicationSetterCalls, 0);
   assert.equal(typeof published.value, 'object');
-  assert.equal(published.value.version, 46);
+  assert.equal(published.value.version, 47);
   assert.equal(published.value.getState().selection.status, 'blocked');
 });
 
@@ -1508,7 +1533,7 @@ test('M24 leaves accessor-backed M02 project hooks untouched', () => {
     });
   }
 
-  assert.equal(api.mount(), true);
+  assert.equal(api.mount(context.document), true);
   assert.deepEqual(getterCalls, { scheduleSave: 0, replace: 0, selectScene: 0 });
   assert.deepEqual(setterCalls, { scheduleSave: 0, replace: 0, selectScene: 0 });
   for (const name of Object.keys(getterCalls)) {
@@ -1536,7 +1561,7 @@ test('M24 dispatch uses the captured native Reflect.apply after the global slot 
     }
   };
 
-  assert.equal(api.mount(), true);
+  assert.equal(api.mount(context.document), true);
   const wrappedSave = context.scheduleSave;
   reflectObject.apply = function () {
     replacementCalls++;
@@ -1736,7 +1761,7 @@ test('M24 remains fail-closed when host collection, string and RegExp prototypes
         };
       }
     };
-    assert.equal(api.mount(), true);
+    assert.equal(api.mount(context.document), true);
     assert.match(host.children[0].children[1].textContent, /UNKNOWN \/ NOT CHECKED/);
     // M20 is a separate dependency and may itself consult shared realm prototypes.
     // M24's observable contract here is to remain unknown and fail-closed.
@@ -1828,7 +1853,7 @@ test('M24 array transforms and regex matching bypass mutable species, index sett
         };
       }
     };
-    assert.equal(api.mount(), true);
+    assert.equal(api.mount(context.document), true);
     assert.match(host.children[0].children[1].textContent, /UNKNOWN \/ NOT CHECKED/);
 
     const adaptation = api.requestAdaptation('m24.test', {
@@ -1882,7 +1907,7 @@ test('M24 project-hook fallback uses captured descriptor intrinsics after host r
       };
     }
   };
-  assert.equal(api.mount(), true);
+  assert.equal(api.mount(context.document), true);
   assert.equal(vm.runInContext('scheduleSave === originalScheduleSave', context), false);
   assert.equal(vm.runInContext('replacementCalls', context), 0);
   assert.equal(vm.runInContext('scheduleSave()', context), 'saved');
@@ -2128,7 +2153,7 @@ test('M24 bounded array helpers bypass pre-load mutable Array.prototype replacem
     }
   };
 
-  assert.equal(api.mount(), true);
+  assert.equal(api.mount(context.document), true);
   assert.match(host.children[0].children[2].textContent, /NO NOSE: REVIEW_REQUIRED/);
   const adaptation = api.requestAdaptation('m24.test', {
     action: 'm24.test',
@@ -2222,7 +2247,7 @@ test('M24 rejects remaining pre-load native helper replacements without invoking
       };
     }
   };
-  assert.equal(trimEndCase.api.mount(), true);
+  assert.equal(trimEndCase.api.mount(trimEndCase.context.document), true);
   assert.match(host.children[0].children[2].textContent, /NO NOSE: REVIEW_REQUIRED/);
   assert.equal(trimEndCase.context.replacementCalls, 0);
 
@@ -2356,7 +2381,7 @@ test('M24 rejects a pre-load Reflect.apply replacement without self-authenticati
       'livingtoon-classic@2',
       'HTML5 Canvas 2D'
     );
-    assert.equal(api.version, 46);
+    assert.equal(api.version, 47);
     assert.equal(result.status, 'unknown');
     assert.equal(result.identity, null);
     assert.equal(result.evidence.referenceResolution, 'not-attempted');
@@ -2679,7 +2704,7 @@ test('M24 rejects unsupported Object.prototype.toJSON descriptors without invoki
       'HTML5 Canvas 2D'
     );
 
-    assert.equal(api.version, 46, entry.label);
+    assert.equal(api.version, 47, entry.label);
     assert.equal(result.status, 'unknown', entry.label);
     assert.equal(result.identity, null, entry.label);
     assert.equal(result.evidence.referenceResolution, 'not-attempted', entry.label);
@@ -2709,7 +2734,7 @@ test('M24 array snapshots ignore inherited Array.prototype.toJSON data functions
     'HTML5 Canvas 2D'
   );
 
-  assert.equal(api.version, 46);
+  assert.equal(api.version, 47);
   assert.equal(result.status, 'unknown');
   assert.equal(result.identity.id, 'char_official_1');
   assert.equal(context.toJSONFunctionCalls, 0);

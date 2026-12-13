@@ -757,19 +757,54 @@
   let panelDocument = null;
   let panelStatus = null;
   let panelDetail = null;
+  let panelTestAdapter = false;
 
   // Host DOM integration is observational only. Resolve methods as data
   // descriptors and never execute custom accessors on Window/Document/Element.
-  function safeDataMethod(target, name) {
+  function nativeHostMethodLength(name) {
+    switch (name) {
+      case 'querySelector':
+      case 'getElementById':
+      case 'createElement':
+      case 'createTextNode':
+      case 'append':
+        return 1;
+      case 'addEventListener':
+      case 'setAttribute':
+        return 2;
+      case 'replaceChildren':
+        return 0;
+      default:
+        return -1;
+    }
+  }
+
+  function nativeHostMethodMatches(value, name) {
+    const expectedLength = nativeHostMethodLength(name);
+    if (expectedLength < 0 || typeof value !== 'function') return false;
+    try {
+      const nameDescriptor = getOwnPropertyDescriptor(value, 'name');
+      const lengthDescriptor = getOwnPropertyDescriptor(value, 'length');
+      if (!nameDescriptor || !hasOwn(nameDescriptor, 'value') ||
+          nameDescriptor.value !== name ||
+          !lengthDescriptor || !hasOwn(lengthDescriptor, 'value') ||
+          lengthDescriptor.value !== expectedLength) return false;
+      return functionToString(value) === 'function ' + name + '() { [native code] }';
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function safeDataMethod(target, name, allowTestAdapter = false) {
     try {
       let current = target;
       for (let depth = 0; current !== null && depth < MAX_DOM_PROTOTYPE_DEPTH; depth++) {
         if (typeof current !== 'object' && typeof current !== 'function') return null;
         const descriptor = getOwnPropertyDescriptor(current, name);
         if (descriptor) {
-          return hasOwn(descriptor, 'value') && typeof descriptor.value === 'function'
-            ? descriptor.value
-            : null;
+          if (!hasOwn(descriptor, 'value') || typeof descriptor.value !== 'function') return null;
+          if (!allowTestAdapter && !nativeHostMethodMatches(descriptor.value, name)) return null;
+          return descriptor.value;
         }
         current = getPrototypeOf(current);
       }
@@ -815,9 +850,9 @@
     return null;
   }
 
-  function setDomAttribute(target, name, value) {
+  function setDomAttribute(target, name, value, allowTestAdapter) {
     try {
-      const method = safeDataMethod(target, 'setAttribute');
+      const method = safeDataMethod(target, 'setAttribute', allowTestAdapter);
       if (!method) return false;
       applyCaptured(method, target, [name, stringFrom(value)]);
       return true;
@@ -826,9 +861,9 @@
     }
   }
 
-  function appendChildren(target, ...children) {
+  function appendChildren(target, allowTestAdapter, ...children) {
     try {
-      const method = safeDataMethod(target, 'append');
+      const method = safeDataMethod(target, 'append', allowTestAdapter);
       if (!method) return false;
       applyCaptured(method, target, children);
       return true;
@@ -837,7 +872,7 @@
     }
   }
 
-  function setNodeText(doc, target, value) {
+  function setNodeText(doc, target, value, allowTestAdapter) {
     try {
       const text = stringFrom(value);
       const own = getOwnPropertyDescriptor(target, 'textContent');
@@ -851,8 +886,8 @@
         });
         return true;
       }
-      const createTextNode = safeDataMethod(doc, 'createTextNode');
-      const replaceChildren = safeDataMethod(target, 'replaceChildren');
+      const createTextNode = safeDataMethod(doc, 'createTextNode', allowTestAdapter);
+      const replaceChildren = safeDataMethod(target, 'replaceChildren', allowTestAdapter);
       if (!createTextNode || !replaceChildren) return false;
       const textNode = applyCaptured(createTextNode, doc, [text]);
       applyCaptured(replaceChildren, target, [textNode]);
@@ -864,8 +899,8 @@
 
   function setPanelText(statusText, detailText) {
     if (!panelDocument || !panelStatus || !panelDetail) return false;
-    return setNodeText(panelDocument, panelStatus, statusText) &&
-      setNodeText(panelDocument, panelDetail, detailText);
+    return setNodeText(panelDocument, panelStatus, statusText, panelTestAdapter) &&
+      setNodeText(panelDocument, panelDetail, detailText, panelTestAdapter);
   }
 
   function createFreezeTracker() {
@@ -1827,7 +1862,7 @@
 
   function getState() {
     return freeze({
-      version: 46,
+      version: 47,
       status: 'READ_ONLY_FAIL_CLOSED',
       compatibility: 'unknown',
       selection: selectionAvailability(),
@@ -1840,14 +1875,17 @@
 
   function mount(documentOverride) {
     try {
-      const doc = arguments.length
+      // An explicit override is reserved for isolated QA adapters. Production auto-mount
+      // always resolves the global document and admits native Web IDL methods only.
+      const allowTestAdapter = arguments.length > 0;
+      const doc = allowTestAdapter
         ? documentOverride
         : safeNativeObjectProperty(root, 'document');
       if (!doc || mounted) return false;
 
-      const querySelector = safeDataMethod(doc, 'querySelector');
-      const getElementById = safeDataMethod(doc, 'getElementById');
-      const createElement = safeDataMethod(doc, 'createElement');
+      const querySelector = safeDataMethod(doc, 'querySelector', allowTestAdapter);
+      const getElementById = safeDataMethod(doc, 'getElementById', allowTestAdapter);
+      const createElement = safeDataMethod(doc, 'createElement', allowTestAdapter);
       if (!querySelector || !getElementById || !createElement) return false;
 
       const host = applyCaptured(querySelector, doc, ['.nav-summary']);
@@ -1859,24 +1897,27 @@
       const detail = applyCaptured(createElement, doc, ['p']);
       if (!panel || !title || !status || !detail) return false;
 
-      if (!setDomAttribute(panel, 'id', 'fcCharacterCompatibilityStatus') ||
-          !setDomAttribute(panel, 'class', 'subcard') ||
-          !setDomAttribute(panel, 'aria-label', 'Character compatibility status') ||
-          !setDomAttribute(panel, 'role', 'status') ||
-          !setDomAttribute(status, 'class', 'note') ||
-          !setDomAttribute(detail, 'class', 'note')) return false;
+      if (!setDomAttribute(panel, 'id', 'fcCharacterCompatibilityStatus', allowTestAdapter) ||
+          !setDomAttribute(panel, 'class', 'subcard', allowTestAdapter) ||
+          !setDomAttribute(panel, 'aria-label', 'Character compatibility status', allowTestAdapter) ||
+          !setDomAttribute(panel, 'role', 'status', allowTestAdapter) ||
+          !setDomAttribute(status, 'class', 'note', allowTestAdapter) ||
+          !setDomAttribute(detail, 'class', 'note', allowTestAdapter)) return false;
 
-      if (!setNodeText(doc, title, 'Character compatibility') ||
-          !setNodeText(doc, status, 'UNKNOWN / NOT CHECKED') ||
+      if (!setNodeText(doc, title, 'Character compatibility', allowTestAdapter) ||
+          !setNodeText(doc, status, 'UNKNOWN / NOT CHECKED', allowTestAdapter) ||
           !setNodeText(doc, detail,
-            'Read-only M02 project-pin assessment. Compatibility remains UNKNOWN until trusted M20/M17/M11 metadata is available.')) {
+            'Read-only M02 project-pin assessment. Compatibility remains UNKNOWN until trusted M20/M17/M11 metadata is available.',
+            allowTestAdapter)) {
         return false;
       }
-      if (!appendChildren(panel, title, status, detail) || !appendChildren(host, panel)) return false;
+      if (!appendChildren(panel, allowTestAdapter, title, status, detail) ||
+          !appendChildren(host, allowTestAdapter, panel)) return false;
 
       panelDocument = doc;
       panelStatus = status;
       panelDetail = detail;
+      panelTestAdapter = allowTestAdapter;
       mounted = true;
       wrapProjectHooks();
       refreshProjectPanel();
@@ -1888,7 +1929,7 @@
   }
 
   const api = freezeObject({
-    version: 46,
+    version: 47,
     status: 'READ_ONLY_FAIL_CLOSED',
     assess,
     assessProject,
@@ -1910,14 +1951,14 @@
       try {
         applyCaptured(addEventListener, initialDocument, [
           'DOMContentLoaded',
-          () => mount(initialDocument),
+          () => mount(),
           { once: true }
         ]);
       } catch (_) {
         // Immediate mounting remains available if readiness registration is blocked.
       }
     }
-    mount(initialDocument);
+    mount();
   }
   return api;
 });
