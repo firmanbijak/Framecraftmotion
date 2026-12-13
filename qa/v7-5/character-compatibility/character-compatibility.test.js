@@ -11,9 +11,10 @@ const model = require(path.join(root, 'js/character-model.js'));
 const librarySource = fs.readFileSync(path.join(root, 'js/character-library.js'), 'utf8');
 const source = fs.readFileSync(path.join(root, 'js/character-compatibility.js'), 'utf8');
 
-function load(modelOverride = model) {
+function load(modelOverride = model, libraryOverride = null) {
   const context = { FramecraftCharacterDNA: modelOverride };
   vm.runInNewContext(librarySource, context, { filename: 'character-library.js' });
+  if (libraryOverride) context.FramecraftCharacterLibrary = libraryOverride;
   vm.runInNewContext(source, context, { filename: 'character-compatibility.js' });
   return { api: context.FramecraftCharacterCompatibility, context };
 }
@@ -368,9 +369,9 @@ test('engine/runtime labels reject markup, control characters and executable URL
 test('M24 state keeps NO NOSE REVIEW_REQUIRED and all unavailable boundaries explicit', () => {
   const { api } = load();
   const state = api.getState();
-  assert.equal(api.version, 10);
+  assert.equal(api.version, 11);
 
-  assert.equal(state.version, 10);
+  assert.equal(state.version, 11);
   assert.equal(state.status, 'READ_ONLY_FAIL_CLOSED');
   assert.equal(state.compatibility, 'unknown');
   assert.equal(state.selection.status, 'blocked');
@@ -413,6 +414,35 @@ test('M24 status panel mounts without injecting markup', () => {
   assert.match(host.children[0].children[1].textContent, /^UNKNOWN \/ NOT CHECKED/);
 });
 
+
+test('M24 panel detail reserves the fail-closed notice when dependency diagnostics are oversized', () => {
+  const { api, context } = load(model, {
+    catalog() {
+      return { reason: 'dependency diagnostic '.repeat(300) };
+    }
+  });
+  const host = {
+    children: [],
+    append(node) { this.children.push(node); }
+  };
+  context.document = {
+    querySelector(selector) { return selector === '.nav-summary' ? host : null; },
+    getElementById() { return null; },
+    createElement(tag) {
+      return {
+        tag, id: '', className: '', textContent: '', attributes: {}, children: [],
+        setAttribute(name, value) { this.attributes[name] = value; },
+        append(...nodes) { this.children.push(...nodes); }
+      };
+    }
+  };
+
+  assert.equal(api.mount(), true);
+  const detail = host.children[0].children[2].textContent;
+  assert.ok(detail.length <= 1200);
+  assert.ok(detail.endsWith('No project, scene, batch, or asset data is changed. NO NOSE: REVIEW_REQUIRED.'));
+  assert.ok(detail.includes('NO NOSE: REVIEW_REQUIRED'));
+});
 
 test('M24 live project assessment reflects M02 pins and refreshes after edits, scene changes and replacement', () => {
   const modelWithResolution = {

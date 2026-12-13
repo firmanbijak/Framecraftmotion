@@ -355,6 +355,20 @@
     return freeze({ status: 'unknown', characterCount: 0, items: [], reason });
   }
 
+  const PANEL_DETAIL_LIMIT = 1200;
+  const PANEL_SAFETY_NOTICE = 'No project, scene, batch, or asset data is changed. NO NOSE: REVIEW_REQUIRED.';
+
+  function panelDetailText(parts) {
+    const content = parts.filter(value => typeof value === 'string' && value.length).join(' ');
+    const prefixLimit = PANEL_DETAIL_LIMIT - PANEL_SAFETY_NOTICE.length - 1;
+    let prefix = content.slice(0, prefixLimit);
+    if (prefix.length < content.length && /[\uD800-\uDBFF]$/.test(prefix)) {
+      prefix = prefix.slice(0, -1);
+    }
+    prefix = prefix.trimEnd();
+    return (prefix ? prefix + ' ' : '') + PANEL_SAFETY_NOTICE;
+  }
+
   function assessCurrentProject() {
     try {
       if (typeof project === 'undefined' || !project ||
@@ -424,11 +438,10 @@
       const selection = selectionAvailability();
       if (assessment.status === 'not_checked') {
         panelStatus.textContent = 'NOT CHECKED · 0 pinned characters';
-        panelDetail.textContent = [
+        panelDetail.textContent = panelDetailText([
           assessment.reason,
-          selection.reason,
-          'No project, scene, batch, or asset data is changed. NO NOSE: REVIEW_REQUIRED.'
-        ].join(' ').slice(0, 1200);
+          selection.reason
+        ]);
       } else if (assessment.items && assessment.items.length) {
         const count = assessment.items.length;
         panelStatus.textContent = 'UNKNOWN / NOT CHECKED · ' + count +
@@ -467,21 +480,19 @@
         const reasons = [...new Set(assessment.items.flatMap(item =>
           Array.isArray(item.reasons) ? item.reasons : []
         ))].slice(0, 2);
-        panelDetail.textContent = [
+        panelDetail.textContent = panelDetailText([
           'Pinned: ' + pins + more + '.',
           'Styles by character: ' + styleSummaries.join('; ') + styleMore + '.',
           'Active scene engine: ' + (first.engine || 'not supplied') + '.',
           reasons.join(' '),
-          selection.reason,
-          'No project, scene, batch, or asset data is changed. NO NOSE: REVIEW_REQUIRED.'
-        ].filter(Boolean).join(' ').slice(0, 1200);
+          selection.reason
+        ]);
       } else {
         panelStatus.textContent = 'UNKNOWN / NOT CHECKED · project pin contract unavailable';
-        panelDetail.textContent = [
+        panelDetail.textContent = panelDetailText([
           assessment.reason,
-          selection.reason,
-          'No project, scene, batch, or asset data is changed. NO NOSE: REVIEW_REQUIRED.'
-        ].join(' ').slice(0, 1200);
+          selection.reason
+        ]);
       }
     } catch (_) {
       // Status rendering is observational and must never interrupt project actions.
@@ -608,7 +619,7 @@
 
   function getState() {
     return freeze({
-      version: 10,
+      version: 11,
       status: 'READ_ONLY_FAIL_CLOSED',
       compatibility: 'unknown',
       selection: selectionAvailability(),
@@ -650,7 +661,7 @@
   }
 
   const api = Object.freeze({
-    version: 10,
+    version: 11,
     status: 'READ_ONLY_FAIL_CLOSED',
     assess,
     assessProject,
