@@ -1993,7 +1993,7 @@ test('V72-60 bounds insertion normalization before scanning oversized paste payl
 
     payloadReads = 0;
     readLimit = 42;
-    const oversizedTextarea = '\\r\\n'.repeat(1000000);
+    const oversizedTextarea = '\r\n'.repeat(1000000);
     const descriptionPaste = elements.descriptionInput.dispatch('paste', {
       clipboardData: { getData() { return oversizedTextarea; } }
     });
