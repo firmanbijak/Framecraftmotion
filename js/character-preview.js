@@ -5,14 +5,37 @@
 })(globalThis, function (root) {
   'use strict';
 
-  const VERSION = '1.37.0';
+  const VERSION = '1.38.0';
   const functionToString = Function.prototype.toString;
+  const reflectApply = Reflect.apply;
+  const stringCharCodeAtDescriptor = (function () {
+    try { return Object.getOwnPropertyDescriptor(String.prototype, 'charCodeAt'); }
+    catch (_) { return null; }
+  })();
+  const stringCharCodeAt = stringCharCodeAtDescriptor &&
+    typeof stringCharCodeAtDescriptor.value === 'function'
+    ? stringCharCodeAtDescriptor.value : null;
+  const stringCharCodeAtFacts = (function () {
+    if (typeof stringCharCodeAt !== 'function') return null;
+    try {
+      return {
+        source: reflectApply(functionToString, stringCharCodeAt, []),
+        name: stringCharCodeAt.name,
+        length: stringCharCodeAt.length
+      };
+    } catch (_) {
+      return null;
+    }
+  })();
+  const stringCharCodeAtReady = !!stringCharCodeAtFacts &&
+    stringCharCodeAtFacts.source === 'function charCodeAt() { [native code] }' &&
+    stringCharCodeAtFacts.name === 'charCodeAt' &&
+    stringCharCodeAtFacts.length === 1;
   // Snapshot collection and invocation primitives before external callbacks can run.
   const NativeWeakSet = WeakSet;
   const weakSetHas = NativeWeakSet.prototype.has;
   const weakSetAdd = NativeWeakSet.prototype.add;
   const weakSetDelete = NativeWeakSet.prototype.delete;
-  const reflectApply = Reflect.apply;
   const nativeObjectConstructorSource = /^function Object\(\)\s*\{\s*\[native code\]\s*\}$/;
   const MAX_POSES = 4;
   const MAX_EXPRESSIONS = 6;
@@ -115,11 +138,23 @@
 
 
   function utf8ByteLength(value, maxBytes) {
-    const limit = Number.isSafeInteger(maxBytes) && maxBytes >= 0 ? maxBytes : Infinity;
+    const limit = typeof maxBytes === 'number' && maxBytes >= 0 &&
+      maxBytes <= 9007199254740991 && maxBytes % 1 === 0 ? maxBytes : Infinity;
+    if (!stringCharCodeAtReady) return limit + 1;
     let bytes = 0;
-    for (const character of value) {
-      const point = character.codePointAt(0);
-      bytes += point <= 0x7f ? 1 : point <= 0x7ff ? 2 : point <= 0xffff ? 3 : 4;
+    for (let index = 0; index < value.length; index++) {
+      const first = reflectApply(stringCharCodeAt, value, [index]);
+      if (first >= 0xd800 && first <= 0xdbff && index + 1 < value.length) {
+        const second = reflectApply(stringCharCodeAt, value, [index + 1]);
+        if (second >= 0xdc00 && second <= 0xdfff) {
+          bytes += 4;
+          index++;
+        } else {
+          bytes += 3;
+        }
+      } else {
+        bytes += first <= 0x7f ? 1 : first <= 0x7ff ? 2 : 3;
+      }
       if (bytes > limit) return limit + 1;
     }
     return bytes;

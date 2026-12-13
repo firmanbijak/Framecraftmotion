@@ -2514,3 +2514,84 @@ test('M22 keeps collection and invocation dispatch stable after host prototype r
   assert.equal(noNotificationAfterUnsubscribe, true);
   assert.deepEqual(calls, []);
 });
+
+test('M22 UTF-8 byte admission ignores replaced String iterator and codePointAt', function () {
+  const originalIterator = Object.getOwnPropertyDescriptor(String.prototype, Symbol.iterator);
+  const originalCodePointAt = Object.getOwnPropertyDescriptor(String.prototype, 'codePointAt');
+  let atLimit;
+  let overLimit;
+  let atLimitController;
+  let overLimitController;
+
+  function modelWithNoNoseReason(reason) {
+    return {
+      parse: function (raw) { return JSON.parse(raw); },
+      serialize: function (value) { return JSON.stringify(value); },
+      noNoseStatus: function () {
+        return { status: 'REVIEW_REQUIRED', reason: reason };
+      }
+    };
+  }
+
+  try {
+    Object.defineProperty(String.prototype, Symbol.iterator, {
+      ...originalIterator,
+      value: function* () { yield this[0]; }
+    });
+    Object.defineProperty(String.prototype, 'codePointAt', {
+      ...originalCodePointAt,
+      value: function () { return 0; }
+    });
+
+    atLimitController = Preview.createController({
+      model: modelWithNoNoseReason('😀'.repeat(128))
+    });
+    atLimit = atLimitController.setCandidate(candidate());
+
+    overLimitController = Preview.createController({
+      model: modelWithNoNoseReason('😀'.repeat(129))
+    });
+    overLimit = overLimitController.setCandidate(candidate());
+  } finally {
+    Object.defineProperty(String.prototype, Symbol.iterator, originalIterator);
+    Object.defineProperty(String.prototype, 'codePointAt', originalCodePointAt);
+  }
+
+  if (atLimitController) atLimitController.close();
+  if (overLimitController) overLimitController.close();
+
+  assert.equal(atLimit.ok, true, '512-byte NO NOSE reason should remain within the boundary');
+  assert.equal(overLimit.ok, false, '516-byte NO NOSE reason must be rejected');
+  assert.equal(overLimit.code, 'NO_NOSE_REVIEW_REQUIRED');
+  assert.equal(overLimit.state.status, Preview.statuses.INVALID_CANDIDATE);
+});
+
+test('M22 fails closed when String.prototype.charCodeAt is non-native at initialization', function () {
+  const source = fs.readFileSync(path.join(__dirname, '../../../js/character-preview.js'), 'utf8');
+  const context = vm.createContext({});
+  vm.runInContext(
+    "Object.defineProperty(String.prototype, 'charCodeAt', { configurable: true, writable: true, value: function () { return 0; } });",
+    context
+  );
+  vm.runInContext(source, context, { filename: 'character-preview.js' });
+  const result = vm.runInContext(`
+    (function () {
+      const model = {
+        parse: function (raw) { return JSON.parse(raw); },
+        serialize: function (value) { return JSON.stringify(value); },
+        noNoseStatus: function () { return { status: 'REVIEW_REQUIRED', reason: 'safe' }; }
+      };
+      const asset = { id: 'pre-init-charcode', assetVersion: 1, schemaVersion: 1, dna: { palette: [] } };
+      const controller = FramecraftCharacterPreview.createController({ model: model });
+      const outcome = controller.setCandidate({
+        candidateId: 'candidate-pre-init',
+        sessionId: 'session-pre-init',
+        assetJSON: JSON.stringify(asset)
+      });
+      controller.close();
+      return { ok: outcome.ok, code: outcome.code };
+    })()
+  `, context);
+  assert.equal(result.ok, false);
+  assert.equal(result.code, 'NO_NOSE_REVIEW_REQUIRED');
+});

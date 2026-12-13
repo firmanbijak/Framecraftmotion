@@ -326,3 +326,12 @@ M22 now captures the native WeakSet constructor and its membership/update method
 The controller subscriber registry is now a private indexed list. Notification fan-out takes a manual snapshot and iterates it by index, so later replacement of Set methods or Array.from cannot redirect listener registration, removal, cleanup, or ordering. Captured invocation also keeps M20 and M21 callbacks on the original call path if the global Reflect.apply slot is replaced after initialization.
 
 This is runtime-integrity hardening only. It does not grant M20 authority, ratify compatibility/resource limits, provide an approved DNA-to-M11 rig adapter, enable actual-rig rendering, or change NO NOSE REVIEW_REQUIRED. Actual-rig acceptance remains HOLD; paid/provider/backend/payment, upload, and persistent writes remain OFF.
+
+
+## M22 pins UTF-8 admission to a verified native code-unit reader (v1.38.0)
+
+M22 now captures `String.prototype.charCodeAt` through an own data descriptor and admits it only when its native source, name, and arity match the expected intrinsic. UTF-8 byte counting uses bounded UTF-16 code-unit traversal through the captured method; it no longer depends on the mutable string iterator, `String.prototype.codePointAt`, or mutable `Number.isSafeInteger`. Valid surrogate pairs count as four bytes. If the captured reader is missing, accessor-backed, or non-native at initialization, bounded text validation fails closed.
+
+Regression coverage replaces the string iterator and `codePointAt` after initialization, verifies the exact 512-byte NO NOSE reason boundary, rejects a 516-byte reason, and checks fail-closed behavior when `charCodeAt` is replaced before M22 initialization.
+
+This protects the existing bounded NO NOSE evidence contract only. It grants no M20 authority, does not ratify compatibility or DNA→M11 mapping, does not enable actual-rig rendering, and leaves NO NOSE `REVIEW_REQUIRED`, actual-rig acceptance HOLD, and paid/provider/backend/payment OFF.
