@@ -31,6 +31,7 @@
   'use strict';
   const PACKAGE_FORMAT = 'framecraft.character-package';
   const PACKAGE_VERSION = 1;
+  // M25 v33: derive public summaries and manifest checks from canonical M20 JSON snapshots.
   // Defensive parser ceiling only. M20 labels its numeric limits PROPOSED_NOT_RATIFIED.
   // Snapshot M20 members as own data; accessor getters are never invoked.
   // Proxy descriptor traps may run, but ownDataValue contains failures as unavailable.
@@ -141,6 +142,18 @@
   function packagePayload(assetJson, dependencies) {
     return JSON.stringify({ format: PACKAGE_FORMAT, packageVersion: PACKAGE_VERSION, assetJson, dependencies });
   }
+  function canonicalAssetData(canonicalAsset) {
+    if (typeof canonicalAsset !== 'string') {
+      fail('PACKAGE_ASSET_INVALID', 'M20 returned invalid canonical asset JSON.');
+    }
+    let value;
+    try { value = JSON.parse(canonicalAsset); }
+    catch (_) { fail('PACKAGE_ASSET_INVALID', 'M20 returned invalid canonical asset JSON.'); }
+    if (!isPlainObject(value) || JSON.stringify(value) !== canonicalAsset || !Array.isArray(value.dependencies)) {
+      fail('PACKAGE_ASSET_INVALID', 'M20 returned malformed canonical asset JSON.');
+    }
+    return value;
+  }
   function noNoseReviewStatus(asset) {
     let result;
     try { result = Reflect.apply(M20_NO_NOSE_STATUS, dna, [asset]); }
@@ -200,12 +213,18 @@
       return unavailable;
     }
   }
-  function assetSummary(asset) {
+  function assetSummary(asset, canonicalData) {
+    if (!isPlainObject(canonicalData) || typeof canonicalData.id !== 'string' ||
+        !Number.isSafeInteger(canonicalData.assetVersion) || !Number.isSafeInteger(canonicalData.schemaVersion) ||
+        typeof canonicalData.sourceClass !== 'string' || typeof canonicalData.name !== 'string' ||
+        !Array.isArray(canonicalData.dependencies)) {
+      fail('PACKAGE_ASSET_INVALID', 'Canonical M20 asset summary is malformed.');
+    }
     const visualStatus = noNoseReviewStatus(asset);
     return Object.freeze({
-      id: asset.id, assetVersion: asset.assetVersion, schemaVersion: asset.schemaVersion,
-      sourceClass: asset.sourceClass, name: asset.name,
-      dependencyCount: asset.dependencies.length, visualStatus
+      id: canonicalData.id, assetVersion: canonicalData.assetVersion, schemaVersion: canonicalData.schemaVersion,
+      sourceClass: canonicalData.sourceClass, name: canonicalData.name,
+      dependencyCount: canonicalData.dependencies.length, visualStatus
     });
   }
   function parsePackage(raw) {
@@ -235,11 +254,12 @@
     try { canonicalAsset = Reflect.apply(M20_SERIALIZE, dna, [asset]); }
     catch (_) { fail('PACKAGE_ASSET_INVALID', 'M20 could not canonicalize the package asset.'); }
     if (canonicalAsset !== envelope.assetJson) fail('PACKAGE_ASSET_NOT_CANONICAL', 'Embedded DNA must match canonical M20 serialization.');
-    if (JSON.stringify(envelope.dependencies) !== JSON.stringify(asset.dependencies)) {
+    const canonicalData = canonicalAssetData(canonicalAsset);
+    if (JSON.stringify(envelope.dependencies) !== JSON.stringify(canonicalData.dependencies)) {
       fail('PACKAGE_DEPENDENCY_MANIFEST_MISMATCH', 'Envelope dependencies do not match the canonical M20 asset.');
     }
-    return { asset, summary: assetSummary(asset), integrity: envelope.integrity,
-      payload: packagePayload(envelope.assetJson, asset.dependencies) };
+    return { asset, summary: assetSummary(asset, canonicalData), integrity: envelope.integrity,
+      payload: packagePayload(envelope.assetJson, canonicalData.dependencies) };
   }
   async function sha256(value) {
     let subtle;
@@ -332,6 +352,10 @@
         fail('PACKAGE_TOO_LARGE', 'Character DNA exceeds the current defensive M20 byte ceiling.');
       }
       const asset = Reflect.apply(M20_PARSE, dna, [assetJson]);
+      let canonicalAsset;
+      try { canonicalAsset = Reflect.apply(M20_SERIALIZE, dna, [asset]); }
+      catch (_) { fail('PACKAGE_ASSET_INVALID', 'M20 could not canonicalize the export candidate.'); }
+      const canonicalData = canonicalAssetData(canonicalAsset);
       const authorization = authorizationDecision(asset, 'read');
       const blockers = [];
       if (!authorization.allowed) {
@@ -341,7 +365,7 @@
         'The Library export and license-distribution policy is not present on this base.'));
       return Object.freeze({
         status: 'BLOCKED', code: 'EXPORT_AUTHORITY_UNAVAILABLE',
-        summary: assetSummary(asset), blockers: immutableBlockers(blockers), package: null, writesPerformed: false
+        summary: assetSummary(asset, canonicalData), blockers: immutableBlockers(blockers), package: null, writesPerformed: false
       });
     } catch (error) {
       // Export is disabled: contract/report failures must return a bounded no-write rejection.

@@ -1,6 +1,6 @@
 # V7-6 M25 Character Portability — bounded implementation slice
 
-Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v32 sanitized M20 authorization diagnostics).
+Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v33 canonical parser-output snapshot boundary).
 
 ## Baseline and implementation
 
@@ -253,3 +253,12 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - Control-only, empty-after-normalization and oversized reason reports are treated as `UNAVAILABLE`; they cannot inject control characters into user-facing diagnostics or be mislabeled as a confirmed denial.
 - Regression coverage checks whitespace/control normalization, control-only rejection and the unchanged `writesPerformed:false` boundary.
 - This is diagnostic hardening only. It grants no owner/license authority and enables no export, import commit, dependency resolution, persistence or lifecycle writes. NO NOSE remains `REVIEW_REQUIRED`.
+
+ 
+## M25 v33 canonical parser-output snapshot boundary
+
+- Package dependency-manifest comparison and public asset summaries now use a native JSON snapshot of M20's canonical serialized asset, rather than reading fields directly from the M20 parser-returned object.
+- The snapshot must parse as a plain object, round-trip to the exact canonical JSON text, and contain a dependency array; malformed serializer output fails closed.
+- Disabled export uses the same canonical snapshot before returning its existing blocked/no-write result.
+- Added regression coverage with a parser-returned Proxy whose property-read trap throws. Inspection preflight and disabled export produce truthful summaries without invoking those property reads.
+- This is an inspection-boundary hardening only. It grants no owner/license authority and enables no export package generation, import commit, dependency resolution, persistence, or lifecycle writes. NO NOSE remains `REVIEW_REQUIRED`.

@@ -1051,3 +1051,48 @@ test('reads the global M20 contract only as own data and publishes without invok
   assert.ok(published && Object.hasOwn(published, 'value'));
   assert.equal(published.value, api);
 });
+
+ 
+test('uses the canonical M20 JSON snapshot instead of reading parser-object properties', async () => {
+  const assetJson = dna.serialize(JSON.stringify(sampleAsset()));
+  const canonical = JSON.parse(assetJson);
+  const summaryFields = new Set([
+    'id', 'assetVersion', 'schemaVersion', 'sourceClass', 'name', 'dependencies'
+  ]);
+  let propertyGetCalls = 0;
+  const hostileAsset = new Proxy(dna.parse(assetJson), {
+    get(target, key, receiver) {
+      if (summaryFields.has(key)) {
+        propertyGetCalls += 1;
+        throw new Error('M25 must not read parser-object properties directly: ' + String(key));
+      }
+      return Reflect.get(target, key, receiver);
+    }
+  });
+  const deny = () => Object.assign(Object.create(null), {
+    allowed: false, status: 'authority-unavailable', reason: 'authority unavailable'
+  });
+  const isolated = isolatedPortability(
+    () => noNoseResult('REVIEW_REQUIRED', 'Visual/rig review remains pending.'),
+    deny,
+    { parse: () => hostileAsset, serialize: () => assetJson }
+  );
+
+  const preflight = await isolated.preflightImport(packageForAssetJson(assetJson));
+  assert.equal(preflight.status, 'BLOCKED');
+  assert.equal(preflight.summary.id, canonical.id);
+  assert.equal(preflight.summary.assetVersion, canonical.assetVersion);
+  assert.equal(preflight.summary.schemaVersion, canonical.schemaVersion);
+  assert.equal(preflight.summary.sourceClass, canonical.sourceClass);
+  assert.equal(preflight.summary.name, canonical.name);
+  assert.equal(preflight.summary.dependencyCount, canonical.dependencies.length);
+  assert.equal(preflight.writesPerformed, false);
+
+  const exportResult = isolated.exportPackage(assetJson);
+  assert.equal(exportResult.status, 'BLOCKED');
+  assert.equal(exportResult.summary.id, canonical.id);
+  assert.equal(exportResult.summary.name, canonical.name);
+  assert.equal(exportResult.summary.dependencyCount, canonical.dependencies.length);
+  assert.equal(exportResult.writesPerformed, false);
+  assert.equal(propertyGetCalls, 0);
+});
