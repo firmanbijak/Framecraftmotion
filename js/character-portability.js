@@ -90,12 +90,17 @@
   const REFLECT_OWN_KEYS = ownDataValue(REFLECT_OBJECT, 'ownKeys');
   const UINT8_ARRAY = ownDataValue(root, 'Uint8Array');
   const UINT8_ARRAY_PROTOTYPE = ownDataValue(UINT8_ARRAY, 'prototype');
-  // M25 v60: admit only the native digest-byte decoder captured at initialization.
+  // M25 v61: resolve the decoder from the captured typed-array prototype, not the
+  // mutable global constructor binding. A forged global alias may point at the native
+  // prototype, but its constructor is never invoked for digest decoding.
   const FUNCTION_OBJECT = ownDataValue(root, 'Function');
   const FUNCTION_PROTOTYPE = ownDataValue(FUNCTION_OBJECT, 'prototype');
   const FUNCTION_TO_STRING = ownDataValue(FUNCTION_PROTOTYPE, 'toString');
-  const UINT8_ARRAY_NATIVE = nativeFunction(FUNCTION_TO_STRING, 'toString', 0) &&
-    nativeFunction(UINT8_ARRAY, 'Uint8Array', 3);
+  const UINT8_ARRAY_PROTOTYPE_CONSTRUCTOR = ownDataValue(UINT8_ARRAY_PROTOTYPE, 'constructor');
+  const UINT8_ARRAY_DECODER = ownDataValue(UINT8_ARRAY_PROTOTYPE_CONSTRUCTOR, 'prototype') === UINT8_ARRAY_PROTOTYPE &&
+    nativeFunction(FUNCTION_TO_STRING, 'toString', 0) &&
+    nativeFunction(UINT8_ARRAY_PROTOTYPE_CONSTRUCTOR, 'Uint8Array', 3)
+    ? UINT8_ARRAY_PROTOTYPE_CONSTRUCTOR : null;
   // M25 v57: pin TextEncoder.encode and typed-array brand getters at module initialization.
   const TEXT_ENCODER = ownDataValue(root, 'TextEncoder');
   const TEXT_ENCODER_PROTOTYPE = ownDataValue(TEXT_ENCODER, 'prototype');
@@ -573,8 +578,8 @@
   async function sha256(value) {
     const subtle = WEB_CRYPTO_PROVIDER.subtle;
     const digestMethod = WEB_CRYPTO_PROVIDER.digestMethod;
-    if (!subtle || typeof digestMethod !== 'function' || !UINT8_ARRAY_NATIVE ||
-        typeof REFLECT_APPLY !== 'function' || typeof UINT8_ARRAY !== 'function' ||
+    if (!subtle || typeof digestMethod !== 'function' || typeof UINT8_ARRAY_DECODER !== 'function' ||
+        typeof REFLECT_APPLY !== 'function' ||
         typeof ARRAY_BUFFER_BYTE_LENGTH_GETTER !== 'function') {
       fail('INTEGRITY_UNAVAILABLE', 'Web Crypto SHA-256 is unavailable; package inspection is blocked.');
     }
@@ -590,7 +595,7 @@
       if (REFLECT_APPLY(ARRAY_BUFFER_BYTE_LENGTH_GETTER, digest, []) !== 32) {
         fail('INTEGRITY_UNAVAILABLE', 'Web Crypto SHA-256 returned an invalid digest; package inspection is blocked.');
       }
-      digestBytes = new UINT8_ARRAY(digest);
+      digestBytes = new UINT8_ARRAY_DECODER(digest);
     } catch (_) {
       fail('INTEGRITY_UNAVAILABLE', 'Web Crypto SHA-256 returned an invalid digest; package inspection is blocked.');
     }
