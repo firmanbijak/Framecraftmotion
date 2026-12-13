@@ -1842,10 +1842,30 @@ test('M22 snapshots M20 compatibility and resource-limit diagnostics for control
     return item.label === 'M20 resource limits';
   });
   assert.equal(compatibility.status, 'UNVERIFIED');
+  assert.equal(compatibility.blocking, true);
   assert.match(compatibility.detail, /candidate-rig\/1/);
   assert.doesNotMatch(compatibility.detail, /ratified-rig\/1/);
   assert.equal(limits.status, 'PROPOSED_NOT_RATIFIED');
   controller.close();
+});
+
+
+test('M22 keeps path-like and oversized compatibility diagnostics unavailable and blocking', function () {
+  for (const compatibilityValue of [
+    'candidate-rig/1/../../other',
+    'candidate-rig/' + 'x'.repeat(64)
+  ]) {
+    const controller = Preview.createController({
+      model: Object.assign({}, authorizedModel(), { compatibility: compatibilityValue })
+    });
+    const diagnostic = controller.getState().readiness.diagnostics.find(function (item) {
+      return item.label === 'M20 rig compatibility';
+    });
+    assert.equal(diagnostic.status, 'UNAVAILABLE');
+    assert.equal(diagnostic.blocking, true);
+    assert.match(diagnostic.detail, /M20\.compatibility=unavailable/);
+    controller.close();
+  }
 });
 
 test('M22 fails closed when M20 own-method descriptor inspection throws', function () {

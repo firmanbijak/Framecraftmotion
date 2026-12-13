@@ -239,3 +239,8 @@ At controller creation, M22 snapshots the M20 `compatibility` and `limitsStatus`
 Readiness now reports a missing M20 read/use authority method or incomplete exact-version resolver/reference API as `UNAVAILABLE` and blocking before a candidate is selected. When the API surface exists but has not yet been exercised, its status remains `NOT_CHECKED`; an unavailable resolver never falls back to a latest version.
 
 This improves early blocker visibility and keeps dependency diagnostics stable. It does not grant read/use authority, ratify compatibility or resource limits, provide the M21 immutable raw-DNA handoff, create the DNA→M11 adapter, enable actual-rig rendering, or change NO NOSE `REVIEW_REQUIRED`. Actual-rig acceptance remains HOLD; paid/provider/backend/payment remain OFF.
+
+
+## M22 bounded compatibility-token diagnostics (v1.26.0)
+
+M22 accepts a bounded ASCII compatibility token with at most one slash-delimited suffix (for example, `candidate-rig/1`) for diagnostic display. A valid token is still reported as `UNVERIFIED` and remains blocking; path-like, malformed, or over-limit values remain `UNAVAILABLE`. This is a metadata-format correction only: it does not ratify a compatibility registry, grant M20 authority, add a DNA→M11 adapter, or enable actual-rig rendering. M20's canonical compatibility value remains unavailable pending ratification. NO NOSE remains `REVIEW_REQUIRED`; paid/provider/backend/payment remain OFF.

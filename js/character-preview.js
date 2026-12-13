@@ -5,7 +5,7 @@
 })(globalThis, function (root) {
   'use strict';
 
-  const VERSION = '1.25.0';
+  const VERSION = '1.26.0';
   const functionToString = Function.prototype.toString;
   const nativeObjectConstructorSource = /^function Object\(\)\s*\{\s*\[native code\]\s*\}$/;
   const MAX_POSES = 4;
@@ -428,7 +428,8 @@
         typeof modelMethods.noNoseStatus === 'function');
       const compatibilityValue = modelDiagnostics.compatibility;
       const compatibility = typeof compatibilityValue === 'string' &&
-        /^[A-Za-z][A-Za-z0-9_.:-]{0,63}$/.test(compatibilityValue)
+        utf8ByteLength(compatibilityValue, 64) <= 64 &&
+        /^[A-Za-z0-9][A-Za-z0-9_.:-]*(?:\/[A-Za-z0-9][A-Za-z0-9_.:-]*)?$/.test(compatibilityValue)
         ? compatibilityValue : 'unavailable';
       const limitsStatusValue = modelDiagnostics.limitsStatus;
       const limitsStatus = typeof limitsStatusValue === 'string' &&
