@@ -1,4 +1,4 @@
-// M23 v26: invoke Library-owned DOM methods only through descriptor-safe dispatch.
+// M23 v27: validate search input values before filtering the read-only catalog.
 (function (root, factory) {
   let model = null;
   try {
@@ -690,6 +690,7 @@
 
     const snapshot = catalog(null);
     let activeClass = 'official';
+    let searchQuery = '';
 
     function showEmpty() {
       if (!callDataMethod(list, 'replaceChildren', [])) {
@@ -697,7 +698,7 @@
         return;
       }
       const box = element(doc, 'div', 'fc-library-state');
-      const message = emptyStateMessage(snapshot, activeClass, search.value);
+      const message = emptyStateMessage(snapshot, activeClass, searchQuery);
       box.textContent = message;
       status.textContent = message;
       if (!appendChildren(list, box)) {
@@ -709,7 +710,15 @@
       for (const button of tabs.children) {
         if (!callDataMethod(button, 'setAttribute', ['aria-pressed', String(button.dataset.sourceClass === activeClass)])) { status.textContent = 'Character Library tidak dapat memperbarui tampilan karena metode DOM host tidak aman.'; return; }
       }
-      const items = filter(snapshot, search.value, activeClass);
+      if (searchQuery === null) {
+        if (!callDataMethod(list, 'replaceChildren', [])) {
+          status.textContent = 'Character Library tidak dapat memperbarui tampilan karena metode DOM host tidak aman.';
+          return;
+        }
+        status.textContent = 'Pencarian tidak tersedia karena nilai input tidak valid.';
+        return;
+      }
+      const items = filter(snapshot, searchQuery, activeClass);
       if (!callDataMethod(list, 'replaceChildren', [])) {
         status.textContent = 'Character Library tidak dapat memperbarui tampilan karena metode DOM host tidak aman.';
         return;
@@ -790,7 +799,16 @@
       })) return false;
       if (!appendChildren(tabs, button)) return false;
     }
-    if (!addListener(search, 'input', render)) return false;
+    const onSearchInput = () => {
+      try {
+        const value = search.value;
+        searchQuery = typeof value === 'string' && value.length <= 160 ? value : null;
+      } catch (_) {
+        searchQuery = null;
+      }
+      render();
+    };
+    if (!addListener(search, 'input', onSearchInput)) return false;
     if (!addListener(opener, 'click', () => {
       render();
       const showModal = safeDataMethod(dialog, 'showModal');

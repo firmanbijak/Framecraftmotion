@@ -1735,3 +1735,67 @@ test('render contains an accessor-backed replaceChildren method without invoking
   const status = shell.children[4];
   assert.match(status.textContent, /metode DOM host tidak aman/);
 });
+
+
+// M23 v27 — hostile or oversized input values fail closed before catalog filtering.
+test('search input getter failures and invalid values do not escape the input handler', () => {
+  for (const hostileMode of ['throws', 'oversized', 'non-string']) {
+    let getterCalls = 0;
+    class FakeNode {
+      constructor(tag) {
+        this.tagName = tag;
+        this.children = [];
+        this.listeners = Object.create(null);
+        this.dataset = Object.create(null);
+        this.attributes = Object.create(null);
+        this.textContent = '';
+        this.value = '';
+      }
+      append(...nodes) { this.children.push(...nodes); }
+      replaceChildren(...nodes) { this.children = [...nodes]; }
+      setAttribute(name, value) { this.attributes[name] = String(value); }
+      removeAttribute(name) { delete this.attributes[name]; }
+      addEventListener(type, listener) { this.listeners[type] = listener; }
+      showModal() { this.opened = true; }
+      close() { this.opened = false; if (this.listeners.close) this.listeners.close(); }
+      focus() { this.focused = true; }
+    }
+
+    const navSummary = new FakeNode('nav');
+    const headNode = new FakeNode('head');
+    const bodyNode = new FakeNode('body');
+    const document = {
+      head: headNode,
+      body: bodyNode,
+      createElement(tag) { return new FakeNode(tag); },
+      querySelector(selector) {
+        if (selector === '.nav-summary') return navSummary;
+        if (selector === 'head') return headNode;
+        if (selector === 'body') return bodyNode;
+        return null;
+      },
+      getElementById() { return null; }
+    };
+
+    const library = load(fakeModel());
+    assert.equal(library.mount(document), true);
+    const shell = bodyNode.children[0].children[0];
+    const search = shell.children[2].children[1];
+    const status = shell.children[4];
+    const list = shell.children[5];
+    Object.defineProperty(search, 'value', {
+      configurable: true,
+      get() {
+        getterCalls++;
+        if (hostileMode === 'throws') throw new Error('search value getter failed');
+        if (hostileMode === 'oversized') return 'x'.repeat(161);
+        return 42;
+      }
+    });
+
+    assert.doesNotThrow(() => search.listeners.input());
+    assert.equal(getterCalls, 1, hostileMode);
+    assert.equal(list.children.length, 0, hostileMode);
+    assert.match(status.textContent, /Pencarian tidak tersedia/, hostileMode);
+  }
+});
