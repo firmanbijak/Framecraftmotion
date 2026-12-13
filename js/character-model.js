@@ -23,7 +23,8 @@ dependencies: 128,
 projectCharacters: 128,
 projectPairs: 128,
 graphNodes: 128,
-graphEdges: 512
+graphEdges: 512,
+graphValues: 1 + 5 * (128 + 512)
 });
 const BAD_KEYS = new Set(['__proto__', 'prototype', 'constructor']);
 const ASSET_ID = /^[a-z0-9][a-z0-9_-]{0,63}$/;
@@ -45,7 +46,7 @@ total += point <= 0x7f ? 1 : point <= 0x7ff ? 2 : point <= 0xffff ? 3 : 4;
 }
 return total;
 }
-function strictJSON(raw) {
+function strictJSON(raw, maxNodes = LIMITS.nodes) {
 if (typeof raw !== 'string' || raw.length > LIMITS.rawBytes || utf8Bytes(raw) > LIMITS.rawBytes) {
 fail('JSON raw limit exceeded');
 }
@@ -72,7 +73,7 @@ if (aggregateStringBytes > LIMITS.aggregateStringBytes) fail('aggregate string l
 return value;
 }
 function readValue(depth) {
-if (depth > LIMITS.depth || ++nodes > LIMITS.nodes) fail('JSON complexity limit exceeded');
+if (depth > LIMITS.depth || ++nodes > maxNodes) fail('JSON complexity limit exceeded');
 whitespace();
 const token = source[index];
 if (token === '{') {
@@ -147,15 +148,12 @@ if (state.seen.has(value)) fail('cyclic object rejected');
 state.seen.add(value);
 let output;
 if (Array.isArray(value)) {
-if (value.length > LIMITS.arrayItems) fail('array item limit exceeded');
-const keys = Object.keys(value);
-if (keys.length !== value.length || keys.some((key, index) => key !== String(index))) fail('sparse or extended array rejected');
-output = value.map(item => cloneJSON(item, state, depth + 1));
+output = list(value, LIMITS.arrayItems, 'array item', item => cloneJSON(item, state, depth + 1));
 } else {
 const prototype = Object.getPrototypeOf(value);
 if (prototype !== Object.prototype && prototype !== null) fail('non-plain object rejected');
 if (Object.getOwnPropertySymbols(value).length) fail('symbol property rejected');
-const objectKeys = Object.keys(value);
+const objectKeys = Object.getOwnPropertyNames(value);
 if (objectKeys.length > LIMITS.objectMembers) fail('object member limit exceeded');
 output = Object.create(null);
 for (const key of objectKeys) {
@@ -205,8 +203,17 @@ return result;
 }
 function namespace(value) { return opaqueReference(value, 'namespace'); }
 function list(value, max, label, mapper) {
-if (!Array.isArray(value) || value.length > max) fail(label + ' must be an array within its limit');
-return value.map(mapper);
+if (!Array.isArray(value) || Object.getPrototypeOf(value) !== Array.prototype) fail(label + ' must be a plain array');
+const length = Object.getOwnPropertyDescriptor(value, 'length').value;
+if (length > max) fail(label + ' limit exceeded');
+if (Reflect.ownKeys(value).length !== length + 1) fail('sparse or extended array rejected');
+const copy = [];
+for (let i = 0; i < length; i++) {
+const slot = Object.getOwnPropertyDescriptor(value, i);
+if (!slot || !slot.enumerable || !Object.hasOwn(slot, 'value')) fail('invalid array element');
+copy.push(slot.value);
+}
+return copy.map(mapper);
 }
 function deepFreeze(value) {
 if (value && typeof value === 'object' && !Object.isFrozen(value)) {
@@ -235,7 +242,24 @@ result[key] = number;
 }
 return result;
 }
+// Proposed inert vocabulary. No free-form visual instructions or rig activation.
+const visualValues = new Map([
+['face.eyes', ['Large expressive eyes', 'Round eyes', 'Oval eyes']],
+['face.eyebrows', ['Soft curved brows', 'Straight brows']],
+['face.mouth', ['Small expressive mouth', 'Curved mouth']],
+['face.expressionNotes', ['', 'No additional facial protrusion', 'Eyes and mouth only']],
+['silhouette', ['Rounded head, compact torso, tapered limbs', 'Round', 'Angular', 'Compact']],
+['actingStyle', ['Eye-led gestures with deliberate holds', 'Calm', 'Energetic']],
+['expressions', ['Calm', 'Surprised', 'Happy', 'Sad', 'Angry', 'Neutral', 'Excited']],
+['poses', ['Neutral standing', 'Three-quarter turn', 'Walking', 'Sitting']],
+['anatomy.hands', ['Hands with clear palm structure', 'Open hands']],
+['anatomy.fingers', ['Five fingers per hand', 'Four fingers per hand']],
+['anatomy.wrists', ['Continuous narrow wrists', 'Rounded wrists']],
+['clothingAccessories', ['Blue jacket', 'Simple boots', 'Shirt', 'Hat', 'Shoes']],
+['personality', ['Curious and thoughtful', 'Friendly', 'Reserved']]
+]);
 function noNoseText(value, label) {
+if (visualValues.has(label) && !visualValues.get(label).includes(value)) fail('unsupported visual descriptor in ' + label, 'CHARACTER_DNA_NO_NOSE');
 if (NOSE_TERMS.test(value)) fail('NO NOSE invariant: forbidden face feature descriptor in ' + label, 'CHARACTER_DNA_NO_NOSE');
 return value;
 }
@@ -258,7 +282,7 @@ wrists: noNoseText(descriptor(value.wrists, 'wrists descriptor'), 'anatomy.wrist
 }
 function normalizeReference(value) {
 shape(value, ['kind', 'id', 'mimeType', 'sha256'], 'DNA reference metadata');
-const kind = noNoseText(descriptor(value.kind, 'reference kind'), 'reference.kind');
+const kind = inertToken(value.kind, 'reference kind');
 const refId = id(value.id, 'reference id');
 if (typeof value.mimeType !== 'string' || !/^(?:image\/(?:jpeg|png|webp)|video\/(?:mp4|webm))$/i.test(value.mimeType)) fail('reference MIME type is not an approved inert media type');
 if (typeof value.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(value.sha256)) fail('reference SHA-256 is invalid');
@@ -287,27 +311,36 @@ expressions,
 references: list(value.references, LIMITS.arrayItems, 'references', normalizeReference)
 };
 }
+function inertToken(value, label) {
+const token = noNoseText(descriptor(value, label), label);
+if (label === 'rig type' && token === '2d articulated') return token;
+if (!/^[a-z0-9][a-z0-9_-]*$/i.test(token) || /^(?:on[a-z]+|eval|script|javascript|function|import|require|callback|fetch|url)$/i.test(token)) fail('invalid inert token');
+return token;
+}
+function rigContract(value) {
+if (value === '2d-rig/1') return value;
+return inertToken(value, 'rig contract');
+}
 function normalizeRig(value) {
 shape(value, ['id', 'version', 'type', 'contractVersion', 'parameters'], 'rig');
 const parameters = value.parameters;
 if (!parameters || typeof parameters !== 'object' || Array.isArray(parameters) || Object.keys(parameters).length > LIMITS.rigParameters) fail('rig parameters must be a bounded object');
 const normalized = Object.create(null);
 for (const key of Object.keys(parameters).sort()) {
-if (BAD_KEYS.has(key) || utf8Bytes(key) > LIMITS.stringBytes || !key.trim() || NOSE_TERMS.test(key)) fail('rig parameter key is invalid');
+if (NOSE_TERMS.test(key)) fail('rig parameter key is invalid', 'CHARACTER_DNA_NO_NOSE');
 const item = parameters[key];
-if (typeof item === 'string') normalized[key] = noNoseText(descriptor(item, 'rig parameter', true), 'rig.parameters');
-else if (typeof item === 'boolean') normalized[key] = item;
-else if (typeof item === 'number' && Number.isFinite(item) && !Object.is(item, -0)) normalized[key] = item;
-else fail('rig parameter value is invalid');
+if (key === 'hand_mode' && ['five-finger','four-finger'].includes(item)) normalized[key] = item;
+else if (key === 'arm_bend' && typeof item === 'number' && item >= 0 && item <= 1) normalized[key] = item;
+else fail('unsupported rig parameter');
 }
-return { id: id(value.id, 'rig id'), version: version(value.version, 'rig version'), type: noNoseText(descriptor(value.type, 'rig type'), 'rig.type'), contractVersion: noNoseText(descriptor(value.contractVersion, 'rig contractVersion'), 'rig.contractVersion'), parameters: normalized };
+return { id: id(value.id, 'rig id'), version: version(value.version, 'rig version'), type: inertToken(value.type, 'rig type'), contractVersion: rigContract(value.contractVersion), parameters: normalized };
 }
 function normalizeDependency(value, self) {
 shape(value, ['id', 'version', 'kind', 'namespace'], 'dependency');
 const result = {
 id: id(value.id, 'dependency id'),
 version: version(value.version, 'dependency version'),
-kind: noNoseText(descriptor(value.kind, 'dependency kind'), 'dependency.kind'),
+kind: inertToken(value.kind, 'dependency kind'),
 namespace: namespace(value.namespace)
 };
 if (self && result.id === self.id && result.version === self.version && result.namespace === self.namespace) fail('self dependency is not allowed');
@@ -453,17 +486,17 @@ function addStylePair(project, asset, style) {
 const current = normalizeProjectContract(project) || { characterRefs: [], characterStylePairs: [] };
 const ref = createProjectReference(asset);
 const existing = current.characterRefs.find(item => item.id === ref.id);
-if (!existing || existing.assetVersion !== ref.assetVersion) fail('pin the exact character version before pairing a style');
+if (!existing || JSON.stringify(existing) !== JSON.stringify(ref)) fail('pin the exact character version before pairing a style');
 const pair = createComposition(asset, style);
 const key = pair.characterId + '|' + pair.assetVersion + '|' + pair.styleRef.id;
 if (current.characterStylePairs.some(item => item.characterId + '|' + item.assetVersion + '|' + item.styleRef.id === key)) fail('character/style pair already exists');
 return { ...project, characterRefs: current.characterRefs.slice(), characterStylePairs: [...current.characterStylePairs, pair] };
 }
 function validateDependencyGraph(nodes) {
-if (!Array.isArray(nodes) || nodes.length > LIMITS.graphNodes) fail('dependency graph node limit exceeded');
+
 const map = new Map();
 let totalEdges = 0;
-const normalized = nodes.map(node => {
+const normalized = list(nodes, LIMITS.graphNodes, 'dependency graph node', node => {
 const copy = cloneJSON(node);
 shape(copy, ['id', 'version', 'namespace', 'dependencies'], 'dependency graph node');
 const entry = { id: id(copy.id), version: version(copy.version), namespace: namespace(copy.namespace), dependencies: list(copy.dependencies, LIMITS.dependencies, 'graph dependencies', dep => normalizeDependency(dep)) };
@@ -507,23 +540,18 @@ function noNoseStatus(asset) {
 normalizeAsset(asset);
 return { status: 'REVIEW_REQUIRED', reason: 'Field face tidak menyediakan nose; descriptor eksplisit nose ditolak. Verifikasi visual/rig belum tersedia pada V7-1.' };
 }
-function resolveProjectReference(reference, resolver) {
-const ref = normalizeCharacterReference(reference);
-if (typeof resolver !== 'function') return { status: 'unavailable', reason: 'Character DNA asset source belum tersedia.' };
-const raw = resolver(ref);
-if (raw == null) return { status: 'missing', reason: 'Pinned Character DNA asset tidak ditemukan; tidak ada fallback.' };
-const asset = normalizeAsset(raw);
-if (asset.id !== ref.id || asset.assetVersion !== ref.assetVersion || asset.namespace !== ref.namespace) {
-return { status: 'version-mismatch', reason: 'Pinned Character DNA version tidak cocok; tidak ada penggantian otomatis.' };
-}
-return { status: 'resolved-unverified', asset, reason: 'Pinned version ditemukan oleh resolver; owner/entitlement authority belum diverifikasi.' };
+function resolveProjectReference(reference) {
+normalizeCharacterReference(reference);
+return { status: 'unavailable', reason: 'Character DNA asset source belum tersedia.' };
 }
 function newAssetId() {
-const cryptoApi = globalThis.crypto;
-if (!cryptoApi || typeof cryptoApi.randomUUID !== 'function') fail('crypto.randomUUID unavailable; no weak fallback is permitted', 'CHARACTER_ID_UNAVAILABLE');
-const value = 'char_' + String(cryptoApi.randomUUID()).toLowerCase();
-if (!ASSET_ID.test(value)) fail('crypto ID generator returned an unsupported identity', 'CHARACTER_ID_UNAVAILABLE');
-return value;
+let uuid;
+try { uuid = globalThis.crypto.randomUUID(); }
+catch { fail('crypto.randomUUID unavailable', 'CHARACTER_ID_UNAVAILABLE'); }
+if (typeof uuid !== 'string' || !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(uuid)) {
+fail('invalid crypto UUID', 'CHARACTER_ID_UNAVAILABLE');
+}
+return 'char_' + uuid.toLowerCase();
 }
 function serverUnavailable(action) {
 const error = new Error('Character DNA: layanan backend akun belum tersedia; ' + action + ' diblokir. Tidak ada perubahan data.');
@@ -540,27 +568,48 @@ enqueue: () => serverUnavailable('antre'),
 revise: () => serverUnavailable('revisi aset'),
 remove: () => serverUnavailable('hapus aset')
 });
+// Only primitive JSON and immutable products of this closure cross the public boundary.
+// WeakSet membership does not inspect foreign objects (including revoked proxies).
+const issued = new WeakSet();
+function issue(value) {
+if (value !== null && typeof value === 'object') issued.add(deepFreeze(value));
+return value;
+}
+function input(value, maxNodes) {
+if (issued.has(value)) return value;
+if (typeof value !== 'string') fail('primitive JSON required');
+return strictJSON(value, maxNodes);
+}
+function styleInput(value) {
+return typeof value === 'string' && STYLE_ID.test(value) ? value : input(value);
+}
+function projectResult(value) {
+// Check the combined budget again after adding a pin or pair.
+strictJSON(JSON.stringify(value));
+return issue(value);
+}
 return Object.freeze({
 format: FORMAT,
 schemaVersion: SCHEMA_VERSION,
 limits: LIMITS,
 limitsStatus: LIMITS.status,
-parse(raw) { return normalizeAsset(strictJSON(raw)); },
-validate(value) { return normalizeAsset(value); },
-serialize(value) { return JSON.stringify(normalizeAsset(value)); },
+compatibility: 'unavailable',
+parse(raw) { return issue(normalizeAsset(strictJSON(raw))); },
+validate(value) { return issue(normalizeAsset(input(value))); },
+serialize(value) { return JSON.stringify(normalizeAsset(input(value))); },
 newAssetId,
-createProjectReference,
-normalizeCharacterReference,
-normalizeStyleReference,
-createComposition,
-normalizeProjectContract,
-validateProjectContract,
-addCharacterReference,
-addStylePair,
-validateDependencyGraph,
-authorize,
-noNoseStatus,
-resolveProjectReference,
+createProjectReference(value) { return issue(createProjectReference(input(value))); },
+normalizeCharacterReference(value) { return issue(normalizeCharacterReference(input(value))); },
+normalizeStyleReference(value) { return issue(normalizeStyleReference(styleInput(value))); },
+createComposition(value, style) { return issue(createComposition(input(value), styleInput(style))); },
+normalizeProjectContract(value) { return issue(normalizeProjectContract(input(value))); },
+validateProjectContract(value) { return validateProjectContract(input(value)); },
+addCharacterReference(project, value) { return projectResult(addCharacterReference(input(project), input(value))); },
+addStylePair(project, value, style) { return projectResult(addStylePair(input(project), input(value), styleInput(style))); },
+validateDependencyGraph(value) { return issue(validateDependencyGraph(input(value, LIMITS.graphValues))); },
+authorize(value, action) { return authorize(input(value), action); },
+noNoseStatus(value) { return noNoseStatus(input(value)); },
+resolveProjectReference(value) { return resolveProjectReference(input(value)); },
 server
 });
 });

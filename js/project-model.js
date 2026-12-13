@@ -1,23 +1,30 @@
-/* V7-1 M02 v4 project reference bridge START */
+/* V7-1 M02 v5 project reference bridge START */
 (function(){
 const model=globalThis.FramecraftCharacterDNA;
 if(!model)throw new Error('M20 Character DNA model must load before M02.');
+// Internal normalized state or freshly parsed project. Never encode the scene payload as DNA.
+function characterContract(input){
+if(!Object.hasOwn(input,'characterRefs')&&!Object.hasOwn(input,'characterStylePairs'))return null;
+return model.normalizeProjectContract(JSON.stringify({
+characterRefs:input.characterRefs,characterStylePairs:input.characterStylePairs
+}));
+}
 const originalNormalize=normalize;
 normalize=function(input){
 const normalized=originalNormalize(input);
-const contract=model.normalizeProjectContract(input);
+const contract=characterContract(input);
 if(contract){normalized.characterRefs=contract.characterRefs;normalized.characterStylePairs=contract.characterStylePairs;}
 return normalized;
 };
 const originalPack=packLocalProject;
 packLocalProject=function(input){
-const contract=model.normalizeProjectContract(input);
+const contract=characterContract(input);
 const packed=originalPack(input);
 if(contract)return {...packed,characterRefs:contract.characterRefs,characterStylePairs:contract.characterStylePairs};
 return packed;
 };
 })();
-/* V7-1 M02 v4 project reference bridge END */
+/* V7-1 M02 v5 project reference bridge END */
 function makeScene(n=1){return {id:uid(),role:'',startState:'',endState:'',camera:'',name:'Scene '+String(n).padStart(2,'0'),duration:6,tempo:'Normal / balanced',transition:'Hard cut',engine:engines[0],description:'',narration:'',motion:'',prompt:'',code:''};}
 function blank(){return {version:4,storyMode:'off',storyText:'',storyBible:{},storyboardImported:false,batchSize:3,name:'Untitled animation',contentType:'Short film / storytelling',palette:'Auto / sesuai gaya',customPalette:'',ratio:'16:9',style:'Cinematic',global:'',scenes:[makeScene(1)]};}
 function normalizeLegacy(p){if(!p||!Array.isArray(p.scenes)||!p.scenes.length)throw Error('JSON tidak memiliki scene yang valid.');if(p.scenes.length>200)throw Error('Maksimal 200 scene.');return {version:4,storyMode:['off','story','scene'].includes(p.storyMode)?p.storyMode:'off',storyText:str(p.storyText),storyBible:normalizeBible(p.storyBible),storyboardImported:!!p.storyboardImported,batchSize:clamp(Math.round(Number(p.batchSize)||3),1,10),name:str(p.name,'Untitled animation'),contentType:pick('contentType',p.contentType),palette:pick('palette',p.palette),customPalette:str(p.customPalette),ratio:ratios.includes(p.ratio)?p.ratio:'16:9',style:styles.includes(p.style)?p.style:styles[0],global:str(p.global),scenes:p.scenes.map((s,i)=>({id:typeof s?.id==='string'?s.id:uid(),role:str(s?.role),startState:str(s?.startState),endState:str(s?.endState),camera:str(s?.camera),name:str(s?.name,'Scene '+(i+1)),duration:clamp(Number(s?.duration)||6,1,120),tempo:pick('tempo',s?.tempo),transition:pick('transition',s?.transition),engine:engines.includes(s?.engine)?s.engine:engines[0],description:str(s?.description),narration:str(s?.narration),motion:str(s?.motion),prompt:str(s?.prompt),code:str(s?.code)}))};}
@@ -54,7 +61,30 @@ function validateExpandedProject(p){
  let units=0;
  for(const s of p.scenes){if(!s||typeof s!=='object'||Array.isArray(s)||(s.code!==undefined&&typeof s.code!=='string'))throw Error('Struktur scene pada proyek tidak valid.');const n=(s.code||'').length;if(n>FC_COMPACT_MAX_CODE_UNITS-units)projectCodeLimit();units+=n;}
 }
-function parseProjectRaw(raw){if(typeof raw!=='string'||raw.length>FC_PROJECT_RAW_MAX)throw Error('Backup proyek terlalu besar (maks. 20 Mi unit UTF-16).');return normalize(JSON.parse(raw));}
+function decodeProjectRaw(raw){if(typeof raw!=='string'||raw.length>FC_PROJECT_RAW_MAX)throw Error('Backup proyek terlalu besar (maks. 20 Mi unit UTF-16).');
+// Scan strings once. Decode only keys, scoped to their containing object.
+// JSON.parse still owns the complete grammar check after this preflight.
+const stack=[];
+for(let i=0;i<raw.length;i++){
+ const ch=raw[i];
+ if(ch==='{'||ch==='['){
+  if(stack.length>=512)throw Error('Struktur proyek terlalu dalam.');
+  stack.push(ch==='{'?new Set():null);
+ }else if(ch==='}'||ch===']')stack.pop();
+ else if(ch==='"'){
+  const start=i;
+  while(++i<raw.length && raw[i]!=='"')if(raw[i]==='\\')i++;
+  let next=i+1;
+  while(next<raw.length && /[ \t\r\n]/.test(raw[next]))next++;
+  if(raw[next]!==':')continue;
+  const keys=stack[stack.length-1], key=JSON.parse(raw.slice(start,i+1));
+  if(!keys||keys.has(key))throw Error('Kunci JSON proyek duplikat atau tidak valid.');
+  keys.add(key);
+ }
+}
+return JSON.parse(raw);
+}
+function parseProjectRaw(raw){return normalize(decodeProjectRaw(raw));}
 function serializeProject(p){const raw=JSON.stringify(packLocalProject(p));if(raw.length>FC_PROJECT_RAW_MAX)throw Error('Backup proyek terlalu besar (maks. 20 Mi unit UTF-16).');return raw;}
 
 
@@ -97,7 +127,7 @@ function projectValuePreserved(a,b){if(a===b)return true;if(!a||!b||typeof a!=='
 // protected rather than silently normalized away. Canonical compact packing is unchanged.
 function rawProjectPreserved(raw,normalized){
  try{
-  const original=JSON.parse(raw);
+  const original=decodeProjectRaw(raw);
   if(raw!==JSON.stringify(original)&&raw!==JSON.stringify(original,null,2))return false;
   const represented=original.sharedStorageVersion===1?packLocalProject(normalized):normalized;
   return projectValuePreserved(original,represented);
