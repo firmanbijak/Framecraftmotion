@@ -1,6 +1,6 @@
 # M21 — Character Studio / External Prompt Workflow
 
-Status: implementation candidate, draft-only. Contract revision: M21 v46 / QA v65. This document describes only the V7-2 M21 boundary.
+Status: implementation candidate, draft-only. Contract revision: M21 v46 / QA v66. This document describes only the V7-2 M21 boundary.
 
 ## User flow
 
