@@ -9,7 +9,7 @@
   }
 })(globalThis, function(root) {
   'use strict';
-  // M21 v48: guard the initial descriptor primitive capture and keep bootstrap failure closed.
+  // M21 v49: invalidate a throwing descriptor primitive and all derived captures immediately.
   let intrinsicErrorConstructor = null;
   function createM21Error(message) {
     if (typeof intrinsicErrorConstructor !== 'function') throw 'Native Error constructor is unavailable.';
@@ -116,6 +116,8 @@
       }
     }
   } catch (_) {
+    // A failed bootstrap probe invalidates the descriptor primitive and every derivative.
+    intrinsicGetOwnPropertyDescriptor = null;
     intrinsicApply = null;
     intrinsicBoundCall = null;
     intrinsicFunctionSource = null;

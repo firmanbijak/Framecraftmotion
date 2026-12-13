@@ -1,5 +1,5 @@
 'use strict';
-// V7-2 QA v69: cover accessor failure while capturing the initial descriptor primitive.
+// V7-2 QA v70: verify throwing callable descriptor bootstrap is invalidated immediately.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -3240,6 +3240,33 @@ test('V72-92 M21 catches a throwing initial descriptor primitive and exports no 
     'the initial descriptor primitive getter failure is caught at bootstrap');
   assert.equal(caught, 'Native Error constructor is unavailable.',
     'bootstrap exposes only its stable fail-closed sentinel, not the getter exception');
+  assert.deepEqual(Object.keys(context.module.exports), [],
+    'no partially initialized Character Studio API is exported');
+});
+
+
+test('V72-93 M21 invalidates a throwing callable descriptor primitive and exports no partial API', () => {
+  const context = { module: { exports: {} }, poisonProbe: { calls: 0 } };
+  vm.createContext(context);
+  vm.runInContext(
+    'Object.getOwnPropertyDescriptor = function getOwnPropertyDescriptorReplacement() {' +
+      ' globalThis.poisonProbe.calls++;' +
+      ' throw new Error("untrusted descriptor primitive function failure");' +
+    '};',
+    context
+  );
+
+  let caught;
+  try {
+    vm.runInContext(STUDIO_SOURCE, context, { filename: 'character-studio.js' });
+  } catch (error) {
+    caught = error;
+  }
+
+  assert.equal(context.poisonProbe.calls, 1,
+    'the failed initial probe invalidates the callable primitive before any retry');
+  assert.equal(caught, 'Native Error constructor is unavailable.',
+    'bootstrap exposes only its stable fail-closed sentinel, not the replacement exception');
   assert.deepEqual(Object.keys(context.module.exports), [],
     'no partially initialized Character Studio API is exported');
 });
