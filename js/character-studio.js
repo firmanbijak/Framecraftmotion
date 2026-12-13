@@ -11,12 +11,21 @@
   'use strict';
 
   function safeError(error) {
-    const message = error && typeof error.message === 'string'
-      ? error.message
-      : 'Respons tidak dapat divalidasi oleh M20.';
+    let message = 'Respons tidak dapat divalidasi oleh M20.';
+    try {
+      if ((typeof error === 'object' && error !== null) || typeof error === 'function') {
+        const descriptor = Object.getOwnPropertyDescriptor(error, 'message');
+        if (descriptor &&
+            Object.prototype.hasOwnProperty.call(descriptor, 'value') &&
+            typeof descriptor.value === 'string') {
+          message = descriptor.value;
+        }
+      }
+    } catch (_) {
+      // Hostile or unavailable error inspection must never replace the fail-closed result.
+    }
     return message.replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 240);
   }
-
   function utf8ByteLength(value, label) {
     if (typeof value !== 'string') throw new Error(label + ' harus berupa teks.');
     let total = 0;

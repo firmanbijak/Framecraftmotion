@@ -881,6 +881,39 @@ test('V72-19 parser errors are bounded before display and do not expose a raw pa
   assert.doesNotMatch(s.getState().error, /untrusted/);
 });
 
+test('V72-19b hostile M20 error messages fail closed without invoking accessors', () => {
+  let getterCalls = 0;
+  const accessorError = {};
+  Object.defineProperty(accessorError, 'message', {
+    configurable: true,
+    get() {
+      getterCalls++;
+      throw new Error('hostile message getter must not run');
+    }
+  });
+  const proxyError = new Proxy({}, {
+    getOwnPropertyDescriptor() {
+      throw new Error('hostile message descriptor trap');
+    }
+  });
+
+  for (const thrown of [accessorError, proxyError]) {
+    const model = {
+      parse() { throw thrown; },
+      limits: DNA.limits,
+      limitsStatus: DNA.limitsStatus
+    };
+    const s = session(model);
+    s.setRawResponse('untrusted');
+    assert.throws(() => s.validate());
+    const state = s.getState();
+    assert.equal(state.status, 'INVALID');
+    assert.equal(state.candidateCurrent, false);
+    assert.equal(state.error, 'Respons tidak dapat divalidasi oleh M20.');
+  }
+  assert.equal(getterCalls, 0);
+});
+
 test('V72-20 forged ID, owner, namespace and license remain untrusted inert metadata', () => {
   const value = asset();
   value.id = 'forged-id';
