@@ -2,7 +2,7 @@
 
 ## Status
 
-**M24 v21 is a read-only, fail-closed assessment slice. Overall V7-5 remains HOLD / PARTIAL.** This PR is stacked on the latest V7-4 candidate branch commit `848ed895163972207e21ccb16acbd392fcc0f61a`. PR #79 remains OPEN / DRAFT / NOT MERGED; V7-5 was rebased onto that candidate without merging either PR.
+**M24 v22 is a read-only, fail-closed assessment slice. Overall V7-5 remains HOLD / PARTIAL.** This PR is stacked on the latest V7-4 candidate branch commit `848ed895163972207e21ccb16acbd392fcc0f61a`. PR #79 remains OPEN / DRAFT / NOT MERGED; V7-5 was rebased onto that candidate without merging either PR.
 
 ## Base synchronization
 
@@ -28,6 +28,7 @@
 - Panel detail is capped at 1,200 characters while reserving the fixed fail-closed NO NOSE notice, so oversized dependency diagnostics cannot truncate the review status.
 - Current M02 project pins are copied through a bounded own-data-only JSON snapshot before M20 validation. Accessors, sparse/oversized arrays, unsupported objects, uninspectable proxies, and M20 depth/node/string/raw-byte limit breaches fail closed without invoking property getters.
 - The selected scene engine is read through own data descriptors for both the active scene array index and its engine field; accessor-backed scene entries are ignored without invoking getters.
+- Reads the global M02 project and selected-scene bindings only when no own or inherited accessor can intercept them; accessor-backed or uninspectable bindings fail closed without invoking getters, and an unavailable selected index does not silently inspect scene zero.
 - Captures global M20/M23 dependencies and their callable API members only through own data-property descriptors; accessor-backed dependencies fail closed without invoking getters. Publishes the M24 global API without invoking a pre-existing host setter.
 - Own-data reads of M20 resolver and M23 catalog result records also fail closed for revoked proxies; `Array.isArray()` is kept inside the exception boundary because it can throw on a revoked proxy.
 - Invokes captured M20/M23 functions with `Reflect.apply`, preserving the dependency receiver without reading method-owned `.call` accessors.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v77)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v78)."""
 import argparse
 from pathlib import Path
 
@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # v73: revoked M20 resolver/M23 catalog result proxies degrade to unavailable without escaping.
 # v76: validate standalone M20 reference/StyleRef envelopes and project UTF-8 byte limits.
 # v77: require exact M17 style-catalog membership and strict M20 project/status envelopes.
+# v78: read M02 project/selected globals only through accessor-safe binding checks.
 # v75: revalidate complete canonical M20 character-reference and style-pair envelopes.
 # v70: reject invisible/bidirectional display controls in diagnostics and engine labels.
 # v68: M24 captures M20/M23 globals and methods through own data descriptors; safe API publication.
@@ -137,7 +138,7 @@ ORDER = (
     ("js/project-model.js", 9209),
     ("js/storage.js", 12095),
     ("js/character-library.js", 23844),
-    ("js/character-compatibility.js", 36496),
+    ("js/character-compatibility.js", 37870),
     ("src/index.html", 130),
 )
 

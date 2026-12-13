@@ -1227,3 +1227,46 @@ test('M24 rejects extra top-level fields in the canonical M20 project contract',
   assert.equal(result.items.length, 0);
   assert.match(result.reason, /uninspectable or malformed contract/i);
 });
+
+
+test('M24 rejects accessor-backed global project bindings without invoking getters', () => {
+  const { api, context } = load();
+  let getterCalls = 0;
+  Object.defineProperty(context, 'project', {
+    configurable: true,
+    enumerable: true,
+    get() {
+      getterCalls++;
+      throw new Error('global project accessor must not execute');
+    }
+  });
+
+  const result = api.assessCurrentProject();
+  assert.equal(getterCalls, 0);
+  assert.equal(result.status, 'unknown');
+  assert.match(result.reason, /current project state is unavailable/i);
+});
+
+test('M24 does not infer scene zero when the selected-scene binding is accessor-backed', () => {
+  const { api, context } = load();
+  context.project = {
+    characterRefs: [reference()],
+    characterStylePairs: [],
+    scenes: [{ engine: 'HTML5 Canvas 2D' }]
+  };
+  let getterCalls = 0;
+  Object.defineProperty(context, 'selected', {
+    configurable: true,
+    enumerable: true,
+    get() {
+      getterCalls++;
+      throw new Error('selected-scene accessor must not execute');
+    }
+  });
+
+  const result = api.assessCurrentProject();
+  assert.equal(getterCalls, 0);
+  assert.equal(result.status, 'unknown');
+  assert.equal(result.items.length, 1);
+  assert.equal(result.items[0].engine, null);
+});

@@ -4388,16 +4388,53 @@ function mountStyleStudioPersistenceQA(run) {
     return (prefix ? prefix + ' ' : '') + PANEL_SAFETY_NOTICE;
   }
 
+  function readGlobalBinding(key) {
+    try {
+      const own = Object.getOwnPropertyDescriptor(root, key);
+      if (own && !Object.hasOwn(own, 'value')) {
+        return { valid: false, value: undefined };
+      }
+      let prototype = Object.getPrototypeOf(root);
+      let depth = 0;
+      while (prototype && depth++ < 32) {
+        if (Object.getOwnPropertyDescriptor(prototype, key)) {
+          return { valid: false, value: undefined };
+        }
+        prototype = Object.getPrototypeOf(prototype);
+      }
+      if (prototype) return { valid: false, value: undefined };
+    } catch (_) {
+      return { valid: false, value: undefined };
+    }
+
+    try {
+      if (key === 'project') {
+        return {
+          valid: true,
+          value: typeof project === 'undefined' ? undefined : project
+        };
+      }
+      if (key === 'selected') {
+        return {
+          valid: true,
+          value: typeof selected === 'undefined' ? undefined : selected
+        };
+      }
+    } catch (_) {}
+    return { valid: false, value: undefined };
+  }
+
   function assessCurrentProject() {
     try {
-      if (typeof project === 'undefined' || !project ||
-          typeof project !== 'object' || Array.isArray(project)) {
+      const projectBinding = readGlobalBinding('project');
+      const currentProject = projectBinding.valid ? projectBinding.value : undefined;
+      if (!currentProject || typeof currentProject !== 'object' || Array.isArray(currentProject)) {
         return unavailableProjectAssessment(
-          'M02 current project state is unavailable; no compatibility conclusion is possible.'
+          'M02 current project state is unavailable or not safely inspectable; no compatibility conclusion is possible.'
         );
       }
-      const refs = ownData(project, 'characterRefs');
-      const pairs = ownData(project, 'characterStylePairs');
+      const refs = ownData(currentProject, 'characterRefs');
+      const pairs = ownData(currentProject, 'characterStylePairs');
       if (!refs.valid || !pairs.valid ||
           (refs.present && refs.value === undefined) ||
           (pairs.present && pairs.value === undefined)) {
@@ -4410,23 +4447,26 @@ function mountStyleStudioPersistenceQA(run) {
       if (refs.present) contract.characterRefs = refs.value;
       if (pairs.present) contract.characterStylePairs = pairs.value;
 
-      const creative = ownData(project, 'creative');
+      const creative = ownData(currentProject, 'creative');
       const styleProfile = creative.valid
         ? ownData(creative.value, 'styleProfile')
         : { present: false, valid: false, value: undefined };
       const styleId = styleProfile.valid && styleProfile.present ? styleProfile.value : null;
 
-      const scenes = ownData(project, 'scenes');
+      const scenes = ownData(currentProject, 'scenes');
       let engineId = null;
       if (scenes.valid && Array.isArray(scenes.value)) {
-        let index = 0;
-        if (typeof selected === 'number' && Number.isInteger(selected) && selected >= 0) {
-          index = selected;
-        }
-        const activeScene = ownData(scenes.value, String(index));
-        if (activeScene.valid && activeScene.present) {
-          const engine = ownData(activeScene.value, 'engine');
-          if (engine.valid && engine.present) engineId = engine.value;
+        const selectedBinding = readGlobalBinding('selected');
+        const index = selectedBinding.valid &&
+          Number.isSafeInteger(selectedBinding.value) && selectedBinding.value >= 0
+          ? selectedBinding.value
+          : -1;
+        if (index >= 0) {
+          const activeScene = ownData(scenes.value, String(index));
+          if (activeScene.valid && activeScene.present) {
+            const engine = ownData(activeScene.value, 'engine');
+            if (engine.valid && engine.present) engineId = engine.value;
+          }
         }
       }
       const snapshot = snapshotJSONValue(contract, { nodes: 0, stringBytes: 0 });
@@ -4638,7 +4678,7 @@ function mountStyleStudioPersistenceQA(run) {
 
   function getState() {
     return freeze({
-      version: 21,
+      version: 22,
       status: 'READ_ONLY_FAIL_CLOSED',
       compatibility: 'unknown',
       selection: selectionAvailability(),
@@ -4680,7 +4720,7 @@ function mountStyleStudioPersistenceQA(run) {
   }
 
   const api = Object.freeze({
-    version: 21,
+    version: 22,
     status: 'READ_ONLY_FAIL_CLOSED',
     assess,
     assessProject,
