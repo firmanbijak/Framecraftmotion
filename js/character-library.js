@@ -1,5 +1,21 @@
-// M23 v30: avoid host DOM property accessors and read native input values safely.
+// M23 v31: descriptor-only host API publication; preserve M23 v30 DOM accessor safety.
 (function (root, factory) {
+  // Walk own-property descriptors only; never invoke a host getter or mutable Reflect.has.
+  function hasPropertyWithoutGetters(target, name) {
+    try {
+      let current = target;
+      for (let depth = 0; current !== null && depth < 32; depth++) {
+        if (typeof current !== 'object' && typeof current !== 'function') return null;
+        if (Object.getOwnPropertyDescriptor(current, name)) return true;
+        current = Object.getPrototypeOf(current);
+      }
+      return current === null ? false : null;
+    } catch (_) {
+      // Proxy descriptor/prototype traps leave the host slot indeterminate; do not publish.
+      return null;
+    }
+  }
+
   let model = null;
   try {
     const descriptor = Object.getOwnPropertyDescriptor(root, 'FramecraftCharacterDNA');
@@ -10,8 +26,8 @@
   const api = factory(model, root);
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   try {
-    // Never invoke a host getter/setter, shadow an inherited slot, or overwrite an own slot.
-    if (!Reflect.has(root, 'FramecraftCharacterLibrary')) {
+    // Publish only when descriptor traversal proves the host slot is absent.
+    if (hasPropertyWithoutGetters(root, 'FramecraftCharacterLibrary') === false) {
       Object.defineProperty(root, 'FramecraftCharacterLibrary', {
         value: api,
         enumerable: true,

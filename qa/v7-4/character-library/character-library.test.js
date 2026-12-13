@@ -2084,3 +2084,52 @@ test('mount rejects an own textContent accessor without invoking it or attaching
   assert.equal(head.children.length, 0);
   assert.equal(body.children.length, 0);
 });
+
+
+// M23 v31 — global API publication must not depend on mutable Reflect.has.
+test('global API publication does not invoke an accessor-backed Reflect.has', () => {
+  const metrics = { getterCalls: 0 };
+  const context = vm.createContext({ __metrics: metrics });
+  vm.runInContext(`
+    Object.defineProperty(Reflect, 'has', {
+      configurable: true,
+      get() {
+        __metrics.getterCalls += 1;
+        throw new Error('Reflect.has accessor must not run');
+      }
+    });
+  `, context);
+
+  assert.doesNotThrow(() => vm.runInContext(source, context, { filename: 'character-library.js' }));
+  assert.equal(metrics.getterCalls, 0);
+  assert.ok(context.FramecraftCharacterLibrary);
+});
+
+test('global API publication preserves an existing host value when Reflect.has is falsified', () => {
+  const sentinel = Object.freeze({ owner: 'host' });
+  const metrics = { calls: 0 };
+  const context = vm.createContext({ __sentinel: sentinel, __metrics: metrics });
+  vm.runInContext(`
+    Object.defineProperty(globalThis, 'FramecraftCharacterLibrary', {
+      configurable: true,
+      enumerable: true,
+      writable: true,
+      value: __sentinel
+    });
+    Object.defineProperty(Reflect, 'has', {
+      configurable: true,
+      writable: true,
+      value() {
+        __metrics.calls += 1;
+        return false;
+      }
+    });
+  `, context);
+
+  assert.doesNotThrow(() => vm.runInContext(source, context, { filename: 'character-library.js' }));
+  assert.equal(metrics.calls, 0);
+  assert.equal(
+    vm.runInContext('globalThis.FramecraftCharacterLibrary === __sentinel', context),
+    true
+  );
+});
