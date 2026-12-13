@@ -290,3 +290,10 @@ The candidate remains unverified and memory-only. Actual-rig rendering remains d
 M22 now captures the subscribed M21 lifecycle-notification revision before reading a candidate envelope. It checks both the active panel identity and the notification revision after the envelope read and again after M20 parse/serialize validation completes. A synchronous M21 edit/retry/cancel/dispose notification during validation, or replacement of the mounted M21 panel during validation, invalidates and clears the result instead of allowing a stale envelope to be committed after the callback. A replaced panel is unsubscribed; a same-panel lifecycle change remains subscribed and requires a fresh import.
 
 Candidate/session identity remains unverified and memory-only. Actual-rig rendering remains disabled; metadata tiles remain BLOCKED; NO NOSE remains `REVIEW_REQUIRED`; paid/provider/backend/payment, upload, and persistent writes remain OFF.
+
+
+## M22 aborts stale reentrant controller operations (M22 v1.33.0)
+
+Candidate intake, exact-version resolution, and metadata planning now capture a controller generation and verify it after each external M20 call and before committing derived state. If a dependency callback re-enters M22 and clears/replaces the selected input, closes the controller, or starts a newer operation, the older operation returns `STALE_OPERATION` without clearing or overwriting the newer state. Metadata planning also increments the generation at start and aborts if M20 parsing, NO NOSE verification, or use authorization re-enters and invalidates the selected source.
+
+This is an in-memory state-integrity guard only. It does not expand M20 authority, approve exact-version compatibility, enable rendering, or alter project/storage state. Actual-rig rendering remains disabled; metadata tiles remain BLOCKED; NO NOSE remains `REVIEW_REQUIRED`; paid/provider/backend/payment, upload, and persistent writes remain OFF.

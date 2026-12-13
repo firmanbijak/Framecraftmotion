@@ -78,6 +78,87 @@ test('M22 revalidates candidate with M20 and labels identity as unverified claim
 });
 
 
+test('M22 rejects stale reentrant candidate and saved-version operations without overwriting newer state', function () {
+  let controller;
+  let reenterCandidate = false;
+  const candidateModel = authorizedModel({
+    parse: function (raw) {
+      if (!reenterCandidate) {
+        reenterCandidate = true;
+        const newer = controller.setCandidate({
+          candidateId: 'candidate-newer',
+          sessionId: 'session-newer',
+          assetJSON: JSON.stringify(asset({ name: 'Newer nested candidate' }))
+        });
+        assert.equal(newer.ok, true);
+      }
+      return DNA.parse(raw);
+    }
+  });
+  controller = Preview.createController({ model: candidateModel });
+  const outerCandidate = controller.setCandidate({
+    candidateId: 'candidate-older',
+    sessionId: 'session-older',
+    assetJSON: JSON.stringify(asset({ name: 'Older outer candidate' }))
+  });
+  assert.equal(outerCandidate.ok, false);
+  assert.equal(outerCandidate.code, 'STALE_OPERATION');
+  assert.equal(controller.getState().identity.candidateId, 'candidate-newer');
+  assert.equal(controller.getState().identity.identityTrust, 'UNVERIFIED');
+  controller.close();
+
+  const reference = DNA.createProjectReference(DNA.parse(JSON.stringify(asset())));
+  let savedController;
+  let reenterSaved = false;
+  const savedModel = authorizedModel({
+    resolveProjectReference: function () {
+      if (!reenterSaved) {
+        reenterSaved = true;
+        const newer = savedController.setCandidate({
+          candidateId: 'candidate-wins',
+          sessionId: 'session-wins',
+          assetJSON: JSON.stringify(asset({ name: 'Candidate supersedes resolver' }))
+        });
+        assert.equal(newer.ok, true);
+      }
+      return { status: 'available', assetJSON: JSON.stringify(asset()) };
+    }
+  });
+  savedController = Preview.createController({ model: savedModel });
+  const savedResult = savedController.setSavedVersion(JSON.stringify(reference));
+  assert.equal(savedResult.ok, false);
+  assert.equal(savedResult.code, 'STALE_OPERATION');
+  assert.equal(savedController.getState().identity.kind, 'candidate-claim');
+  assert.equal(savedController.getState().identity.candidateId, 'candidate-wins');
+  savedController.close();
+});
+
+test('M22 aborts a metadata plan when M20 reentrantly invalidates its selected source', async function () {
+  let controller;
+  let clearDuringParse = false;
+  const model = authorizedModel({
+    parse: function (raw) {
+      if (clearDuringParse) {
+        clearDuringParse = false;
+        controller.clearCandidate();
+      }
+      return DNA.parse(raw);
+    }
+  });
+  controller = Preview.createController({ model: model });
+  assert.equal(controller.setCandidate(candidate()).ok, true);
+  clearDuringParse = true;
+  const result = await controller.preview();
+  assert.equal(result.ok, false);
+  assert.equal(result.code, 'STALE_OPERATION');
+  assert.equal(result.renderInvoked, false);
+  assert.equal(result.state.identity, null);
+  assert.equal(result.state.tileCount, 0);
+  assert.deepEqual(result.state.tiles, []);
+  assert.equal(result.state.status, Preview.statuses.EMPTY);
+  controller.close();
+});
+
 test('M21 exposes only a current immutable canonical DNA snapshot to M22 and invalidates stale handoffs', function () {
   const session = Studio.createSession(DNA);
   assert.equal(session.getPreviewCandidate(), null);

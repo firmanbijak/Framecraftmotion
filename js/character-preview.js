@@ -5,7 +5,7 @@
 })(globalThis, function (root) {
   'use strict';
 
-  const VERSION = '1.32.0';
+  const VERSION = '1.33.0';
   const functionToString = Function.prototype.toString;
   const nativeObjectConstructorSource = /^function Object\(\)\s*\{\s*\[native code\]\s*\}$/;
   const MAX_POSES = 4;
@@ -598,10 +598,26 @@
       inspectionCoverage = [];
     }
 
+    function operationIsCurrent(expectedGeneration) {
+      return !closed && generation === expectedGeneration;
+    }
+
+    function assertOperationCurrent(expectedGeneration) {
+      if (!operationIsCurrent(expectedGeneration)) {
+        throw error('STALE_OPERATION', 'Operasi M22 ditolak karena state sesi berubah selama validasi.');
+      }
+    }
+
+    function staleOperationResult() {
+      return { ok: false, code: 'STALE_OPERATION', renderInvoked: false, state: state() };
+    }
+
     function setCandidate(input) {
+      let operationGeneration = null;
       try {
         requireOpen();
         invalidate();
+        operationGeneration = generation;
         requireModel();
         const record = dataRecord(input, 'M21 candidate envelope',
           ['candidateId', 'sessionId', 'assetJSON'],
@@ -612,10 +628,14 @@
           throw error('INVALID_CANDIDATE', 'Snapshot DNA harus berupa JSON mentah hasil M20; objek eksternal tidak diterima.');
         }
         const normalized = Reflect.apply(modelMethods.parse, model, [record.assetJSON]);
+        assertOperationCurrent(operationGeneration);
         const snapshot = Reflect.apply(modelMethods.serialize, model, [normalized]);
+        assertOperationCurrent(operationGeneration);
         const rechecked = Reflect.apply(modelMethods.parse, model, [snapshot]);
+        assertOperationCurrent(operationGeneration);
         requireNoNoseReview(snapshot);
-        candidate = Object.freeze({
+        assertOperationCurrent(operationGeneration);
+        const nextCandidate = Object.freeze({
           candidateId: candidateId,
           sessionId: sessionId,
           snapshot: snapshot,
@@ -624,14 +644,22 @@
           schemaVersion: rechecked.schemaVersion,
           palette: Object.freeze(rechecked.dna.palette.slice())
         });
-        inspectionCoverage = buildInspection(rechecked);
+        const nextInspection = buildInspection(rechecked);
+        assertOperationCurrent(operationGeneration);
+        candidate = nextCandidate;
+        inspectionCoverage = nextInspection;
         status = STATUS.CANDIDATE_READY;
         message = 'M20 strict parse berhasil. Candidate/session identity tetap klaim; M21 handoff telah diterima tetapi bukan bukti ownership/authority dan preview tetap fail-closed.';
-        return { ok: true, state: emit() };
+        const current = emit();
+        if (!operationIsCurrent(operationGeneration)) return staleOperationResult();
+        return { ok: true, state: current };
       } catch (cause) {
         const code = errorCode(cause);
-        if (code === 'CLOSED') {
+        if (closed || code === 'CLOSED') {
           return { ok: false, code: 'CLOSED', state: state() };
+        }
+        if (operationGeneration !== null && !operationIsCurrent(operationGeneration)) {
+          return staleOperationResult();
         }
         candidate = null;
         savedVersion = null;
@@ -639,10 +667,13 @@
         inspectionCoverage = [];
         status = STATUS.INVALID_CANDIDATE;
         message = safeMessage(cause);
-        return { ok: false, code: code || 'INVALID_CANDIDATE', state: emit() };
+        const current = emit();
+        if (operationGeneration !== null && !operationIsCurrent(operationGeneration)) {
+          return staleOperationResult();
+        }
+        return { ok: false, code: code || 'INVALID_CANDIDATE', state: current };
       }
     }
-
     function clearCandidate() {
       if (closed) return state();
       invalidate();
@@ -652,9 +683,11 @@
     }
 
     function setSavedVersion(referenceJSON) {
+      let operationGeneration = null;
       try {
         requireOpen();
         invalidate();
+        operationGeneration = generation;
         requireModel();
         if (typeof referenceJSON !== 'string' ||
             typeof modelMethods.resolveProjectReference !== 'function' ||
@@ -664,12 +697,16 @@
           throw error('EXACT_VERSION_UNAVAILABLE', 'M20 exact-version resolver, authority, atau canonical reference API tidak tersedia.');
         }
         const requestedReference = Reflect.apply(modelMethods.normalizeCharacterReference, model, [referenceJSON]);
+        assertOperationCurrent(operationGeneration);
+        const rawResolution = Reflect.apply(modelMethods.resolveProjectReference, model, [referenceJSON]);
+        assertOperationCurrent(operationGeneration);
         const resolution = dataRecord(
-          Reflect.apply(modelMethods.resolveProjectReference, model, [referenceJSON]),
+          rawResolution,
           'M20 exact-version resolver response',
           ['status', 'reason', 'assetJSON', 'assetJson', 'asset'],
           ['status']
         );
+        assertOperationCurrent(operationGeneration);
         const resolverStatusBytes = typeof resolution.status === 'string'
           ? utf8ByteLength(resolution.status, 32) : 0;
         if (typeof resolution.status !== 'string' ||
@@ -698,7 +735,9 @@
           savedResolverStatus = 'UNAVAILABLE';
           status = STATUS.DEPENDENCY_UNAVAILABLE;
           message = 'M20 exact-version resolver mengembalikan unavailable. Tidak ada fallback ke versi latest.';
-          return { ok: false, code: 'EXACT_VERSION_UNAVAILABLE', state: emit() };
+          const current = emit();
+          if (!operationIsCurrent(operationGeneration)) return staleOperationResult();
+          return { ok: false, code: 'EXACT_VERSION_UNAVAILABLE', state: current };
         }
         const payloadKey = payloadKeys[0];
         const value = resolution[payloadKey];
@@ -713,46 +752,66 @@
           throw error('EXACT_VERSION_UNAVAILABLE', 'Field asset resolver M20 harus berupa object DNA atau string JSON.');
         }
         const raw = typeof value === 'string' ? value : Reflect.apply(modelMethods.serialize, model, [value]);
+        assertOperationCurrent(operationGeneration);
         const asset = Reflect.apply(modelMethods.parse, model, [raw]);
+        assertOperationCurrent(operationGeneration);
         const resolvedReference = Reflect.apply(modelMethods.createProjectReference, model, [asset]);
+        assertOperationCurrent(operationGeneration);
         if (JSON.stringify(resolvedReference) !== JSON.stringify(requestedReference)) {
           throw error('EXACT_VERSION_MISMATCH',
             'Snapshot M20 tidak cocok dengan exact character reference yang diminta (ID/versi/owner/namespace/rig/dependency). Tidak ada fallback ke versi latest.');
         }
         const authorizationResult = readAuthorization(raw, 'read');
+        assertOperationCurrent(operationGeneration);
         if (!authorizationResult.valid || !authorizationResult.allowed) {
           savedResolverStatus = 'AUTHORITY_DENIED';
           status = STATUS.DEPENDENCY_UNAVAILABLE;
           message = authorizationResult.valid
             ? 'M20 menolak read authority untuk versi tersimpan. Preview diblokir.'
             : 'M20 authorization response tidak valid/tersedia; read versi tersimpan diblokir secara fail-closed.';
-          return { ok: false, code: 'READ_AUTHORITY_DENIED', state: emit() };
+          const current = emit();
+          if (!operationIsCurrent(operationGeneration)) return staleOperationResult();
+          return { ok: false, code: 'READ_AUTHORITY_DENIED', state: current };
         }
         requireNoNoseReview(raw);
-        savedVersion = Object.freeze({
-          snapshot: Reflect.apply(modelMethods.serialize, model, [asset]),
+        assertOperationCurrent(operationGeneration);
+        const serialized = Reflect.apply(modelMethods.serialize, model, [asset]);
+        assertOperationCurrent(operationGeneration);
+        const nextSavedVersion = Object.freeze({
+          snapshot: serialized,
           assetId: asset.id,
           assetVersion: asset.assetVersion,
           schemaVersion: asset.schemaVersion,
           palette: Object.freeze(asset.dna.palette.slice())
         });
-        inspectionCoverage = buildInspection(asset);
+        const nextInspection = buildInspection(asset);
+        assertOperationCurrent(operationGeneration);
+        savedVersion = nextSavedVersion;
+        inspectionCoverage = nextInspection;
         savedResolverStatus = 'AVAILABLE';
         status = STATUS.CANDIDATE_READY;
         message = 'Exact saved version resolved; M20 use authority, compatibility, dan adapter rig tetap wajib.';
-        return { ok: true, state: emit() };
+        const current = emit();
+        if (!operationIsCurrent(operationGeneration)) return staleOperationResult();
+        return { ok: true, state: current };
       } catch (cause) {
         const code = errorCode(cause);
-        if (code === 'CLOSED') {
+        if (closed || code === 'CLOSED') {
           return { ok: false, code: 'CLOSED', state: state() };
+        }
+        if (operationGeneration !== null && !operationIsCurrent(operationGeneration)) {
+          return staleOperationResult();
         }
         savedResolverStatus = 'UNAVAILABLE';
         status = STATUS.DEPENDENCY_UNAVAILABLE;
         message = safeMessage(cause);
-        return { ok: false, code: code || 'DEPENDENCY_UNAVAILABLE', state: emit() };
+        const current = emit();
+        if (operationGeneration !== null && !operationIsCurrent(operationGeneration)) {
+          return staleOperationResult();
+        }
+        return { ok: false, code: code || 'DEPENDENCY_UNAVAILABLE', state: current };
       }
     }
-
     function makePlan(asset, sourceIdentity) {
       const poses = asset.dna.poses;
       const expressions = asset.dna.expressions;
@@ -784,30 +843,41 @@
 
     async function preview() {
       let authorizationForState = null;
+      let operationGeneration = null;
       try {
         requireOpen();
+        generation++;
+        operationGeneration = generation;
         requireModel();
         if (!candidate && !savedVersion) {
           status = STATUS.INVALID_CANDIDATE;
           message = 'Tidak ada kandidat M21 atau versi tersimpan yang dipilih.';
           tiles = [];
-          return { ok: false, code: 'INPUT_UNAVAILABLE', renderInvoked: false, state: emit() };
+          const current = emit();
+          if (!operationIsCurrent(operationGeneration)) return staleOperationResult();
+          return { ok: false, code: 'INPUT_UNAVAILABLE', renderInvoked: false, state: current };
         }
-        const snapshot = candidate ? candidate.snapshot : savedVersion.snapshot;
+        const selected = candidate || savedVersion;
+        const snapshot = selected.snapshot;
         const asset = Reflect.apply(modelMethods.parse, model, [snapshot]);
+        assertOperationCurrent(operationGeneration);
         requireNoNoseReview(snapshot);
+        assertOperationCurrent(operationGeneration);
         authorizationForState = readAuthorization(snapshot, 'use');
+        assertOperationCurrent(operationGeneration);
         if (!authorizationForState.valid || !authorizationForState.allowed) {
           tiles = [];
           status = STATUS.DEPENDENCY_UNAVAILABLE;
           message = authorizationForState.valid
             ? 'M20 menolak use authority; matriks metadata tidak dibuat.'
             : 'M20 use authorization tidak valid/tersedia; matriks metadata tidak dibuat.';
+          const current = emit(authorizationForState);
+          if (!operationIsCurrent(operationGeneration)) return staleOperationResult();
           return {
             ok: false,
             code: 'USE_AUTHORITY_DENIED',
             renderInvoked: false,
-            state: emit(authorizationForState)
+            state: current
           };
         }
         const sourceIdentity = candidate ? {
@@ -818,41 +888,57 @@
           claimedAssetVersion: asset.assetVersion,
           schemaVersion: asset.schemaVersion,
           identityTrust: 'UNVERIFIED',
-          generation: generation
+          generation: operationGeneration
         } : {
           kind: 'stored',
           assetId: asset.id,
           assetVersion: asset.assetVersion,
           schemaVersion: asset.schemaVersion,
           identityTrust: 'M20_EXACT_VERSION',
-          generation: generation
+          generation: operationGeneration
         };
         const plan = makePlan(asset, sourceIdentity);
+        assertOperationCurrent(operationGeneration);
         const check = readiness(authorizationForState);
+        assertOperationCurrent(operationGeneration);
         const reason = check.blockers.join(' | ') ||
           'Tidak ada adapter DNA→M11 rig tepercaya yang tersedia.';
-        tiles = plan.map(function (tile) {
+        const nextTiles = plan.map(function (tile) {
           return Object.assign({}, tile, { status: 'BLOCKED', reason: reason, url: null });
         });
+        assertOperationCurrent(operationGeneration);
+        tiles = nextTiles;
         status = STATUS.DEPENDENCY_UNAVAILABLE;
         message = 'Matriks pose/expression hanya disiapkan sebagai metadata. Tidak ada render dijalankan. ' + reason;
+        const current = emit(authorizationForState);
+        if (!operationIsCurrent(operationGeneration)) return staleOperationResult();
         return {
           ok: false,
           code: 'DEPENDENCY_UNAVAILABLE',
           renderInvoked: false,
-          state: emit(authorizationForState)
+          state: current
         };
       } catch (cause) {
         const code = errorCode(cause);
+        if (closed || code === 'CLOSED') {
+          return { ok: false, code: 'CLOSED', renderInvoked: false, state: state() };
+        }
+        if (operationGeneration !== null && !operationIsCurrent(operationGeneration)) {
+          return staleOperationResult();
+        }
         tiles = [];
         status = ['SHEET_LIMIT_EXCEEDED', 'SHEET_EMPTY'].includes(code) ? STATUS.UNSUPPORTED :
-          code === 'CLOSED' ? STATUS.CLOSED : STATUS.DEPENDENCY_UNAVAILABLE;
+          STATUS.DEPENDENCY_UNAVAILABLE;
         message = safeMessage(cause);
+        const current = emit(authorizationForState);
+        if (operationGeneration !== null && !operationIsCurrent(operationGeneration)) {
+          return staleOperationResult();
+        }
         return {
           ok: false,
           code: code || 'DEPENDENCY_UNAVAILABLE',
           renderInvoked: false,
-          state: emit(authorizationForState)
+          state: current
         };
       }
     }
