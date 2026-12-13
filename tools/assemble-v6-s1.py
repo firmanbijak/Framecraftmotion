@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v46)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v47)."""
 import argparse
 from pathlib import Path
 
@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # v44: M20 primitive input boundary and M02 duplicate-aware project decoding.
 # v43: crypto-only Character DNA IDs and broader NO NOSE guards; M20 remains after M01.
 # Each entry consumes the next N bytes from that source pack.
+# v47: append fail-closed M23 Character Library scaffold before the closing shell fragment.
 ORDER = (
     ("src/index.html", 193),
     ("css/host.css", 16516),
@@ -111,6 +112,7 @@ ORDER = (
     # SS1 foundation: append declarations in dependency order before closing script.
     ("js/project-model.js", 9209),
     ("js/storage.js", 12095),
+    ("js/character-library.js", 7321),
     ("src/index.html", 130),
 )
 
