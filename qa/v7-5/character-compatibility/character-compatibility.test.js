@@ -368,7 +368,7 @@ test('engine/runtime labels reject markup, control characters and executable URL
   const bidi = api.assess(
     JSON.stringify(reference()),
     'livingtoon-classic@2',
-    'HTML5\\u202e Canvas 2D'
+    'HTML5' + String.fromCharCode(0x202e) + ' Canvas 2D'
   );
   assert.equal(bidi.engine, null);
   assert.match(bidi.reasons.join(' '), /bounded engine\/runtime target was not supplied/i);
@@ -377,9 +377,9 @@ test('engine/runtime labels reject markup, control characters and executable URL
 test('M24 state keeps NO NOSE REVIEW_REQUIRED and all unavailable boundaries explicit', () => {
   const { api } = load();
   const state = api.getState();
-  assert.equal(api.version, 13);
+  assert.equal(api.version, 14);
 
-  assert.equal(state.version, 13);
+  assert.equal(state.version, 14);
   assert.equal(state.status, 'READ_ONLY_FAIL_CLOSED');
   assert.equal(state.compatibility, 'unknown');
   assert.equal(state.selection.status, 'blocked');
@@ -436,7 +436,7 @@ test('M24 bounds M23 diagnostics before panel formatting and preserves the fail-
 
   const bidiApi = load(model, {
     catalog() {
-      return { reason: 'Catalog status\\u202e approved' };
+      return { reason: 'Catalog status' + String.fromCharCode(0x202e) + ' approved' };
     }
   }).api;
   const bidi = bidiApi.selectionAvailability();
@@ -731,7 +731,7 @@ test('M24 reads global M20/M23 dependencies as own data values and publishes wit
   assert.equal(libraryGetterCalls, 0);
   assert.equal(publicationSetterCalls, 0);
   assert.equal(typeof published.value, 'object');
-  assert.equal(published.value.version, 13);
+  assert.equal(published.value.version, 14);
   assert.equal(published.value.getState().selection.status, 'blocked');
 });
 
