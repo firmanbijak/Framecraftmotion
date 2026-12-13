@@ -305,7 +305,7 @@
 
   function getState() {
     return freeze({
-      version: 6
+      version: 6,
       status: 'READ_ONLY_FAIL_CLOSED',
       compatibility: 'unknown',
       selection: selectionAvailability(),
@@ -343,7 +343,7 @@
   }
 
   const api = Object.freeze({
-    version: 6
+    version: 6,
     status: 'READ_ONLY_FAIL_CLOSED',
     assess,
     assessProject,
