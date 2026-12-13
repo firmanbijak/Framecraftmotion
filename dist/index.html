@@ -3267,7 +3267,8 @@ function mountStyleStudioPersistenceQA(run) {
   const UNICODE_FORMAT_CONTROL = /\p{Cf}/u;
   const UNICODE_DEFAULT_IGNORABLE = /\p{Default_Ignorable_Code_Point}/u;
   const UNICODE_VARIATION_SELECTOR = /\p{Variation_Selector}/u;
-  // M25 v41: filter default-ignorables without stripping variation selectors.
+  const UNICODE_MARK = /\p{M}/u;
+  // M25 v42: reject mark-only diagnostic reasons while preserving marks on readable text.
   // Defensive parser ceiling only. M20 labels its numeric limits PROPOSED_NOT_RATIFIED.
   // Snapshot M20 members as own data; accessor getters are never invoked.
   // Proxy descriptor traps may run, but ownDataValue contains failures as unavailable.
@@ -3377,10 +3378,10 @@ function mountStyleStudioPersistenceQA(run) {
     return output.join('');
   }
   function hasVisibleDiagnosticContent(value, maxBytes = 512) {
-    // A variation selector is preserved when attached to readable text, but cannot by itself
-    // satisfy the visible-reason requirement.
+    // Combining marks and variation selectors are preserved on readable text, but cannot
+    // satisfy the visible-reason requirement without a non-mark base character.
     for (const character of boundedText(value, maxBytes)) {
-      if (!UNICODE_VARIATION_SELECTOR.test(character)) return true;
+      if (!UNICODE_VARIATION_SELECTOR.test(character) && !UNICODE_MARK.test(character)) return true;
     }
     return false;
   }

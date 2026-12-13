@@ -1330,3 +1330,36 @@ test('filters default-ignorable diagnostics while preserving supplementary varia
   assert.equal(pending.summary.visualStatus, 'REVIEW_REQUIRED');
   assert.equal(pending.writesPerformed, false);
 });
+
+
+test('rejects mark-only diagnostic reasons while preserving marks on readable text', async () => {
+  const markOnly = '\u0301\u20dd\u20e3';
+
+  const invisibleNoNose = isolatedPortability(() => noNoseResult('REVIEW_REQUIRED', markOnly));
+  const rejected = await invisibleNoNose.preflightImport(validPackage());
+  assert.equal(rejected.status, 'REJECTED');
+  assert.equal(rejected.code, 'M20_NO_NOSE_INVALID');
+  assert.equal(rejected.writesPerformed, false);
+
+  const invisibleAuthorization = isolatedPortability(
+    isolatedNoNoseStatus,
+    () => Object.assign(Object.create(null), {
+      allowed: false,
+      status: 'authority-unavailable',
+      reason: markOnly
+    })
+  );
+  const blocked = await invisibleAuthorization.preflightImport(validPackage());
+  assert.equal(blocked.status, 'BLOCKED');
+  assert.equal(blocked.authorization, 'UNAVAILABLE');
+  assert.equal(blocked.writesPerformed, false);
+
+  const readableDecomposedText = isolatedPortability(() => noNoseResult(
+    'REVIEW_REQUIRED',
+    'Cafe\u0301 visual review remains pending.'
+  ));
+  const pending = await readableDecomposedText.preflightImport(validPackage());
+  assert.equal(pending.status, 'BLOCKED');
+  assert.equal(pending.summary.visualStatus, 'REVIEW_REQUIRED');
+  assert.equal(pending.writesPerformed, false);
+});

@@ -324,3 +324,11 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - Preserved variation selectors do not count as visible diagnostic content on their own. A NO NOSE reason containing only default-ignorables or variation selectors is rejected; readable reasons containing variation selectors remain REVIEW_REQUIRED.
 - Regression coverage includes U+FFF0–U+FFF8 default-ignorables, supplementary variation selectors, readable authorization remaining DENIED, and no writes.
 - This remains diagnostic hardening only. It grants no owner/license authority and enables no export, import commit, dependency resolution, persistence or lifecycle writes. NO NOSE remains REVIEW_REQUIRED.
+
+
+## M25 v42 mark-only diagnostic rejection
+
+- M20 NO NOSE and authorization reasons must contain at least one non-Mark base character after bounded normalization.
+- Combining marks and variation selectors remain preserved when attached to readable text, but cannot alone satisfy the visible-diagnostic requirement.
+- Regression coverage rejects mark-only NO NOSE reasons, treats mark-only authorization reasons as UNAVAILABLE rather than DENIED, and preserves decomposed readable text as REVIEW_REQUIRED.
+- This is diagnostic validation only. It grants no owner/license authority and enables no export, import commit, dependency resolution, persistence or lifecycle writes. NO NOSE remains REVIEW_REQUIRED; writes remain false.
