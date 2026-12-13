@@ -34,6 +34,14 @@ const API_CONTRACTS = Object.freeze({
   ])
 });
 
+
+const WORKFLOW_PATH = '.github/workflows/v7-7-integration-preflight.yml';
+const WORKFLOW_ACTION_PINS = Object.freeze([
+  Object.freeze({ name: 'actions/checkout', sha: '11bd71901bbe5b1630ceea73d27597364c9af683' }),
+  Object.freeze({ name: 'actions/setup-node', sha: '49933ea5288caeca8642d1e84afbd3f7d6820020' }),
+  Object.freeze({ name: 'actions/setup-python', sha: 'a26af69be951a213d495a4c3e4e4022e16d87065' })
+]);
+
 const JOURNEY = Object.freeze([
   Object.freeze({ id: 'J01', name: 'create', requires: ['M20', 'M21'] }),
   Object.freeze({ id: 'J02', name: 'validate', requires: ['M20', 'M21'] }),
@@ -578,6 +586,113 @@ function inspectDependencyOrder() {
   });
 }
 
+
+function indentedYamlBlock(source, heading) {
+  const lines = source.split(/\r?\n/);
+  const start = lines.findIndex(line => line === heading + ':');
+  if (start < 0) return null;
+  const block = [];
+  for (let index = start + 1; index < lines.length; index += 1) {
+    if (lines[index].trim() && !/^\s/.test(lines[index])) break;
+    block.push(lines[index]);
+  }
+  return block;
+}
+
+function namedWorkflowStep(source, name) {
+  const lines = source.split(/\r?\n/);
+  const start = lines.findIndex(line => line.trim() === '- name: ' + name);
+  if (start < 0) return null;
+  const block = [];
+  for (let index = start; index < lines.length; index += 1) {
+    if (index > start && /^ {6}- name:/.test(lines[index])) break;
+    if (index > start && /^ {4}[A-Za-z0-9_-]+:/.test(lines[index])) break;
+    block.push(lines[index]);
+  }
+  return block.join('\n');
+}
+
+function inspectWorkflow(root = ROOT) {
+  const errors = [];
+  const file = path.join(root, WORKFLOW_PATH);
+  if (!fs.existsSync(file)) {
+    return Object.freeze({
+      ok: false,
+      status: 'BLOCKED',
+      actions: Object.freeze([]),
+      permissions: Object.freeze([]),
+      errors: Object.freeze(['V7-7 pull-request workflow is missing.'])
+    });
+  }
+
+  const source = fs.readFileSync(file, 'utf8');
+  const actions = Array.from(source.matchAll(/^\s*uses:\s*([^\s#]+)/gm), match => match[1]);
+  const expectedActions = WORKFLOW_ACTION_PINS.map(item => item.name + '@' + item.sha);
+  if (actions.length !== expectedActions.length ||
+      expectedActions.some(expected => !actions.includes(expected))) {
+    errors.push('Workflow actions must be exactly the reviewed full-SHA pins.');
+  }
+  for (const action of actions) {
+    if (!/@[a-f0-9]{40}$/.test(action)) {
+      errors.push('Workflow action is not pinned to a full 40-character SHA: ' + action);
+    }
+  }
+
+  const permissionBlock = indentedYamlBlock(source, 'permissions');
+  const permissions = (permissionBlock || []).map(line => line.trim()).filter(Boolean);
+  if (permissions.length !== 1 || permissions[0] !== 'contents: read') {
+    errors.push('Workflow permissions must be exactly contents: read.');
+  }
+
+  const triggerBlock = indentedYamlBlock(source, 'on');
+  const triggerNames = (triggerBlock || [])
+    .map(line => line.match(/^ {2}([A-Za-z_][A-Za-z0-9_-]*):\s*$/))
+    .filter(Boolean)
+    .map(match => match[1]);
+  if (triggerNames.length !== 1 || triggerNames[0] !== 'pull_request' ||
+      !/pull_request_target/.test(source) === false) {
+    errors.push('Workflow must trigger only on pull_request.');
+  }
+  if (!(triggerBlock || []).some(line => /^\s+branches:\s*\[develop\]\s*$/.test(line))) {
+    errors.push('Workflow must limit the pull_request base branch to develop.');
+  }
+  if (!source.includes("'qa/v7-7/**'") ||
+      !source.includes("'.github/workflows/v7-7-integration-preflight.yml'")) {
+    errors.push('Workflow path filters must stay inside the V7-7 preflight envelope.');
+  }
+
+  const checkout = namedWorkflowStep(source, 'Checkout exact PR head') || '';
+  if (!checkout.includes('ref: ${{ github.event.pull_request.head.sha }}') ||
+      !checkout.includes('fetch-depth: 0') ||
+      !checkout.includes('persist-credentials: false')) {
+    errors.push('Checkout must pin the exact PR head, fetch the base history, and disable credential persistence.');
+  }
+  if (!source.includes("node-version: '22'") || !source.includes("python-version: '3.12'")) {
+    errors.push('Workflow runtimes must remain pinned to Node 22 and Python 3.12.');
+  }
+  if (!/timeout-minutes:\s*5\b/.test(source)) {
+    errors.push('Workflow job must have a five-minute timeout.');
+  }
+  if (!source.includes('github.event.pull_request.number') ||
+      !source.includes('cancel-in-progress: true')) {
+    errors.push('Workflow concurrency must be scoped to the PR and cancel superseded runs.');
+  }
+  if (!source.includes('git diff --check "${{ github.event.pull_request.base.sha }}...HEAD"')) {
+    errors.push('Workflow must check the exact PR diff for whitespace errors.');
+  }
+
+  return Object.freeze({
+    ok: errors.length === 0,
+    status: errors.length === 0 ? 'SAFE' : 'BLOCKED',
+    actions: Object.freeze(actions.map(ref => Object.freeze({
+      ref,
+      pinned: /@[a-f0-9]{40}$/.test(ref)
+    }))),
+    permissions: Object.freeze(permissions),
+    errors: Object.freeze(errors)
+  });
+}
+
 function createReport(root = ROOT) {
   const identity = parseIdentity(fs.readFileSync(path.join(root, 'IDENTITY.txt'), 'utf8'));
   const assembler = fs.readFileSync(path.join(root, 'tools/assemble-v6-s1.py'), 'utf8');
@@ -589,6 +704,7 @@ function createReport(root = ROOT) {
   const sourcePacks = inspectSourcePacks(root, entries);
   const assemblerParity = rebuildDistribution(root);
   const m20 = inspectM20(root);
+  const workflow = inspectWorkflow(root);
   const journey = buildJourney(modules);
   const blockers = [];
   for (const module of modules) {
@@ -609,6 +725,7 @@ function createReport(root = ROOT) {
       blockers.push(api.id + ': public API contract is not verified; no method names are assumed.');
     }
   }
+  if (!workflow.ok) blockers.push('V7-7 workflow security envelope is unsafe: ' + workflow.errors.join(' '));
   const ready = blockers.length === 0;
   return Object.freeze({
     scope: 'V7-7 static integration preflight and E2E readiness map',
@@ -617,6 +734,7 @@ function createReport(root = ROOT) {
     modules,
     apiReports,
     dependencyOrder,
+    workflow,
     m20,
     sourcePacks,
     assemblerParity,
@@ -645,6 +763,8 @@ module.exports = Object.freeze({
   inspectModules,
   inspectModuleApis,
   inspectDependencyOrder,
+  inspectWorkflow,
+  WORKFLOW_PATH,
   inspectM20,
   API_CONTRACTS,
   rebuildDistribution,
