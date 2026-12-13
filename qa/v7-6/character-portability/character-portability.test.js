@@ -1,4 +1,5 @@
 'use strict';
+// M25 QA v68: reject safely when Error.prototype.code and Object.defineProperty are poisoned.
 // M25 QA v67: capture Error and bound package bytes without mutable Math.min.
 // M25 QA v64: install Node Web Crypto constructors and assert inspection rejections.
 // M25 QA v62: wrapper-scope M20 data-contract regression.
@@ -2221,4 +2222,58 @@ test('captures Error construction and bounds the package ceiling without mutable
   assert.equal(invalid.writesPerformed, false);
   assert.equal(mathMinCalls, 0);
   assert.equal(errorConstructorCalls, 0);
+});
+
+
+test('defines rejection codes as own data and ignores post-init Error/Object.defineProperty poisoning', async () => {
+  const sandbox = vm.createContext({
+    module: { exports: {} },
+    TextEncoder: globalThis.TextEncoder,
+    Uint8Array: globalThis.Uint8Array,
+    ArrayBuffer: globalThis.ArrayBuffer,
+    crypto: globalThis.crypto,
+    Crypto: globalThis.Crypto,
+    SubtleCrypto: globalThis.SubtleCrypto,
+    FramecraftCharacterDNA: Object.freeze({
+      ...dna,
+      noNoseStatus: isolatedNoNoseStatus,
+      authorize: isolatedAuthorize
+    })
+  });
+  vm.runInContext(portabilitySource, sandbox, { filename: 'js/character-portability.js' });
+
+  const NativeObject = vm.runInContext('Object', sandbox);
+  const NativeError = vm.runInContext('Error', sandbox);
+  const nativeDefineProperty = NativeObject.defineProperty;
+  const calls = { errorGlobal: 0, inheritedCodeSetter: 0, defineProperty: 0 };
+
+  nativeDefineProperty(NativeError.prototype, 'code', {
+    configurable: true,
+    set() {
+      calls.inheritedCodeSetter += 1;
+      throw 'poisoned Error.prototype.code setter';
+    }
+  });
+  Object.defineProperty(sandbox, 'Error', {
+    configurable: true,
+    get() {
+      calls.errorGlobal += 1;
+      throw 'poisoned global Error accessor';
+    }
+  });
+  nativeDefineProperty(NativeObject, 'defineProperty', {
+    configurable: true,
+    writable: true,
+    value() {
+      calls.defineProperty += 1;
+      throw 'poisoned Object.defineProperty replacement';
+    }
+  });
+
+  const result = await sandbox.module.exports.preflightImport('{');
+  assert.equal(result.status, 'REJECTED');
+  assert.equal(result.code, 'PACKAGE_JSON_INVALID');
+  assert.equal(result.reason, 'Package is not valid JSON.');
+  assert.equal(result.writesPerformed, false);
+  assert.deepEqual(calls, { errorGlobal: 0, inheritedCodeSetter: 0, defineProperty: 0 });
 });

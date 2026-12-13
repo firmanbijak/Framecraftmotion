@@ -1,6 +1,6 @@
 # V7-6 M25 Character Portability — bounded implementation slice
 
-Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v57 pins UTF-8 encoder methods and typed-array validation).
+Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v59 pins rejection codes as own data properties).
 
 ## Baseline and implementation
 
@@ -489,3 +489,12 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - The defensive package ceiling uses a direct numeric comparison rather than mutable `Math.min`. Unratified M20 raw-byte metadata can tighten, but cannot expand, the fixed 262,144-byte ceiling.
 - Regression poisons `Math.min` before module initialization and replaces `Error` after initialization. Oversized input remains rejected, valid package integrity remains verified but authority-blocked, malformed JSON returns the expected bounded rejection, and writes remain false.
 - No owner/license authority or lifecycle capability is granted. NO NOSE remains `REVIEW_REQUIRED`; paid/provider/backend/payment remain OFF.
+
+
+## M25 v59 own-data rejection codes
+
+- M25 captures native `Object.defineProperty` at module initialization and defines validation error `code` values as own data properties.
+- Runtime rejection handling no longer assigns `error.code`, so a hostile inherited `Error.prototype.code` setter cannot intercept the failure path. The captured `Error` constructor from v58 remains the only Error constructor used after initialization.
+- If the captured Error constructor or property-definition primitive is unavailable, M25 throws a small own-data rejection record rather than falling back to mutable globals or inherited assignment.
+- Regression coverage replaces the global Error slot with a throwing accessor, installs a throwing inherited Error code setter, and replaces `Object.defineProperty` after initialization. None are invoked; malformed package JSON retains the exact `PACKAGE_JSON_INVALID` code/reason and no-write result.
+- The v58 Math-independent 262,144-byte defensive ceiling remains intact. No owner/license authority or lifecycle capability is granted. NO NOSE remains `REVIEW_REQUIRED`; paid/provider/backend/payment remain OFF.

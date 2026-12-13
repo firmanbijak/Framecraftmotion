@@ -3271,6 +3271,8 @@ function mountStyleStudioPersistenceQA(run) {
   const OBJECT_GET_PROTOTYPE_OF = OBJECT_OBJECT.getPrototypeOf;
   const OBJECT_HAS_OWN = OBJECT_OBJECT.hasOwn;
   const OBJECT_FREEZE = OBJECT_OBJECT.freeze;
+  // M25 v59: define rejection codes as own data properties, never through prototype setters.
+  const OBJECT_DEFINE_PROPERTY = ownDataValue(OBJECT_OBJECT, 'defineProperty');
   const OBJECT_PROTOTYPE = OBJECT_OBJECT.prototype;
   const ARRAY_OBJECT = Array;
   const ARRAY_IS_ARRAY = ARRAY_OBJECT.isArray;
@@ -3395,7 +3397,16 @@ function mountStyleStudioPersistenceQA(run) {
     M02: 'present-not-mutated', M03: 'present-character-transaction-unavailable',
     M09: 'present-not-used-for-binary-transfer', M10: 'present-not-mutated'
   });
-  function fail(code, message) { const error = typeof ERROR_CONSTRUCTOR === 'function' ? new ERROR_CONSTRUCTOR(message) : { message }; error.code = code; throw error; }
+  function fail(code, message) {
+    if (typeof ERROR_CONSTRUCTOR !== 'function' || typeof OBJECT_DEFINE_PROPERTY !== 'function') {
+      throw { message, code };
+    }
+    const error = new ERROR_CONSTRUCTOR(message);
+    OBJECT_DEFINE_PROPERTY(error, 'code', {
+      configurable: true, enumerable: true, writable: true, value: code
+    });
+    throw error;
+  }
   function stringCodeUnitAt(value, index) {
     if (typeof STRING_CHAR_CODE_AT !== 'function' || typeof REFLECT_APPLY !== 'function') {
       fail('STRING_INTRINSICS_UNAVAILABLE', 'Native string code-unit access is unavailable.');
