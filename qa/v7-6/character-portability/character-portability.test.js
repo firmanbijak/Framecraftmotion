@@ -1512,11 +1512,12 @@ test('rejects oversized canonical M20 export output before JSON parsing', () => 
 
 test('pins canonical JSON parser and serializer intrinsics at module initialization', () => {
   const assetJson = dna.serialize(JSON.stringify(sampleAsset()));
+  const parsedAsset = dna.parse(assetJson);
   const isolatedDna = Object.freeze({
     ...dna,
     parse(raw) {
       if (raw !== assetJson) throw new Error('unexpected M20 input');
-      return sampleAsset();
+      return parsedAsset;
     },
     serialize() { return assetJson; },
     authorize() {
@@ -1534,7 +1535,6 @@ test('pins canonical JSON parser and serializer intrinsics at module initializat
     Uint8Array: globalThis.Uint8Array,
     ArrayBuffer: globalThis.ArrayBuffer,
     crypto: globalThis.crypto,
-    JSON: globalThis.JSON,
     FramecraftCharacterDNA: isolatedDna
   });
   vm.runInContext(portabilitySource, sandbox, { filename: 'js/character-portability.js' });
