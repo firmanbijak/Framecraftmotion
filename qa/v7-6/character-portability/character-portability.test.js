@@ -747,3 +747,31 @@ test('bounds oversized M20 report and diagnostic scans before trimming or normal
   assert.equal(diagnosticSandbox.__oversizedTrimCalls, 0);
   assert.ok(diagnosticSandbox.__oversizedStringIterations <= 513);
 });
+
+
+test('export returns a bounded no-write rejection when M20 or NO NOSE reporting fails', () => {
+  const assetJson = dna.serialize(JSON.stringify(sampleAsset()));
+  const brokenNoNose = isolatedPortability(() => {
+    throw new Error('simulated NO NOSE verifier failure');
+  });
+  const verifierFailure = brokenNoNose.exportPackage(assetJson);
+  assert.equal(verifierFailure.status, 'REJECTED');
+  assert.equal(verifierFailure.code, 'M20_NO_NOSE_UNAVAILABLE');
+  assert.equal(verifierFailure.writesPerformed, false);
+
+  const missingContractSandbox = vm.createContext({
+    module: { exports: {} },
+    TextEncoder: globalThis.TextEncoder,
+    Uint8Array: globalThis.Uint8Array,
+    ArrayBuffer: globalThis.ArrayBuffer,
+    crypto: globalThis.crypto,
+    FramecraftCharacterDNA: null
+  });
+  vm.runInContext(portabilitySource, missingContractSandbox, {
+    filename: 'js/character-portability.js'
+  });
+  const missingContract = missingContractSandbox.module.exports.exportPackage(assetJson);
+  assert.equal(missingContract.status, 'REJECTED');
+  assert.equal(missingContract.code, 'M20_UNAVAILABLE');
+  assert.equal(missingContract.writesPerformed, false);
+});

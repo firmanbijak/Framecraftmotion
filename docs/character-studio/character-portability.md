@@ -1,6 +1,6 @@
 # V7-6 M25 Character Portability — bounded implementation slice
 
-Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v23 bounded diagnostic input scans and M20 report checks).
+Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v24 fail-closed export error normalization).
 
 ## Baseline and implementation
 
@@ -182,3 +182,10 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - M20 NO NOSE and authorization reason byte ceilings are checked before `trim()`; oversized attacker-controlled reasons remain rejected/unavailable without a full-string trim scan.
 - Added isolated-runtime regressions that instrument oversized string iteration and trimming across NO NOSE reports, authorization reports, and parser-error diagnostics. Each path stops after at most 513 code-point iterations for a 512-byte ceiling.
 - No authority, export, import, dependency resolution, persistence, or lifecycle-write capability is enabled. The M20 numeric byte ceiling remains defensive and `PROPOSED_NOT_RATIFIED`; NO NOSE remains `REVIEW_REQUIRED`.
+
+
+## M25 v24 fail-closed export error normalization
+
+- The disabled export path now places contract validation, input admission, canonical parsing, authorization reporting, and summary construction inside one fail-closed result boundary.
+- If M20 is unavailable or its NO NOSE report fails/malforms during summary construction, export returns a bounded `REJECTED` result with `writesPerformed:false` instead of leaking an exception to the caller.
+- Valid export requests remain `BLOCKED`; no package generation, owner/license authority, dependency resolution, or lifecycle write capability is enabled.

@@ -3514,30 +3514,30 @@ function mountStyleStudioPersistenceQA(run) {
     });
   }
   function exportPackage(assetJson) {
-    requireM20();
-    let asset;
     try {
+      requireM20();
       if (typeof assetJson !== 'string') {
         fail('PACKAGE_INPUT_REQUIRED', 'Export requires the original M20 JSON text.');
       }
       if (utf8ByteLength(assetJson, PACKAGE_MAX_BYTES) > PACKAGE_MAX_BYTES) {
         fail('PACKAGE_TOO_LARGE', 'Character DNA exceeds the current defensive M20 byte ceiling.');
       }
-      asset = dna.parse(assetJson);
+      const asset = dna.parse(assetJson);
+      const authorization = authorizationDecision(asset, 'read');
+      const blockers = [];
+      if (!authorization.allowed) {
+        blockers.push(blocker('M20_AUTHORITY_UNAVAILABLE', 'M20', authorization.reason));
+      }
+      blockers.push(blocker('M23_EXPORT_POLICY_UNAVAILABLE', 'M23',
+        'The Library export and license-distribution policy is not present on this base.'));
+      return Object.freeze({
+        status: 'BLOCKED', code: 'EXPORT_AUTHORITY_UNAVAILABLE',
+        summary: assetSummary(asset), blockers: immutableBlockers(blockers), package: null, writesPerformed: false
+      });
     } catch (error) {
+      // Export is disabled: contract/report failures must return a bounded no-write rejection.
       return rejection(error);
     }
-    const authorization = authorizationDecision(asset, 'read');
-    const blockers = [];
-    if (!authorization.allowed) {
-      blockers.push(blocker('M20_AUTHORITY_UNAVAILABLE', 'M20', authorization.reason));
-    }
-    blockers.push(blocker('M23_EXPORT_POLICY_UNAVAILABLE', 'M23',
-      'The Library export and license-distribution policy is not present on this base.'));
-    return Object.freeze({
-      status: 'BLOCKED', code: 'EXPORT_AUTHORITY_UNAVAILABLE',
-      summary: assetSummary(asset), blockers: immutableBlockers(blockers), package: null, writesPerformed: false
-    });
   }
   function lifecycleBlocked(operation, codes) {
     return Object.freeze({
