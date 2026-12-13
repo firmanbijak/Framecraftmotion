@@ -1,6 +1,6 @@
 # V7-6 M25 Character Portability — bounded implementation slice
 
-Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v46 descriptor-safe Web Crypto digest resolution).
+Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v47 module-initialized Web Crypto provider pinning).
 
 ## Baseline and implementation
 
@@ -363,3 +363,11 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - Prototype traversal is bounded to eight levels and contains hostile Proxy descriptor/prototype traps; an unavailable or malformed digest provider returns the existing fail-closed integrity result.
 - Regression coverage verifies that accessor getters, custom own digest functions and descriptor-trapping proxies are not invoked, while the genuine inherited Web Crypto path remains covered by canonical integrity tests.
 - This is integrity-boundary hardening only. It does not establish owner/license authority or enable export, import commit, dependency resolution, persistence or lifecycle writes. NO NOSE remains `REVIEW_REQUIRED`; writes remain false.
+
+
+## M25 v47 module-initialized Web Crypto provider pinning
+
+- The Web Crypto `subtle` object and its inherited data-property `digest` method are captured once when M25 initializes. Later replacement of the global `crypto` object cannot substitute a caller-controlled digest implementation.
+- If provider lookup or bounded descriptor inspection fails during initialization, SHA-256 inspection remains unavailable and fails closed. The method is not re-read from mutable global state for each package.
+- Regression coverage replaces the global provider after module initialization with an inherited fake digest that returns a forged all-zero digest; M25 continues using its captured provider and rejects the forged package.
+- This hardens the integrity trust boundary only. It does not establish owner/license authority or enable export, import commit, dependency resolution, persistence or lifecycle writes. NO NOSE remains `REVIEW_REQUIRED`; writes remain false.

@@ -8,13 +8,13 @@ if (!globalThis.crypto) globalThis.crypto = webcrypto;
 const dna = require('../../../js/character-model.js');
 const portability = require('../../../js/character-portability.js');
 const portabilitySource = fs.readFileSync(require.resolve('../../../js/character-portability.js'), 'utf8');
-function isolatedPortability(noNoseStatus = isolatedNoNoseStatus, authorize = isolatedAuthorize, overrides = {}) {
+function isolatedPortability(noNoseStatus = isolatedNoNoseStatus, authorize = isolatedAuthorize, overrides = {}, cryptoObject = globalThis.crypto) {
   const sandbox = vm.createContext({
     module: { exports: {} },
     TextEncoder: globalThis.TextEncoder,
     Uint8Array: globalThis.Uint8Array,
     ArrayBuffer: globalThis.ArrayBuffer,
-    crypto: globalThis.crypto,
+    crypto: cryptoObject,
     FramecraftCharacterDNA: Object.freeze({ ...dna, ...overrides, noNoseStatus, authorize })
   });
   vm.runInContext(portabilitySource, sandbox, { filename: 'js/character-portability.js' });
@@ -538,7 +538,8 @@ test('fails closed when Web Crypto accessors or digest buffers are invalid', asy
     { subtle: { digest: async () => new Uint8Array(32) } }
   ];
   for (const cryptoObject of invalidCrypto) {
-    const result = await withGlobal('crypto', cryptoObject, () => portability.preflightImport(raw));
+    const isolated = isolatedPortability(isolatedNoNoseStatus, isolatedAuthorize, {}, cryptoObject);
+    const result = await isolated.preflightImport(raw);
     assert.equal(result.status, 'REJECTED');
     assert.equal(result.code, 'INTEGRITY_UNAVAILABLE');
     assert.equal(result.writesPerformed, false);
@@ -590,6 +591,28 @@ test('rejects own and accessor-backed Web Crypto digest overrides without invoki
   assert.equal(getterCalls, 0);
   assert.equal(methodCalls, 0);
   assert.equal(descriptorTrapCalls, 1);
+});
+
+test('pins the Web Crypto digest provider before later global replacement', async () => {
+  const envelope = JSON.parse(validPackage());
+  envelope.integrity.digest = '0'.repeat(64);
+  const forgedPackage = JSON.stringify(envelope);
+  let fakeDigestCalls = 0;
+  const fakeSubtle = Object.create({
+    digest: async () => {
+      fakeDigestCalls += 1;
+      return new ArrayBuffer(32);
+    }
+  });
+  const fakeCrypto = { subtle: fakeSubtle };
+
+  const result = await withGlobal('crypto', fakeCrypto, () =>
+    portability.preflightImport(forgedPackage)
+  );
+  assert.equal(result.status, 'REJECTED');
+  assert.equal(result.code, 'PACKAGE_INTEGRITY_MISMATCH');
+  assert.equal(result.writesPerformed, false);
+  assert.equal(fakeDigestCalls, 0);
 });
 
 test('accepts only the current M20 deny-only authorization contract', async () => {

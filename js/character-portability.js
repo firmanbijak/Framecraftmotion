@@ -37,7 +37,7 @@
   const UNICODE_DEFAULT_IGNORABLE = /\p{Default_Ignorable_Code_Point}/u;
   const UNICODE_VARIATION_SELECTOR = /\p{Variation_Selector}/u;
   const UNICODE_MARK = /\p{M}/u;
-  // M25 v46: resolve Web Crypto digest through inherited data descriptors only.
+  // M25 v47: snapshot the verified Web Crypto digest provider at module initialization.
   // Defensive parser ceiling only. M20 labels its numeric limits PROPOSED_NOT_RATIFIED.
   // Snapshot M20 members as own data; accessor getters are never invoked.
   // Proxy descriptor traps may run, but ownDataValue contains failures as unavailable.
@@ -49,6 +49,21 @@
   const M20_LIMITS = ownDataValue(dna, 'limits');
   const M20_LIMITS_STATUS = ownDataValue(dna, 'limitsStatus');
   const M20_RAW_BYTES = ownDataValue(M20_LIMITS, 'rawBytes');
+  // Pin the platform digest provider once. Later replacement of global crypto or
+  // mutation of its digest property cannot silently replace the integrity trust root.
+  const WEB_CRYPTO_PROVIDER = (() => {
+    try {
+      const cryptoObject = root.crypto;
+      const subtle = cryptoObject && cryptoObject.subtle;
+      return Object.freeze({
+        subtle: subtle || null,
+        digestMethod: subtle ? inheritedDataMethod(subtle, 'digest') : null
+      });
+    } catch (_) {
+      return Object.freeze({ subtle: null, digestMethod: null });
+    }
+  })();
+
   const M20_AVAILABLE = M20_FORMAT === 'framecraft.character' &&
     typeof M20_PARSE === 'function' && typeof M20_SERIALIZE === 'function' &&
     typeof M20_AUTHORIZE === 'function' && typeof M20_NO_NOSE_STATUS === 'function';
@@ -354,15 +369,8 @@
       payload: packagePayload(envelope.assetJson, canonicalData.dependencies) };
   }
   async function sha256(value) {
-    let subtle;
-    let digestMethod;
-    try {
-      const cryptoObject = root.crypto;
-      subtle = cryptoObject && cryptoObject.subtle;
-      digestMethod = subtle && inheritedDataMethod(subtle, 'digest');
-    } catch (_) {
-      fail('INTEGRITY_UNAVAILABLE', 'Web Crypto SHA-256 access failed; package inspection is blocked.');
-    }
+    const subtle = WEB_CRYPTO_PROVIDER.subtle;
+    const digestMethod = WEB_CRYPTO_PROVIDER.digestMethod;
     if (!subtle || typeof digestMethod !== 'function') fail('INTEGRITY_UNAVAILABLE', 'Web Crypto SHA-256 is unavailable; package inspection is blocked.');
     const bytes = utf8(value);
     let digest;
