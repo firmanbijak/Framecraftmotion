@@ -518,3 +518,29 @@ test('accepts genuine cross-realm TextEncoder and Web Crypto buffers', async () 
   assert.equal(result.integrity, 'VERIFIED');
   assert.equal(result.writesPerformed, false);
 });
+
+test('commit remains blocked without inspecting caller-supplied preflight objects', () => {
+  let getterCalls = 0;
+  const accessorPreflight = Object.create(null);
+  Object.defineProperty(accessorPreflight, 'status', {
+    enumerable: true,
+    get() {
+      getterCalls += 1;
+      throw new Error('preflight getter must not execute');
+    }
+  });
+  const proxyPreflight = new Proxy(Object.create(null), {
+    get() {
+      throw new Error('preflight proxy trap must not execute');
+    }
+  });
+  const reason = 'Import commit is disabled until trusted M20 owner/license authority, M23 Library policy, M24 compatibility and M03 atomic transaction contracts are available.';
+  for (const preflight of [accessorPreflight, proxyPreflight, { status: 'READY' }, null]) {
+    const result = portability.commitImport(preflight, true);
+    assert.equal(result.status, 'BLOCKED');
+    assert.equal(result.code, 'IMPORT_COMMIT_UNAVAILABLE');
+    assert.equal(result.reason, reason);
+    assert.equal(result.writesPerformed, false);
+  }
+  assert.equal(getterCalls, 0);
+});

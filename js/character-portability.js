@@ -301,12 +301,10 @@
       ['M03_CHARACTER_TRANSACTION_UNAVAILABLE', 'M03', 'No verified restore transaction exists.']
     ]);
   }
-  function commitImport(preflight, approved) {
+  function commitImport() {
     return Object.freeze({
       status: 'BLOCKED', code: 'IMPORT_COMMIT_UNAVAILABLE',
-      reason: approved === true && preflight && preflight.status === 'READY'
-        ? 'A ready preflight cannot be produced until trusted M20/M23/M24 and storage transaction contracts are available.'
-        : 'Import requires a READY preflight and explicit approval; neither grants missing owner/license authority.',
+      reason: 'Import commit is disabled until trusted M20 owner/license authority, M23 Library policy, M24 compatibility and M03 atomic transaction contracts are available.',
       blockers: immutableBlockers([
         blocker('M20_AUTHORITY_UNAVAILABLE', 'M20', 'M20 currently denies all asset actions.'),
         blocker('M23_LIBRARY_UNAVAILABLE', 'M23', 'The authoritative Library is not present on this base.'),

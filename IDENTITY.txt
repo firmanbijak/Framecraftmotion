@@ -7,10 +7,10 @@ css/host.css — v2
 js/runtime-sources.js — v1
 js/style-media.js — v8
 src/legacy.js — v9
-tools/assemble-v6-s1.py — v57
+tools/assemble-v6-s1.py — v58
 js/core.js — v1
 js/character-model.js — v3
-js/character-portability.js — v11
+js/character-portability.js — v12
 js/muxer.js — v1
 js/project-model.js — v7
 js/project-flow.js — v3
@@ -27,7 +27,7 @@ js/storage.js — v7
 js/narration.js — v1
 js/demos.js — v1
 js/environment.js — v1
-dist/index.html — v48
+dist/index.html — v49
 docs/style-studio/ss1-policy.md — v3
 docs/character-studio/character-dna-schema.md — v3
 qa/v7-1/character-dna/character-model.test.js — v5
@@ -38,6 +38,6 @@ qa/ss1/qa.html — v3
 qa/ss1/candidate.html — v7
 qa/ss1/README.md — v3
 
-qa/v7-6/character-portability/character-portability.test.js — v14
-docs/character-studio/character-portability.md — v14
+qa/v7-6/character-portability/character-portability.test.js — v15
+docs/character-studio/character-portability.md — v15
 .github/workflows/v7-6-character-portability-qa.yml — v1

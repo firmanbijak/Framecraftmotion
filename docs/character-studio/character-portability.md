@@ -1,6 +1,6 @@
 # V7-6 M25 Character Portability — bounded implementation slice
 
-Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v13 deny-only authorization and runtime fixture hardening).
+Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v15 deny-only authorization, cross-realm byte validation and blocked-commit input hardening).
 
 ## Baseline and implementation
 
@@ -125,3 +125,11 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - UTF-8 encoder output is validated using typed-array internal-slot branding instead of realm-local `instanceof`.
 - Genuine `Uint8Array` output and Web Crypto `ArrayBuffer` digests from another JavaScript realm are accepted; DataView, other typed-array kinds, and non-buffer values remain rejected.
 - Added an isolated cross-realm regression proving the canonical package can still be inspected and integrity-verified without weakening the no-write boundary.
+
+
+## M25 v15 blocked import-commit input boundary
+
+- The disabled `commitImport()` operation no longer reads caller-supplied preflight objects or branches on their reported status.
+- Accessor-backed and Proxy-backed preflight values cannot execute getters/traps through the blocked commit API.
+- The operation always returns the same explicit `BLOCKED` result with `writesPerformed: false`; caller approval or a forged `READY` report cannot enable import.
+- This is a defensive API-boundary correction only. M20 owner/license authority, M23 Library policy, M24 compatibility and M03 atomic transaction contracts remain unavailable; import commit remains disabled.
