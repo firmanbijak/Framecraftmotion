@@ -37,7 +37,7 @@
   const UNICODE_DEFAULT_IGNORABLE = /\p{Default_Ignorable_Code_Point}/u;
   const UNICODE_VARIATION_SELECTOR = /\p{Variation_Selector}/u;
   const UNICODE_MARK = /\p{M}/u;
-  // M25 v44: verify UTF-8 encoder byte content before parsing or integrity hashing.
+  // M25 v45: bound canonical M20 serializer output before JSON parsing.
   // Defensive parser ceiling only. M20 labels its numeric limits PROPOSED_NOT_RATIFIED.
   // Snapshot M20 members as own data; accessor getters are never invoked.
   // Proxy descriptor traps may run, but ownDataValue contains failures as unavailable.
@@ -212,6 +212,9 @@
   function canonicalAssetData(canonicalAsset) {
     if (typeof canonicalAsset !== 'string') {
       fail('PACKAGE_ASSET_INVALID', 'M20 returned invalid canonical asset JSON.');
+    }
+    if (utf8ByteLength(canonicalAsset, PACKAGE_MAX_BYTES) > PACKAGE_MAX_BYTES) {
+      fail('PACKAGE_TOO_LARGE', 'Canonical M20 asset exceeds the current defensive package byte ceiling.');
     }
     let value;
     try { value = JSON.parse(canonicalAsset); }

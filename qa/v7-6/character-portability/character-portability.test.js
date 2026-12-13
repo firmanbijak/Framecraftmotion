@@ -1413,3 +1413,24 @@ test('exposes only the canonical M20 limits-status token', () => {
     assert.equal(isolated.status().limitsStatus, 'UNKNOWN');
   }
 });
+
+test('rejects oversized canonical M20 export output before JSON parsing', () => {
+  const assetJson = dna.serialize(JSON.stringify(sampleAsset()));
+  const limit = Math.min(dna.limits.rawBytes, 262144);
+  const oversizedCanonical = 'é'.repeat(Math.floor(limit / 2) + 1);
+  assert.ok(oversizedCanonical.length <= limit);
+  assert.ok(Buffer.byteLength(oversizedCanonical, 'utf8') > limit);
+
+  let serializeCalls = 0;
+  const isolated = isolatedPortability(isolatedNoNoseStatus, isolatedAuthorize, {
+    serialize() {
+      serializeCalls += 1;
+      return oversizedCanonical;
+    }
+  });
+  const result = isolated.exportPackage(assetJson);
+  assert.equal(result.status, 'REJECTED');
+  assert.equal(result.code, 'PACKAGE_TOO_LARGE');
+  assert.equal(result.writesPerformed, false);
+  assert.equal(serializeCalls, 1);
+});

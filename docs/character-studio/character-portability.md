@@ -1,6 +1,6 @@
 # V7-6 M25 Character Portability — bounded implementation slice
 
-Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v44 UTF-8 encoder byte-content verification).
+Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v45 bounded canonical serializer output).
 
 ## Baseline and implementation
 
@@ -348,3 +348,10 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - UTF-8 handling no longer trusts a host-provided `TextEncoder` merely because its output has the expected typed-array shape and byte length. Every emitted byte is compared with the deterministic UTF-8 representation of the input code points before parsing or SHA-256 hashing.
 - Regression coverage forges a same-length zero-filled encoder output and supplies a digest matching those forged bytes. Import preflight now rejects the encoder output as unavailable instead of reporting package integrity as verified.
 - This is integrity-boundary hardening only. It grants no owner/license authority and enables no export, import commit, dependency resolution, persistence or lifecycle writes. NO NOSE remains `REVIEW_REQUIRED`; writes remain false.
+
+
+## M25 v45 bounded canonical serializer output
+
+- Canonical M20 serializer output is checked against the same bounded defensive UTF-8 package ceiling before JSON parsing and summary construction. A small export input can no longer expand into an oversized serializer result that is parsed before rejection.
+- Regression coverage uses a multibyte serializer result whose JavaScript string length remains within the ceiling while its UTF-8 byte length exceeds it; export returns `PACKAGE_TOO_LARGE` with `writesPerformed: false`.
+- This is a bounded inspection/export-denial hardening change only. It grants no owner/license authority and enables no package export, import commit, dependency resolution, persistence or lifecycle writes. NO NOSE remains `REVIEW_REQUIRED`.
