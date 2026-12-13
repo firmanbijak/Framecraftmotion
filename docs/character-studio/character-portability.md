@@ -1,6 +1,6 @@
 # V7-6 M25 Character Portability — bounded implementation slice
 
-Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v61 derives digest decoding from the validated native typed-array prototype; lifecycle writes remain disabled).
+Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v62 validates the native digest decoder with Function.prototype.toString from the constructor's own realm; lifecycle writes remain disabled).
 
 ## Baseline and implementation
 
@@ -522,3 +522,11 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - A forged global `Uint8Array` alias that points at the genuine native prototype is ignored: the genuine constructor stored on that prototype is used, so attacker-controlled alias code is never invoked and a forged all-zero digest is rejected as an integrity mismatch.
 - Regression coverage also supplies a custom typed-array prototype constructor and an accessor-backed constructor; neither is invoked and the accessor is never read.
 - This changes only digest-byte decoder admission. It grants no owner/license authority and enables no export, import commit, dependency resolution, persistence or lifecycle writes. NO NOSE remains `REVIEW_REQUIRED`; paid/provider/backend/payment remain OFF.
+
+
+## M25 v62 constructor-realm native decoder admission
+
+- M25 now obtains the native `Function.prototype.toString` verifier from the function realm of the own data-property constructor captured on the typed-array prototype. It no longer assumes the module root's global `Function` belongs to the same realm as a host-provided native `Uint8Array`.
+- This preserves genuine cross-realm decoder admission while retaining fail-closed rejection for missing, accessor-backed, custom or non-native prototype constructors. The root `Function` binding is not read or invoked.
+- QA v71 adds a regression with a genuine host `Uint8Array` and an accessor-backed root `Function`; the accessor must remain untouched while canonical integrity verification succeeds and import preflight remains `BLOCKED` with no writes.
+- This corrects the v61 cross-realm false rejection only. It grants no owner/license authority and enables no export, import commit, dependency resolution, persistence or lifecycle writes. NO NOSE remains `REVIEW_REQUIRED`; paid/provider/backend/payment remain OFF.

@@ -1,4 +1,5 @@
 'use strict';
+// M25 QA v71: verify native digest-decoder admission across constructor realms.
 // M25 QA v70: isolate typed-array getter poisoning from Node TextEncoder internals.
 // M25 QA v70: derive digest decoding from the native typed-array prototype, not the global alias.
 // M25 QA v69: reject a pre-initialization forged Uint8Array digest decoder.
@@ -2381,4 +2382,38 @@ test('rejects a custom or accessor-backed typed-array prototype constructor with
   }
   assert.equal(decoderCalls, 0);
   assert.equal(getterCalls, 0);
+});
+
+
+test('uses the decoder constructor realm when the root Function binding is accessor-backed', async () => {
+  const sandbox = vm.createContext({
+    module: { exports: {} },
+    TextEncoder: globalThis.TextEncoder,
+    Uint8Array: globalThis.Uint8Array,
+    ArrayBuffer: globalThis.ArrayBuffer,
+    crypto: globalThis.crypto,
+    Crypto: globalThis.Crypto,
+    SubtleCrypto: globalThis.SubtleCrypto,
+    FramecraftCharacterDNA: Object.freeze({
+      ...dna,
+      noNoseStatus: isolatedNoNoseStatus,
+      authorize: isolatedAuthorize
+    })
+  });
+  let functionGetterCalls = 0;
+  Object.defineProperty(sandbox, 'Function', {
+    configurable: true,
+    get() {
+      functionGetterCalls += 1;
+      throw new Error('root Function accessor must not execute');
+    }
+  });
+
+  vm.runInContext(portabilitySource, sandbox, { filename: 'js/character-portability.js' });
+  const result = await sandbox.module.exports.preflightImport(validPackage());
+
+  assert.equal(functionGetterCalls, 0);
+  assert.equal(result.status, 'BLOCKED');
+  assert.equal(result.integrity, 'VERIFIED');
+  assert.equal(result.writesPerformed, false);
 });

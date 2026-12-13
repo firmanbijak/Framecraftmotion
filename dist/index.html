@@ -3324,10 +3324,14 @@ function mountStyleStudioPersistenceQA(run) {
   // M25 v61: resolve the decoder from the captured typed-array prototype, not the
   // mutable global constructor binding. A forged global alias may point at the native
   // prototype, but its constructor is never invoked for digest decoding.
-  const FUNCTION_OBJECT = ownDataValue(root, 'Function');
-  const FUNCTION_PROTOTYPE = ownDataValue(FUNCTION_OBJECT, 'prototype');
-  const FUNCTION_TO_STRING = ownDataValue(FUNCTION_PROTOTYPE, 'toString');
+  // M25 v62: obtain Function.prototype.toString from the decoder constructor's own
+  // realm. The module root may be a different realm than a host-provided Uint8Array.
   const UINT8_ARRAY_PROTOTYPE_CONSTRUCTOR = ownDataValue(UINT8_ARRAY_PROTOTYPE, 'constructor');
+  const UINT8_ARRAY_DECODER_FUNCTION_PROTOTYPE = (() => {
+    try { return getPrototypeOf(UINT8_ARRAY_PROTOTYPE_CONSTRUCTOR); }
+    catch (_) { return null; }
+  })();
+  const FUNCTION_TO_STRING = ownDataValue(UINT8_ARRAY_DECODER_FUNCTION_PROTOTYPE, 'toString');
   const UINT8_ARRAY_DECODER = ownDataValue(UINT8_ARRAY_PROTOTYPE_CONSTRUCTOR, 'prototype') === UINT8_ARRAY_PROTOTYPE &&
     nativeFunction(FUNCTION_TO_STRING, 'toString', 0) &&
     nativeFunction(UINT8_ARRAY_PROTOTYPE_CONSTRUCTOR, 'Uint8Array', 3)
