@@ -1,4 +1,5 @@
 'use strict';
+// M25 QA v75: isolate typed-array getter poisoning from the host Web Crypto realm.
 // M25 QA v74: cache UTF-8 bytes for both the raw envelope and canonical digest payload.
 // M25 QA v73: report inspection unavailable when integrity primitives are missing.
 // M25 QA v72: reject Proxy-wrapped native digest decoders with spoofed intrinsic descriptors.
@@ -2125,8 +2126,9 @@ test('pins TextEncoder.encode and typed-array brand getters after module initial
     assetJson: envelope.assetJson,
     dependencies: envelope.dependencies
   });
-  // Precompute genuine byte views for both M25 encoder calls before poisoning the
-  // shared typed-array prototype. Node's TextEncoder may itself consult these getters.
+  // Keep host Web Crypto and its typed-array realm untouched. M25 runs in a separate
+  // VM realm whose typed-array brand getters can be poisoned without affecting Node
+  // internals that consume the host-provided UTF-8 views or SHA-256 digest buffers.
   const stableRawBytes = new NodeTextEncoder().encode(raw);
   const stablePayloadBytes = new NodeTextEncoder().encode(payload);
   function CachedTextEncoder() {}
@@ -2135,13 +2137,25 @@ test('pins TextEncoder.encode and typed-array brand getters after module initial
     writable: true,
     value(value) { return value === raw ? stableRawBytes : stablePayloadBytes; }
   });
-  const isolated = isolatedPortability(
-    isolatedNoNoseStatus, isolatedAuthorize, {}, globalThis.crypto, CachedTextEncoder
-  );
-  const encodeDescriptor = Object.getOwnPropertyDescriptor(CachedTextEncoder.prototype, 'encode');
-  const typedArrayPrototype = Object.getPrototypeOf(Uint8Array.prototype);
-  const tagDescriptor = Object.getOwnPropertyDescriptor(typedArrayPrototype, Symbol.toStringTag);
+  const sandbox = vm.createContext({
+    module: { exports: {} },
+    TextEncoder: CachedTextEncoder,
+    crypto: globalThis.crypto,
+    Crypto: globalThis.Crypto,
+    SubtleCrypto: globalThis.SubtleCrypto,
+    FramecraftCharacterDNA: Object.freeze({
+      ...dna,
+      noNoseStatus: isolatedNoNoseStatus,
+      authorize: isolatedAuthorize
+    })
+  });
+  vm.runInContext(portabilitySource, sandbox, { filename: 'js/character-portability.js' });
+  const isolated = sandbox.module.exports;
+  const typedArrayPrototype = vm.runInContext('Object.getPrototypeOf(Uint8Array.prototype)', sandbox);
+  const tagSymbol = vm.runInContext('Symbol.toStringTag', sandbox);
+  const tagDescriptor = Object.getOwnPropertyDescriptor(typedArrayPrototype, tagSymbol);
   const byteLengthDescriptor = Object.getOwnPropertyDescriptor(typedArrayPrototype, 'byteLength');
+  const encodeDescriptor = Object.getOwnPropertyDescriptor(CachedTextEncoder.prototype, 'encode');
   assert.equal(typeof encodeDescriptor.value, 'function');
   assert.equal(typeof tagDescriptor.get, 'function');
   assert.equal(typeof byteLengthDescriptor.get, 'function');
@@ -2153,7 +2167,7 @@ test('pins TextEncoder.encode and typed-array brand getters after module initial
       ...encodeDescriptor,
       value() { calls.encode += 1; throw new Error('replaced TextEncoder.encode must not run'); }
     });
-    Object.defineProperty(typedArrayPrototype, Symbol.toStringTag, {
+    Object.defineProperty(typedArrayPrototype, tagSymbol, {
       ...tagDescriptor,
       get() { calls.tag += 1; return 'DataView'; }
     });
@@ -2164,7 +2178,7 @@ test('pins TextEncoder.encode and typed-array brand getters after module initial
     result = await isolated.preflightImport(raw);
   } finally {
     Object.defineProperty(CachedTextEncoder.prototype, 'encode', encodeDescriptor);
-    Object.defineProperty(typedArrayPrototype, Symbol.toStringTag, tagDescriptor);
+    Object.defineProperty(typedArrayPrototype, tagSymbol, tagDescriptor);
     Object.defineProperty(typedArrayPrototype, 'byteLength', byteLengthDescriptor);
   }
 
@@ -2173,8 +2187,6 @@ test('pins TextEncoder.encode and typed-array brand getters after module initial
   assert.equal(result.integrity, 'VERIFIED');
   assert.equal(result.writesPerformed, false);
 });
-
-
 test('rejects accessor-backed TextEncoder.encode at module initialization without invoking it', async () => {
   const raw = validPackage();
   let getterCalls = 0;
