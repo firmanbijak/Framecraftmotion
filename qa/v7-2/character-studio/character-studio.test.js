@@ -113,6 +113,49 @@ test('V72-02 preserves Unicode, multiline and special characters as JSON-encoded
   assert.ok(prompt.includes(String.fromCharCode(92) + '"aman' + String.fromCharCode(92) + '"'));
 });
 
+
+test('V72-02b prompt builder rejects inherited/accessor input without reading getters', () => {
+  let getterCalls = 0;
+  const accessorInput = {};
+  Object.defineProperty(accessorInput, 'description', {
+    enumerable: true,
+    get() {
+      getterCalls++;
+      throw new Error('description getter must not run');
+    }
+  });
+  assert.throws(() => Studio.buildPrompt(accessorInput), /properti data sendiri/);
+
+  const inheritedInput = Object.create({ description: 'inherited prompt text' });
+  assert.throws(() => Studio.buildPrompt(inheritedInput), /objek data biasa/);
+  assert.throws(() => Studio.buildPrompt([{ description: 'array prompt text' }]), /objek data biasa/);
+  assert.throws(() => Studio.buildPrompt({ description: 42 }), /Field prompt harus berupa teks/);
+
+  const trappedInput = new Proxy({ description: 'uninspectable' }, {
+    getOwnPropertyDescriptor() {
+      throw new Error('descriptor inspection blocked');
+    }
+  });
+  assert.throws(() => Studio.buildPrompt(trappedInput), /tidak dapat diperiksa secara aman/);
+
+  let getTrapCalls = 0;
+  const plainProxy = new Proxy({ description: 'A safe plain proxy description.' }, {
+    get() {
+      getTrapCalls++;
+      throw new Error('ordinary property reads are forbidden');
+    }
+  });
+  assert.match(Studio.buildPrompt(plainProxy), /A safe plain proxy description/);
+  assert.equal(getTrapCalls, 0);
+
+  const nullPrototypeInput = Object.assign(Object.create(null), {
+    name: 'Maskot',
+    description: 'A thoughtful character.'
+  });
+  assert.match(Studio.buildPrompt(nullPrototypeInput), /A thoughtful character/);
+  assert.equal(getterCalls, 0);
+});
+
 test('V72-03 prompt contract is checked against exact M20 source and assembled dist', () => {
   const prompt = Studio.buildPrompt({ description: 'Karakter sederhana.' });
   const candidate = DNA.parse(raw(asset()));

@@ -66,9 +66,36 @@
     }
   }
   function checkedWorkingInput(input, model) {
-    const value = input && typeof input === 'object' ? input : {};
-    const description = typeof value.description === 'string' ? value.description.trim() : '';
-    const name = typeof value.name === 'string' ? value.name.trim() : '';
+    let value = input;
+    if (value === undefined || value === null) value = Object.create(null);
+    if (typeof value !== 'object') throw new Error('Input prompt harus berupa objek data biasa.');
+    let isArray;
+    let prototype;
+    try {
+      isArray = Array.isArray(value);
+      prototype = Object.getPrototypeOf(value);
+    } catch (_) {
+      throw new Error('Input prompt tidak dapat diperiksa secara aman.');
+    }
+    if (isArray || (prototype !== Object.prototype && prototype !== null)) {
+      throw new Error('Input prompt harus berupa objek data biasa.');
+    }
+    function readTextField(key) {
+      let descriptor;
+      try {
+        descriptor = Object.getOwnPropertyDescriptor(value, key);
+      } catch (_) {
+        throw new Error('Field prompt tidak dapat diperiksa secara aman.');
+      }
+      if (!descriptor) return '';
+      if (!Object.prototype.hasOwnProperty.call(descriptor, 'value') || descriptor.enumerable !== true) {
+        throw new Error('Field prompt harus berupa properti data sendiri.');
+      }
+      if (typeof descriptor.value !== 'string') throw new Error('Field prompt harus berupa teks.');
+      return descriptor.value.trim();
+    }
+    const description = readTextField('description');
+    const name = readTextField('name');
     const limits = resourceLimits(model);
     const nameBytes = utf8ByteLength(name, 'Nama kerja');
     const descriptionBytes = utf8ByteLength(description, 'Deskripsi');
