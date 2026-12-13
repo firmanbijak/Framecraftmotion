@@ -1012,7 +1012,14 @@ test('M22 panel gates metadata planning on use authority, limits cancellation to
       })
     });
     const container = new FakeElement('main');
-    panel = Preview.mount(container, { model: authorizedModel() });
+    let onModelParse = null;
+    const reentrantModel = authorizedModel({
+      parse: function (raw) {
+        if (typeof onModelParse === 'function') onModelParse();
+        return DNA.parse(raw);
+      }
+    });
+    panel = Preview.mount(container, { model: reentrantModel });
     const buttons = [];
     function visit(node) {
       if (node.tagName === 'button') buttons.push(node);
@@ -1120,6 +1127,65 @@ test('M22 panel gates metadata planning on use authority, limits cancellation to
 
     importButton.click();
     assert.equal(panel.controller.getState().identity.candidateId, 'final-panel-candidate');
+    assert.equal(planButton.disabled, false);
+    assert.equal(studioListeners.length, 1);
+
+    // A synchronous M21 state notification during M20 validation must
+    // invalidate the just-parsed envelope rather than allowing it to be
+    // committed after the subscription callback cleared the old candidate.
+    let lifecycleChangedDuringValidation = false;
+    const currentListener = studioListeners[0];
+    onModelParse = function () {
+      if (lifecycleChangedDuringValidation) return;
+      lifecycleChangedDuringValidation = true;
+      currentListener(Object.freeze({ status: 'DESCRIPTION_READY', candidateCurrent: false }));
+    };
+    importButton.click();
+    onModelParse = null;
+    assert.equal(lifecycleChangedDuringValidation, true);
+    assert.equal(panel.controller.getState().identity, null);
+    assert.equal(panel.controller.getState().tileCount, 0);
+    assert.equal(planButton.disabled, true);
+    assert.equal(studioListeners.length, 1);
+
+    // A panel replacement during M20 parsing/serialization is also stale,
+    // even though the original envelope was read from an active panel.
+    const postValidationPanel = Object.freeze({
+      getPreviewCandidate: function () {
+        return Object.freeze({
+          candidateId: 'post-validation-candidate',
+          sessionId: 'post-validation-session',
+          assetJSON: JSON.stringify(asset({ name: 'Post-validation active candidate' }))
+        });
+      },
+      subscribe: function (listener) {
+        studioListeners.push(listener);
+        listener(Object.freeze({ status: 'CANDIDATE_READY', candidateCurrent: true }));
+        return function () {
+          studioListeners = studioListeners.filter(function (item) { return item !== listener; });
+        };
+      }
+    });
+    let panelChangedDuringValidation = false;
+    onModelParse = function () {
+      if (panelChangedDuringValidation) return;
+      panelChangedDuringValidation = true;
+      Object.defineProperty(globalThis, 'FramecraftCharacterStudioPanel', {
+        configurable: true,
+        writable: true,
+        value: postValidationPanel
+      });
+    };
+    importButton.click();
+    onModelParse = null;
+    assert.equal(panelChangedDuringValidation, true);
+    assert.equal(panel.controller.getState().identity, null);
+    assert.equal(panel.controller.getState().tileCount, 0);
+    assert.equal(planButton.disabled, true);
+    assert.equal(studioListeners.length, 0);
+
+    importButton.click();
+    assert.equal(panel.controller.getState().identity.candidateId, 'post-validation-candidate');
     assert.equal(planButton.disabled, false);
     assert.equal(studioListeners.length, 1);
 

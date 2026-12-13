@@ -283,3 +283,10 @@ A successful subscription remains bound to the exact observed M21 panel; delayed
 M22 now re-reads the active `FramecraftCharacterStudioPanel` after invoking the subscribed panel's `getPreviewCandidate()` method. If the method synchronously replaces the global panel during handoff, M22 rejects the returned envelope, detaches the old subscription, clears candidate-derived state, and requires a fresh import from the currently mounted panel. This closes a time-of-check/time-of-use gap at the panel boundary.
 
 The candidate remains unverified and memory-only. Actual-rig rendering remains disabled; metadata tiles remain BLOCKED; NO NOSE remains `REVIEW_REQUIRED`; paid/provider/backend/payment, upload, and persistent writes remain OFF.
+
+
+## M22 revalidates M21 panel identity and lifecycle revision after M20 validation (M22 v1.32.0)
+
+M22 now captures the subscribed M21 lifecycle-notification revision before reading a candidate envelope. It checks both the active panel identity and the notification revision after the envelope read and again after M20 parse/serialize validation completes. A synchronous M21 edit/retry/cancel/dispose notification during validation, or replacement of the mounted M21 panel during validation, invalidates and clears the result instead of allowing a stale envelope to be committed after the callback. A replaced panel is unsubscribed; a same-panel lifecycle change remains subscribed and requires a fresh import.
+
+Candidate/session identity remains unverified and memory-only. Actual-rig rendering remains disabled; metadata tiles remain BLOCKED; NO NOSE remains `REVIEW_REQUIRED`; paid/provider/backend/payment, upload, and persistent writes remain OFF.

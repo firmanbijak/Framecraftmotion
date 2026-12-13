@@ -5,7 +5,7 @@
 })(globalThis, function (root) {
   'use strict';
 
-  const VERSION = '1.31.0';
+  const VERSION = '1.32.0';
   const functionToString = Function.prototype.toString;
   const nativeObjectConstructorSource = /^function Object\(\)\s*\{\s*\[native code\]\s*\}$/;
   const MAX_POSES = 4;
@@ -1048,6 +1048,7 @@
     const unsubscribe = controller.subscribe(renderState);
     let observedStudioPanel = null;
     let unsubscribeStudio = null;
+    let studioNotificationVersion = 0;
     function observeM21Panel(studioPanel) {
       if (studioPanel === observedStudioPanel) return typeof unsubscribeStudio === 'function';
       if (typeof unsubscribeStudio === 'function') {
@@ -1070,6 +1071,7 @@
         const onSessionChange = function () {
           // Ignore notifications from a panel that has already been replaced.
           if (observedStudioPanel !== studioPanel) return;
+          studioNotificationVersion++;
           controller.clearCandidate();
           statusNode.textContent = 'State M21 berubah; snapshot M22 sebelumnya dibersihkan. Ambil ulang candidate terbaru jika masih valid.';
         };
@@ -1087,9 +1089,27 @@
         return false;
       }
     }
+    function handoffStillCurrent(studioPanel, notificationVersion) {
+      const panelStillActive = readOwnDataField(root, 'FramecraftCharacterStudioPanel') === studioPanel;
+      const lifecycleStillCurrent = studioNotificationVersion === notificationVersion;
+      if (panelStillActive && lifecycleStillCurrent) return true;
+      if (!panelStillActive) {
+        if (typeof unsubscribeStudio === 'function') {
+          try { unsubscribeStudio(); } catch (_) {}
+        }
+        unsubscribeStudio = null;
+        observedStudioPanel = null;
+      }
+      controller.clearCandidate();
+      statusNode.textContent = !panelStillActive
+        ? 'M21 panel berubah selama handoff/validasi; candidate ditolak. Ulangi import dari panel aktif.'
+        : 'State M21 berubah selama handoff/validasi; candidate ditolak. Ambil ulang candidate terbaru.';
+      return false;
+    }
     function syncM21Candidate() {
       const studioPanel = readOwnDataField(root, 'FramecraftCharacterStudioPanel');
       if (!observeM21Panel(studioPanel)) return false;
+      const notificationVersion = studioNotificationVersion;
       const getPreviewCandidate = readOwnDataField(studioPanel, 'getPreviewCandidate');
       if (typeof getPreviewCandidate !== 'function') {
         controller.clearCandidate();
@@ -1104,24 +1124,17 @@
         statusNode.textContent = 'M21 candidate tidak dapat dibaca; snapshot lama dibersihkan.';
         return false;
       }
-      // The panel may be replaced while its handoff method is executing.
-      // Never accept an envelope unless its source is still the active panel.
-      if (readOwnDataField(root, 'FramecraftCharacterStudioPanel') !== studioPanel) {
-        if (typeof unsubscribeStudio === 'function') {
-          try { unsubscribeStudio(); } catch (_) {}
-        }
-        unsubscribeStudio = null;
-        observedStudioPanel = null;
-        controller.clearCandidate();
-        statusNode.textContent = 'M21 panel berubah selama handoff; candidate ditolak. Ulangi import dari panel aktif.';
-        return false;
-      }
+      // Validate both the panel identity and lifecycle revision after reading
+      // the envelope, and again after M20 parsing/serialization completes.
+      if (!handoffStillCurrent(studioPanel, notificationVersion)) return false;
       if (!envelope) {
         controller.clearCandidate();
         statusNode.textContent = 'M21 belum memiliki candidate current. Validasi candidate terbaru terlebih dahulu.';
         return false;
       }
-      return controller.setCandidate(envelope).ok;
+      const accepted = controller.setCandidate(envelope);
+      if (!handoffStillCurrent(studioPanel, notificationVersion)) return false;
+      return accepted.ok;
     }
     const onImport = function () { syncM21Candidate(); };
     const onRefresh = function () {
