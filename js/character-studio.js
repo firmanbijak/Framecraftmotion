@@ -606,7 +606,7 @@
       }
     }
 
-    // M21 v34: stop clipboard method lookup before Object.prototype to block ambient prototype pollution.
+    // M21 v35: reject terminal Object.prototype lookup across same- and cross-realm clipboard objects.
     // M21 v32: invalidate the prompt and candidate when the Validate admission gate fails.
     // M21 v31: preserve only current M20-admitted input while invalidating stale prompt after a failed action gate.
     // M21 v30: failed live-budget gates clear stale prompt/response and invalidate the candidate.
@@ -696,10 +696,12 @@
         try {
           if (!record || (typeof record !== 'object' && typeof record !== 'function')) return null;
           let current = record;
+          let nextPrototype = null;
+          let nextPrototypeKnown = false;
           const seen = new Set();
           let depth = 0;
           while (current !== null) {
-            // Object.prototype must never supply clipboard methods through ambient prototype pollution.
+            // Inspect at most 64 records and never revisit a Proxy-controlled prototype.
             if (depth >= 64 || seen.has(current) || current === Object.prototype) return null;
             seen.add(current);
             depth++;
@@ -709,7 +711,18 @@
                   typeof descriptor.value !== 'function') return null;
               return descriptor.value;
             }
-            current = Object.getPrototypeOf(current);
+            if (depth >= 64) return null;
+            const prototype = nextPrototypeKnown
+              ? nextPrototype
+              : Object.getPrototypeOf(current);
+            if (prototype === null || prototype === Object.prototype || seen.has(prototype)) return null;
+            // A terminal prototype has a null parent. Do not inspect it: in any realm,
+            // that object is Object.prototype and must not supply ambient clipboard methods.
+            const parentPrototype = Object.getPrototypeOf(prototype);
+            if (parentPrototype === null) return null;
+            current = prototype;
+            nextPrototype = parentPrototype;
+            nextPrototypeKnown = true;
           }
         } catch (_) {
           // Proxy traps and unavailable prototype/descriptor inspection fail closed.
