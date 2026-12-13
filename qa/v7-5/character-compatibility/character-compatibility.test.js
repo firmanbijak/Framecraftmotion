@@ -1,6 +1,6 @@
 'use strict';
 
-// QA v49 — pre-load native-helper admission and bounded Array helper isolation.
+// QA v50 — complete pre-load native-helper admission coverage for the M24 slice.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -2054,4 +2054,105 @@ test('M24 bounded array helpers bypass pre-load mutable Array.prototype replacem
   });
   assert.equal(adaptation.code, 'M24_ADAPTATION_UNAVAILABLE');
   assert.equal(vm.runInContext('replacementCalls', context), 0);
+});
+
+
+test('M24 rejects remaining pre-load native helper replacements without invoking them', () => {
+  const referenceJSON = JSON.stringify(reference());
+  const asset = validAsset();
+  const projectJSON = JSON.stringify({
+    characterRefs: [reference(asset)],
+    characterStylePairs: [
+      model.createComposition(JSON.stringify(asset), 'livingtoon-classic@2')
+    ]
+  });
+
+  const cases = [
+    ['Object.getPrototypeOf', 'Object.getPrototypeOf = replacement;', api =>
+      api.assess(referenceJSON, 'livingtoon-classic@2', 'HTML5 Canvas 2D')],
+    ['Object.getOwnPropertyNames', 'Object.getOwnPropertyNames = replacement;', api =>
+      api.assess(referenceJSON, 'livingtoon-classic@2', 'HTML5 Canvas 2D')],
+    ['Object.getOwnPropertySymbols', 'Object.getOwnPropertySymbols = replacement;', api =>
+      api.assess(referenceJSON, 'livingtoon-classic@2', 'HTML5 Canvas 2D')],
+    ['Object.create', 'Object.create = replacement;', api =>
+      api.assess(referenceJSON, 'livingtoon-classic@2', 'HTML5 Canvas 2D')],
+    ['Number.isInteger', 'Number.isInteger = replacement;', api =>
+      api.assess(referenceJSON, 'livingtoon-classic@2', 'HTML5 Canvas 2D')],
+    ['Number.isSafeInteger', 'Number.isSafeInteger = replacement;', api =>
+      api.assess(referenceJSON, 'livingtoon-classic@2', 'HTML5 Canvas 2D')],
+    ['String', 'String = replacement;', api =>
+      api.assess(referenceJSON, 'livingtoon-classic@2', 'HTML5 Canvas 2D')],
+    ['String.prototype.slice', 'String.prototype.slice = replacement;', api =>
+      api.assess(referenceJSON, 'livingtoon-classic@2', 'HTML5 Canvas 2D')],
+    ['String.prototype.trim', 'String.prototype.trim = replacement;', api =>
+      api.assess(referenceJSON, 'livingtoon-classic@2', 'HTML5 Canvas 2D')],
+    ['RegExp', 'RegExp = replacement;', api =>
+      api.assess(referenceJSON, 'livingtoon-classic@2', 'HTML5 Canvas 2D')],
+    ['Map.prototype.get', 'Map.prototype.get = replacement;', api =>
+      api.assessProject(projectJSON, 'livingtoon-classic@2', 'HTML5 Canvas 2D')],
+    ['Map.prototype.set', 'Map.prototype.set = replacement;', api =>
+      api.assessProject(projectJSON, 'livingtoon-classic@2', 'HTML5 Canvas 2D')],
+    ['Set.prototype.has', 'Set.prototype.has = replacement;', api =>
+      api.assessProject(projectJSON, 'livingtoon-classic@2', 'HTML5 Canvas 2D')],
+    ['WeakSet.prototype.has', 'WeakSet.prototype.has = replacement;', api =>
+      api.assess(referenceJSON, 'livingtoon-classic@2', 'HTML5 Canvas 2D')],
+    ['WeakSet.prototype.add', 'WeakSet.prototype.add = replacement;', api =>
+      api.assess(referenceJSON, 'livingtoon-classic@2', 'HTML5 Canvas 2D')]
+  ];
+
+  for (const [label, assignment, run] of cases) {
+    const { api, context } = load(model, null, context => {
+      context.replacementCalls = 0;
+      vm.runInNewContext(
+        'const replacement = function replacement() {' +
+        ' replacementCalls++; throw new Error("pre-load non-native helper must not run");' +
+        '}; ' + assignment,
+        context
+      );
+    });
+    const result = run(api);
+    assert.equal(result.status, 'unknown', label);
+    assert.equal(vm.runInContext('replacementCalls', context), 0, label);
+  }
+
+  const trimEndCase = load(model, null, context => {
+    context.replacementCalls = 0;
+    vm.runInNewContext(
+      'const replacement = function replacement() {' +
+      ' replacementCalls++; throw new Error("pre-load trimEnd replacement must not run");' +
+      '}; String.prototype.trimEnd = replacement;',
+      context
+    );
+  });
+  const host = { children: [], append(node) { this.children.push(node); } };
+  trimEndCase.context.document = {
+    readyState: 'complete',
+    querySelector() { return host; },
+    getElementById() { return null; },
+    createElement(tagName) {
+      return {
+        tagName,
+        children: [],
+        setAttribute() {},
+        append(...nodes) { this.children.push(...nodes); },
+        textContent: ''
+      };
+    }
+  };
+  assert.equal(trimEndCase.api.mount(), true);
+  assert.match(host.children[0].children[2].textContent, /NO NOSE: REVIEW_REQUIRED/);
+  assert.equal(vm.runInContext('replacementCalls', trimEndCase.context), 0);
+
+  let freezeContext = null;
+  assert.throws(() => load(model, null, context => {
+    freezeContext = context;
+    context.replacementCalls = 0;
+    vm.runInNewContext(
+      'const replacement = function replacement() {' +
+      ' replacementCalls++; throw new Error("pre-load Object.freeze replacement must not run");' +
+      '}; Object.freeze = replacement;',
+      context
+    );
+  }), /Native Object[.]freeze is unavailable/);
+  assert.equal(vm.runInContext('replacementCalls', freezeContext), 0);
 });

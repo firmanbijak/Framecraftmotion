@@ -103,4 +103,13 @@ NO NOSE = `REVIEW_REQUIRED` · fail-closed · paid/provider OFF · no merge.
 - Regression coverage installs pre-load non-native replacements for Object.hasOwn, JSON.stringify, Array.isArray, Number.isFinite, String.prototype.charCodeAt and RegExp.prototype.exec and verifies zero replacement calls.
 - Array includes/join/some/every/sort now use bounded local loops. The regression poisons all five methods before load and exercises project-panel refresh and consent inspection without invoking them.
 - Bootstrap trust boundary remains the initial own-descriptor/publication helpers plus Function.prototype.toString and Reflect.apply; M24 cannot self-authenticate a realm in which those bootstrap primitives are already replaced.
-- Source version: M24 v35. QA v49: 55 test declarations. Assembler v91. Dist v78; exact M24 source is embedded once.
+- Source version: M24 v35. QA v50: 56 test declarations. Assembler v91. Dist v78; exact M24 source is embedded once.
+
+
+## Remaining pre-load helper admission — QA v50
+
+- Added isolated pre-load replacement cases for `Object.getPrototypeOf`, `Object.getOwnPropertyNames`, `Object.getOwnPropertySymbols`, `Object.create`, `Number.isInteger`, `Number.isSafeInteger`, the global `String` and `RegExp` constructors, `String.prototype.slice` / `trim` / `trimEnd`, `Map.prototype.get` / `set`, `Set.prototype.has`, and `WeakSet.prototype.has` / `add`.
+- Each replacement throws and increments a counter; the regression requires zero replacement invocations and an UNKNOWN result where assessment remains available. Missing `WeakSet` methods exercise the bounded local identity-list freeze tracker.
+- `Object.freeze` is a required publication primitive: if replaced before M24 loads, native admission rejects it and module initialization aborts before publishing the API; the replacement must not run.
+- The bootstrap trust boundary remains unchanged: initial own-descriptor/publication helpers, `Function.prototype.toString`, and `Reflect.apply` must be native before M24 loads. M24 does not claim to self-authenticate a realm where those bootstrap primitives have already been replaced.
+- Source M24 v35, QA v50 (56 test declarations), docs v37, assembler v91, dist v78. This increment expands regression coverage only; unavailable M20/M23 authority, scene/batch, rig/style, engine-capability, and adaptation/persistence contracts remain unimplemented and fail-closed.
