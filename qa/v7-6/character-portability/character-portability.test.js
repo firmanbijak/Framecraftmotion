@@ -862,6 +862,12 @@ test('requires own data-property M20 methods without invoking accessors or proxy
   const accessorAPI = load(accessorDNA);
   const accessorStatus = accessorAPI.status();
   assert.equal(accessorStatus.integrations.M20, 'unavailable');
+  assert.equal(accessorStatus.capabilities.inspectPackage, false);
+  assert.equal(accessorStatus.capabilities.preflightImport, false);
+  assert.equal(
+    accessorStatus.blockers.find(item => item.code === 'M20_AUTHORITY_UNAVAILABLE').reason,
+    'M20 Character DNA contract is unavailable or malformed; no asset authority can be established.'
+  );
   assert.equal(accessorStatus.limitsStatus, 'UNKNOWN');
   const accessorImport = await accessorAPI.preflightImport(validPackage());
   assert.equal(accessorImport.status, 'REJECTED');

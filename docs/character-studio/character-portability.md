@@ -213,3 +213,11 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - The optional `FramecraftCharacterPortability` browser global is published with `Object.defineProperty` rather than assignment, so an existing host setter is not executed. A non-configurable slot that cannot be safely replaced is left untouched; CommonJS export remains available.
 - Added an isolated-runtime regression proving that neither the M20 global getter nor a pre-existing publication setter executes, and that import remains `REJECTED` with `M20_UNAVAILABLE` and `writesPerformed:false`.
 - This hardens only module bootstrap/publication. It does not grant authority, generate packages, enable import commit, dependency resolution, persistence or lifecycle writes. NO NOSE remains `REVIEW_REQUIRED`.
+
+
+## M25 v28 truthful capability reporting for unavailable M20
+
+- `status()` now reports `inspectPackage:false` and `preflightImport:false` when the required M20 contract is absent or malformed; callable fail-closed methods are not advertised as operational inspection capabilities.
+- The M20 blocker now distinguishes an unavailable/malformed contract from the canonical deny-only authorization contract, avoiding a false claim that `authorize()` was available and denied the action.
+- Added a regression asserting unavailable capability flags and the truthful blocker reason for an accessor-backed M20 global.
+- This is status/reporting accuracy only. M20 remains deny-only when present; export creation, import commit, dependency resolution, persistence and lifecycle writes remain disabled. NO NOSE remains `REVIEW_REQUIRED`.

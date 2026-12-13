@@ -3625,15 +3625,18 @@ function mountStyleStudioPersistenceQA(run) {
   function status() {
     const limitsStatus = M20_AVAILABLE && typeof M20_LIMITS_STATUS === 'string' && M20_LIMITS_STATUS
       ? M20_LIMITS_STATUS : 'UNKNOWN';
+    const m20AuthorityReason = M20_AVAILABLE
+      ? 'Current M20 authorize() denies read/use/modify/revise/delete.'
+      : 'M20 Character DNA contract is unavailable or malformed; no asset authority can be established.';
     return Object.freeze({
       status: 'INSPECTION_ONLY', packageFormat: PACKAGE_FORMAT, packageVersion: PACKAGE_VERSION,
       capabilities: Object.freeze({
-        inspectPackage: true, preflightImport: true, exportPackage: false,
+        inspectPackage: M20_AVAILABLE, preflightImport: M20_AVAILABLE, exportPackage: false,
         commitImport: false, revise: false, duplicate: false, archive: false, restore: false
       }),
       integrations: BASELINE, limitsStatus,
       blockers: Object.freeze([
-        blocker('M20_AUTHORITY_UNAVAILABLE', 'M20', 'Current M20 authorize() denies read/use/modify/revise/delete.'),
+        blocker('M20_AUTHORITY_UNAVAILABLE', 'M20', m20AuthorityReason),
         blocker('M21_NOT_IN_BASE', 'M21', 'Character Studio revision workflow is not merged into develop.'),
         blocker('M22_NOT_IN_BASE', 'M22', 'Character preview workflow is not merged into develop.'),
         blocker('M23_NOT_IN_BASE', 'M23', 'Character Library owner/license/availability authority is not merged into develop.'),
