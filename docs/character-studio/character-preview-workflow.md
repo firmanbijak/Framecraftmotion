@@ -20,7 +20,7 @@ Saved-version handoff calls M20.resolveProjectReference() and then requires M20.
 
 ## Runtime adapter contract
 
-A host-owned adapter may be registered through controller.configureRuntime(adapter) only after an exact M11 rig adapter is reviewed. Required metadata:
+A host-owned adapter may be registered through controller.configureRuntime(adapter) only after an exact M11 rig adapter is reviewed AND M20.compatibility explicitly reports supported. M22 enforces this gate itself; a caller-supplied adapter or callback cannot override M20's current unavailable state. Required metadata:
 
 - source: "M11"
 - runtimeVersion, rigId, positive integer rigVersion, rigType, contractVersion
@@ -38,7 +38,7 @@ M22 does not evaluate DNA as code, create a script URL, load remote modules, cal
 - M20 authorize() denies every action, including read and use.
 - M20 resolveProjectReference() returns unavailable; exact saved-version preview is therefore blocked.
 - M11 contains FC_CHARACTER_SOURCE / FCCharacter v1.5, but there is no ratified M20-to-M11 compatibility adapter or canonical mapping from all DNA descriptors/proportions to the renderer's bounded parameters. The branch deliberately does not invent that mapping or claim that default M11 proportions/clothes/face represent the DNA.
-- No production adapter is registered by this branch. The panel stays disabled and states the blocker; unit-test adapters are fixtures only.
+- No production adapter is registered by this branch. M20 explicitly says visual use is not enabled pending review/ratification and that no registry/callback can enable it; M22 rejects adapter registration while M20.compatibility is unavailable. The panel stays disabled and states the blocker. A test-only model fixture simulates a future ratified compatibility value solely to exercise lifecycle code; it is not production evidence.
 
 This means the delivered code is the safe orchestration boundary, not a completed actual-rig renderer. The remaining implementation handoff is: M21 candidate contract integration; Firman/Scans-approved exact M20 rig compatibility and DNA-to-M11 mapping; trusted M11 adapter; exact-version resolver/read authority for stored assets; then independent browser visual and security QA.
 
