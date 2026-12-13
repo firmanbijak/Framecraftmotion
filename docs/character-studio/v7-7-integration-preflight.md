@@ -1,0 +1,58 @@
+# V7-7 — Integration contract preflight and E2E readiness map
+
+This is a bounded V7-7 integration-preflight increment on the existing PR #81 branch. It is not full product integration or E2E acceptance. The branch is synchronized with the current develop baseline after the V7-3 merge.
+
+## Current baseline
+
+The current develop baseline is `1db119c469badd5da9d1272415889709bdded7c5`, the V7-3 / PR #78 merge commit. The merged character modules are:
+
+- M20 — `js/character-model.js`.
+- M21 — `js/character-studio.js`, merged through V7-2 / PR #77 at `45f371d4a3adc4852cc426466df43966b1613604`.
+- M22 — `js/character-preview.js`, merged through V7-3 / PR #78 at `1db119c469badd5da9d1272415889709bdded7c5`.
+
+M23 (V7-4), M24 (V7-5), and M25 (V7-6) are not present on this baseline. Their separate, unmerged branches/PRs are not imported into PR #81.
+
+## Implemented preflight checks
+
+- Parse the official Python assembler's actual `ORDER = (` declaration.
+- Check M20–M25 file presence, duplicate-free IDENTITY mapping and exactly one assembler ORDER registration.
+- Validate the merged M20 source global and its single distribution symbol. M21/M22 are accounted as merged files, but their registration remains `SCANS_REMAP_REQUIRED` until Scans publishes the authoritative post-merge dependency/classic-script map.
+- Inspect the merged M20–M22 API surfaces without executing source. M21 is a frozen CommonJS API; M22 publishes the `FramecraftCharacterPreview` UMD global using its captured `freezeValue` helper. The helper is accepted only when its captured `Object.freeze` call chain matches the reviewed shape; a same-named identity/lookalike helper is rejected.
+- Check the M21-to-M22 candidate handoff structurally: `src/index.html` provides `#characterStudioMount`; M21 publishes `FramecraftCharacterStudioPanel` with `getPreviewCandidate()`; M22 reads that panel and its `assetJSON` handoff. This is static source evidence, not proof that candidate intake, authority, or rendering succeeds.
+- M23/M25 method names remain observed candidate surfaces only, not approved API contracts. M24 has no reviewable source/API contract on the current baseline; its method names remain unspecified.
+- Record the observed M20/M21/M22 assembler sequence as informational only. The dependency/classic-script map remains `NOT_MAPPED`; observed source order or numeric module order cannot authorize registration.
+- Exercise M20 canonical project-reference, exact-version, duplicate-ID, mismatch, deny-only authority and NO NOSE boundaries. The report calls the real `noNoseStatus()` method on an in-memory fixture and requires `REVIEW_REQUIRED` with a reason.
+- Reconcile every assembler source-pack byte count against its complete source file; rebuild with the official assembler and compare byte-for-byte with committed `dist/index.html`.
+- Produce a 14-step readiness map from create through reopen/persistence. Static checks cannot turn product E2E acceptance into PASS.
+- Inspect the workflow itself: reviewed full-SHA action pins, one top-level `contents: read` permission block, no per-job permission overrides, one top-level `pull_request` trigger, exact PR-head checkout, no persisted checkout credentials, pinned runtimes, timeout/concurrency controls and exact-base whitespace check.
+
+## Status semantics
+
+- `BLOCKED`: required module, API, registration or integration prerequisites are absent or inconsistent.
+- `READY_FOR_E2E_NOT_ACCEPTANCE`: static prerequisites are present, including Scans' post-merge dependency/order map; real E2E and V6 regression still have not run.
+- Each journey row is `BLOCKED_MISSING_MODULES` or `NOT_RUN`; `acceptanceStatus` always remains `NOT_RUN`.
+- M20 technical resource limits remain `PROPOSED_NOT_RATIFIED`; this harness does not promote them to product quotas.
+
+## Remaining integration blockers
+
+The M21 panel-to-M22 candidate handoff is present in the merged source, but M22 actual-rig rendering remains disabled. M20 read/use authority remains denied; compatibility and exact-version resolution remain unavailable; no ratified DNA-to-M11 rig mapping or approved M12 character-preview lifecycle is available; and NO NOSE remains `REVIEW_REQUIRED`. A source-level handoff is not a render/acceptance result.
+
+The separate M22 workflow document still contains historical wording that says the M21 immutable handoff is absent. The current source contains the panel handoff described above; documentation reconciliation remains open and is not silently treated as product acceptance.
+
+M23–M25 are still upstream blockers, and no Scans-published post-merge dependency/classic-script map is available. All 14 product journeys remain BLOCKED/NOT RUN. Actual-rig preview, save authority, Library selection, multi-character compatibility, exact pin/revision, import/export, archive/restore, native-origin persistence, and V6/Style Studio regression are not claimed PASS.
+
+A green preflight run proves only that the exact-head harness, merged M20–M22 API/source accounting, M20 contract checks, workflow policy and official assembler/distribution comparison pass. It does not prove full V7-7 product integration or acceptance.
+
+## Safety and scope
+
+- NO NOSE remains exactly `REVIEW_REQUIRED`; no visual/rig acceptance is inferred.
+- Paid/provider, backend and payment paths remain OFF.
+- No project, asset, Library, pin, batch, storage or lifecycle writes occur.
+- No code from unmerged V7-4 through V7-6 branches is copied into this branch.
+- No runtime/product module, shell, root `index.html`, `IDENTITY.txt`, assembler or generated `dist/index.html` is modified by this preflight-only slice.
+- Duplicate IDENTITY entries and duplicate assembler registrations fail closed; no module is marked registered from a guessed global or numeric order.
+- No merge or deployment is performed. Merge remains Firman's decision.
+
+## Remaining product work
+
+Full V7-7 requires the actual M20–M25 merged handoffs, Scans' dependency/classic-script order map, minimum justified integration on the merged baseline, official distribution reconciliation, the complete E2E journey, relevant V6/Style Studio regression, supported native-origin persistence checks, independent security review, and source/assembler/IDENTITY/distribution reconciliation. Missing or unsupported capabilities remain BLOCKED/NOT RUN.
