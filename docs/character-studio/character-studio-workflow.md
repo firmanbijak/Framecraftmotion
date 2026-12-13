@@ -16,6 +16,7 @@ Status: implementation candidate, draft-only. This document describes only the V
 ## Contract boundaries
 
 - M20 is the only schema, parser, validator, normalizer, identity and authority contract.
+- V72-03 reads exact M20 source declarations for root/DNA/face/anatomy/proportions/rig fields, compares them with M21 prompt guidance and M20-normalized output, validates every prompt enum choice through M20, and requires the exact M20 and M21 source segments once in assembled dist. Missing or divergent declarations fail the QA gate; this does not create a parallel schema.
 - M21 does not alter M20 schema, policy, limits, authority, server API, or project integration.
 - Candidate data exists only in the current tab's memory. There is no localStorage, IndexedDB, account persistence, backend, cloud fallback, or save/revision path.
 - Save, commit, revise-existing and use are disabled/blocked because M20 has no trusted owner/catalog/entitlement authority or Character DNA backend.

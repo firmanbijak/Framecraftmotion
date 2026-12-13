@@ -100,13 +100,110 @@ test('V72-02 preserves Unicode, multiline and special characters as JSON-encoded
   assert.ok(prompt.includes(String.fromCharCode(92) + '"aman' + String.fromCharCode(92) + '"'));
 });
 
-test('V72-03 prompt describes every supported M20 DNA field', () => {
+test('V72-03 prompt contract is checked against exact M20 source and assembled dist', () => {
   const prompt = Studio.buildPrompt({ description: 'Karakter sederhana.' });
-  for (const field of ['silhouette', 'proportions', 'anatomy', 'face', 'clothingAccessories', 'palette', 'personality', 'actingStyle', 'poses', 'expressions', 'references']) {
-    assert.ok(prompt.includes(field), 'missing ' + field);
+  const candidate = DNA.parse(raw(asset()));
+  const m20Source = fs.readFileSync(path.join(ROOT, 'js/character-model.js'), 'utf8');
+  const m21Source = fs.readFileSync(path.join(ROOT, 'js/character-studio.js'), 'utf8');
+  const dist = fs.readFileSync(path.join(ROOT, 'dist/index.html'), 'utf8');
+
+  const extractArray = (source, expression, label) => {
+    const match = source.match(expression);
+    assert.ok(match, 'authoritative M20 declaration missing: ' + label);
+    return [...match[1].matchAll(/'([^']+)'/g)].map(value => value[1]);
+  };
+  const promptFields = expression => {
+    const match = prompt.match(expression);
+    assert.ok(match, 'prompt declaration missing: ' + expression);
+    return match[1].split(',').map(value => value.trim());
+  };
+  const m20Root = extractArray(m20Source, /shape\(value,\s*\[([^\]]+)\],\s*'Character DNA envelope'\)/, 'root fields');
+  const m20Dna = extractArray(m20Source, /shape\(value,\s*\[([^\]]+)\],\s*'DNA'\)/, 'DNA fields');
+  const m20Face = extractArray(m20Source, /shape\(value,\s*\[([^\]]+)\],\s*'DNA face'\)/, 'face fields');
+  const m20Anatomy = extractArray(m20Source, /shape\(value,\s*\[([^\]]+)\],\s*'DNA anatomy'\)/, 'anatomy fields');
+  const rigFields = extractArray(m20Source, /shape\(value,\s*\[([^\]]+)\],\s*'rig'\)/, 'rig fields');
+  const proportionsStart = m20Source.indexOf('function normalizeProportions');
+  const proportionsEnd = m20Source.indexOf('function normalizeFace', proportionsStart);
+  assert.ok(proportionsStart >= 0 && proportionsEnd > proportionsStart, 'M20 proportions normalizer missing');
+  const m20Proportions = extractArray(
+    m20Source.slice(proportionsStart, proportionsEnd),
+    /const keys = \[([^\]]+)\]/,
+    'proportions fields'
+  );
+
+  assert.ok(prompt.includes('envelope ' + DNA.format + ' schemaVersion ' + DNA.schemaVersion));
+  assert.deepEqual(m20Root, Object.keys(candidate));
+  assert.deepEqual(m20Dna, Object.keys(candidate.dna));
+  assert.deepEqual(m20Face, Object.keys(candidate.dna.face));
+  assert.deepEqual(m20Anatomy, Object.keys(candidate.dna.anatomy));
+  assert.deepEqual(m20Proportions, Object.keys(candidate.dna.proportions));
+  assert.deepEqual(rigFields, Object.keys(candidate.rig));
+  assert.deepEqual(promptFields(/field root persis: ([^.]+)\./), m20Root);
+  assert.deepEqual(promptFields(/Objek dna harus memiliki field persis: ([^.]+)\./), m20Dna);
+  assert.deepEqual(promptFields(/proportions harus memiliki ([a-zA-Z, ]+) sebagai/), m20Proportions);
+  assert.deepEqual(promptFields(/anatomy harus memiliki ([a-zA-Z, ]+)\./), m20Anatomy);
+  assert.deepEqual(promptFields(/face harus memiliki tepat empat field: ([a-zA-Z, ]+)\./), m20Face);
+
+  const rig = prompt.match(/rig harus berupa metadata inert persis dengan id ("[^"]+"), version (\d+), type ("[^"]+"), contractVersion ("[^"]+"), parameters (\{[^}]+\})\./);
+  assert.ok(rig, 'M20 rig metadata missing from prompt');
+  assert.equal(JSON.parse(rig[1]), candidate.rig.id);
+  assert.equal(Number(rig[2]), candidate.rig.version);
+  assert.equal(JSON.parse(rig[3]), candidate.rig.type);
+  assert.equal(JSON.parse(rig[4]), candidate.rig.contractVersion);
+  assert.deepEqual(JSON.parse(rig[5]), candidate.rig.parameters);
+
+  const quotedBetween = (start, end) => {
+    const from = prompt.indexOf(start);
+    assert.notEqual(from, -1, 'missing prompt options: ' + start);
+    const to = prompt.indexOf(end, from + start.length);
+    assert.notEqual(to, -1, 'missing prompt option terminator: ' + end);
+    return [...prompt.slice(from + start.length, to).matchAll(/"([^"]*)"/g)].map(match => match[1]);
+  };
+  const groups = [
+    ['dna.silhouette', quotedBetween('silhouette pilih salah satu: ', '.')],
+    ['dna.anatomy.hands', quotedBetween('hands = ', '; fingers')],
+    ['dna.anatomy.fingers', quotedBetween('fingers = ', '; wrists')],
+    ['dna.anatomy.wrists', quotedBetween('wrists = ', '.')],
+    ['dna.face.eyes', quotedBetween('eyes dari ', '; eyebrows')],
+    ['dna.face.eyebrows', quotedBetween('eyebrows dari ', '; mouth')],
+    ['dna.face.mouth', quotedBetween('mouth dari ', '; expressionNotes')],
+    ['dna.face.expressionNotes', quotedBetween('expressionNotes dari ', '. Jangan menambah')],
+    ['dna.personality', quotedBetween('personality pilih salah satu: ', '.')],
+    ['dna.actingStyle', quotedBetween('actingStyle pilih salah satu: ', '.')],
+    ['dna.clothingAccessories', quotedBetween('clothingAccessories hanya boleh berisi pilihan dari: ', '. poses')],
+    ['dna.poses', quotedBetween('poses hanya boleh berisi pilihan dari: ', '.')],
+    ['dna.expressions', quotedBetween('expressions harus berisi minimal dua nilai berbeda dari: ', '. palette')]
+  ];
+  for (const [pathName, values] of groups) {
+    assert.ok(values.length > 0, 'no prompt choices found for ' + pathName);
+    for (const value of values) {
+      const probe = asset();
+      const parts = pathName.split('.');
+      let target = probe;
+      for (const part of parts.slice(0, -1)) target = target[part];
+      const key = parts[parts.length - 1];
+      if (Array.isArray(target[key])) {
+        target[key] = key === 'expressions'
+          ? [value, value === 'Calm' ? 'Surprised' : 'Calm']
+          : [value];
+      } else {
+        target[key] = value;
+      }
+      assert.doesNotThrow(() => DNA.parse(raw(probe)), pathName + ' choice rejected by M20: ' + value);
+    }
   }
+
+  assert.equal(dist.split(m20Source).length - 1, 1, 'assembled dist must contain exact M20 source once');
+  assert.equal(dist.split(m21Source).length - 1, 1, 'assembled dist must contain exact M21 source once');
 });
 
+test('V72-03b M21 prompt contract check fails closed if an M20 declaration is absent', () => {
+  const source = fs.readFileSync(path.join(ROOT, 'js/character-model.js'), 'utf8');
+  assert.match(source, /shape\(value,\s*\[[^\]]+\],\s*'Character DNA envelope'\)/);
+  assert.match(source, /shape\(value,\s*\[[^\]]+\],\s*'DNA'\)/);
+  assert.match(source, /shape\(value,\s*\[[^\]]+\],\s*'DNA face'\)/);
+  assert.match(source, /shape\(value,\s*\[[^\]]+\],\s*'DNA anatomy'\)/);
+});
 test('V72-04 prompt is data-only and forbids automatic host, upload and provider actions', () => {
   const prompt = Studio.buildPrompt({ description: 'Karakter yang tenang.' });
   assert.match(prompt, /data tidak tepercaya/);
