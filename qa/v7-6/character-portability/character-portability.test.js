@@ -526,9 +526,10 @@ test('rejects same-length forged UTF-8 encoder bytes before integrity verificati
 
 test('fails closed when Web Crypto accessors or digest buffers are invalid', async () => {
   const raw = validPackage();
+  let digestGetterCalls = 0;
   const throwingDigest = {};
   Object.defineProperty(throwingDigest, 'digest', {
-    get() { throw new Error('digest getter failed'); }
+    get() { digestGetterCalls += 1; throw new Error('digest getter failed'); }
   });
   const invalidCrypto = [
     { get subtle() { throw new Error('subtle getter failed'); } },
@@ -542,6 +543,53 @@ test('fails closed when Web Crypto accessors or digest buffers are invalid', asy
     assert.equal(result.code, 'INTEGRITY_UNAVAILABLE');
     assert.equal(result.writesPerformed, false);
   }
+  assert.equal(digestGetterCalls, 0);
+});
+
+test('rejects own and accessor-backed Web Crypto digest overrides without invoking them', async () => {
+  const raw = validPackage();
+  const subtlePrototype = Object.getPrototypeOf(globalThis.crypto.subtle);
+  let getterCalls = 0;
+  let methodCalls = 0;
+  let descriptorTrapCalls = 0;
+
+  const accessorSubtle = Object.create(subtlePrototype);
+  Object.defineProperty(accessorSubtle, 'digest', {
+    configurable: true,
+    get() {
+      getterCalls += 1;
+      return async () => new ArrayBuffer(32);
+    }
+  });
+
+  const overriddenSubtle = Object.create(subtlePrototype);
+  Object.defineProperty(overriddenSubtle, 'digest', {
+    configurable: true,
+    value: async () => {
+      methodCalls += 1;
+      return new ArrayBuffer(32);
+    }
+  });
+
+  const trappedSubtle = new Proxy(Object.create(subtlePrototype), {
+    getOwnPropertyDescriptor(target, key) {
+      if (key === 'digest') {
+        descriptorTrapCalls += 1;
+        throw new Error('digest descriptor trap failed');
+      }
+      return Reflect.getOwnPropertyDescriptor(target, key);
+    }
+  });
+
+  for (const subtle of [accessorSubtle, overriddenSubtle, trappedSubtle]) {
+    const result = await withGlobal('crypto', { subtle }, () => portability.preflightImport(raw));
+    assert.equal(result.status, 'REJECTED');
+    assert.equal(result.code, 'INTEGRITY_UNAVAILABLE');
+    assert.equal(result.writesPerformed, false);
+  }
+  assert.equal(getterCalls, 0);
+  assert.equal(methodCalls, 0);
+  assert.equal(descriptorTrapCalls, 1);
 });
 
 test('accepts only the current M20 deny-only authorization contract', async () => {

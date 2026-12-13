@@ -3268,7 +3268,7 @@ function mountStyleStudioPersistenceQA(run) {
   const UNICODE_DEFAULT_IGNORABLE = /\p{Default_Ignorable_Code_Point}/u;
   const UNICODE_VARIATION_SELECTOR = /\p{Variation_Selector}/u;
   const UNICODE_MARK = /\p{M}/u;
-  // M25 v45: bound canonical M20 serializer output before JSON parsing.
+  // M25 v46: resolve Web Crypto digest through inherited data descriptors only.
   // Defensive parser ceiling only. M20 labels its numeric limits PROPOSED_NOT_RATIFIED.
   // Snapshot M20 members as own data; accessor getters are never invoked.
   // Proxy descriptor traps may run, but ownDataValue contains failures as unavailable.
@@ -3425,6 +3425,28 @@ function mountStyleStudioPersistenceQA(run) {
       return null;
     }
   }
+  function inheritedDataMethod(value, key) {
+    if (value === null || (typeof value !== 'object' && typeof value !== 'function')) return null;
+    try {
+      // Own overrides are untrusted, whether callable or accessor-backed.
+      if (Object.getOwnPropertyDescriptor(value, key)) return null;
+      let prototype = Object.getPrototypeOf(value);
+      const visited = new Set([value]);
+      for (let depth = 0; prototype && depth < 8; depth += 1) {
+        if (visited.has(prototype)) return null;
+        visited.add(prototype);
+        const descriptor = Object.getOwnPropertyDescriptor(prototype, key);
+        if (descriptor) {
+          return Object.hasOwn(descriptor, 'value') && typeof descriptor.value === 'function'
+            ? descriptor.value : null;
+        }
+        prototype = Object.getPrototypeOf(prototype);
+      }
+    } catch (_) {
+      // Hostile Proxy descriptor/prototype traps make the digest provider unavailable.
+    }
+    return null;
+  }
   function isPlainObject(value) {
     if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
     const prototype = Object.getPrototypeOf(value);
@@ -3568,7 +3590,7 @@ function mountStyleStudioPersistenceQA(run) {
     try {
       const cryptoObject = root.crypto;
       subtle = cryptoObject && cryptoObject.subtle;
-      digestMethod = subtle && subtle.digest;
+      digestMethod = subtle && inheritedDataMethod(subtle, 'digest');
     } catch (_) {
       fail('INTEGRITY_UNAVAILABLE', 'Web Crypto SHA-256 access failed; package inspection is blocked.');
     }

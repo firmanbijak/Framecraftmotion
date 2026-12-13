@@ -355,3 +355,11 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - Canonical M20 serializer output is checked against the same bounded defensive UTF-8 package ceiling before JSON parsing and summary construction. A small export input can no longer expand into an oversized serializer result that is parsed before rejection.
 - Regression coverage uses a multibyte serializer result whose JavaScript string length remains within the ceiling while its UTF-8 byte length exceeds it; export returns `PACKAGE_TOO_LARGE` with `writesPerformed: false`.
 - This is a bounded inspection/export-denial hardening change only. It grants no owner/license authority and enables no package export, import commit, dependency resolution, persistence or lifecycle writes. NO NOSE remains `REVIEW_REQUIRED`.
+
+
+## M25 v46 descriptor-safe Web Crypto digest resolution
+
+- SHA-256 lookup now rejects own-property digest overrides and accessor-backed digest properties without invoking them. Only an inherited data-property method is eligible for invocation.
+- Prototype traversal is bounded to eight levels and contains hostile Proxy descriptor/prototype traps; an unavailable or malformed digest provider returns the existing fail-closed integrity result.
+- Regression coverage verifies that accessor getters, custom own digest functions and descriptor-trapping proxies are not invoked, while the genuine inherited Web Crypto path remains covered by canonical integrity tests.
+- This is integrity-boundary hardening only. It does not establish owner/license authority or enable export, import commit, dependency resolution, persistence or lifecycle writes. NO NOSE remains `REVIEW_REQUIRED`; writes remain false.
