@@ -512,6 +512,88 @@ test('V72-14d pre-insertion admission blocks oversized typing, paste, drop and n
   assert.equal(app.getState().status, 'RESPONSE_READY');
 });
 
+
+test('V72-14e admitted UI typing and paste accept exact UTF-8 budgets and selection replacement', () => {
+  const smallLimits = Object.assign({}, DNA.limits, {
+    stringBytes: 20,
+    aggregateStringBytes: 130,
+    rawBytes: 12
+  });
+  const smallModel = Object.assign({}, DNA, {
+    limits: smallLimits,
+    limitsStatus: smallLimits.status
+  });
+  const { app, elements } = mounted({}, smallModel);
+
+  elements.nameInput.value = 'n'.repeat(119);
+  elements.nameInput.dispatch('input');
+  elements.nameInput.selectionStart = 119;
+  elements.nameInput.selectionEnd = 119;
+  const nameTyping = elements.nameInput.dispatch('beforeinput', {
+    inputType: 'insertText',
+    data: 'n'
+  });
+  assert.equal(nameTyping.defaultPrevented, false, 'name N insertion must be admitted before DOM mutation');
+  elements.nameInput.value = 'n'.repeat(120);
+  elements.nameInput.dispatch('input');
+  assert.equal(app.getState().name, 'n'.repeat(120));
+
+  elements.nameInput.value = '';
+  elements.nameInput.dispatch('input');
+  elements.descriptionInput.value = 'd'.repeat(19);
+  elements.descriptionInput.dispatch('input');
+  elements.descriptionInput.selectionStart = 19;
+  elements.descriptionInput.selectionEnd = 19;
+  const descriptionPaste = elements.descriptionInput.dispatch('paste', {
+    clipboardData: {
+      getData(type) {
+        assert.equal(type, 'text/plain');
+        return 'x';
+      }
+    }
+  });
+  assert.equal(descriptionPaste.defaultPrevented, false, 'description N insertion paste must be admitted');
+  const descriptionBeforeInput = elements.descriptionInput.dispatch('beforeinput', {
+    inputType: 'insertFromPaste',
+    data: null
+  });
+  assert.equal(descriptionBeforeInput.defaultPrevented, false, 'paste payload must be admitted using inspected clipboard text');
+  elements.descriptionInput.value = 'd'.repeat(20);
+  elements.descriptionInput.dispatch('input');
+  assert.equal(app.getState().description, 'd'.repeat(20));
+
+  elements.descriptionInput.selectionStart = 0;
+  elements.descriptionInput.selectionEnd = 2;
+  const replacement = elements.descriptionInput.dispatch('beforeinput', {
+    inputType: 'insertText',
+    data: 'é'
+  });
+  assert.equal(replacement.defaultPrevented, false, 'selection replacement must use UTF-8 bytes, not code-unit count');
+  const replacedDescription = 'é' + 'd'.repeat(18);
+  elements.descriptionInput.value = replacedDescription;
+  elements.descriptionInput.dispatch('input');
+  assert.equal(Buffer.byteLength(replacedDescription, 'utf8'), 20);
+  assert.equal(app.getState().description, replacedDescription);
+
+  elements.responseInput.value = 'r'.repeat(11);
+  elements.responseInput.dispatch('input');
+  elements.responseInput.selectionStart = 11;
+  elements.responseInput.selectionEnd = 11;
+  const responsePaste = elements.responseInput.dispatch('paste', {
+    clipboardData: { getData() { return 'r'; } }
+  });
+  assert.equal(responsePaste.defaultPrevented, false, 'raw response N insertion paste must be admitted');
+  const responseBeforeInput = elements.responseInput.dispatch('beforeinput', {
+    inputType: 'insertFromPaste',
+    data: null
+  });
+  assert.equal(responseBeforeInput.defaultPrevented, false);
+  elements.responseInput.value = 'r'.repeat(12);
+  elements.responseInput.dispatch('input');
+  assert.equal(elements.responseInput.value, 'r'.repeat(12));
+  assert.equal(app.getState().status, 'RESPONSE_READY');
+});
+
 test('V72-15 invalid anatomy, palette, rig and self-dependency fail closed', () => {
   const anatomy = asset(); anatomy.dna.anatomy.fingers = 5;
   assert.throws(() => DNA.parse(raw(anatomy)));
