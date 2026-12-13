@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v80)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v81)."""
 import argparse
 from pathlib import Path
 
@@ -7,6 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 # v33: SS4 mutation-removal history, section ownership and pre-handoff context validation.
 
+# v81: reject terminal Object.prototype lookup across same- and cross-realm clipboard objects.
 # v80: stop clipboard method lookup before Object.prototype to block ambient prototype pollution.
 # v79: bound clipboard descriptor prototype walks and reject cyclic or excessive chains.
 # v78: invalidate prompt/copy/response and candidate when M21 Validate admission fails.
@@ -60,7 +61,7 @@ ORDER = (
     ("src/index.html", 3350),
     ("js/core.js", 537),
     ("js/character-model.js", 30001),
-    ("js/character-studio.js", 53460),
+    ("js/character-studio.js", 54165),
     ("js/project-model.js", 4991),
     ("js/demos.js", 4085),
     ("js/project-model.js", 555),
