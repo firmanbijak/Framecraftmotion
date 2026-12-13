@@ -1470,7 +1470,7 @@ test('M24 dispatch uses the captured native Reflect.apply after the global slot 
     const receiver = {};
     assert.equal(wrappedSave.call(receiver, 'snapshot'), 'saved:snapshot');
     assert.equal(receiver.savedToken, 'snapshot');
-    assert.equal(replacementCalls, 0);
+    assert.deepEqual(replacementCalls, []);
   } finally {
     reflectObject.apply = originalApply;
   }
@@ -1478,7 +1478,14 @@ test('M24 dispatch uses the captured native Reflect.apply after the global slot 
 
 
 test('M24 uses captured reflection and validation intrinsics after host replacement', () => {
-  const { api, context } = load();
+  // Isolate M24 from the M23 implementation: the M23 catalog has its own
+  // runtime intrinsics and is not the target of this M24 regression.
+  const library = {
+    catalog() {
+      return { reason: 'M23 catalog stub for M24 intrinsic isolation.' };
+    }
+  };
+  const { api, context } = load(model, library);
   const objectConstructor = vm.runInContext('Object', context);
   const arrayConstructor = vm.runInContext('Array', context);
   const numberConstructor = vm.runInContext('Number', context);
@@ -1501,11 +1508,11 @@ test('M24 uses captured reflection and validation intrinsics after host replacem
     [functionPrototype, 'toString']
   ];
   const originals = targets.map(([target, key]) => target[key]);
-  let replacementCalls = 0;
+  const replacementCalls = [];
   for (const [target, key] of targets) {
     target[key] = function () {
-      replacementCalls++;
-      throw new Error('mutable intrinsic must not intercept M24');
+      replacementCalls.push(key);
+      throw new Error('mutable intrinsic must not intercept M24: ' + key);
     };
   }
 
