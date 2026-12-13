@@ -1,0 +1,40 @@
+# M21 — Character Studio / External Prompt Workflow
+
+Status: implementation candidate, draft-only. This document describes only the V7-2 M21 boundary.
+
+## User flow
+
+1. The user enters a working name and character description.
+2. Framecraft builds a readable prompt locally. Copy is available only after an explicit user click.
+3. The user independently opens an external AI service and runs the prompt there. Framecraft does not select, call, or integrate a provider.
+4. The user manually pastes one raw JSON response.
+5. M21 passes the original raw string directly to the M20 Character DNA parser. It does not pre-parse with JSON.parse or repair malformed output.
+6. M20 returns a normalized, frozen candidate. M21 displays a text-only summary.
+7. The user may edit the description, retry, or cancel. Any changed input/response makes a prior candidate stale.
+8. The workflow stops at an in-memory draft candidate for human review.
+
+## Contract boundaries
+
+- M20 is the only schema, parser, validator, normalizer, identity and authority contract.
+- M21 does not alter M20 schema, policy, limits, authority, server API, or project integration.
+- Candidate data exists only in the current tab's memory. There is no localStorage, IndexedDB, account persistence, backend, cloud fallback, or save/revision path.
+- Save, commit, revise-existing and use are disabled/blocked because M20 has no trusted owner/catalog/entitlement authority or Character DNA backend.
+- Owner, namespace, sourceClass, ID, version and license values supplied by external AI are untrusted metadata claims. They do not grant ownership or permission.
+- References remain empty/text-only. There is no file picker, media upload, resolver, or remote fetch.
+- The prompt is copied only after an explicit user action. There is no auto-send or provider integration.
+- Candidate fields are rendered as text, never as HTML or executable content.
+- M20's current resource bounds are enforced by M20 but remain PROPOSED_NOT_RATIFIED; this implementation does not present them as approved product quotas.
+- Visual/rig compliance is not proven by prompt text or schema. M20 reports REVIEW_REQUIRED; no visual PASS is claimed.
+- Character Library, gallery, catalog, search and collection UI remain V7-4. Rig editor/renderer remains V7-3. No Style Studio or project mutation is included.
+
+## Failure and lifecycle behavior
+
+Malformed, unsupported, stale, over-bound, or otherwise invalid responses are rejected by M20. Errors are bounded before display. A last valid candidate may remain visible as stale after a newer invalid response, but cannot be treated as current. Cancel clears the transient candidate; retry clears the response and leaves any prior candidate stale. Reload starts a new empty session; no recovery or persistence is claimed.
+
+## QA disposition mapping
+
+The V72-01..48 operational matrix remains authoritative. The new Node suite covers the model/controller, static security boundaries, accessibility markup, registry order and assembler parity. V72-37..41 are expected BLOCKED by the missing M20 commit/authority/persistence contract, not simulated as production PASS. V72-44..45 remain BLOCKED pending a supported full browser regression runner. Independent Jessica QA, Beaked security review, Scans registry/build/CI review and Jarit reconciliation must assess the same exact PR HEAD. Any required BLOCKED/FAIL/NOT RUN, missing evidence, pending check or SHA drift keeps the candidate on HOLD.
+
+## Explicit non-goals
+
+No AI/provider API, auto-send, upload, media resolver, account/auth/entitlement, backend, marketplace, payment, 3D, rig engine, renderer, Character Library, gallery, new persistence, telemetry, or change to M20/Style Studio.

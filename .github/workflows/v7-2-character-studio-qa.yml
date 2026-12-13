@@ -1,0 +1,42 @@
+name: V7-2 Character Studio Draft QA
+
+on:
+  pull_request:
+    branches: [develop]
+    paths:
+      - 'js/character-model.js'
+      - 'js/character-studio.js'
+      - 'qa/v7-1/character-dna/**'
+      - 'qa/v7-2/character-studio/**'
+      - 'docs/character-studio/**'
+      - '.github/workflows/v7-2-character-studio-qa.yml'
+      - 'src/index.html'
+      - 'tools/assemble-v6-s1.py'
+      - 'IDENTITY.txt'
+      - 'dist/index.html'
+
+permissions:
+  contents: read
+
+jobs:
+  character-studio-draft:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout exact PR HEAD
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Check M21 syntax
+        run: node --check js/character-studio.js
+      - name: Run M20 and M21 tests
+        run: node --test qa/v7-1/character-dna/character-model.test.js qa/v7-2/character-studio/character-studio.test.js
+      - name: Assemble from official sources
+        run: python3 tools/assemble-v6-s1.py --output /tmp/framecraft-v7-2-dist.html
+      - name: Verify committed dist parity
+        run: cmp /tmp/framecraft-v7-2-dist.html dist/index.html
