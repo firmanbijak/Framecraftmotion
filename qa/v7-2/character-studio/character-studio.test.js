@@ -1718,3 +1718,80 @@ test('V72-54 mounted teardown disposes input admission state and releases listen
   assert.deepEqual(app.getState(), disposed, 'late events cannot revive a disposed Character Studio');
   app.destroy();
 });
+
+
+test('V72-55 hostile clipboard and DataTransfer inspection fails closed', () => {
+  const { app, elements } = mounted();
+  const control = elements.descriptionInput;
+  const admitted = 'Admitted clipboard-safe description.';
+  assert.equal(admitValue(control, admitted), true);
+
+  const getterTransfer = {};
+  Object.defineProperty(getterTransfer, 'getData', {
+    get() {
+      throw new Error('clipboard getData getter must not escape the guard');
+    }
+  });
+  const getterPaste = control.dispatch('paste', { clipboardData: getterTransfer });
+  assert.equal(getterPaste.defaultPrevented, true, 'throwing getData getter must prevent paste');
+  assert.equal(control.value, admitted);
+
+  const proxyTransfer = new Proxy({}, {
+    get(_target, key) {
+      if (key === 'getData') throw new Error('clipboard proxy trap');
+      return undefined;
+    }
+  });
+  const proxyPaste = control.dispatch('paste', { clipboardData: proxyTransfer });
+  assert.equal(proxyPaste.defaultPrevented, true, 'throwing transfer proxy must prevent paste');
+  assert.equal(control.value, admitted);
+
+  const throwingMethod = { getData() { throw new Error('clipboard method failed'); } };
+  const methodPaste = control.dispatch('paste', { clipboardData: throwingMethod });
+  assert.equal(methodPaste.defaultPrevented, true, 'throwing getData invocation must prevent paste');
+  assert.equal(control.value, admitted);
+
+  const hostileClipboardEvent = new Proxy({
+    cancelable: true,
+    preventDefault() { this.defaultPrevented = true; }
+  }, {
+    get(target, key, receiver) {
+      if (key === 'clipboardData') throw new Error('clipboardData getter trap');
+      return Reflect.get(target, key, receiver);
+    }
+  });
+  assert.doesNotThrow(() => control.listeners.paste[0](hostileClipboardEvent));
+  assert.equal(hostileClipboardEvent.defaultPrevented, true, 'uninspectable clipboardData must prevent paste');
+
+  const hostileDataTransferEvent = new Proxy({
+    cancelable: true,
+    inputType: 'insertText',
+    data: null,
+    preventDefault() { this.defaultPrevented = true; }
+  }, {
+    get(target, key, receiver) {
+      if (key === 'dataTransfer') throw new Error('dataTransfer getter trap');
+      return Reflect.get(target, key, receiver);
+    }
+  });
+  assert.doesNotThrow(() => control.listeners.beforeinput[0](hostileDataTransferEvent));
+  assert.equal(hostileDataTransferEvent.defaultPrevented, true, 'uninspectable event dataTransfer must be rejected');
+
+  const hostileEvent = new Proxy({
+    cancelable: true,
+    clipboardData: getterTransfer,
+    preventDefault() { this.defaultPrevented = true; }
+  }, {
+    get(target, key, receiver) {
+      if (key === 'preventDefault') throw new Error('event preventDefault getter trap');
+      return Reflect.get(target, key, receiver);
+    }
+  });
+  assert.doesNotThrow(() => control.listeners.paste[0](hostileEvent));
+  control.value = 'Uninspectable non-cancelable paste.';
+  control.dispatch('input', { cancelable: false });
+  assert.equal(control.value, admitted, 'failed cancellation must restore the last admitted value');
+  assert.equal(app.getState().description, admitted);
+
+  app.destroy();
+});

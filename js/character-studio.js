@@ -589,20 +589,34 @@
         catch (_) { return limits.aggregateStringBytes + 1; }
       }
       function reject(event, afterInput) {
-        const nonCancelable = !!event && event.cancelable === false;
-        if (event && !nonCancelable && typeof event.preventDefault === 'function') event.preventDefault();
+        let prevented = false;
+        if (event) {
+          try {
+            const cancelable = event.cancelable !== false;
+            const preventDefault = event.preventDefault;
+            if (cancelable && typeof preventDefault === 'function') {
+              Reflect.apply(preventDefault, event, []);
+              prevented = true;
+            }
+          } catch (_) {
+            // Uninspectable event metadata must use the restoration path.
+          }
+        }
         pending = null;
         pendingText = null;
         allowDeletion = false;
         admissionNotice = label + ' ditolak: batas UTF-8/resource M20 akan terlampaui atau jalur input tidak dapat diperiksa.';
-        if (afterInput || nonCancelable) rejectedAfterInput = true;
-        if (nonCancelable) restoreNextInput = true;
+        if (afterInput || (event && !prevented)) rejectedAfterInput = true;
+        if (event && !prevented) restoreNextInput = true;
         if (!afterInput) render();
       }
+      // M21 v22: property lookup and invocation are both inside the fail-closed boundary.
       function readPlainText(transfer) {
-        if (!transfer || typeof transfer.getData !== 'function') return null;
         try {
-          const value = transfer.getData('text/plain');
+          if (!transfer) return null;
+          const getData = transfer.getData;
+          if (typeof getData !== 'function') return null;
+          const value = Reflect.apply(getData, transfer, ['text/plain']);
           return typeof value === 'string' ? value : null;
         } catch (_) {
           return null;
@@ -663,17 +677,36 @@
           restoreNextInput = false;
           rejectedAfterInput = false;
         }
-        const inputType = event && typeof event.inputType === 'string' ? event.inputType : '';
+        let inputType = '';
+        try {
+          const suppliedInputType = event ? event.inputType : '';
+          inputType = typeof suppliedInputType === 'string' ? suppliedInputType : '';
+        } catch (_) {
+          reject(event, false);
+          return;
+        }
         if (inputType.startsWith('delete')) {
           pending = null;
           pendingText = null;
           allowDeletion = true;
           return;
         }
+        let eventData = null;
+        try {
+          eventData = event ? event.data : null;
+        } catch (_) {
+          reject(event, false);
+          return;
+        }
         if (inputType === 'insertFromPaste' && pending && pendingText !== null) {
           let observed = null;
-          if (event && typeof event.data === 'string' && event.data.length) observed = event.data;
-          else if (event) observed = readPlainText(event.dataTransfer);
+          try {
+            if (typeof eventData === 'string' && eventData.length) observed = eventData;
+            else if (event) observed = readPlainText(event.dataTransfer);
+          } catch (_) {
+            reject(event, false);
+            return;
+          }
           if (typeof observed === 'string' && observed.length && observed !== pendingText) {
             reject(event, false);
             return;
@@ -689,9 +722,15 @@
         }
         let inserted = null;
         if (inputType === 'insertLineBreak' || inputType === 'insertParagraph') inserted = '\n';
-        else if (event && typeof event.data === 'string') inserted = event.data;
-        else if (event) inserted = readPlainText(event.dataTransfer);
-        if (inserted === null && inputType === 'insertFromPaste') inserted = pendingText;
+        else if (typeof eventData === 'string') inserted = eventData;
+        else if (event) {
+          try {
+            inserted = readPlainText(event.dataTransfer);
+          } catch (_) {
+            reject(event, false);
+            return;
+          }
+        }
         if (inserted === null) {
           reject(event, false);
           return;
@@ -706,7 +745,14 @@
       }
       function onPaste(event) {
         allowDeletion = false;
-        const inserted = readPlainText(event && event.clipboardData);
+        let transfer = null;
+        try {
+          transfer = event ? event.clipboardData : null;
+        } catch (_) {
+          reject(event, false);
+          return;
+        }
+        const inserted = readPlainText(transfer);
         if (inserted === null) {
           reject(event, false);
           return;
