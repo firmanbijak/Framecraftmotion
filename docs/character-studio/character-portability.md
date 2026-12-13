@@ -1,6 +1,6 @@
 # V7-6 M25 Character Portability — bounded implementation slice
 
-Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v41 default-ignorable diagnostic filtering and variation-selector preservation).
+Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v43 strict M20 limits-status projection).
 
 ## Baseline and implementation
 
@@ -333,3 +333,11 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - Regression coverage rejects mark-only NO NOSE reasons, treats mark-only authorization reasons as UNAVAILABLE rather than DENIED, and preserves decomposed readable text as REVIEW_REQUIRED.
 - Corrected the supplementary-selector regression fixture to use actual Unicode code-point escapes and added assertions to prevent accidental double escaping.
 - This is diagnostic validation only. It grants no owner/license authority and enables no export, import commit, dependency resolution, persistence or lifecycle writes. NO NOSE remains REVIEW_REQUIRED; writes remain false.
+
+
+## M25 v43 strict M20 limits-status projection
+
+- The inspection status now exposes only the exact M20 token `PROPOSED_NOT_RATIFIED`.
+- Missing, malformed, oversized, control-bearing, or otherwise unknown host-provided status values are projected as the fixed `UNKNOWN` value instead of being copied into the public status report.
+- Added regression coverage for the accepted canonical token and untrusted string/object values.
+- This is diagnostic metadata hardening only. It does not ratify limits, establish owner/license authority, enable export, import commit, dependency resolution, persistence or lifecycle writes. NO NOSE remains `REVIEW_REQUIRED`; writes remain false.

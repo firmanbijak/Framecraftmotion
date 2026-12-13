@@ -37,7 +37,7 @@
   const UNICODE_DEFAULT_IGNORABLE = /\p{Default_Ignorable_Code_Point}/u;
   const UNICODE_VARIATION_SELECTOR = /\p{Variation_Selector}/u;
   const UNICODE_MARK = /\p{M}/u;
-  // M25 v42: reject mark-only diagnostic reasons while preserving marks on readable text.
+  // M25 v43: expose only the canonical M20 limits-status token; unknown host values stay UNKNOWN.
   // Defensive parser ceiling only. M20 labels its numeric limits PROPOSED_NOT_RATIFIED.
   // Snapshot M20 members as own data; accessor getters are never invoked.
   // Proxy descriptor traps may run, but ownDataValue contains failures as unavailable.
@@ -460,8 +460,8 @@
     });
   }
   function status() {
-    const limitsStatus = M20_AVAILABLE && typeof M20_LIMITS_STATUS === 'string' && M20_LIMITS_STATUS
-      ? M20_LIMITS_STATUS : 'UNKNOWN';
+    const limitsStatus = M20_AVAILABLE && M20_LIMITS_STATUS === 'PROPOSED_NOT_RATIFIED'
+      ? 'PROPOSED_NOT_RATIFIED' : 'UNKNOWN';
     const m20AuthorityReason = m20AuthorityDiagnostic();
     return Object.freeze({
       status: 'INSPECTION_ONLY', packageFormat: PACKAGE_FORMAT, packageVersion: PACKAGE_VERSION,

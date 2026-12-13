@@ -1365,3 +1365,24 @@ test('rejects mark-only diagnostic reasons while preserving marks on readable te
   assert.equal(pending.summary.visualStatus, 'REVIEW_REQUIRED');
   assert.equal(pending.writesPerformed, false);
 });
+
+
+test('exposes only the canonical M20 limits-status token', () => {
+  const accepted = isolatedPortability(undefined, undefined, {
+    limitsStatus: 'PROPOSED_NOT_RATIFIED'
+  });
+  assert.equal(accepted.status().limitsStatus, 'PROPOSED_NOT_RATIFIED');
+
+  const untrustedStatuses = [
+    'PROPOSED_NOT_RATIFIED\u202e',
+    'PROPOSED_NOT_RATIFIED'.repeat(128),
+    'proposed_not_ratified',
+    'RATIFIED',
+    null,
+    Object.freeze({ status: 'PROPOSED_NOT_RATIFIED' })
+  ];
+  for (const value of untrustedStatuses) {
+    const isolated = isolatedPortability(undefined, undefined, { limitsStatus: value });
+    assert.equal(isolated.status().limitsStatus, 'UNKNOWN');
+  }
+});
