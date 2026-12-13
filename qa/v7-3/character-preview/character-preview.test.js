@@ -234,7 +234,7 @@ test('rendered tiles require exact request identity and keep visual review requi
 });
 
 test('M22 rejects a rendered tile whose echoed request generation is wrong', async () => {
-  const controller = Preview.createController({ model: DNA });
+  const controller = Preview.createController({ model: futureCompatibilityModel() });
   controller.configureRuntime(adapter({
     renderTile: async function (request) {
       return {
@@ -305,7 +305,7 @@ test('changing candidate while a tile is pending makes the old request stale', a
 test('cancel aborts pending preview without mutating candidate or saved data', async () => {
   let started;
   const didStart = new Promise(function (resolve) { started = resolve; });
-  const controller = Preview.createController({ model: DNA });
+  const controller = Preview.createController({ model: futureCompatibilityModel() });
   controller.configureRuntime(adapter({
     renderTile: function () {
       started();
