@@ -410,9 +410,9 @@ test('engine/runtime labels reject markup, control characters and executable URL
 test('M24 state keeps NO NOSE REVIEW_REQUIRED and all unavailable boundaries explicit', () => {
   const { api } = load();
   const state = api.getState();
-  assert.equal(api.version, 22);
+  assert.equal(api.version, 23);
 
-  assert.equal(state.version, 22);
+  assert.equal(state.version, 23);
   assert.equal(state.status, 'READ_ONLY_FAIL_CLOSED');
   assert.equal(state.compatibility, 'unknown');
   assert.equal(state.selection.status, 'blocked');
@@ -609,9 +609,20 @@ test('M24 live project assessment reflects M02 pins and refreshes after edits, s
   let saveCalls = 0;
   let replaceCalls = 0;
   let sceneCalls = 0;
-  context.scheduleSave = () => { saveCalls++; };
-  context.replace = next => { replaceCalls++; context.project = next; };
-  context.selectScene = index => { sceneCalls++; context.selected = index; };
+  const applyGetterCalls = { scheduleSave: 0, replace: 0, selectScene: 0 };
+  function withHostApplyGetter(fn, key) {
+    Object.defineProperty(fn, 'apply', {
+      configurable: true,
+      get() {
+        applyGetterCalls[key]++;
+        throw new Error('host function apply accessor must not execute');
+      }
+    });
+    return fn;
+  }
+  context.scheduleSave = withHostApplyGetter(() => { saveCalls++; }, 'scheduleSave');
+  context.replace = withHostApplyGetter(next => { replaceCalls++; context.project = next; }, 'replace');
+  context.selectScene = withHostApplyGetter(index => { sceneCalls++; context.selected = index; }, 'selectScene');
 
   assert.equal(api.mount(), true);
   const panel = host.children[0];
@@ -649,6 +660,7 @@ test('M24 live project assessment reflects M02 pins and refreshes after edits, s
   assert.equal(JSON.stringify(legacy), beforeReplace);
   assert.equal(status.textContent, 'NOT CHECKED · 0 pinned characters');
   assert.match(detail.textContent, /no Character DNA references/i);
+  assert.deepEqual(applyGetterCalls, { scheduleSave: 0, replace: 0, selectScene: 0 });
 });
 
 test('M24 current-project inspection rejects accessor-backed M02 pin fields without invoking getters', () => {
@@ -764,7 +776,7 @@ test('M24 reads global M20/M23 dependencies as own data values and publishes wit
   assert.equal(libraryGetterCalls, 0);
   assert.equal(publicationSetterCalls, 0);
   assert.equal(typeof published.value, 'object');
-  assert.equal(published.value.version, 22);
+  assert.equal(published.value.version, 23);
   assert.equal(published.value.getState().selection.status, 'blocked');
 });
 

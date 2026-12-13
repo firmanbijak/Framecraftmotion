@@ -764,7 +764,7 @@
       if (typeof scheduleSave === 'function') {
         const previousScheduleSave = scheduleSave;
         scheduleSave = function (...args) {
-          try { return previousScheduleSave.apply(this, args); }
+          try { return Reflect.apply(previousScheduleSave, this, args); }
           finally { refreshProjectPanel(); }
         };
       }
@@ -773,7 +773,7 @@
       if (typeof replace === 'function') {
         const previousReplace = replace;
         replace = function (...args) {
-          try { return previousReplace.apply(this, args); }
+          try { return Reflect.apply(previousReplace, this, args); }
           finally { refreshProjectPanel(); }
         };
       }
@@ -782,7 +782,7 @@
       if (typeof selectScene === 'function') {
         const previousSelectScene = selectScene;
         selectScene = function (...args) {
-          try { return previousSelectScene.apply(this, args); }
+          try { return Reflect.apply(previousSelectScene, this, args); }
           finally { refreshProjectPanel(); }
         };
       }
@@ -878,7 +878,7 @@
 
   function getState() {
     return freeze({
-      version: 22,
+      version: 23,
       status: 'READ_ONLY_FAIL_CLOSED',
       compatibility: 'unknown',
       selection: selectionAvailability(),
@@ -920,7 +920,7 @@
   }
 
   const api = Object.freeze({
-    version: 22,
+    version: 23,
     status: 'READ_ONLY_FAIL_CLOSED',
     assess,
     assessProject,
