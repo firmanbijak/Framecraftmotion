@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v83)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v84)."""
 import argparse
 from pathlib import Path
 
@@ -7,6 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 # v33: SS4 mutation-removal history, section ownership and pre-handoff context validation.
 
+# v84: pin M21 descriptor and Reflect own-key primitives against post-load substitution.
 # v83: capture M21 Reflect.apply only from own data descriptors; accessor-backed globals fail closed.
 # v82: pin Reflect.apply at M21 module initialization against post-load invocation substitution.
 # v81: reject terminal Object.prototype lookup across same- and cross-realm clipboard objects.
@@ -63,7 +64,7 @@ ORDER = (
     ("src/index.html", 3350),
     ("js/core.js", 537),
     ("js/character-model.js", 30001),
-    ("js/character-studio.js", 55452),
+    ("js/character-studio.js", 56055),
     ("js/project-model.js", 4991),
     ("js/demos.js", 4085),
     ("js/project-model.js", 555),

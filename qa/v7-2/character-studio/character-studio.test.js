@@ -2522,3 +2522,75 @@ test('V72-71 accessor-backed Reflect.apply is never invoked and M21 validation f
   assert.match(result.state.error, /Native Reflect\.apply is unavailable/);
 });
 
+test('V72-72 captured Reflect.ownKeys rejects hidden NO NOSE extra fields after global replacement', () => {
+  const model = Object.assign({}, DNA, {
+    parse() { return asset('char_v72_72_extra_no_nose_key'); },
+    noNoseStatus() {
+      return {
+        status: 'REVIEW_REQUIRED',
+        reason: 'Manual visual review remains required.',
+        unexpected: 'must not be hidden by a replacement ownKeys function'
+      };
+    }
+  });
+  const s = session(model);
+  s.setRawResponse(raw(asset('char_v72_72_extra_no_nose_key')));
+  const originalReflect = globalThis.Reflect;
+  let replacementCalls = 0;
+  let validationError = null;
+  try {
+    globalThis.Reflect = {
+      apply() {
+        replacementCalls++;
+        throw new Error('replacement Reflect.apply must not run');
+      },
+      ownKeys() {
+        replacementCalls++;
+        return ['status', 'reason'];
+      }
+    };
+    try {
+      s.validate();
+    } catch (error) {
+      validationError = error;
+    }
+  } finally {
+    globalThis.Reflect = originalReflect;
+  }
+  assert.ok(validationError, 'the extra NO NOSE field must be rejected');
+  assert.match(validationError.message, /Status visual M20/);
+  assert.equal(replacementCalls, 0, 'post-load Reflect methods must not replace captured functions');
+  assert.equal(s.getState().status, 'INVALID');
+  assert.equal(s.getState().candidateCurrent, false);
+});
+
+test('V72-73 M21 descriptor inspection remains pinned after Object.getOwnPropertyDescriptor replacement', () => {
+  const model = Object.assign({}, DNA, {
+    parse() { return asset('char_v72_73_descriptor_pin'); },
+    noNoseStatus() {
+      return { status: 'REVIEW_REQUIRED', reason: 'Manual visual review remains required.' };
+    }
+  });
+  const s = session(model);
+  s.setRawResponse(raw(asset('char_v72_73_descriptor_pin')));
+  const originalGetOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
+  let replacementCalls = 0;
+  let validationError = null;
+  try {
+    Object.getOwnPropertyDescriptor = function() {
+      replacementCalls++;
+      throw new Error('replacement descriptor primitive must not run');
+    };
+    try {
+      s.validate();
+    } catch (error) {
+      validationError = error;
+    }
+  } finally {
+    Object.getOwnPropertyDescriptor = originalGetOwnPropertyDescriptor;
+  }
+  assert.equal(replacementCalls, 0, 'M21 must use its captured descriptor primitive');
+  assert.equal(validationError, null, 'valid data descriptors remain usable after global replacement');
+  assert.equal(s.getState().candidateCurrent, true);
+});
+

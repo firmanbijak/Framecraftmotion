@@ -829,31 +829,54 @@ server
   }
 })(globalThis, function(root) {
   'use strict';
-  // M21 v37: capture the invocation function only through own data descriptors.
-  // Accessor-backed global Reflect/apply entries are never invoked; unavailable capture fails closed.
+  // M21 v38: pin descriptor inspection and Reflect own-key invocation against post-load substitution.
+  const intrinsicGetOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
+  function ownDescriptor(target, key) {
+    if (typeof intrinsicGetOwnPropertyDescriptor !== 'function') {
+      throw new Error('Native Object.getOwnPropertyDescriptor is unavailable.');
+    }
+    return intrinsicGetOwnPropertyDescriptor(target, key);
+  }
+  function descriptorHasValue(descriptor) {
+    return !!descriptor && ownDescriptor(descriptor, 'value') !== undefined;
+  }
+
   let intrinsicApply = null;
+  let intrinsicOwnKeys = null;
   try {
-    const reflectGlobalDescriptor = Object.getOwnPropertyDescriptor(root, 'Reflect');
+    const reflectGlobalDescriptor = ownDescriptor(root, 'Reflect');
     const reflectObject = reflectGlobalDescriptor &&
-      Object.prototype.hasOwnProperty.call(reflectGlobalDescriptor, 'value') &&
+      descriptorHasValue(reflectGlobalDescriptor) &&
       reflectGlobalDescriptor.value &&
       typeof reflectGlobalDescriptor.value === 'object'
       ? reflectGlobalDescriptor.value
       : null;
     const reflectApplyDescriptor = reflectObject &&
-      Object.getOwnPropertyDescriptor(reflectObject, 'apply');
+      ownDescriptor(reflectObject, 'apply');
     if (reflectApplyDescriptor &&
-        Object.prototype.hasOwnProperty.call(reflectApplyDescriptor, 'value') &&
+        descriptorHasValue(reflectApplyDescriptor) &&
         typeof reflectApplyDescriptor.value === 'function') {
       intrinsicApply = reflectApplyDescriptor.value;
     }
+    const reflectOwnKeysDescriptor = reflectObject &&
+      ownDescriptor(reflectObject, 'ownKeys');
+    if (reflectOwnKeysDescriptor &&
+        descriptorHasValue(reflectOwnKeysDescriptor) &&
+        typeof reflectOwnKeysDescriptor.value === 'function') {
+      intrinsicOwnKeys = reflectOwnKeysDescriptor.value;
+    }
   } catch (_) {
     intrinsicApply = null;
+    intrinsicOwnKeys = null;
   }
 
   function applyCaptured(target, receiver, args) {
-    if (!intrinsicApply) throw new Error('Native Reflect.apply is unavailable.');
+    if (typeof intrinsicApply !== 'function') throw new Error('Native Reflect.apply is unavailable.');
     return intrinsicApply(target, receiver, args);
+  }
+  function ownKeysCaptured(value) {
+    if (typeof intrinsicOwnKeys !== 'function') throw new Error('Native Reflect.ownKeys is unavailable.');
+    return intrinsicOwnKeys(value);
   }
   // Only insertion types with an explicit, bounded payload path are admitted.
   const SUPPORTED_INSERTION_TYPES = Object.freeze([
@@ -870,9 +893,9 @@ server
     let message = 'Respons tidak dapat divalidasi oleh M20.';
     try {
       if ((typeof error === 'object' && error !== null) || typeof error === 'function') {
-        const descriptor = Object.getOwnPropertyDescriptor(error, 'message');
+        const descriptor = ownDescriptor(error, 'message');
         if (descriptor &&
-            Object.prototype.hasOwnProperty.call(descriptor, 'value') &&
+            descriptorHasValue(descriptor) &&
             typeof descriptor.value === 'string') {
           message = descriptor.value;
         }
@@ -900,11 +923,11 @@ server
     }
     let descriptor;
     try {
-      descriptor = Object.getOwnPropertyDescriptor(record, key);
+      descriptor = ownDescriptor(record, key);
     } catch (_) {
       throw new Error(label + ' tidak dapat diperiksa secara aman.');
     }
-    if (!descriptor || !Object.prototype.hasOwnProperty.call(descriptor, 'value')) {
+    if (!descriptor || !descriptorHasValue(descriptor)) {
       throw new Error(label + ' harus berupa properti data sendiri.');
     }
     return descriptor.value;
@@ -961,12 +984,12 @@ server
       if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
       const prototype = Object.getPrototypeOf(value);
       if (prototype !== Object.prototype && prototype !== null) return false;
-      const keys = Reflect.ownKeys(value);
+      const keys = ownKeysCaptured(value);
       if (keys.length !== 2 || !keys.includes('status') || !keys.includes('reason')) return false;
-      const status = Object.getOwnPropertyDescriptor(value, 'status');
-      const reason = Object.getOwnPropertyDescriptor(value, 'reason');
-      if (!status || !Object.prototype.hasOwnProperty.call(status, 'value') || status.enumerable !== true) return false;
-      if (!reason || !Object.prototype.hasOwnProperty.call(reason, 'value') || reason.enumerable !== true) return false;
+      const status = ownDescriptor(value, 'status');
+      const reason = ownDescriptor(value, 'reason');
+      if (!status || !descriptorHasValue(status) || status.enumerable !== true) return false;
+      if (!reason || !descriptorHasValue(reason) || reason.enumerable !== true) return false;
       if (status.value !== 'REVIEW_REQUIRED' || typeof reason.value !== 'string') return false;
       if (utf8ByteLength(reason.value, 'Status visual M20', maxReasonBytes) > maxReasonBytes) return false;
       return !!reason.value.trim();
@@ -992,12 +1015,12 @@ server
     function readTextField(key) {
       let descriptor;
       try {
-        descriptor = Object.getOwnPropertyDescriptor(value, key);
+        descriptor = ownDescriptor(value, key);
       } catch (_) {
         throw new Error('Field prompt tidak dapat diperiksa secara aman.');
       }
       if (!descriptor) return '';
-      if (!Object.prototype.hasOwnProperty.call(descriptor, 'value') || descriptor.enumerable !== true) {
+      if (!descriptorHasValue(descriptor) || descriptor.enumerable !== true) {
         throw new Error('Field prompt harus berupa properti data sendiri.');
       }
       if (typeof descriptor.value !== 'string') throw new Error('Field prompt harus berupa teks.');
@@ -1452,7 +1475,7 @@ server
       }
     }
 
-    // M21 v37: use the descriptor-captured invocation function for parser, verifier, event and clipboard calls.
+    // M21 v38: use the descriptor-captured invocation function for parser, verifier, event and clipboard calls.
     // M21 v35: reject terminal Object.prototype lookup across same- and cross-realm clipboard objects.
     // M21 v32: invalidate the prompt and candidate when the Validate admission gate fails.
     // M21 v31: preserve only current M20-admitted input while invalidating stale prompt after a failed action gate.
@@ -1552,9 +1575,9 @@ server
             if (depth >= 64 || seen.has(current) || current === Object.prototype) return null;
             seen.add(current);
             depth++;
-            const descriptor = Object.getOwnPropertyDescriptor(current, key);
+            const descriptor = ownDescriptor(current, key);
             if (descriptor) {
-              if (!Object.prototype.hasOwnProperty.call(descriptor, 'value') ||
+              if (!descriptorHasValue(descriptor) ||
                   typeof descriptor.value !== 'function') return null;
               return descriptor.value;
             }
