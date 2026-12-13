@@ -128,11 +128,16 @@ function tokenizeJavaScript(source) {
   let index = 0;
   let braceDepth = 0;
   const controlParens = [];
+  const blockBraces = [];
   const regexMayStart = previous => !previous ||
-    (previous.type === 'identifier' && ['return', 'case', 'throw'].includes(previous.value)) ||
+    (previous.type === 'identifier' && [
+      'return', 'case', 'throw', 'else', 'do', 'await', 'yield',
+      'in', 'instanceof', 'typeof', 'void', 'delete'
+    ].includes(previous.value)) ||
     (previous.type === 'punctuator' && (
       ['(', '{', '[', '=', ';', ':', ',', '!', '?', '=>', '&&', '||', '??'].includes(previous.value) ||
-      (previous.value === ')' && previous.regexMayStart === true)
+      (previous.value === ')' && previous.regexMayStart === true) ||
+      (previous.value === '}' && previous.regexMayStart === true)
     ));
 
   while (index < source.length) {
@@ -220,10 +225,14 @@ function tokenizeJavaScript(source) {
       index += 2;
       continue;
     }
+    const previous = tokens[tokens.length - 1];
     if (character === '}') braceDepth = Math.max(0, braceDepth - 1);
     const punctuator = { type: 'punctuator', value: character, braceDepth };
+    if (character === '}') {
+      // Only a known control-statement block close can begin a new regex statement.
+      punctuator.regexMayStart = blockBraces.pop() === true;
+    }
     if (character === '(') {
-      const previous = tokens[tokens.length - 1];
       controlParens.push(previous?.type === 'identifier' &&
         ['if', 'while', 'for', 'with', 'switch', 'catch'].includes(previous.value));
     } else if (character === ')') {
@@ -232,7 +241,16 @@ function tokenizeJavaScript(source) {
       punctuator.regexMayStart = controlParens.pop() === true;
     }
     tokens.push(punctuator);
-    if (character === '{') braceDepth += 1;
+    if (character === '{') {
+      blockBraces.push(
+        (previous?.type === 'punctuator' &&
+          previous.value === ')' &&
+          previous.regexMayStart === true) ||
+        (previous?.type === 'identifier' &&
+          ['else', 'try', 'catch', 'finally', 'do'].includes(previous.value))
+      );
+      braceDepth += 1;
+    }
     index += 1;
   }
   return tokens;
