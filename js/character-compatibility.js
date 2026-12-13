@@ -1210,8 +1210,9 @@
       // invoking an accessor; never fall back to an unguarded assignment.
       try {
         const descriptor = getOwnPropertyDescriptor(root, name);
-        return !!(descriptor && hasOwn(descriptor, 'value') &&
-          descriptor.configurable && publishOwnGlobalData(name, value));
+        if (!descriptor || !hasOwn(descriptor, 'value') || !descriptor.configurable) return false;
+        defineProperty(root, name, { value });
+        return true;
       } catch (_) {
         return false;
       }
@@ -1324,7 +1325,7 @@
 
   function getState() {
     return freeze({
-      version: 31,
+      version: 32,
       status: 'READ_ONLY_FAIL_CLOSED',
       compatibility: 'unknown',
       selection: selectionAvailability(),
@@ -1366,7 +1367,7 @@
   }
 
   const api = freezeObject({
-    version: 31,
+    version: 32,
     status: 'READ_ONLY_FAIL_CLOSED',
     assess,
     assessProject,

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v87)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v88)."""
 import argparse
 from pathlib import Path
 
@@ -25,6 +25,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # v85: M24 pins own-data reflection, prototype, type-validation, JSON and freeze intrinsics.
 # v86: M24 pins collection/string/RegExp methods and removes mutable array/string iteration.
 # v87: M24 array transforms avoid ArraySpeciesCreate/inherited index setters; regex checks call captured RegExpExec directly.
+# v88: M24 project-hook fallback writes use captured Object.defineProperty after strict assignment failure.
 # v79: dispatch M02 lifecycle hooks via Reflect.apply without reading host-function apply accessors.
 # v75: revalidate complete canonical M20 character-reference and style-pair envelopes.
 # v70: reject invisible/bidirectional display controls in diagnostics and engine labels.
@@ -147,7 +148,7 @@ ORDER = (
     ("js/project-model.js", 9209),
     ("js/storage.js", 12095),
     ("js/character-library.js", 23844),
-    ("js/character-compatibility.js", 55962),
+    ("js/character-compatibility.js", 55993),
     ("src/index.html", 130),
 )
 

@@ -1760,3 +1760,45 @@ test('M24 array transforms and regex matching bypass mutable species, index sett
     Object.defineProperty(regexpPrototype, 'exec', execDescriptor);
   }
 });
+
+
+test('M24 project-hook fallback uses captured descriptor intrinsics after host replacement', () => {
+  const { api, context } = load(model, {});
+  context.originalScheduleSave = () => 'saved';
+  vm.runInContext(`
+    Object.defineProperty(globalThis, 'scheduleSave', {
+      configurable: true,
+      enumerable: true,
+      writable: false,
+      value: originalScheduleSave
+    });
+    replacementCalls = 0;
+    Object.getOwnPropertyDescriptor = function () {
+      replacementCalls++;
+      throw new Error('mutable Object.getOwnPropertyDescriptor must not intercept M24');
+    };
+    Object.defineProperty = function () {
+      replacementCalls++;
+      throw new Error('mutable Object.defineProperty must not intercept M24');
+    };
+  `, context);
+  const host = { children: [], append(node) { this.children.push(node); } };
+  context.document = {
+    readyState: 'complete',
+    querySelector() { return host; },
+    getElementById() { return null; },
+    createElement(tagName) {
+      return {
+        tagName,
+        children: [],
+        setAttribute() {},
+        append(...nodes) { this.children.push(...nodes); },
+        textContent: ''
+      };
+    }
+  };
+  assert.equal(api.mount(), true);
+  assert.equal(vm.runInContext('scheduleSave === originalScheduleSave', context), false);
+  assert.equal(vm.runInContext('replacementCalls', context), 0);
+  assert.equal(vm.runInContext('scheduleSave()', context), 'saved');
+});
