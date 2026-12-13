@@ -27,6 +27,7 @@ M23 (V7-4), M24 (V7-5), and M25 (V7-6) are not present on this baseline. Their s
 - Reconcile every assembler source-pack byte count against its complete source file; rebuild with the official assembler and compare byte-for-byte with committed `dist/index.html`.
 - Produce a 14-step readiness map from create through reopen/persistence. Static checks cannot turn product E2E acceptance into PASS.
 - Inspect the workflow itself: reviewed full-SHA action pins, one top-level `contents: read` permission block, no per-job permission overrides, one top-level `pull_request` trigger, exact PR-head checkout, no persisted checkout credentials, pinned runtimes, timeout/concurrency controls and exact-base whitespace check.
+- Enforce a strict workflow structure allowlist: exactly one reviewed job, exactly four named steps in order, exact per-job/per-step property keys, exact action-to-step mapping, exact setup inputs and the reviewed shell command list. Extra jobs, unnamed steps, injected environment keys or additional shell commands fail closed.
 - Remove YAML block-scalar payloads (including shell `run: |` bodies) from the configuration view before checking action, permission, trigger and checkout declarations; check the exact diff command against the raw workflow text.
 
 ## Status semantics

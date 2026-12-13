@@ -575,6 +575,98 @@ test('workflow inspector rejects duplicate top-level trigger declarations', () =
   }
 });
 
+test('workflow inspector rejects extra jobs and unreviewed steps', () => {
+  const original = fs.readFileSync(path.join(preflight.ROOT, preflight.WORKFLOW_PATH), 'utf8');
+  const cases = [
+    {
+      source: original.replace(
+        '      - name: Set up Node',
+        '      - run: echo unreviewed\\n      - name: Set up Node'
+      ),
+      expected: 'exactly the four reviewed steps'
+    },
+    {
+      source: original.replace(
+        'jobs:\\n  integration-preflight:',
+        'jobs:\\n  unreviewed:\\n    runs-on: ubuntu-latest\\n    steps: []\\n  integration-preflight:'
+      ),
+      expected: 'exactly the reviewed integration-preflight job'
+    }
+  ];
+  for (const fixture of cases) {
+    assert.notEqual(fixture.source, original, 'fixture must modify the workflow');
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'framecraft-v7-7-workflow-extra-'));
+    try {
+      const workflowPath = path.join(root, preflight.WORKFLOW_PATH);
+      fs.mkdirSync(path.dirname(workflowPath), { recursive: true });
+      fs.writeFileSync(workflowPath, fixture.source);
+      const result = preflight.inspectWorkflow(root);
+      assert.equal(result.ok, false);
+      assert.ok(result.errors.some(error => error.includes(fixture.expected)), result.errors.join('\\n'));
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  }
+});
+
+test('workflow inspector rejects unreviewed job and step properties', () => {
+  const original = fs.readFileSync(path.join(preflight.ROOT, preflight.WORKFLOW_PATH), 'utf8');
+  const cases = [
+    {
+      source: original.replace(
+        '    runs-on: ubuntu-latest',
+        '    runs-on: ubuntu-latest\\n    env:\\n      UNREVIEWED: value'
+      ),
+      expected: 'job must contain only'
+    },
+    {
+      source: original.replace(
+        '      - name: Set up Node\\n        uses:',
+        '      - name: Set up Node\\n        env:\\n          UNREVIEWED: value\\n        uses:'
+      ),
+      expected: 'has unreviewed properties'
+    },
+    {
+      source: original.replace("          node-version: '22'", "          node-version: '24'"),
+      expected: 'Node 22 runtime input'
+    }
+  ];
+  for (const fixture of cases) {
+    assert.notEqual(fixture.source, original, 'fixture must modify the workflow');
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'framecraft-v7-7-workflow-properties-'));
+    try {
+      const workflowPath = path.join(root, preflight.WORKFLOW_PATH);
+      fs.mkdirSync(path.dirname(workflowPath), { recursive: true });
+      fs.writeFileSync(workflowPath, fixture.source);
+      const result = preflight.inspectWorkflow(root);
+      assert.equal(result.ok, false);
+      assert.ok(result.errors.some(error => error.includes(fixture.expected)), result.errors.join('\\n'));
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  }
+});
+
+test('workflow inspector rejects extra commands in the exact-head shell block', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'framecraft-v7-7-workflow-extra-command-'));
+  try {
+    const workflowPath = path.join(root, preflight.WORKFLOW_PATH);
+    fs.mkdirSync(path.dirname(workflowPath), { recursive: true });
+    const original = fs.readFileSync(path.join(preflight.ROOT, preflight.WORKFLOW_PATH), 'utf8');
+    const source = original.replace(
+      '          node --test qa/v7-7/integration-preflight.test.js',
+      '          echo unreviewed\\n          node --test qa/v7-7/integration-preflight.test.js'
+    );
+    assert.notEqual(source, original, 'fixture must add an unreviewed shell command');
+    fs.writeFileSync(workflowPath, source);
+    const result = preflight.inspectWorkflow(root);
+    assert.equal(result.ok, false);
+    assert.ok(result.errors.some(error => error.includes('only the reviewed exact-head preflight commands')));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('static API probe ignores regex literals after control-flow and block boundaries', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'framecraft-v7-7-control-regex-decoy-'));
   try {

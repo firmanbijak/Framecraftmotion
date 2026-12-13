@@ -874,16 +874,22 @@ function inspectDependencyOrder(entries = []) {
 }
 
 
-function indentedYamlBlock(source, heading) {
+function indentedYamlBlockAt(source, heading, indentation = 0) {
   const lines = source.split(/\r?\n/);
-  const start = lines.findIndex(line => line === heading + ':');
+  const header = ' '.repeat(indentation) + heading + ':';
+  const start = lines.findIndex(line => line === header);
   if (start < 0) return null;
   const block = [];
   for (let index = start + 1; index < lines.length; index += 1) {
-    if (lines[index].trim() && !/^\s/.test(lines[index])) break;
+    const lineIndent = (lines[index].match(/^ */) || [''])[0].length;
+    if (lines[index].trim() && lineIndent <= indentation) break;
     block.push(lines[index]);
   }
   return block;
+}
+
+function indentedYamlBlock(source, heading) {
+  return indentedYamlBlockAt(source, heading, 0);
 }
 
 function namedWorkflowStep(source, name) {
@@ -897,6 +903,51 @@ function namedWorkflowStep(source, name) {
     block.push(lines[index]);
   }
   return block.join('\n');
+}
+
+function workflowStepPropertyKeys(step) {
+  const lines = step.split(/\r?\n/);
+  if (!lines.some(line => /^ {6}- name: /.test(line))) return [];
+  return [
+    'name',
+    ...lines.map(line => line.match(/^ {8}([A-Za-z0-9_-]+):/))
+      .filter(Boolean)
+      .map(match => match[1])
+  ];
+}
+
+function workflowNestedKeys(step, parent) {
+  const lines = step.split(/\r?\n/);
+  const start = lines.findIndex(line => line === '        ' + parent + ':');
+  if (start < 0) return [];
+  const keys = [];
+  for (let index = start + 1; index < lines.length; index += 1) {
+    const line = lines[index];
+    const indent = (line.match(/^ */) || [''])[0].length;
+    if (line.trim() && indent <= 8) break;
+    const match = line.match(/^ {10}([A-Za-z0-9_-]+):/);
+    if (match) keys.push(match[1]);
+  }
+  return keys;
+}
+
+function workflowRunCommands(step) {
+  const lines = step.split(/\r?\n/);
+  const start = lines.findIndex(line => line === '        run: |');
+  if (start < 0) return null;
+  const commands = [];
+  for (const line of lines.slice(start + 1)) {
+    if (!line.trim()) continue;
+    const match = line.match(/^ {10}(.*)$/);
+    if (!match) return null;
+    commands.push(match[1]);
+  }
+  return commands;
+}
+
+function sameStringSet(actual, expected) {
+  return actual.length === expected.length &&
+    expected.every(value => actual.includes(value));
 }
 
 function stripYamlBlockScalars(source) {
@@ -938,6 +989,14 @@ function inspectWorkflow(root = ROOT) {
 
   const source = fs.readFileSync(file, 'utf8');
   const configSource = stripYamlBlockScalars(source);
+  const topLevelKeys = configSource.split(/\r?\n/)
+    .map(line => line.match(/^([A-Za-z_][A-Za-z0-9_-]*):(?:\s|$)/))
+    .filter(Boolean)
+    .map(match => match[1]);
+  if (!sameStringSet(topLevelKeys, ['name', 'on', 'permissions', 'concurrency', 'jobs'])) {
+    errors.push('Workflow top-level keys must be exactly name, on, permissions, concurrency and jobs.');
+  }
+
   const actions = Array.from(configSource.matchAll(/^\s*uses:\s*([^\s#]+)/gm), match => match[1]);
   const expectedActions = WORKFLOW_ACTION_PINS.map(item => item.name + '@' + item.sha);
   if (actions.length !== expectedActions.length ||
@@ -951,6 +1010,15 @@ function inspectWorkflow(root = ROOT) {
   }
 
   const workflowLines = configSource.split(/\r?\n/);
+  const concurrencyBlock = indentedYamlBlockAt(configSource, 'concurrency', 0) || [];
+  const concurrencyKeys = concurrencyBlock
+    .map(line => line.match(/^ {2}([A-Za-z0-9_-]+):/))
+    .filter(Boolean)
+    .map(match => match[1]);
+  if (!sameStringSet(concurrencyKeys, ['group', 'cancel-in-progress'])) {
+    errors.push('Workflow concurrency keys must be exactly group and cancel-in-progress.');
+  }
+
   const permissionDeclarations = workflowLines.filter(line => /^\s*permissions\s*:/.test(line));
   const topLevelPermissionDeclarations = permissionDeclarations.filter(line => /^permissions\s*:/.test(line));
   const nestedPermissionDeclarations = permissionDeclarations.filter(line => /^\s+permissions\s*:/.test(line));
@@ -990,9 +1058,83 @@ function inspectWorkflow(root = ROOT) {
       !checkout.includes('persist-credentials: false')) {
     errors.push('Checkout must pin the exact PR head, fetch the base history, and disable credential persistence.');
   }
+  const jobsBlock = indentedYamlBlockAt(configSource, 'jobs', 0) || [];
+  const jobNames = jobsBlock
+    .map(line => line.match(/^ {2}([A-Za-z_][A-Za-z0-9_-]*):\s*$/))
+    .filter(Boolean)
+    .map(match => match[1]);
+  if (jobNames.length !== 1 || jobNames[0] !== 'integration-preflight') {
+    errors.push('Workflow must declare exactly the reviewed integration-preflight job.');
+  }
+
+  const jobBlock = indentedYamlBlockAt(configSource, 'integration-preflight', 2) || [];
+  const jobKeys = jobBlock
+    .map(line => line.match(/^ {4}([A-Za-z0-9_-]+):/))
+    .filter(Boolean)
+    .map(match => match[1]);
+  if (!sameStringSet(jobKeys, ['name', 'runs-on', 'timeout-minutes', 'steps'])) {
+    errors.push('The integration-preflight job must contain only name, runs-on, timeout-minutes and steps.');
+  }
+
+  const stepsBlock = indentedYamlBlockAt(configSource, 'steps', 4) || [];
+  const stepHeaders = stepsBlock.filter(line => /^ {6}- /.test(line));
+  const expectedStepHeaders = [
+    '      - name: Checkout exact PR head',
+    '      - name: Set up Node',
+    '      - name: Set up Python',
+    '      - name: Verify exact checkout and run one preflight suite'
+  ];
+  if (stepHeaders.length !== expectedStepHeaders.length ||
+      !expectedStepHeaders.every((header, index) => stepHeaders[index] === header)) {
+    errors.push('Workflow must contain exactly the four reviewed steps in the reviewed order.');
+  }
+
+  const stepSpecs = [
+    { name: 'Checkout exact PR head', keys: ['name', 'uses', 'with'], action: expectedActions[0], withKeys: ['ref', 'fetch-depth', 'persist-credentials'] },
+    { name: 'Set up Node', keys: ['name', 'uses', 'with'], action: expectedActions[1], withKeys: ['node-version'] },
+    { name: 'Set up Python', keys: ['name', 'uses', 'with'], action: expectedActions[2], withKeys: ['python-version'] },
+    { name: 'Verify exact checkout and run one preflight suite', keys: ['name', 'shell', 'run'] }
+  ];
+  for (const spec of stepSpecs) {
+    const step = namedWorkflowStep(configSource, spec.name) || '';
+    if (!sameStringSet(workflowStepPropertyKeys(step), spec.keys)) {
+      errors.push('Workflow step "' + spec.name + '" has unreviewed properties.');
+    }
+    if (spec.action && !step.split(/\r?\n/).includes('        uses: ' + spec.action)) {
+      errors.push('Workflow step "' + spec.name + '" must use the reviewed action pin.');
+    }
+    if (spec.withKeys && !sameStringSet(workflowNestedKeys(step, 'with'), spec.withKeys)) {
+      errors.push('Workflow step "' + spec.name + '" must use exactly the reviewed input keys.');
+    }
+  }
+
   if (!configSource.includes("node-version: '22'") || !configSource.includes("python-version: '3.12'")) {
     errors.push('Workflow runtimes must remain pinned to Node 22 and Python 3.12.');
   }
+  const nodeStep = namedWorkflowStep(configSource, 'Set up Node') || '';
+  const pythonStep = namedWorkflowStep(configSource, 'Set up Python') || '';
+  if (!nodeStep.split(/\r?\n/).includes("          node-version: '22'")) {
+    errors.push('Set up Node must use the reviewed Node 22 runtime input.');
+  }
+  if (!pythonStep.split(/\r?\n/).includes("          python-version: '3.12'")) {
+    errors.push('Set up Python must use the reviewed Python 3.12 runtime input.');
+  }
+
+  const finalStep = namedWorkflowStep(configSource, 'Verify exact checkout and run one preflight suite') || '';
+  const expectedRunCommands = [
+    'set -euo pipefail',
+    'test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha }}"',
+    'node --check qa/v7-7/integration-preflight.js',
+    'node --check qa/v7-7/integration-preflight.test.js',
+    'node --test qa/v7-7/integration-preflight.test.js',
+    'git diff --check "${{ github.event.pull_request.base.sha }}...HEAD"'
+  ];
+  const actualRunCommands = workflowRunCommands(finalStep);
+  if (!actualRunCommands || actualRunCommands.length !== expectedRunCommands.length ||
+      !expectedRunCommands.every((command, index) => actualRunCommands[index] === command)) {
+    errors.push('Workflow run block must contain only the reviewed exact-head preflight commands.');
+  }
+
   if (!/timeout-minutes:\s*5\b/.test(configSource)) {
     errors.push('Workflow job must have a five-minute timeout.');
   }
