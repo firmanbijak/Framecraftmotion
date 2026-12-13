@@ -555,3 +555,10 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - If a required integrity primitive is missing, status explicitly reports `INTEGRITY_UNAVAILABLE` under M25 and both inspection capability flags are false. M20 being present alone no longer advertises inspection when package integrity cannot be checked.
 - QA v73 covers missing Web Crypto and missing TextEncoder fixtures; both must preserve the inspection-only status while accurately reporting unavailable capabilities and no authority promotion.
 - This is truthful capability/blocker reporting only. No authority, export, import commit, dependency resolution, persistence or lifecycle writes are enabled. NO NOSE remains `REVIEW_REQUIRED`; paid/provider/backend/payment remain OFF.
+
+
+## QA v74 — isolated raw-envelope and digest-payload UTF-8 fixtures
+
+- The typed-array getter-poisoning regression now precomputes two separate genuine byte views before poisoning: one for the raw package envelope and one for the canonical payload hashed by SHA-256.
+- The cached encoder fixture returns the matching bytes for each input. This preserves the test's intended isolation of M25's captured encoder and brand getters without returning raw-envelope bytes for the distinct digest payload.
+- No production integrity check is weakened or bypassed. The test still requires integrity verification, authority-blocked preflight, and zero writes.
