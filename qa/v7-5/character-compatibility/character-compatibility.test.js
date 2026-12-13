@@ -134,7 +134,7 @@ test('scene assignment and batch snapshots are blocked instead of inventing para
   assert.equal(batch.status, 'blocked');
   assert.equal(batch.changed, false);
   assert.match(scene.reason, /no canonical scene-level/i);
-  assert.match(batch.reason, /no canonical per-scene/i);
+  assert.match(batch.reason, /does not expose a canonical per-scene character-reference snapshot/i);
 });
 
 test('adaptation requires action-specific consent and remains unavailable without a contract', () => {
