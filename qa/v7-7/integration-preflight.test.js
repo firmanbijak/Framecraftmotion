@@ -369,3 +369,34 @@ test('M20 project references preserve exact versions and reject silent version s
   );
   assert.equal(DNA.normalizeProjectContract('{}'), null);
 });
+
+test('V7-7 workflow is SHA-pinned, least-privilege and exact-head only', () => {
+  assert.equal(report.workflow.ok, true, JSON.stringify(report.workflow, null, 2));
+  assert.equal(report.workflow.status, 'SAFE');
+  assert.deepEqual(report.workflow.permissions, ['contents: read']);
+  assert.equal(report.workflow.actions.length, 3);
+  assert.ok(report.workflow.actions.every(action => action.pinned));
+});
+
+test('workflow inspector fails closed on mutable actions, write permissions, credential persistence and non-PR triggers', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'framecraft-v7-7-workflow-policy-'));
+  try {
+    const workflowPath = path.join(root, preflight.WORKFLOW_PATH);
+    fs.mkdirSync(path.dirname(workflowPath), { recursive: true });
+    const source = fs.readFileSync(path.join(preflight.ROOT, preflight.WORKFLOW_PATH), 'utf8')
+      .replace('actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683', 'actions/checkout@v4')
+      .replace('contents: read', 'contents: write')
+      .replace('persist-credentials: false', 'persist-credentials: true')
+      .replace('  pull_request:', '  push:');
+    fs.writeFileSync(workflowPath, source);
+    const result = preflight.inspectWorkflow(root);
+    assert.equal(result.ok, false);
+    assert.ok(result.errors.some(error => error.includes('full-SHA')));
+    assert.ok(result.errors.some(error => error.includes('contents: read')));
+    assert.ok(result.errors.some(error => error.includes('credential persistence')));
+    assert.ok(result.errors.some(error => error.includes('only on pull_request')));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
