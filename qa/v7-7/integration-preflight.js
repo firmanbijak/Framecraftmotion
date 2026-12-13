@@ -126,7 +126,7 @@ function inspectModuleApis(root) {
       });
     }
     const source = fs.readFileSync(absolute, 'utf8');
-    const markers = Array.from(source.matchAll(/return Object\\.freeze\\(\\{|const\\s+api\\s*=\\s*Object\\.freeze\\(\\{/g));
+    const markers = Array.from(source.matchAll(/return Object\.freeze\(\{|const\s+api\s*=\s*Object\.freeze\(\{/g));
     if (!markers.length) {
       return Object.freeze({
         id: module.id,
