@@ -1678,3 +1678,43 @@ test('V72-53 programmatic response clears reset admission state for edit, genera
   }
 });
 
+
+
+test('V72-54 mounted teardown disposes input admission state and releases listener references', () => {
+  const source = fs.readFileSync(path.join(ROOT, 'js/character-studio.js'), 'utf8');
+  const guardStart = source.indexOf('function createInputAdmission(');
+  const guardEnd = source.indexOf('function updateDescription()', guardStart);
+  assert.ok(guardStart >= 0 && guardEnd > guardStart, 'input admission guard source must be present');
+  const guard = source.slice(guardStart, guardEnd);
+  assert.match(
+    guard,
+    /function disposeAdmission\(\)\s*\{[\s\S]*?safeValue = ''[\s\S]*?safeBytes = 0[\s\S]*?pending = null[\s\S]*?pendingText = null[\s\S]*?rejectedAfterInput = false[\s\S]*?allowDeletion = false[\s\S]*?restoreNextInput = false/
+  );
+  assert.match(guard, /disposeAdmission,/);
+
+  const destroyStart = source.indexOf('      destroy() {');
+  const destroyEnd = source.indexOf('\\n      }\\n    });'.replace(/\\n/g, '\\n'), destroyStart);
+  assert.ok(destroyStart >= 0 && destroyEnd > destroyStart, 'mounted destroy method must be present');
+  const teardown = source.slice(destroyStart, destroyEnd);
+  for (const name of ['nameGuard', 'descriptionGuard', 'responseGuard']) {
+    assert.match(teardown, new RegExp(name + '\\\\.disposeAdmission\\\\(\\\\)'));
+  }
+  assert.match(teardown, /listeners\\.length = 0/);
+
+  const { app, elements } = mounted();
+  assert.equal(admitValue(elements.descriptionInput, 'Temporary teardown description.'), true);
+  elements.generateButton.dispatch('click');
+  assert.equal(admitValue(elements.responseInput, raw(asset('char_teardown'))), true);
+  app.destroy();
+
+  assert.equal(elements.nameInput.value, '');
+  assert.equal(elements.descriptionInput.value, '');
+  assert.equal(elements.promptInput.value, '');
+  assert.equal(elements.responseInput.value, '');
+  assert.equal(app.getState().status, 'DISPOSED');
+  const disposed = app.getState();
+  elements.descriptionInput.value = 'late event';
+  elements.descriptionInput.dispatch('input');
+  assert.deepEqual(app.getState(), disposed, 'late events cannot revive a disposed Character Studio');
+  app.destroy();
+});

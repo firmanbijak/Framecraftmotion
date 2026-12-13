@@ -570,6 +570,7 @@
       }
     }
 
+    // M21 v21: dispose transient admitted text and pending paste references on teardown.
     function createInputAdmission(control, maxBytes, label, additionalBytes) {
       let safeValue = control.value || '';
       let safeBytes = utf8ByteLength(
@@ -786,6 +787,15 @@
         restoreNextInput = false;
         return safeBytes;
       }
+      function disposeAdmission() {
+        safeValue = '';
+        safeBytes = 0;
+        pending = null;
+        pendingText = null;
+        rejectedAfterInput = false;
+        allowDeletion = false;
+        restoreNextInput = false;
+      }
       return Object.freeze({
         beforeInput,
         onPaste,
@@ -793,6 +803,7 @@
         onInput,
         consumeRejected,
         reset,
+        disposeAdmission,
         getBytes() { return safeBytes; }
       });
     }
@@ -943,6 +954,10 @@
         for (const [element, eventName, handler] of listeners) {
           element.removeEventListener(eventName, handler);
         }
+        nameGuard.disposeAdmission();
+        descriptionGuard.disposeAdmission();
+        responseGuard.disposeAdmission();
+        listeners.length = 0;
         for (const control of [nameInput, descriptionInput, promptInput, responseInput]) {
           control.value = '';
         }
@@ -950,6 +965,8 @@
         status.textContent = '';
         copyStatus.textContent = '';
         uiMessage = '';
+        admissionNotice = '';
+        inputValid = false;
         if (rootElement.dataset) delete rootElement.dataset.fcMounted;
         if (typeof rootElement.setAttribute === 'function') rootElement.setAttribute('data-fc-mounted', 'false');
         rootElement.replaceChildren();
