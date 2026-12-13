@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v89)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v90)."""
 import argparse
 from pathlib import Path
 
@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # v87: bound canonical M20 export serialization before JSON parsing.
 # v88: resolve Web Crypto digest through inherited data descriptors; reject own overrides.
 # v89: pin the Web Crypto digest provider at module initialization.
+# v90: pin canonical JSON parser and serializer intrinsics at module initialization.
 # v86: verify UTF-8 encoder byte content before parsing or integrity hashing.
 # v85: expose only the exact canonical M20 limits-status token.
 # v84: reject mark-only diagnostic reasons while preserving marks on readable text.
@@ -142,7 +143,7 @@ ORDER = (
     # SS1 foundation: append declarations in dependency order before closing script.
     ("js/project-model.js", 9209),
     ("js/storage.js", 12095),
-    ("js/character-portability.js", 29958),
+    ("js/character-portability.js", 30904),
     ("src/index.html", 130),
 )
 
