@@ -580,7 +580,7 @@
       }
     }
 
-    // M21 v24: confirm cancellation and gate action-time input; retain teardown disposal.
+    // M21 v25: normalize textarea line endings and reject line breaks in single-line controls.
     function createInputAdmission(control, maxBytes, label, additionalBytes) {
       let safeValue = control.value || '';
       let safeBytes = utf8ByteLength(
@@ -620,7 +620,7 @@
         if (event && !prevented) restoreNextInput = true;
         if (!afterInput) render();
       }
-      // M21 v24: clipboard lookup stays guarded; cancellation and action-time admission are confirmed.
+      // M21 v25: clipboard admission predicts the textarea's normalized newline value.
       function readPlainText(transfer) {
         try {
           if (!transfer) return null;
@@ -656,7 +656,14 @@
         admissionNotice = label + ' ditolak: nilai kontrol tidak cocok dengan input yang telah diterima.';
         return false;
       }
+      function normalizeInserted(inserted) {
+        if (typeof inserted !== 'string') return null;
+        if (control.tagName === 'TEXTAREA') return inserted.replace(/\r\n?/g, '\n');
+        if (inserted.includes('\r') || inserted.includes('\n')) return null;
+        return inserted;
+      }
       function predict(inserted) {
+        inserted = normalizeInserted(inserted);
         if (typeof inserted !== 'string' || !synchronize()) return null;
         const current = control.value;
         const startValue = Number.isInteger(control.selectionStart) ? control.selectionStart : current.length;
@@ -679,7 +686,8 @@
         if (nextBytes < 0 || nextBytes > maxBytes || nextBytes + otherBytes() > limits.aggregateStringBytes) return null;
         return {
           value: current.slice(0, start) + inserted + current.slice(end),
-          bytes: nextBytes
+          bytes: nextBytes,
+          inserted
         };
       }
       function isDeletionOnly(previous, next) {
@@ -732,9 +740,13 @@
             reject(event, false);
             return;
           }
-          if (typeof observed === 'string' && observed.length && observed !== pendingText) {
-            reject(event, false);
-            return;
+          if (typeof observed === 'string') {
+            const normalizedObserved = normalizeInserted(observed);
+            if (normalizedObserved === null ||
+                (normalizedObserved.length && normalizedObserved !== pendingText)) {
+              reject(event, false);
+              return;
+            }
           }
           // The paste event already inspected and admitted this exact payload; do not predict it twice.
           allowDeletion = false;
@@ -784,7 +796,7 @@
           return;
         }
         pending = next;
-        pendingText = inserted;
+        pendingText = next.inserted;
       }
       function onDrop(event) {
         reject(event, false);

@@ -1898,3 +1898,53 @@ test('V72-58 Generate and Validate reject silent or pending DOM input before con
   assert.equal(app.getState().candidateSummary.name, 'Sample Character char_admitted_after_gate');
   app.destroy();
 });
+
+test('V72-59 textarea paste normalizes CRLF/CR while single-line controls reject line breaks', () => {
+  const { app, elements } = mounted();
+  const textarea = elements.descriptionInput;
+  const clipboardText = 'line one\r\nline two\rline three';
+  const normalizedText = 'line one\nline two\nline three';
+
+  const paste = textarea.dispatch('paste', {
+    clipboardData: { getData() { return clipboardText; } }
+  });
+  assert.equal(paste.defaultPrevented, false, 'textarea paste with platform line endings is admitted');
+
+  const before = textarea.dispatch('beforeinput', {
+    inputType: 'insertFromPaste',
+    data: clipboardText
+  });
+  assert.equal(before.defaultPrevented, false, 'beforeinput compares the normalized admitted payload');
+
+  textarea.value = normalizedText;
+  textarea.selectionStart = normalizedText.length;
+  textarea.selectionEnd = normalizedText.length;
+  textarea.dispatch('input', { inputType: 'insertFromPaste' });
+  assert.equal(app.getState().description, normalizedText);
+
+  const namePaste = elements.nameInput.dispatch('paste', {
+    clipboardData: { getData() { return 'one\r\ntwo'; } }
+  });
+  assert.equal(namePaste.defaultPrevented, true, 'single-line name input rejects multiline paste');
+  assert.equal(elements.nameInput.value, '');
+
+  const nameBreak = elements.nameInput.dispatch('beforeinput', {
+    inputType: 'insertLineBreak',
+    data: null
+  });
+  assert.equal(nameBreak.defaultPrevented, true, 'single-line name input rejects line-break insertion');
+
+  const textareaBreak = textarea.dispatch('beforeinput', {
+    inputType: 'insertLineBreak',
+    data: null
+  });
+  assert.equal(textareaBreak.defaultPrevented, false, 'textarea keeps explicit line-break insertion available');
+  textarea.value = normalizedText + '\n';
+  textarea.selectionStart = textarea.value.length;
+  textarea.selectionEnd = textarea.value.length;
+  textarea.dispatch('input', { inputType: 'insertLineBreak' });
+  assert.equal(textarea.value, normalizedText + '\n');
+  assert.equal(app.getState().description, normalizedText);
+
+  app.destroy();
+});
