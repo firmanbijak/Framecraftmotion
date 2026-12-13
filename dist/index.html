@@ -844,7 +844,7 @@ server
     } catch (_) {
       // Hostile or unavailable error inspection must never replace the fail-closed result.
     }
-    return message.replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 240);
+    return message.slice(0, 240).replace(/[\u0000-\u001f\u007f]/g, ' ');
   }
   function utf8ByteLength(value, label, maxBytes) {
     if (typeof value !== 'string') throw new Error(label + ' harus berupa teks.');

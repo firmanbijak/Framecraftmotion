@@ -1052,6 +1052,34 @@ test('V72-19b hostile M20 error messages fail closed without invoking accessors'
   assert.equal(getterCalls, 0);
 });
 
+
+test('V72-19c parser error sanitization inspects only the bounded prefix', () => {
+  const hugeMessage = 'x'.repeat(1000000);
+  const model = {
+    parse() { throw new Error(hugeMessage); },
+    noNoseStatus() {},
+    limits: DNA.limits,
+    limitsStatus: DNA.limitsStatus
+  };
+  const s = session(model);
+  s.setRawResponse('untrusted');
+  const inspected = [];
+  const originalReplace = String.prototype.replace;
+  String.prototype.replace = function(...args) {
+    if (String(this).startsWith('x')) inspected.push(this.length);
+    return originalReplace.apply(this, args);
+  };
+  try {
+    let caught = false;
+    try { s.validate(); } catch (_) { caught = true; }
+    assert.equal(caught, true);
+  } finally {
+    String.prototype.replace = originalReplace;
+  }
+  assert.equal(s.getState().error.length, 240);
+  assert.deepEqual(inspected, [240], 'sanitization must receive only the bounded error prefix');
+});
+
 test('V72-20 forged ID, owner, namespace and license remain untrusted inert metadata', () => {
   const value = asset();
   value.id = 'forged-id';
