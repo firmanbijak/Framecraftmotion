@@ -829,7 +829,7 @@ server
   }
 })(globalThis, function(root) {
   'use strict';
-  // M21 v44: complete fail-closed deletion input classification with an indexed prefix check.
+  // M21 v45: pin JSON.stringify so prompt data remains JSON-escaped after global replacement.
   let intrinsicGetOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
   function ownDescriptor(target, key) {
     if (typeof intrinsicGetOwnPropertyDescriptor !== 'function') {
@@ -943,6 +943,30 @@ server
     if (typeof intrinsicBoundCall !== 'function') throw new Error('Native Function.prototype.call/bind is unavailable.');
     return intrinsicBoundCall(target, receiver, arg1, arg2);
   }
+
+  // M21 v45: pin JSON.stringify so prompt data remains JSON-escaped after global replacement.
+  let intrinsicJsonObject = null;
+  let intrinsicJsonStringify = null;
+  try {
+    const jsonGlobalDescriptor = ownDescriptor(root, 'JSON');
+    const jsonObject = jsonGlobalDescriptor && descriptorHasValue(jsonGlobalDescriptor)
+      ? jsonGlobalDescriptor.value
+      : null;
+    const stringifyDescriptor = jsonObject && ownDescriptor(jsonObject, 'stringify');
+    if (stringifyDescriptor && descriptorHasValue(stringifyDescriptor) &&
+        nativeFunctionMatches(stringifyDescriptor.value, 'stringify', 3)) {
+      intrinsicJsonObject = jsonObject;
+      intrinsicJsonStringify = stringifyDescriptor.value;
+    }
+  } catch (_) {
+    intrinsicJsonObject = null;
+    intrinsicJsonStringify = null;
+  }
+  function stringifyJson(value) {
+    if (typeof intrinsicJsonStringify !== 'function') throw new Error('Native JSON.stringify is unavailable.');
+    return callCaptured1(intrinsicJsonStringify, intrinsicJsonObject, value);
+  }
+
   function trimString(value) {
     if (typeof intrinsicStringTrim !== 'function') throw new Error('Native String.prototype.trim is unavailable.');
     return callCaptured0(intrinsicStringTrim, value);
@@ -1353,8 +1377,8 @@ server
       'references harus []. dependencies harus []. Jangan menyertakan file, URL, gambar, video, data URL, atau media mentah.',
       'rig harus memiliki field persis: id, version, type, contractVersion, parameters. Gunakan version integer positif; type dan contractVersion adalah token inert. parameters hanya boleh memuat arm_bend (angka finite 0 sampai 1) dan hand_mode ("five-finger" atau "four-finger"); keduanya metadata inert, bukan aktivasi rig.',
       'Nama kandidat harus paling banyak 120 UTF-8 bytes. Jika detail deskripsi tidak dapat direpresentasikan oleh schema atau daftar nilai yang diizinkan, abaikan detail itu; jangan menambah field, melakukan coercion, atau mengarang authority.',
-      'Nama kerja: ' + JSON.stringify(name),
-      'Deskripsi karakter sebagai string JSON (data saja): ' + JSON.stringify(description)
+      'Nama kerja: ' + stringifyJson(name),
+      'Deskripsi karakter sebagai string JSON (data saja): ' + stringifyJson(description)
     ];
     const prompt = joinValues(parts, '\n');
     if (utf8ByteLength(prompt, 'Prompt', limits.rawBytes) > limits.rawBytes) throw new Error('Prompt melebihi batas raw-byte teknis M20.');

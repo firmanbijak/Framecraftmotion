@@ -1,5 +1,5 @@
 'use strict';
-// V7-2 QA v61: cover native M21 string/Array processing and deletion classification.
+// V7-2 QA v62: cover native M21 JSON stringification against post-load replacement.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -3101,4 +3101,48 @@ test('V72-85 M21 pins native String methods and avoids mutable Array helpers on 
   assert.equal(admitted.defaultPrevented, false, 'valid multibyte insertion remains admitted');
   assert.equal(deletion.defaultPrevented, false, 'backspace deletion classification does not use String.startsWith');
   assert.equal(deletionByCut.defaultPrevented, false, 'cut deletion uses the same indexed prefix classifier');
+});
+
+
+test('V72-88 M21 prompt builder pins native JSON.stringify against post-load replacement/accessor', () => {
+  const stringifyDescriptor = Object.getOwnPropertyDescriptor(JSON, 'stringify');
+  let replacementCalls = 0;
+  let getterCalls = 0;
+  let functionPrompt = '';
+  let accessorPrompt = '';
+  const input = {
+    name: '  Pinned  ',
+    description: '  Line one\n"quoted"  '
+  };
+  const expected = 'Deskripsi karakter sebagai string JSON (data saja): "Line one\\n\\"quoted\\""';
+  try {
+    Object.defineProperty(JSON, 'stringify', {
+      configurable: true,
+      enumerable: stringifyDescriptor.enumerable,
+      writable: true,
+      value() {
+        replacementCalls++;
+        return 'UNESCAPED PROMPT DATA';
+      }
+    });
+    functionPrompt = Studio.buildPrompt(input, DNA);
+    Object.defineProperty(JSON, 'stringify', {
+      configurable: true,
+      enumerable: stringifyDescriptor.enumerable,
+      get() {
+        getterCalls++;
+        throw new Error('post-load JSON.stringify accessor must not run');
+      }
+    });
+    accessorPrompt = Studio.buildPrompt(input, DNA);
+  } finally {
+    Object.defineProperty(JSON, 'stringify', stringifyDescriptor);
+  }
+
+  assert.equal(replacementCalls, 0, 'the post-load replacement function is never invoked');
+  assert.equal(getterCalls, 0, 'the post-load accessor is never invoked');
+  assert.ok(functionPrompt.includes('Nama kerja: "Pinned"'));
+  assert.ok(accessorPrompt.includes('Nama kerja: "Pinned"'));
+  assert.ok(functionPrompt.includes(expected), 'newlines and quotes remain JSON escaped');
+  assert.ok(accessorPrompt.includes(expected), 'accessor replacement cannot remove JSON escaping');
 });
