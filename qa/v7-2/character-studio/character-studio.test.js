@@ -1516,3 +1516,54 @@ test('V72-50 hostile M20 descriptor traps fail closed at parser, NO NOSE and res
   assert.equal(s.getState().status, 'INVALID');
   assert.equal(s.getState().candidateCurrent, false);
 });
+
+
+test('V72-51 revoked M20 resource/review proxies and throwing inspection traps fail closed', () => {
+  const hostileLimits = new Proxy(DNA.limits, {
+    getPrototypeOf() {
+      throw new Error('M20 limits prototype inspection failed');
+    }
+  });
+  const hostileResourceModel = Object.assign({}, DNA, { limits: hostileLimits });
+  assert.throws(
+    () => Studio.buildPrompt({ description: 'A safe character.' }, hostileResourceModel),
+    /Batas resource M20/
+  );
+
+  const revokedLimits = Proxy.revocable({}, {});
+  revokedLimits.revoke();
+  const revokedResourceModel = Object.assign({}, DNA, { limits: revokedLimits.proxy });
+  assert.throws(
+    () => Studio.buildPrompt({ description: 'A safe character.' }, revokedResourceModel),
+    /Batas resource M20/
+  );
+
+  const ownKeysTrap = new Proxy({}, {
+    ownKeys() {
+      throw new Error('M20 NO NOSE ownKeys inspection failed');
+    }
+  });
+  const hostileReviewModel = Object.assign({}, DNA, {
+    noNoseStatus() {
+      return ownKeysTrap;
+    }
+  });
+  const first = session(hostileReviewModel);
+  first.setRawResponse(raw(asset('char_no_nose_own_keys_trap')));
+  assert.throws(() => first.validate(), /Status visual M20/);
+  assert.equal(first.getState().status, 'INVALID');
+  assert.equal(first.getState().candidateCurrent, false);
+
+  const revokedReview = Proxy.revocable({}, {});
+  revokedReview.revoke();
+  const revokedReviewModel = Object.assign({}, DNA, {
+    noNoseStatus() {
+      return revokedReview.proxy;
+    }
+  });
+  const second = session(revokedReviewModel);
+  second.setRawResponse(raw(asset('char_no_nose_revoked_proxy')));
+  assert.throws(() => second.validate(), /Status visual M20/);
+  assert.equal(second.getState().status, 'INVALID');
+  assert.equal(second.getState().candidateCurrent, false);
+});

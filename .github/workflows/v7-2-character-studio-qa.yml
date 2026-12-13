@@ -6,6 +6,7 @@ on:
   push:
     branches:
       - feature/40-v7-2-character-studio-draft
+      - feature/40-v7-2-m21-input-boundary
 
 permissions:
   contents: read
