@@ -40,6 +40,22 @@
     }
     return limits;
   }
+  function isCanonicalReviewRequired(value) {
+    try {
+      if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+      const prototype = Object.getPrototypeOf(value);
+      if (prototype !== Object.prototype && prototype !== null) return false;
+      const keys = Reflect.ownKeys(value);
+      if (keys.length !== 2 || !keys.includes('status') || !keys.includes('reason')) return false;
+      const status = Object.getOwnPropertyDescriptor(value, 'status');
+      const reason = Object.getOwnPropertyDescriptor(value, 'reason');
+      if (!status || !Object.prototype.hasOwnProperty.call(status, 'value') || status.enumerable !== true) return false;
+      if (!reason || !Object.prototype.hasOwnProperty.call(reason, 'value') || reason.enumerable !== true) return false;
+      return status.value === 'REVIEW_REQUIRED' && typeof reason.value === 'string' && !!reason.value.trim();
+    } catch (_) {
+      return false;
+    }
+  }
   function checkedWorkingInput(input, model) {
     const value = input && typeof input === 'object' ? input : {};
     const description = typeof value.description === 'string' ? value.description.trim() : '';
@@ -216,7 +232,16 @@
 
     function setRawResponse(raw) {
       assertActive();
-      const next = typeof raw === 'string' ? raw : '';
+      if (typeof raw !== 'string') {
+        const error = new Error('Respons AI harus berupa teks JSON mentah.');
+        state.raw = '';
+        state.revision++;
+        state.candidateRevision = -1;
+        state.error = safeError(error);
+        state.status = 'INVALID';
+        throw error;
+      }
+      const next = raw;
       let limits;
       let nextBytes;
       try {
@@ -249,18 +274,23 @@
 
     function validate() {
       assertActive();
-      if (!state.raw.trim()) throw new Error('Tempel satu objek JSON Character DNA terlebih dahulu.');
       const token = state.revision;
       try {
+        if (!state.raw.trim()) throw new Error('Tempel satu objek JSON Character DNA terlebih dahulu.');
+        const checked = checkedWorkingInput({ name: state.name, description: state.description }, model);
+        if (utf8ByteLength(state.raw, 'Respons AI') > checked.limits.rawBytes) {
+          throw new Error('Respons AI melebihi batas raw-byte teknis M20.');
+        }
         const candidate = model.parse(state.raw);
         if (token !== state.revision) throw new Error('Respons sudah stale; validasi ulang respons terbaru.');
         if (typeof model.noNoseStatus !== 'function') {
           throw new Error('Pemeriksaan NO NOSE M20 tidak tersedia; candidate ditolak.');
         }
         const visual = model.noNoseStatus(candidate);
-        if (!visual || visual.status !== 'REVIEW_REQUIRED') {
-          throw new Error('Status visual M20 tidak dapat dibuktikan; review visual tetap wajib.');
+        if (!isCanonicalReviewRequired(visual)) {
+          throw new Error('Status visual M20 tidak valid atau tidak lengkap; review visual tetap wajib.');
         }
+        if (token !== state.revision) throw new Error('Respons berubah selama pemeriksaan; validasi ulang respons terbaru.');
         state.candidate = candidate;
         state.candidateRevision = token;
         state.error = '';

@@ -667,6 +667,47 @@ test('V72-14h failed prompt rebuild clears stale UI prompt and disables copy', (
   assert.equal(app.getState().status, 'INVALID');
 });
 
+test('V72-14i validation rechecks live M20 resource metadata and raw-byte budget', () => {
+  const mutableLimits = Object.assign({}, DNA.limits);
+  const model = Object.assign({}, DNA, { limits: mutableLimits, limitsStatus: mutableLimits.status });
+  const s = session(model);
+  s.setRawResponse(raw(asset()));
+  assert.equal(s.validate().candidateCurrent, true);
+
+  mutableLimits.status = 'DRIFTED';
+  assert.throws(() => s.validate(), /Batas resource M20/);
+  assert.equal(s.getState().status, 'INVALID');
+  assert.equal(s.getState().candidateCurrent, false);
+  assert.ok(s.getState().candidateSummary, 'the previously accepted candidate remains stale only');
+
+  const boundedLimits = Object.assign({}, DNA.limits);
+  const boundedModel = Object.assign({}, DNA, { limits: boundedLimits, limitsStatus: boundedLimits.status });
+  const bounded = session(boundedModel);
+  bounded.setRawResponse(raw(asset()));
+  assert.equal(bounded.validate().candidateCurrent, true);
+  boundedLimits.rawBytes = 8;
+  assert.throws(() => bounded.validate(), /Respons AI melebihi batas raw-byte teknis M20/);
+  assert.equal(bounded.getState().status, 'INVALID');
+  assert.equal(bounded.getState().candidateCurrent, false);
+});
+
+test('V72-14j non-string raw responses are rejected and invalidate the current candidate', () => {
+  const s = validSession();
+  assert.equal(s.getState().candidateCurrent, true);
+  assert.throws(() => s.setRawResponse({ json: true }), /harus berupa teks JSON mentah/);
+  assert.equal(s.getState().status, 'INVALID');
+  assert.equal(s.getState().candidateCurrent, false);
+  assert.ok(s.getState().candidateSummary, 'the previous candidate remains stale only');
+});
+
+test('V72-14k empty response validation records an INVALID state', () => {
+  const s = session();
+  assert.throws(() => s.validate(), /Tempel satu objek JSON Character DNA terlebih dahulu/);
+  assert.equal(s.getState().status, 'INVALID');
+  assert.match(s.getState().error, /Tempel satu objek JSON/);
+  assert.equal(s.getState().candidateCurrent, false);
+});
+
 test('V72-15 invalid anatomy, palette, rig and self-dependency fail closed', () => {
   const anatomy = asset(); anatomy.dna.anatomy.fingers = 5;
   assert.throws(() => DNA.parse(raw(anatomy)));
@@ -741,8 +782,8 @@ test('V72-18c failed revalidation leaves a previously accepted candidate stale',
     noNoseStatus() {
       visualChecks++;
       return visualChecks === 1
-        ? { status: 'REVIEW_REQUIRED' }
-        : { status: 'PASS' };
+        ? { status: 'REVIEW_REQUIRED', reason: 'Verifikasi visual wajib.' }
+        : { status: 'PASS', reason: 'Tidak boleh dianggap lolos.' };
     }
   });
   const s = session(model);
@@ -767,7 +808,7 @@ test('V72-18d a throwing NO NOSE verifier during revalidation leaves the prior c
   const model = Object.assign({}, DNA, {
     noNoseStatus() {
       visualChecks++;
-      if (visualChecks === 1) return { status: 'REVIEW_REQUIRED' };
+      if (visualChecks === 1) return { status: 'REVIEW_REQUIRED', reason: 'Verifikasi visual wajib.' };
       throw new Error('M20 status unavailable');
     }
   });
@@ -787,6 +828,48 @@ test('V72-18d a throwing NO NOSE verifier during revalidation leaves the prior c
   assert.equal(rejected.canCommit, false);
   assert.equal(rejected.visualStatus, 'REVIEW_REQUIRED');
   assert.ok(rejected.error.length <= 240);
+});
+
+test('V72-18e malformed NO NOSE records fail closed without invoking accessors', () => {
+  const missingReason = { status: 'REVIEW_REQUIRED' };
+  const blankReason = { status: 'REVIEW_REQUIRED', reason: '   ' };
+  const extraField = { status: 'REVIEW_REQUIRED', reason: 'Review wajib.', allowed: true };
+  const symbolField = { status: 'REVIEW_REQUIRED', reason: 'Review wajib.' };
+  symbolField[Symbol('extra')] = true;
+  const accessor = { reason: 'Review wajib.' };
+  Object.defineProperty(accessor, 'status', {
+    enumerable: true,
+    get() { throw new Error('status accessor must not run'); }
+  });
+  const customPrototype = Object.create({ inherited: true });
+  customPrototype.status = 'REVIEW_REQUIRED';
+  customPrototype.reason = 'Review wajib.';
+  const arrayRecord = [];
+  arrayRecord.status = 'REVIEW_REQUIRED';
+  arrayRecord.reason = 'Review wajib.';
+  const trappedProxy = new Proxy(
+    { status: 'REVIEW_REQUIRED', reason: 'Review wajib.' },
+    { ownKeys() { throw new Error('inspection blocked'); } }
+  );
+  const invalid = [missingReason, blankReason, extraField, symbolField, accessor, customPrototype, arrayRecord, trappedProxy];
+
+  for (const [index, response] of invalid.entries()) {
+    const model = Object.assign({}, DNA, { noNoseStatus() { return response; } });
+    const s = session(model);
+    s.setRawResponse(raw(asset('char_bad_no_nose_' + index)));
+    assert.throws(() => s.validate(), /Status visual M20/);
+    assert.equal(s.getState().status, 'INVALID');
+    assert.equal(s.getState().candidateCurrent, false);
+  }
+
+  const nullPrototypeRecord = Object.assign(Object.create(null), {
+    status: 'REVIEW_REQUIRED',
+    reason: 'Verifikasi visual wajib.'
+  });
+  const validModel = Object.assign({}, DNA, { noNoseStatus() { return nullPrototypeRecord; } });
+  const valid = session(validModel);
+  valid.setRawResponse(raw(asset('char_null_prototype_no_nose')));
+  assert.equal(valid.validate().candidateCurrent, true);
 });
 
 test('V72-19 parser errors are bounded before display and do not expose a raw payload', () => {
