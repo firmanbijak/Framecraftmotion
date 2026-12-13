@@ -223,3 +223,11 @@ NO NOSE = `REVIEW_REQUIRED` · fail-closed · paid/provider OFF · no merge.
 - The serializer preserves JSON property ordering and primitive escaping, rejects sparse/extended arrays, non-data descriptors, non-null object prototypes, symbols, and values outside the existing depth/node bounds.
 - QA v65 adds isolated-VM regressions for accessor-backed inherited `toJSON` on both prototypes and asserts zero getter/function calls while a valid reference remains structurally inspectable.
 - Production M24 v45; QA v65 (**69 test declarations**); assembler v101; dist v88.
+
+
+## M24 v46 — inherited toJSON accessor isolation
+
+- The bounded own-data snapshot serializer permits only a configurable, non-enumerable, getter-only inherited `Object.prototype.toJSON` accessor. It does not read or invoke that getter or any function it returns.
+- All other `Object.prototype` names and descriptors remain subject to strict local/cross-realm validation. Data-valued `toJSON`, setters, enumerable or non-configurable accessors, symbols, and other prototype drift remain rejected.
+- QA v66 retains the paired `Array.prototype` / `Object.prototype` accessor regression and requires zero getter/function calls while the canonical pinned identity remains inspectable.
+- Production M24 v46; QA v66 (**69 test declarations**); assembler v102; distribution v89.

@@ -1,48 +1,45 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v101)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v102)."""
 import argparse
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
-# v33: SS4 mutation-removal history, section ownership and pre-handoff context validation.
+# v102: append M24 Character Compatibility after the current V7-4 Character Library source.
 
+# v95: integrate M23 Character Library after the latest M22 preview fragment without replacing V7-3.
+# v93: detect orphaned style nodes to prevent duplicate mounts after cross-evaluation rollback failure.
+# v92: require complete rollback capability and block retries after incomplete rollback.
 # v57: M23 revalidates M20 read authorization immediately before selection.
 # v58: M23 reports catalog-wide invalid counts only when no valid class items exist.
 # v62: M23 captures M20 contract methods through own data descriptors.
-# v69: M24 invokes captured dependencies via Reflect.apply and bounds untrusted M23 diagnostics.
-# v71: snapshot normalized M20 records through bounded own-data inspection.
-# v72: M24 rejects every Unicode General_Category=Cf format control in diagnostics and engine labels.
-# v73: revoked M20 resolver/M23 catalog result proxies degrade to unavailable without escaping.
-# v76: validate standalone M20 reference/StyleRef envelopes and project UTF-8 byte limits.
-# v77: require exact M17 style-catalog membership and strict M20 project/status envelopes.
-# v78: read M02 project/selected globals only through accessor-safe binding checks.
-# v80: wrap M02 lifecycle hooks only through own data descriptors and safe publication.
-# v81: preserve safe lexical/global M02 hook bindings while rejecting accessors.
-# v82: M24 snapshots native Reflect.apply so later global replacement cannot redirect dispatch.
-# v83: acquire the global Reflect object through its own data descriptor before pinning apply.
-# v84: M24 pins native Object.keys/Reflect.ownKeys and guards the M17 global catalog binding.
-# v85: M24 pins own-data reflection, prototype, type-validation, JSON and freeze intrinsics.
-# v86: M24 pins collection/string/RegExp methods and removes mutable array/string iteration.
-# v87: M24 array transforms avoid ArraySpeciesCreate/inherited index setters; regex checks call captured RegExpExec directly.
-# v88: M24 project-hook fallback writes use captured Object.defineProperty after strict assignment failure.
-# v89: M24 admits native Map/Set/WeakSet constructors and methods; WeakSet failure uses local freeze tracking.
-# v90: M24 admits native Object.keys/Reflect.ownKeys; untrusted Object.keys falls back to one native own-key snapshot.
-# v91: M24 admits captured native validation intrinsics and uses bounded local Array helper loops.
-# v92: bound cross-realm Object.prototype name lists before sorting.
-# v93: bootstrap Reflect.apply admission through Function.prototype.call; keep fail-closed results frozen without it.
-# v94: validate native data/accessor descriptors on local and cross-realm Object.prototype.
-# v95: runtime descriptor revalidation uses the admitted Reflect.apply, not mutable Function.prototype.call.
-# v96: runtime native prototype method checks bypass bootstrap Function.prototype.call admission.
-# v97: skip M23 diagnostic catalog dispatch when WeakSet.prototype.add is not native.
-# v98: recheck live Object.freeze and WeakSet.add before M23 diagnostic catalog dispatch.
-# v99: bind Object.prototype native methods/accessors to canonical property-derived function names.
-# v100: M24 resolves document and status-panel DOM access through fail-closed descriptors.
-# v101: serialize bounded M24 snapshots without inherited Array/Object.prototype toJSON dispatch.
-# v79: dispatch M02 lifecycle hooks via Reflect.apply without reading host-function apply accessors.
-# v75: revalidate complete canonical M20 character-reference and style-pair envelopes.
-# v70: reject invisible/bidirectional display controls in diagnostics and engine labels.
-# v68: M24 captures M20/M23 globals and methods through own data descriptors; safe API publication.
+# v64: M23 publishes its global API only into an absent host slot.
+# v66: M23 falls back when native dialog methods fail.
+# v65: M23 avoids shadowing inherited host global API slots.
+# v68: M23 uses descriptor-safe DOM ID lookup and fails closed when unavailable.
+# v69: M23 keeps API publication alive when host DOM bootstrap is unsafe.
+# v70: M23 rejects accessor-backed DOM element factories before mounting.
+# v71: M23 bounds DOM prototype lookup and rejects cycles.
+# v72: M23 resolves dialog open/close/focus methods through safe descriptors.
+# v73: M23 contains throwing host Proxy descriptor/prototype traps during dialog method lookup.
+# v74: M23 preflights external container append methods before creating or attaching UI.
+# v75: M23 resolves native head/body accessors through querySelector and retries DOMContentLoaded without readyState.
+# v76: M23 stages the full UI before external DOM insertion and contains late factory failures.
+# v77: M23 routes Library-owned attribute, listener, and list methods through safe data descriptors.
+# v79: M23 validates the search input getter and enforces the 160-character query boundary.
+# v80: M23 renders tab state from a private registry and dispatches selection via safe data methods.
+# v81: M23 snapshots native Reflect.apply from an own data descriptor for all dispatch.
+# v82: M23 avoids DOM property accessors and reads only native search/input accessors.
+# v83: M23 publishes the global API only after descriptor-only host slot traversal.
+# v84: M23 snapshots native descriptor, own-key, freeze and DOM mutation primitives.
+# v85: M23 pins string, array, collection, JSON and numeric intrinsics after initialization.
+# v86: M23 pins Error construction and removes mutable Array iteration from runtime paths.
+# v87: M23 validates captured bootstrap intrinsics before runtime use.
+# v88: M23 avoids invoking an untrusted Error constructor during bootstrap admission.
+# v90: M23 resolves global document through data descriptors or a vetted native getter.
+# v89: M23 defines error codes as own data properties, bypassing inherited Error.prototype setters.
+# v77: M23 invokes internal Library append methods only through safe data descriptors.
+# v63: M23 reads parsed asset metadata only through own enumerable data descriptors.
 # v61: M23 non-modal fallback focuses the close control and supports Escape.
 # v60: M23 fallback dialog close works without HTMLDialogElement.close and restores opener focus.
 # v59: M23 mounts an explicit unavailable state when M20 is missing.
@@ -55,7 +52,53 @@ ROOT = Path(__file__).resolve().parents[1]
 # v50: M23 accepts only exact M20 REVIEW_REQUIRED; malformed/PASS statuses stay blocked.
 # v49: M23 NO NOSE review-gated selection and accessible status exposure.
 # v48: M23 UTF-8 bounds, composite identity, and explicit fail-closed status messaging.
-# v47: register the read-only, fail-closed M23 Character Library after existing runtime fragments.
+# v94: pin JSON serialization and preserve variadic Object.assign merges for M22 state transitions.
+# v93: admit implementation-defined native parameter lists for M22 intrinsic trust checks.
+# v91: snapshot M22 host validation, serialization, collection, and traversal intrinsics.
+# v90: correct bounded M22 descriptor sanitization and isolate its hostile-intrinsic fixture.
+# v89: remove mutable numeric/string/sort dispatch from bounded M22 descriptor inspection.
+# v88: pin M22 UTF-8 admission to a verified native code-unit reader.
+# v87: snapshot M22 collection/invocation intrinsics and remove mutable subscriber dispatch.
+# v86: stop stale M22 subscriber fan-out after reentrant state changes.
+# v85: suppress stale M22 state notifications and block recursive M20 authority diagnostics.
+# v84: return the latest controller snapshot when M22 subscribers re-enter during state emission.
+# v83: guard M22 candidate intake, exact-version resolution, and metadata planning against reentrant state changes.
+# v82: re-check M21 panel identity and lifecycle revision after M20 candidate validation.
+# v81: re-check active M21 panel identity after handoff to close panel-replacement race.
+# v80: require a working M21 lifecycle subscription before M22 accepts candidate handoff.
+# v79: ignore late M21 notifications after its panel has been replaced in M22.
+# v78: subscribe M22 to M21 session transitions and clear stale candidate snapshots immediately.
+# v77: add M21 in-memory immutable candidate handoff to M22; keep identity unverified and rendering blocked.
+# v76: accept one bounded slash-version M20 compatibility token as UNVERIFIED-only metadata.
+# v75: snapshot M20 diagnostics and surface missing authority/resolver APIs as startup blockers.
+# v74: snapshot M20 callable members through own data descriptors; never invoke dependency accessors.
+# v72: bound M20 authorization and resolver own-key cardinality before descriptor reads.
+# v33: SS4 mutation-removal history, section ownership and pre-handoff context validation.
+
+# v53: require explicit M20 limits status and invalidate candidates on contract failure.
+# v71: require genuine native Object constructor provenance for cross-realm M20 authorization.
+# v69: gate metadata planning UI on current M20 use authority.
+# v68: cap M22 object descriptor key selection and avoid sorting unbounded key lists.
+# v67: gate metadata planning on current M20 use authority and clear stale tiles on denial.
+# v66: stop UTF-8 scans at field limits and cap M22 text normalization before sanitizing.
+# v65: reject authorization status that sanitizes to empty; keep sanitized optional reasons non-empty.
+# v64: bound M22 DNA descriptor traversal and skip accessor/proxy-backed metadata without invoking getters.
+# v63: restore literal C0/DEL control-character sanitization in bounded M22 diagnostics; add regression coverage.
+# v62: normalize thrown error codes/messages through own data descriptors; accessor failures stay fail-closed.
+# v61: bind resolved DNA to the exact requested M20 character reference before read authorization.
+# v60: reject non-string M20 authorization reason fields before accepting an allow decision.
+# v59: bound M20 resolver status/reason and validate exact snapshot payload types.
+# v58: validate strict M20 exact-version resolver response data before reading payload fields.
+# v57: validate bounded plain-data M20 read/use authorization responses in M22.
+# v56: validate strict bounded plain-data NO NOSE evidence at M22 intake and matrix planning.
+# v55: make M22 cancellation inert without an active matrix and idempotent after cancellation.
+# v54: append V7-3 M22 read-only preview after the merged M21 source; keep the handoff fail-closed.
+# v52: invalidate prior candidates after failed revalidation.
+# v51: pre-insertion UTF-8 admission and bounded input residency.
+# v50: exact M20 visual enum parity and UTF-8 UI no-truncation regression.
+# v49: fail-closed M21 UTF-8 bounds and invalid-input lifecycle handling.
+# v48: fail-closed NO NOSE status and dispose M21 session on teardown.
+# v47: add M21 draft-only Character Studio after M20 and before M02.
 # v46: detach editable state from checked project candidates.
 # v45: isolate app scope and gate project roots before import and replacement.
 # v44: M20 primitive input boundary and M02 duplicate-aware project decoding.
@@ -68,13 +111,14 @@ ORDER = (
     ("css/host.css", 1498),
     ("src/index.html", 1),
     ("css/host.css", 9781),
-    ("src/index.html", 35460),
+    ("src/index.html", 35566),
     ("css/host.css", 257),
     ("src/index.html", 6),
     ("css/host.css", 1806),
     ("src/index.html", 3350),
     ("js/core.js", 537),
     ("js/character-model.js", 30001),
+    ("js/character-studio.js", 34859),
     ("js/project-model.js", 4991),
     ("js/demos.js", 4085),
     ("js/project-model.js", 555),
@@ -160,8 +204,9 @@ ORDER = (
     # SS1 foundation: append declarations in dependency order before closing script.
     ("js/project-model.js", 9209),
     ("js/storage.js", 12095),
-    ("js/character-library.js", 23844),
-    ("js/character-compatibility.js", 78898),
+    ("js/character-preview.js", 72846),
+    ("js/character-library.js", 61718),
+    ("js/character-compatibility.js", 79797),
     ("src/index.html", 130),
 )
 

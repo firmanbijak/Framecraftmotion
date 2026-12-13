@@ -572,15 +572,41 @@
 
   // Name-only matching admits polluted built-ins with the same key set.
   // Require each local/foreign own descriptor to retain the native shape.
+  function hasOnlyIgnoredToJSONAccessor(prototype) {
+    try {
+      const descriptor = getOwnPropertyDescriptor(prototype, 'toJSON');
+      return !descriptor || (
+        !hasOwn(descriptor, 'value') &&
+        descriptor.enumerable === false &&
+        descriptor.configurable === true &&
+        typeof descriptor.get === 'function' &&
+        descriptor.set === undefined
+      );
+    } catch (_) {
+      return false;
+    }
+  }
+
+  // The bounded serializer never performs inherited toJSON lookup. Permit only
+  // a configurable, non-enumerable getter-only toJSON accessor on Object.prototype;
+  // every other native prototype key and descriptor remains strictly checked.
   function matchesNativeObjectPrototype(prototype) {
     if (prototype === null) return true;
     if (!nativeObjectPrototype || !prototype || typeof prototype !== 'object') return false;
-    if (getPrototypeOf(prototype) !== null) return false;
-    if (getOwnPropertySymbols(prototype).length !== 0) return false;
+    if (getPrototypeOf(prototype) !== null ||
+        getOwnPropertySymbols(prototype).length !== 0 ||
+        !hasOnlyIgnoredToJSONAccessor(nativeObjectPrototype) ||
+        !hasOnlyIgnoredToJSONAccessor(prototype)) return false;
 
-    const expectedNames = getOwnPropertyNames(nativeObjectPrototype);
+    const expectedNames = arrayFilter(
+      getOwnPropertyNames(nativeObjectPrototype),
+      name => name !== 'toJSON'
+    );
     if (expectedNames.length > MAX_PLAIN_OBJECT_PROTOTYPE_KEYS) return false;
-    const actualNames = getOwnPropertyNames(prototype);
+    const actualNames = arrayFilter(
+      getOwnPropertyNames(prototype),
+      name => name !== 'toJSON'
+    );
     if (actualNames.length > MAX_PLAIN_OBJECT_PROTOTYPE_KEYS ||
         actualNames.length !== expectedNames.length) return false;
 
@@ -1801,7 +1827,7 @@
 
   function getState() {
     return freeze({
-      version: 45,
+      version: 46,
       status: 'READ_ONLY_FAIL_CLOSED',
       compatibility: 'unknown',
       selection: selectionAvailability(),
@@ -1862,7 +1888,7 @@
   }
 
   const api = freezeObject({
-    version: 45,
+    version: 46,
     status: 'READ_ONLY_FAIL_CLOSED',
     assess,
     assessProject,
