@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Assemble Framecraft source fragments in their original byte order (assembler v119)."""
+"""Assemble Framecraft source fragments in their original byte order (assembler v120)."""
 import argparse
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
-# v119: preserve merged M21/M22 assembly and append M25 with exact source-byte accounting. retain exact canonical source byte accounting.
+# v120: keep M25 source byte accounting synchronized after provider-bootstrap TDZ fix. retain exact canonical source byte accounting.
 # v94: pin JSON serialization and preserve variadic Object.assign merges for M22 state transitions.
 # v93: admit implementation-defined native parameter lists for M22 intrinsic trust checks.
 # v91: snapshot M22 host validation, serialization, collection, and traversal intrinsics.
@@ -159,7 +159,7 @@ ORDER = (
     ("js/project-model.js", 9209),
     ("js/storage.js", 12095),
     ("js/character-preview.js", 72846),
-    ("js/character-portability.js", 53618),
+    ("js/character-portability.js", 53729),
     ("src/index.html", 130),
 )
 

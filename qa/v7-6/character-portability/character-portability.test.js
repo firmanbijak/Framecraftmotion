@@ -1,5 +1,5 @@
 'use strict';
-// M25 QA v89: assert merged M21/M22 baseline without granting portability authority.
+// M25 QA v90: assert pinned Node Web Crypto signature constants precede provider capture.
 // M25 QA v88: reject Node Web Crypto getter/digest source-fragment lookalikes before invocation.
 // M25 QA v87: reject Proxy-wrapped Crypto/SubtleCrypto constructors, subtle getter and digest method.
 // M25 QA v86: assert Proxy-wrapped native decoder fails admission before any decode call.
@@ -2143,6 +2143,12 @@ test('recognizes the native browser Crypto.subtle getter source signature', () =
 });
 
 test('accepts genuine Node Web Crypto platform implementations and verifies SHA-256', async () => {
+  const signatureSourceStart = portabilitySource.indexOf('const NODE_CRYPTO_CONSTRUCTOR_SOURCE =');
+  const providerCaptureStart = portabilitySource.indexOf('const WEB_CRYPTO_PROVIDER = (() => {');
+  assert.notEqual(signatureSourceStart, -1);
+  assert.notEqual(providerCaptureStart, -1);
+  assert.ok(signatureSourceStart < providerCaptureStart,
+    'pinned Node Web Crypto signatures must initialize before provider admission');
   const isolated = isolatedPortability();
   const initial = isolated.status();
   assert.equal(initial.capabilities.inspectPackage, true);

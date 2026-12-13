@@ -1,6 +1,6 @@
 # V7-6 M25 Character Portability — bounded implementation slice
 
-Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v75 pins Node Web Crypto source signatures and reports the current merged M21/M22 baseline accurately; QA v89 asserts these modules remain non-authoritative; lifecycle writes remain disabled).
+Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v76 initializes pinned Node Web Crypto signatures before provider admission and reports the current merged M21/M22 baseline accurately; QA v90 guards the initialization order; lifecycle writes remain disabled).
 
 ## Baseline and implementation
 
@@ -675,3 +675,11 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - `status().integrations` reports M21 as `present-draft-only-candidate-handoff` and M22 as `present-read-only-preview`. The stale `M21_NOT_IN_BASE` and `M22_NOT_IN_BASE` blockers are removed.
 - This is baseline accuracy only. M21 candidates and M22 preview state do not establish trusted owner/license/entitlement authority, M23 Library policy, M24 compatibility, or M03 atomic staging/rollback. Import commit, export, persistence and lifecycle writes remain disabled.
 - QA v89 asserts the updated M21/M22 integration report and verifies that export/import commit remain disabled. Paid/add-on/payment/provider/backend remain OFF.
+
+
+## M25 v76 — initialize Node Web Crypto signatures before provider admission
+
+- M25 v74 introduced exact Node 20 Web Crypto constructor/getter/digest source pins. The first placement declared those constants below the `WEB_CRYPTO_PROVIDER` initializer, so Node's provider admission accessed a still-uninitialized lexical binding and correctly failed closed.
+- M25 v76 moves all four pinned source constants above provider initialization. The admission path now compares the exact platform source after the constants are initialized; it retains the same strict source equality, constructor-prototype identity, provider descriptor identity and per-use revalidation.
+- QA v90 extends the genuine Node Web Crypto admission regression to assert the source constants appear before the provider initializer and that package SHA-256 inspection remains available on the pinned Node 20.19.0 runtime.
+- No trust relaxation: forged constructors/getters/digest methods remain rejected before invocation. M20 authorization remains deny-only; NO NOSE remains `REVIEW_REQUIRED`; export, import commit, dependency resolution, persistence and lifecycle writes remain disabled. Paid/add-on/payment/provider/backend remain OFF.

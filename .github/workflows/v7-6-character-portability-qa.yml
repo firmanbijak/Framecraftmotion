@@ -47,66 +47,6 @@ jobs:
           node-version: '20.19.0'
       - name: Verify pinned Node runtime
         run: test "$(node --version)" = "v20.19.0"
-      - name: Diagnose M25 integrity primitive capture
-        run: |
-          node - <<'NODE'
-          const fs = require('node:fs');
-          const vm = require('node:vm');
-          const { webcrypto } = require('node:crypto');
-          const { TextEncoder } = require('node:util');
-          const dna = require('./js/character-model.js');
-          const source = fs.readFileSync('js/character-portability.js', 'utf8');
-          const anchor = '  const INSPECTION_AVAILABLE = M20_AVAILABLE && INTEGRITY_PRIMITIVES_AVAILABLE;';
-          const diagnostic = `  root.__M25_DIAGNOSTICS__ = {
-            M20_AVAILABLE,
-            INTEGRITY_PRIMITIVES_AVAILABLE,
-            primitives: {
-              jsonParse: typeof JSON_PARSE, jsonStringify: typeof JSON_STRINGIFY,
-              objectKeys: typeof OBJECT_KEYS, objectDescriptor: typeof OBJECT_GET_OWN_PROPERTY_DESCRIPTOR,
-              objectPrototype: typeof OBJECT_GET_PROTOTYPE_OF, objectHasOwn: typeof OBJECT_HAS_OWN,
-              objectFreeze: typeof OBJECT_FREEZE, arrayIsArray: typeof ARRAY_IS_ARRAY,
-              numberSafeInteger: typeof NUMBER_IS_SAFE_INTEGER, arrayBufferIsView: typeof ARRAY_BUFFER_IS_VIEW,
-              stringCharCodeAt: typeof STRING_CHAR_CODE_AT, regexpTest: typeof REGEXP_TEST,
-              reflectApply: typeof REFLECT_APPLY, reflectOwnKeys: typeof REFLECT_OWN_KEYS,
-              textEncoder: typeof TEXT_ENCODER, textEncoderEncode: typeof TEXT_ENCODER_ENCODE,
-              typedArrayTag: typeof TYPED_ARRAY_INTRINSICS.tagGetter,
-              typedArrayByteLength: typeof TYPED_ARRAY_INTRINSICS.byteLengthGetter,
-              typedArrayBuffer: typeof TYPED_ARRAY_INTRINSICS.bufferGetter,
-              typedArrayByteOffset: typeof TYPED_ARRAY_INTRINSICS.byteOffsetGetter,
-              uint8Decoder: typeof UINT8_ARRAY_DECODER, arrayBufferByteLength: typeof ARRAY_BUFFER_BYTE_LENGTH_GETTER
-            },
-            provider: {
-              cryptoObject: !!WEB_CRYPTO_PROVIDER.cryptoObject,
-              cryptoPrototype: !!WEB_CRYPTO_PROVIDER.cryptoPrototype,
-              subtle: !!WEB_CRYPTO_PROVIDER.subtle,
-              subtlePrototype: !!WEB_CRYPTO_PROVIDER.subtlePrototype,
-              subtleGetter: typeof WEB_CRYPTO_PROVIDER.subtleGetter,
-              digestMethod: typeof WEB_CRYPTO_PROVIDER.digestMethod,
-              cryptoGlobalDescriptor: !!ownDescriptor(root, 'crypto'),
-              cryptoGlobalOwnData: hasOwn(ownDescriptor(root, 'crypto') || {}, 'value'),
-              cryptoCtorTrusted: nativeFunction(CRYPTO_CONSTRUCTOR, 'Crypto', 0) || nodeCryptoConstructor(CRYPTO_CONSTRUCTOR, 'Crypto', CRYPTO_PROTOTYPE),
-              subtleCtorTrusted: nativeFunction(SUBTLE_CRYPTO_CONSTRUCTOR, 'SubtleCrypto', 0) || nodeCryptoConstructor(SUBTLE_CRYPTO_CONSTRUCTOR, 'SubtleCrypto', SUBTLE_CRYPTO_PROTOTYPE),
-              getterTrusted: nativeFunction(CRYPTO_SUBTLE_GETTER, 'get subtle', 0) || nodeCryptoGetter(CRYPTO_SUBTLE_GETTER),
-              digestTrusted: nativeFunction(SUBTLE_DIGEST_METHOD, 'digest', 2) || nodeSubtleDigest(SUBTLE_DIGEST_METHOD),
-              cryptoPrototypeMatch: !!globalCryptoObject() && getPrototypeOf(globalCryptoObject()) === CRYPTO_PROTOTYPE
-            }
-          };`;
-          if (!source.includes(anchor)) throw new Error('M25 diagnostic anchor missing');
-          const instrumented = source.replace(anchor, diagnostic + '\n' + anchor);
-          const sandbox = vm.createContext({
-            module: { exports: {} },
-            TextEncoder,
-            Uint8Array: globalThis.Uint8Array,
-            ArrayBuffer: globalThis.ArrayBuffer,
-            crypto: webcrypto,
-            Crypto: Object.getOwnPropertyDescriptor(Object.getPrototypeOf(webcrypto), 'constructor').value,
-            SubtleCrypto: Object.getOwnPropertyDescriptor(Object.getPrototypeOf(webcrypto.subtle), 'constructor').value,
-            FramecraftCharacterDNA: Object.freeze({ ...dna })
-          });
-          vm.runInContext(instrumented, sandbox, { filename: 'js/character-portability.js' });
-          console.log(JSON.stringify(sandbox.__M25_DIAGNOSTICS__, null, 2));
-          console.log(JSON.stringify(sandbox.module.exports.status().capabilities));
-          NODE
       - name: Syntax checks
         run: |
           node --check js/character-portability.js
@@ -133,12 +73,12 @@ jobs:
 
           identity = set(Path("IDENTITY.txt").read_text(encoding="utf-8").splitlines())
           expected = {
-              "tools/assemble-v6-s1.py — v119",
-              "js/character-portability.js — v70",
-              "dist/index.html — v107",
-              "docs/character-studio/character-portability.md — v86",
-              "qa/v7-6/character-portability/character-portability.test.js — v89",
-              ".github/workflows/v7-6-character-portability-qa.yml — v2",
+              "tools/assemble-v6-s1.py — v120",
+              "js/character-portability.js — v71",
+              "dist/index.html — v108",
+              "docs/character-studio/character-portability.md — v87",
+              "qa/v7-6/character-portability/character-portability.test.js — v90",
+              ".github/workflows/v7-6-character-portability-qa.yml — v3",
           }
           missing = sorted(expected - identity)
           if missing:

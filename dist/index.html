@@ -5858,6 +5858,14 @@ function mountStyleStudioPersistenceQA(run) {
   const SUBTLE_CRYPTO_PROTOTYPE = ownDataValue(SUBTLE_CRYPTO_CONSTRUCTOR, 'prototype');
   const SUBTLE_DIGEST_METHOD = ownDataValue(SUBTLE_CRYPTO_PROTOTYPE, 'digest');
   // M25 v68: retain the exact provider instances/prototypes and revalidate their descriptors before every digest.
+  // M25 v76: initialize pinned Node signatures before provider admission to avoid temporal-dead-zone failure.
+  // Pin the exact Node 20 Web Crypto platform source shipped by the QA runtime.
+  // Substring/shape checks are insufficient: poisoned methods can append attacker code
+  // while retaining every expected fragment. Any runtime source drift fails closed.
+  const NODE_CRYPTO_CONSTRUCTOR_SOURCE = "class Crypto {\n  constructor() {\n    throw new ERR_ILLEGAL_CONSTRUCTOR();\n  }\n\n  get subtle() {\n    if (this !== crypto) throw new ERR_INVALID_THIS('Crypto');\n    return subtle;\n  }\n}";
+  const NODE_SUBTLE_CONSTRUCTOR_SOURCE = "class SubtleCrypto {\n  constructor() {\n    throw new ERR_ILLEGAL_CONSTRUCTOR();\n  }\n}";
+  const NODE_CRYPTO_GETTER_SOURCE = "get subtle() {\n    if (this !== crypto) throw new ERR_INVALID_THIS('Crypto');\n    return subtle;\n  }";
+  const NODE_SUBTLE_DIGEST_SOURCE = "async function digest(algorithm, data) {\n  if (this !== subtle) throw new ERR_INVALID_THIS('SubtleCrypto');\n\n  webidl ??= require('internal/crypto/webidl');\n  const prefix = \"Failed to execute 'digest' on 'SubtleCrypto'\";\n  webidl.requiredArguments(arguments.length, 2, { prefix });\n  algorithm = webidl.converters.AlgorithmIdentifier(algorithm, {\n    prefix,\n    context: '1st argument',\n  });\n  data = webidl.converters.BufferSource(data, {\n    prefix,\n    context: '2nd argument',\n  });\n\n  algorithm = normalizeAlgorithm(algorithm, 'digest');\n\n  return ReflectApply(asyncDigest, this, [algorithm, data]);\n}";
   const WEB_CRYPTO_PROVIDER = (() => {
     const unavailable = () => freezeObject({
       cryptoObject: null, cryptoPrototype: null, subtle: null, subtlePrototype: null,
@@ -6039,13 +6047,6 @@ function mountStyleStudioPersistenceQA(run) {
   // implementations, whereas browsers commonly expose native-code source strings. Accept
   // only the pinned Node implementation signatures, and only when constructor prototypes
   // are the exact prototypes inherited by the captured platform instances.
-  // Pin the exact Node 20 Web Crypto platform source shipped by the QA runtime.
-  // Substring/shape checks are insufficient: poisoned methods can append attacker code
-  // while retaining every expected fragment. Any runtime source drift fails closed.
-  const NODE_CRYPTO_CONSTRUCTOR_SOURCE = "class Crypto {\n  constructor() {\n    throw new ERR_ILLEGAL_CONSTRUCTOR();\n  }\n\n  get subtle() {\n    if (this !== crypto) throw new ERR_INVALID_THIS('Crypto');\n    return subtle;\n  }\n}";
-  const NODE_SUBTLE_CONSTRUCTOR_SOURCE = "class SubtleCrypto {\n  constructor() {\n    throw new ERR_ILLEGAL_CONSTRUCTOR();\n  }\n}";
-  const NODE_CRYPTO_GETTER_SOURCE = "get subtle() {\n    if (this !== crypto) throw new ERR_INVALID_THIS('Crypto');\n    return subtle;\n  }";
-  const NODE_SUBTLE_DIGEST_SOURCE = "async function digest(algorithm, data) {\n  if (this !== subtle) throw new ERR_INVALID_THIS('SubtleCrypto');\n\n  webidl ??= require('internal/crypto/webidl');\n  const prefix = \"Failed to execute 'digest' on 'SubtleCrypto'\";\n  webidl.requiredArguments(arguments.length, 2, { prefix });\n  algorithm = webidl.converters.AlgorithmIdentifier(algorithm, {\n    prefix,\n    context: '1st argument',\n  });\n  data = webidl.converters.BufferSource(data, {\n    prefix,\n    context: '2nd argument',\n  });\n\n  algorithm = normalizeAlgorithm(algorithm, 'digest');\n\n  return ReflectApply(asyncDigest, this, [algorithm, data]);\n}";
   function nodeCryptoConstructor(value, expectedName, expectedPrototype) {
     const source = functionSource(value, expectedName, 0);
     const expectedSource = expectedName === 'Crypto'
