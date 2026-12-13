@@ -1,4 +1,4 @@
-// M23 v33: pin string, array, collection, JSON and numeric intrinsics after initialization.
+// M23 v34: pin Error construction and remove mutable Array iteration from runtime paths.
 (function (root, factory) {
   // Bootstrap once from the realm's own built-in descriptors. All later calls use
   // these captured functions through the captured native Reflect.apply dispatcher.
@@ -47,6 +47,7 @@
   const nativeJSON = captureGlobalDataValue('JSON');
   const nativeSet = captureGlobalDataValue('Set');
   const nativeWeakSet = captureGlobalDataValue('WeakSet');
+  const nativeError = captureGlobalDataValue('Error');
   const nativeStringPrototype = captureOwnDataValue(nativeString, 'prototype');
   const nativeArrayPrototype = captureOwnDataValue(nativeArray, 'prototype');
   const nativeSetPrototype = captureOwnDataValue(nativeSet, 'prototype');
@@ -81,86 +82,86 @@
 
   function applyMethod(method, receiver, args) {
     if (typeof nativeReflectApply !== 'function') {
-      throw new Error('Character Library: native method dispatch is unavailable.');
+      throw new nativeError('Character Library: native method dispatch is unavailable.');
     }
     return nativeReflectApply(method, receiver, args);
   }
 
   function getOwnPropertyDescriptor(target, name) {
     if (typeof nativeObjectGetOwnPropertyDescriptor !== 'function') {
-      throw new Error('Character Library: native descriptor inspection is unavailable.');
+      throw new nativeError('Character Library: native descriptor inspection is unavailable.');
     }
     return applyMethod(nativeObjectGetOwnPropertyDescriptor, nativeObject, [target, name]);
   }
 
   function getPrototypeOf(target) {
     if (typeof nativeObjectGetPrototypeOf !== 'function') {
-      throw new Error('Character Library: native prototype inspection is unavailable.');
+      throw new nativeError('Character Library: native prototype inspection is unavailable.');
     }
     return applyMethod(nativeObjectGetPrototypeOf, nativeObject, [target]);
   }
 
   function hasOwn(target, name) {
     if (typeof nativeObjectHasOwn !== 'function') {
-      throw new Error('Character Library: native own-property inspection is unavailable.');
+      throw new nativeError('Character Library: native own-property inspection is unavailable.');
     }
     return applyMethod(nativeObjectHasOwn, nativeObject, [target, name]);
   }
 
   function defineProperty(target, name, descriptor) {
     if (typeof nativeObjectDefineProperty !== 'function') {
-      throw new Error('Character Library: native property definition is unavailable.');
+      throw new nativeError('Character Library: native property definition is unavailable.');
     }
     return applyMethod(nativeObjectDefineProperty, nativeObject, [target, name, descriptor]);
   }
 
   function freeze(value) {
     if (typeof nativeObjectFreeze !== 'function') {
-      throw new Error('Character Library: native object freezing is unavailable.');
+      throw new nativeError('Character Library: native object freezing is unavailable.');
     }
     return applyMethod(nativeObjectFreeze, nativeObject, [value]);
   }
 
   function objectValues(value) {
     if (typeof nativeObjectValues !== 'function') {
-      throw new Error('Character Library: native object value enumeration is unavailable.');
+      throw new nativeError('Character Library: native object value enumeration is unavailable.');
     }
     return applyMethod(nativeObjectValues, nativeObject, [value]);
   }
 
   function arrayIsArray(value) {
     if (typeof nativeArrayIsArray !== 'function') {
-      throw new Error('Character Library: native array inspection is unavailable.');
+      throw new nativeError('Character Library: native array inspection is unavailable.');
     }
     return applyMethod(nativeArrayIsArray, nativeArray, [value]);
   }
 
   function reflectOwnKeys(value) {
     if (typeof nativeReflectOwnKeys !== 'function') {
-      throw new Error('Character Library: native own-key inspection is unavailable.');
+      throw new nativeError('Character Library: native own-key inspection is unavailable.');
     }
     return applyMethod(nativeReflectOwnKeys, nativeReflect, [value]);
   }
 
   function functionSource(value) {
     if (typeof nativeFunctionToString !== 'function') {
-      throw new Error('Character Library: native function inspection is unavailable.');
+      throw new nativeError('Character Library: native function inspection is unavailable.');
     }
     return applyMethod(nativeFunctionToString, value, []);
   }
 
   function callCaptured(method, receiver, args, label) {
-    if (typeof method !== 'function') throw new Error('Character Library: ' + label + ' is unavailable.');
+    if (typeof method !== 'function') throw new nativeError('Character Library: ' + label + ' is unavailable.');
     return applyMethod(method, receiver, args);
   }
 
   function createSet() {
-    if (typeof nativeSet !== 'function') throw new Error('Character Library: native Set is unavailable.');
+    if (typeof nativeSet !== 'function') throw new nativeError('Character Library: native Set is unavailable.');
     return new nativeSet();
   }
 
   function createWeakSet() {
-    if (typeof nativeWeakSet !== 'function') throw new Error('Character Library: native WeakSet is unavailable.');
+    if (typeof nativeWeakSet !== 'function') throw new nativeError('Character Library: native WeakSet is unavailable.');
     return new nativeWeakSet();
   }
 
@@ -207,6 +208,7 @@
 
   const intrinsics = {
     object: nativeObject,
+    error: nativeError,
     applyMethod,
     getOwnPropertyDescriptor,
     getPrototypeOf,
@@ -267,6 +269,7 @@
   // Use only the native primitives snapshotted before the factory ran.
   const {
     object: nativeObject,
+    error: NativeError,
     applyMethod,
     getOwnPropertyDescriptor,
     getPrototypeOf,
@@ -311,7 +314,7 @@
   let mounted = false;
 
   function libraryError(message, code) {
-    const error = new Error('Character Library: ' + message);
+    const error = new NativeError('Character Library: ' + message);
     error.code = code || 'CHARACTER_LIBRARY_INVALID';
     return error;
   }
@@ -391,24 +394,24 @@
   function noNoseReview(asset) {
     const fallbackReason = 'M20 NO NOSE status is unavailable or not exact REVIEW_REQUIRED; visual/rig review remains required.';
     try {
-      if (!m20 || typeof m20.noNoseStatus !== 'function') throw new Error('M20 NO NOSE verifier is unavailable.');
+      if (!m20 || typeof m20.noNoseStatus !== 'function') throw new NativeError('M20 NO NOSE verifier is unavailable.');
       const decision = m20.noNoseStatus(asset);
       if (!isPlainDataObject(decision)) {
-        throw new Error('M20 NO NOSE response is not a plain data object.');
+        throw new NativeError('M20 NO NOSE response is not a plain data object.');
       }
       const keys = reflectOwnKeys(decision);
       if (keys.length !== 2 || !arrayIncludes(keys, 'status') || !arrayIncludes(keys, 'reason')) {
-        throw new Error('M20 NO NOSE response has an unexpected shape.');
+        throw new NativeError('M20 NO NOSE response has an unexpected shape.');
       }
       const status = getOwnPropertyDescriptor(decision, 'status');
       const reason = getOwnPropertyDescriptor(decision, 'reason');
       if (!status || !reason || !hasOwn(status, 'value') || !hasOwn(reason, 'value') ||
           !status.enumerable || !reason.enumerable) {
-        throw new Error('M20 NO NOSE response must contain enumerable data properties.');
+        throw new NativeError('M20 NO NOSE response must contain enumerable data properties.');
       }
       if (status.value !== 'REVIEW_REQUIRED' || typeof reason.value !== 'string' ||
           utf8ByteLength(reason.value, 512) > 512 || !stringTrim(reason.value)) {
-        throw new Error('M20 NO NOSE response is not the exact REVIEW_REQUIRED contract.');
+        throw new NativeError('M20 NO NOSE response is not the exact REVIEW_REQUIRED contract.');
       }
       return freeze({ status: 'REVIEW_REQUIRED', reason: reason.value });
     } catch (_) {
@@ -445,7 +448,7 @@
   function ownEnumerableDataValue(object, name) {
     const descriptor = getOwnPropertyDescriptor(object, name);
     if (!descriptor || !hasOwn(descriptor, 'value') || descriptor.enumerable !== true) {
-      throw new Error('M20 asset metadata must be own enumerable data properties.');
+      throw new NativeError('M20 asset metadata must be own enumerable data properties.');
     }
     return descriptor.value;
   }
@@ -659,7 +662,7 @@
     return freeze(arrayFilter(snapshot.items, item => {
       if (selectedClass !== 'all' && item.sourceClass !== selectedClass) return false;
       if (!term) return true;
-      const haystack = [
+      const haystack = stringToLocaleLowerCase(arrayJoin([
         item.name, item.id, item.sourceClass, item.owner, item.namespace,
         item.licenseId, item.licenseVersion, item.licenseReference,
         stringValue(item.assetVersion), stringValue(item.schemaVersion)
@@ -1079,7 +1082,8 @@
     }
 
     function render() {
-      for (const tab of tabButtons) {
+      for (let tabIndex = 0; tabIndex < tabButtons.length; tabIndex++) {
+        const tab = tabButtons[tabIndex];
         if (!setDomAttribute(tab.button, 'aria-pressed', stringValue(tab.sourceClass === activeClass))) {
           setStatus('Character Library tidak dapat memperbarui tampilan karena metode DOM host tidak aman.');
           return;
@@ -1103,7 +1107,8 @@
         showEmpty();
         return;
       }
-      for (const item of items) {
+      for (let itemIndex = 0; itemIndex < items.length; itemIndex++) {
+        const item = items[itemIndex];
         const card = element(doc, 'article', 'fc-library-card');
         if (!appendChildren(card, element(doc, 'h3', '', item.name))) {
           setStatus('Character Library tidak dapat memperbarui tampilan karena metode DOM host tidak aman.');
@@ -1126,7 +1131,8 @@
           'Compatibility: ' + item.compatibilityStatus,
           'Preview: ' + item.previewStatus
         ];
-        for (const row of rows) {
+        for (let rowIndex = 0; rowIndex < rows.length; rowIndex++) {
+          const row = rows[rowIndex];
           if (!appendChildren(meta, element(doc, 'p', '', row))) {
             setStatus('Character Library tidak dapat memperbarui tampilan karena metode DOM host tidak aman.');
             return;
@@ -1170,7 +1176,8 @@
       }
     }
 
-    for (const sourceClass of SOURCE_CLASSES) {
+    for (let classIndex = 0; classIndex < SOURCE_CLASSES.length; classIndex++) {
+      const sourceClass = SOURCE_CLASSES[classIndex];
       const button = element(doc, 'button', 'small', SOURCE_LABELS[sourceClass]);
       if (!setDomAttribute(button, 'type', 'button')) return false;
       if (!setDomAttribute(button, 'aria-pressed', stringValue(sourceClass === activeClass))) return false;

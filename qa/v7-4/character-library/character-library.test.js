@@ -2213,8 +2213,8 @@ test('runtime trust checks remain functional after host replaces captured native
 });
 
 
-// M23 v33 — runtime string, array, collection, JSON and numeric calls stay on captured intrinsics.
-test('runtime string, array, collection, JSON and numeric intrinsics remain pinned after initialization', () => {
+// M23 v34 — captured Error and indexed iteration survive hostile post-init replacement.
+test('runtime helpers survive poisoned Error, Array iteration and captured intrinsics after initialization', () => {
   const context = vm.createContext({ FramecraftCharacterDNA: fakeModel(), __poisonCalls: 0 });
   vm.runInContext(source, context, { filename: 'character-library.js' });
   const library = context.FramecraftCharacterLibrary;
@@ -2223,7 +2223,7 @@ test('runtime string, array, collection, JSON and numeric intrinsics remain pinn
   vm.runInContext(`
     const poison = function () {
       __poisonCalls += 1;
-      throw new Error('poisoned post-initialization intrinsic must not run');
+      throw 1;
     };
     String.prototype.charCodeAt = poison;
     String.prototype.trim = poison;
@@ -2234,6 +2234,7 @@ test('runtime string, array, collection, JSON and numeric intrinsics remain pinn
     Array.prototype.filter = poison;
     Array.prototype.push = poison;
     Array.prototype.join = poison;
+    Array.prototype[Symbol.iterator] = poison;
     Set.prototype.has = poison;
     Set.prototype.add = poison;
     WeakSet.prototype.has = poison;
@@ -2244,6 +2245,7 @@ test('runtime string, array, collection, JSON and numeric intrinsics remain pinn
     String = poison;
     Set = poison;
     WeakSet = poison;
+    Error = poison;
   `, context);
 
   const raw = JSON.stringify([JSON.stringify(fixture())]);
@@ -2311,5 +2313,9 @@ test('runtime string, array, collection, JSON and numeric intrinsics remain pinn
   const search = shell.children[2].children[1];
   assert.doesNotThrow(() => search.listeners.input());
   assert.equal(valueGetterCalls, 0);
+  assert.throws(
+    () => library.catalog({}),
+    error => error && error.code === 'CHARACTER_LIBRARY_INPUT'
+  );
   assert.equal(context.__poisonCalls, 0);
 });
