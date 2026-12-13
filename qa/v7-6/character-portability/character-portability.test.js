@@ -309,7 +309,8 @@ test('fails closed when the UTF-8 encoder is unavailable', async () => {
 
 test('fails closed when Web Crypto SHA-256 is unavailable', async () => {
   const raw = validPackage();
-  const result = await withoutGlobal('crypto', () => portability.preflightImport(raw));
+  const isolated = isolatedPortability(isolatedNoNoseStatus, isolatedAuthorize, {}, null);
+  const result = await isolated.preflightImport(raw);
   assert.equal(result.status, 'REJECTED');
   assert.equal(result.code, 'INTEGRITY_UNAVAILABLE');
   assert.equal(result.writesPerformed, false);
@@ -318,7 +319,8 @@ test('fails closed when Web Crypto SHA-256 is unavailable', async () => {
 test('fails closed when Web Crypto SHA-256 digest operation rejects', async () => {
   const raw = validPackage();
   const failingCrypto = { subtle: { digest: async () => { throw new Error('simulated digest rejection'); } } };
-  const result = await withGlobal('crypto', failingCrypto, () => portability.preflightImport(raw));
+  const isolated = isolatedPortability(isolatedNoNoseStatus, isolatedAuthorize, {}, failingCrypto);
+  const result = await isolated.preflightImport(raw);
   assert.equal(result.status, 'REJECTED');
   assert.equal(result.code, 'INTEGRITY_UNAVAILABLE');
   assert.equal(result.writesPerformed, false);
@@ -583,7 +585,8 @@ test('rejects own and accessor-backed Web Crypto digest overrides without invoki
   });
 
   for (const subtle of [accessorSubtle, overriddenSubtle, trappedSubtle]) {
-    const result = await withGlobal('crypto', { subtle }, () => portability.preflightImport(raw));
+    const isolated = isolatedPortability(isolatedNoNoseStatus, isolatedAuthorize, {}, { subtle });
+    const result = await isolated.preflightImport(raw);
     assert.equal(result.status, 'REJECTED');
     assert.equal(result.code, 'INTEGRITY_UNAVAILABLE');
     assert.equal(result.writesPerformed, false);
@@ -1509,28 +1512,31 @@ test('rejects oversized canonical M20 export output before JSON parsing', () => 
 
 test('pins canonical JSON parser and serializer intrinsics at module initialization', async () => {
   const raw = validPackage();
-  const jsonObject = globalThis.JSON;
-  const parseDescriptor = Object.getOwnPropertyDescriptor(jsonObject, 'parse');
-  const stringifyDescriptor = Object.getOwnPropertyDescriptor(jsonObject, 'stringify');
+  const sandbox = vm.createContext({
+    module: { exports: {} },
+    TextEncoder: globalThis.TextEncoder,
+    Uint8Array: globalThis.Uint8Array,
+    ArrayBuffer: globalThis.ArrayBuffer,
+    crypto: globalThis.crypto,
+    JSON: globalThis.JSON,
+    FramecraftCharacterDNA: Object.freeze({
+      ...dna,
+      noNoseStatus: isolatedNoNoseStatus,
+      authorize: isolatedAuthorize
+    })
+  });
+  vm.runInContext(portabilitySource, sandbox, { filename: 'js/character-portability.js' });
   let parseGetterCalls = 0;
   let stringifyGetterCalls = 0;
-  let result;
-  try {
-    Object.defineProperty(jsonObject, 'parse', {
-      configurable: true,
-      enumerable: parseDescriptor.enumerable,
-      get() { parseGetterCalls += 1; throw new Error('JSON.parse getter must not execute'); }
-    });
-    Object.defineProperty(jsonObject, 'stringify', {
-      configurable: true,
-      enumerable: stringifyDescriptor.enumerable,
-      get() { stringifyGetterCalls += 1; throw new Error('JSON.stringify getter must not execute'); }
-    });
-    result = await portability.preflightImport(raw);
-  } finally {
-    Object.defineProperty(jsonObject, 'parse', parseDescriptor);
-    Object.defineProperty(jsonObject, 'stringify', stringifyDescriptor);
-  }
+  const hostileJson = Object.create(null);
+  Object.defineProperty(hostileJson, 'parse', {
+    get() { parseGetterCalls += 1; throw new Error('replacement JSON.parse getter must not execute'); }
+  });
+  Object.defineProperty(hostileJson, 'stringify', {
+    get() { stringifyGetterCalls += 1; throw new Error('replacement JSON.stringify getter must not execute'); }
+  });
+  sandbox.JSON = hostileJson;
+  const result = await sandbox.module.exports.preflightImport(raw);
   assert.equal(parseGetterCalls, 0);
   assert.equal(stringifyGetterCalls, 0);
   assert.equal(result.status, 'BLOCKED');
