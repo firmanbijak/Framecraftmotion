@@ -1,4 +1,4 @@
-// M23 v16: fail closed on unsafe DOM ID lookup during duplicate-mount detection.
+// M23 v17: keep API publication alive when host DOM bootstrap is unsafe.
 (function (root, factory) {
   let model = null;
   try {
@@ -465,11 +465,26 @@
     return null;
   }
 
-  function mount() {
-    const doc = root.document;
+  function mount(documentOverride) {
+    let doc;
+    try {
+      doc = arguments.length ? documentOverride : root.document;
+    } catch (_) {
+      return false;
+    }
     if (!doc || mounted) return false;
-    const navSummary = doc.querySelector('.nav-summary');
+
+    let navSummary;
+    try {
+      // Resolve host lookup methods through descriptors; never invoke an accessor.
+      const querySelector = safeDataMethod(doc, 'querySelector');
+      if (!querySelector) return false;
+      navSummary = Reflect.apply(querySelector, doc, ['.nav-summary']);
+    } catch (_) {
+      return false;
+    }
     if (!navSummary) return false;
+
     try {
       // Resolve only data methods; an accessor or missing lookup cannot safely establish
       // whether a prior module instance already mounted this Library.
@@ -663,7 +678,7 @@
   }
 
   const api = Object.freeze({
-    version: 16,
+    version: 17,
     status: 'READ_ONLY_FAIL_CLOSED',
     sourceClasses: SOURCE_CLASSES,
     catalog,
@@ -673,9 +688,22 @@
     mount
   });
 
-  if (root.document) {
-    if (root.document.readyState === 'loading') root.document.addEventListener('DOMContentLoaded', mount, { once: true });
-    else mount();
+  // A hostile or partially initialized host DOM must not prevent the read-only API
+  // from being published for non-DOM callers and diagnostics.
+  try {
+    const doc = root.document;
+    if (doc) {
+      if (doc.readyState === 'loading') {
+        const addEventListener = safeDataMethod(doc, 'addEventListener');
+        if (addEventListener) {
+          Reflect.apply(addEventListener, doc, ['DOMContentLoaded', () => mount(doc), { once: true }]);
+        }
+      } else {
+        mount(doc);
+      }
+    }
+  } catch (_) {
+    // DOM bootstrap failures are fail-closed and do not abort API publication.
   }
   return api;
 });

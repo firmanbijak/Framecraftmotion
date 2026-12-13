@@ -1066,3 +1066,64 @@ test('mount rejects an accessor-backed ID lookup without invoking its getter', (
   assert.equal(document.head.children.length, 0);
   assert.equal(document.body.children.length, 0);
 });
+
+
+// M23 v17 — host DOM accessors must not abort the read-only API bootstrap.
+test('a throwing global document getter does not prevent API publication', () => {
+  const metrics = { getterCalls: 0 };
+  const context = vm.createContext({ FramecraftCharacterDNA: fakeModel(), __metrics: metrics });
+  vm.runInContext(`
+    Object.defineProperty(globalThis, 'document', {
+      configurable: true,
+      get() { __metrics.getterCalls++; throw new Error('host document getter blocked'); }
+    });
+  `, context);
+  assert.doesNotThrow(() => vm.runInContext(source, context, { filename: 'character-library.js' }));
+  const library = context.FramecraftCharacterLibrary;
+  assert.ok(library, 'the API remains published when DOM bootstrap fails');
+  assert.equal(metrics.getterCalls, 1);
+  assert.equal(library.catalog(null).sourceAvailable, false);
+});
+
+test('mount rejects an accessor-backed querySelector without invoking its getter', () => {
+  let getterCalls = 0;
+  let created = 0;
+  const navSummary = { children: [], append(...nodes) { this.children.push(...nodes); } };
+  const document = {
+    readyState: 'complete',
+    head: { children: [], append(...nodes) { this.children.push(...nodes); } },
+    body: { children: [], append(...nodes) { this.children.push(...nodes); } },
+    createElement() { created++; return {}; },
+    getElementById() { return null; }
+  };
+  Object.defineProperty(document, 'querySelector', {
+    configurable: true,
+    get() { getterCalls++; throw new Error('querySelector getter must not run'); }
+  });
+  const library = load(fakeModel(), undefined, document);
+  assert.ok(library);
+  assert.equal(library.mount(), false);
+  assert.equal(getterCalls, 0);
+  assert.equal(created, 0);
+  assert.equal(navSummary.children.length, 0);
+  assert.equal(document.head.children.length, 0);
+  assert.equal(document.body.children.length, 0);
+});
+
+test('mount catches a throwing querySelector data method before creating DOM nodes', () => {
+  let created = 0;
+  const document = {
+    readyState: 'complete',
+    head: { children: [], append(...nodes) { this.children.push(...nodes); } },
+    body: { children: [], append(...nodes) { this.children.push(...nodes); } },
+    createElement() { created++; return {}; },
+    querySelector() { throw new Error('host querySelector failed'); },
+    getElementById() { return null; }
+  };
+  const library = load(fakeModel(), undefined, document);
+  assert.ok(library);
+  assert.equal(library.mount(), false);
+  assert.equal(created, 0);
+  assert.equal(document.head.children.length, 0);
+  assert.equal(document.body.children.length, 0);
+});
