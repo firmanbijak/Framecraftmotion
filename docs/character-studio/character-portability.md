@@ -1,6 +1,6 @@
 # V7-6 M25 Character Portability — bounded implementation slice
 
-Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v69 requires native Web Crypto constructors/getter/digest intrinsics at capture and revalidates them before use; lifecycle writes remain disabled).
+Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v70 validates browser-native Web Crypto intrinsics or pinned Node platform implementation signatures at capture and revalidates them before use; lifecycle writes remain disabled).
 
 ## Baseline and implementation
 
@@ -604,3 +604,12 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - Any mismatch leaves inspection/preflight capabilities unavailable and package preflight rejects with `INTEGRITY_UNAVAILABLE`; forged getter/digest functions are not invoked and no write occurs.
 - QA v79 covers pre-initialization getter poisoning, digest poisoning, and both borrowed-prototype constructor variants.
 - This remains read-only integrity-provider hardening. M20 authority remains deny-only; NO NOSE remains `REVIEW_REQUIRED`; export, import commit, dependency resolution, persistence and lifecycle writes remain disabled. Paid/payment/provider/backend remain OFF.
+
+
+## M25 v70 — portable admission for browser and Node Web Crypto implementations
+
+- Browser Web Crypto continues to require native-code constructor/getter/digest source, captured names and arities.
+- Node's genuine Web Crypto implementation exposes platform-owned JavaScript source rather than `[native code]`. M25 now accepts only the pinned Node Crypto/SubtleCrypto class signatures when each constructor's prototype is the exact prototype inherited by the captured platform instance.
+- The Node `get subtle` getter and `digest(algorithm, data)` method must match their platform implementation signatures and required brand-check/algorithm/buffer/digest call structure. Arbitrary lookalike functions and constructors borrowing the genuine prototypes remain rejected.
+- QA v81 explicitly proves the genuine Node provider can inspect and preflight a package with verified SHA-256, while the existing v79 poisoning/borrowed-prototype cases remain fail-closed.
+- This changes provider admission only. M20 authority remains deny-only; NO NOSE remains `REVIEW_REQUIRED`; export, import commit, dependency resolution, persistence and lifecycle writes remain disabled. Paid/payment/provider/backend remain OFF.
