@@ -215,3 +215,9 @@ This is response-shape validation only. It does not grant M20 authority, create 
 M22 now rejects authorization envelopes with more than three own keys before inspecting any property descriptor. The generic M20 candidate/resolver record parser similarly rejects an envelope whose own-key count exceeds the number of keys allowed by that record schema (candidate: 3; exact-version resolver: 5). This prevents iteration over attacker-supplied extra keys and avoids invoking their descriptor traps after Reflect.ownKeys has returned.
 
 This cap is post-enumeration: a hostile Proxy ownKeys trap and allocation of the returned key array are not bounded by it. Proxy failures continue to fail closed. No M20 authority is granted, no resolver fallback is added, no actual-rig rendering is enabled, and NO NOSE remains REVIEW_REQUIRED. Paid/provider/backend/payment remain OFF.
+
+## M22 bounded M20 diagnostic contract fields (v1.23.0)
+
+M22 now reads M20 `compatibility` and `limitsStatus` only from own data-property descriptors. Accessor-backed, inherited, non-string, or malformed values fall back to `unavailable` / `UNKNOWN`; diagnostic rendering never invokes an arbitrary getter or coerces an object through `String()`. This keeps status reporting fail-closed even when optional diagnostic metadata is malformed or hostile.
+
+This is diagnostic-boundary hardening only. It does not grant M20 authority, ratify compatibility or resource limits, create a candidate/session bridge or rig adapter, enable actual-rig rendering, or change NO NOSE `REVIEW_REQUIRED`. Actual-rig acceptance remains HOLD; paid/provider/backend/payment remain OFF.
