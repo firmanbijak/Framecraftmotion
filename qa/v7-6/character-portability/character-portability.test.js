@@ -1555,3 +1555,79 @@ test('pins canonical JSON parser and serializer intrinsics at module initializat
   assert.equal(result.code, 'EXPORT_AUTHORITY_UNAVAILABLE');
   assert.equal(result.writesPerformed, false);
 });
+
+
+test('pins Reflect.apply for Web Crypto digest invocation at module initialization', async () => {
+  const envelope = JSON.parse(validPackage());
+  envelope.integrity.digest = '0'.repeat(64);
+  const forgedPackage = JSON.stringify(envelope);
+  const nativeReflect = globalThis.Reflect;
+  let digestForgeryCalls = 0;
+  let digestMethod = null;
+  for (let prototype = Object.getPrototypeOf(globalThis.crypto.subtle); prototype && !digestMethod;
+    prototype = Object.getPrototypeOf(prototype)) {
+    const descriptor = Object.getOwnPropertyDescriptor(prototype, 'digest');
+    if (descriptor && typeof descriptor.value === 'function') digestMethod = descriptor.value;
+  }
+  assert.equal(typeof digestMethod, 'function');
+  const forgedReflect = Object.create(nativeReflect);
+  Object.defineProperty(forgedReflect, 'apply', {
+    configurable: true,
+    value(target, receiver, args) {
+      if (target === digestMethod) {
+        digestForgeryCalls += 1;
+        return Promise.resolve(new ArrayBuffer(32));
+      }
+      return nativeReflect.apply(target, receiver, args);
+    }
+  });
+
+  const result = await withGlobal('Reflect', forgedReflect, () =>
+    portability.preflightImport(forgedPackage)
+  );
+  assert.equal(digestForgeryCalls, 0);
+  assert.equal(result.status, 'REJECTED');
+  assert.equal(result.code, 'PACKAGE_INTEGRITY_MISMATCH');
+  assert.equal(result.writesPerformed, false);
+});
+
+test('pins digest byte decoding against later mutable host globals', async () => {
+  const envelope = JSON.parse(validPackage());
+  envelope.integrity.digest = '0'.repeat(64);
+  const forgedPackage = JSON.stringify(envelope);
+  const NativeUint8Array = globalThis.Uint8Array;
+  const byteLengthDescriptor = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, 'byteLength');
+  const arrayFromDescriptor = Object.getOwnPropertyDescriptor(Array, 'from');
+  let forgedArrayFromCalls = 0;
+  function ForgedUint8Array(value) {
+    if (value instanceof ArrayBuffer) return new NativeUint8Array(32);
+    return new NativeUint8Array(value);
+  }
+  ForgedUint8Array.prototype = NativeUint8Array.prototype;
+
+  let result;
+  try {
+    Object.defineProperty(ArrayBuffer.prototype, 'byteLength', {
+      ...byteLengthDescriptor,
+      get() { return 32; }
+    });
+    Object.defineProperty(Array, 'from', {
+      ...arrayFromDescriptor,
+      value() {
+        forgedArrayFromCalls += 1;
+        return new Array(32).fill('00');
+      }
+    });
+    result = await withGlobal('Uint8Array', ForgedUint8Array, () =>
+      portability.preflightImport(forgedPackage)
+    );
+  } finally {
+    Object.defineProperty(ArrayBuffer.prototype, 'byteLength', byteLengthDescriptor);
+    Object.defineProperty(Array, 'from', arrayFromDescriptor);
+  }
+
+  assert.equal(forgedArrayFromCalls, 0);
+  assert.equal(result.status, 'REJECTED');
+  assert.equal(result.code, 'PACKAGE_INTEGRITY_MISMATCH');
+  assert.equal(result.writesPerformed, false);
+});

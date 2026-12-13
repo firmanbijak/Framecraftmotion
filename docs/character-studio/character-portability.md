@@ -1,6 +1,6 @@
 # V7-6 M25 Character Portability — bounded implementation slice
 
-Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v48 module-initialized JSON intrinsic pinning).
+Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v49 pinned Web Crypto invocation and digest decoding).
 
 ## Baseline and implementation
 
@@ -379,3 +379,11 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - Later host replacement of either JSON method with an accessor or a different function cannot silently substitute the package parser or serializer. Missing or malformed primitives remain fail-closed.
 - Regression coverage replaces both methods with throwing getters after module initialization; package preflight still verifies integrity, remains BLOCKED by authority policy and performs no writes.
 - This is parser/serializer integrity hardening only. It grants no owner/license authority and enables no export, import commit, dependency resolution, persistence or lifecycle writes. NO NOSE remains `REVIEW_REQUIRED`; writes remain false.
+
+
+## M25 v49 pinned Web Crypto invocation and digest decoding
+
+- SHA-256 now snapshots the platform `Reflect.apply` function, `Uint8Array` constructor and native `ArrayBuffer.prototype.byteLength` getter at module initialization.
+- Digest invocation and byte-length validation use the captured invocation/getter; digest decoding uses the captured typed-array constructor and a bounded fixed 32-byte hexadecimal loop. It no longer trusts mutable `Array.from`, number-to-string or string-padding helpers for the integrity result.
+- Regression coverage replaces `Reflect.apply` with a forged digest path and separately replaces the global `Uint8Array`, `Array.from` and ArrayBuffer byte-length getter after initialization. Forged all-zero digest metadata remains rejected as an integrity mismatch.
+- This is integrity-boundary hardening only. It does not establish owner/license authority or enable export, import commit, dependency resolution, persistence or lifecycle writes. NO NOSE remains `REVIEW_REQUIRED`; writes remain false.

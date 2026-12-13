@@ -3268,7 +3268,7 @@ function mountStyleStudioPersistenceQA(run) {
   const UNICODE_DEFAULT_IGNORABLE = /\p{Default_Ignorable_Code_Point}/u;
   const UNICODE_VARIATION_SELECTOR = /\p{Variation_Selector}/u;
   const UNICODE_MARK = /\p{M}/u;
-  // M25 v48: pin canonical JSON parser and serializer intrinsics at module initialization.
+  // M25 v49: pin Web Crypto invocation and digest byte-decoding intrinsics at module initialization.
   // Defensive parser ceiling only. M20 labels its numeric limits PROPOSED_NOT_RATIFIED.
   // Snapshot M20 members as own data; accessor getters are never invoked.
   // Proxy descriptor traps may run, but ownDataValue contains failures as unavailable.
@@ -3284,6 +3284,20 @@ function mountStyleStudioPersistenceQA(run) {
   const JSON_OBJECT = ownDataValue(root, 'JSON');
   const JSON_PARSE = ownDataValue(JSON_OBJECT, 'parse');
   const JSON_STRINGIFY = ownDataValue(JSON_OBJECT, 'stringify');
+  // Pin invocation and digest decoding as well as the provider; mutable globals must not
+  // be able to substitute a forged digest result after module initialization.
+  const REFLECT_APPLY = ownDataValue(ownDataValue(root, 'Reflect'), 'apply');
+  const UINT8_ARRAY = ownDataValue(root, 'Uint8Array');
+  const ARRAY_BUFFER_BYTE_LENGTH_GETTER = (() => {
+    try {
+      const arrayBuffer = ownDataValue(root, 'ArrayBuffer');
+      const prototype = ownDataValue(arrayBuffer, 'prototype');
+      const descriptor = Object.getOwnPropertyDescriptor(prototype, 'byteLength');
+      return descriptor && typeof descriptor.get === 'function' ? descriptor.get : null;
+    } catch (_) {
+      return null;
+    }
+  })();
   // Pin the platform digest provider once. Later replacement of global crypto or
   // mutation of its digest property cannot silently replace the integrity trust root.
   const WEB_CRYPTO_PROVIDER = (() => {
@@ -3616,25 +3630,34 @@ function mountStyleStudioPersistenceQA(run) {
   async function sha256(value) {
     const subtle = WEB_CRYPTO_PROVIDER.subtle;
     const digestMethod = WEB_CRYPTO_PROVIDER.digestMethod;
-    if (!subtle || typeof digestMethod !== 'function') fail('INTEGRITY_UNAVAILABLE', 'Web Crypto SHA-256 is unavailable; package inspection is blocked.');
+    if (!subtle || typeof digestMethod !== 'function' ||
+        typeof REFLECT_APPLY !== 'function' || typeof UINT8_ARRAY !== 'function' ||
+        typeof ARRAY_BUFFER_BYTE_LENGTH_GETTER !== 'function') {
+      fail('INTEGRITY_UNAVAILABLE', 'Web Crypto SHA-256 is unavailable; package inspection is blocked.');
+    }
     const bytes = utf8(value);
     let digest;
     try {
-      digest = await Reflect.apply(digestMethod, subtle, ['SHA-256', bytes]);
+      digest = await REFLECT_APPLY(digestMethod, subtle, ['SHA-256', bytes]);
     } catch (_) {
       fail('INTEGRITY_UNAVAILABLE', 'Web Crypto SHA-256 failed; package inspection is blocked.');
     }
     let digestBytes;
     try {
-      const byteLengthGetter = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, 'byteLength').get;
-      if (Reflect.apply(byteLengthGetter, digest, []) !== 32) {
+      if (REFLECT_APPLY(ARRAY_BUFFER_BYTE_LENGTH_GETTER, digest, []) !== 32) {
         fail('INTEGRITY_UNAVAILABLE', 'Web Crypto SHA-256 returned an invalid digest; package inspection is blocked.');
       }
-      digestBytes = new Uint8Array(digest);
+      digestBytes = new UINT8_ARRAY(digest);
     } catch (_) {
       fail('INTEGRITY_UNAVAILABLE', 'Web Crypto SHA-256 returned an invalid digest; package inspection is blocked.');
     }
-    return Array.from(digestBytes, byte => byte.toString(16).padStart(2, '0')).join('');
+    const hex = '0123456789abcdef';
+    let output = '';
+    for (let index = 0; index < 32; index += 1) {
+      const byte = digestBytes[index];
+      output += hex[(byte >> 4) & 15] + hex[byte & 15];
+    }
+    return output;
   }
   async function inspectInternal(raw) {
     const parsed = parsePackage(raw);
