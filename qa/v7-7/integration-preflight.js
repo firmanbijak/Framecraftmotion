@@ -1037,8 +1037,25 @@ function inspectWorkflow(root = ROOT) {
     errors.push('Workflow must declare exactly one top-level on: block.');
   }
   const triggerBlock = indentedYamlBlock(configSource, 'on');
+  const pullRequestBlock = indentedYamlBlockAt(configSource, 'pull_request', 2) || [];
+  const pullRequestKeys = pullRequestBlock
+    .map(line => line.match(/^ {4}([A-Za-z_][A-Za-z0-9_-]*):/))
+    .filter(Boolean)
+    .map(match => match[1]);
+  if (!sameStringSet(pullRequestKeys, ['branches', 'paths'])) {
+    errors.push('pull_request must contain exactly the reviewed branches and paths filters.');
+  }
+  const pathEntries = pullRequestBlock
+    .map(line => line.match(/^ {6}-(.+?)\\s*$/))
+    .filter(Boolean)
+    .map(match => match[1].trim());
+  const quote = String.fromCharCode(39);
+  const reviewedPaths = [quote + 'qa/v7-7/**' + quote, quote + '.github/workflows/v7-7-integration-preflight.yml' + quote];
+  if (!sameStringSet(pathEntries, reviewedPaths)) {
+    errors.push('Workflow path filters must contain only the two reviewed V7-7 paths.');
+  }
   const triggerNames = (triggerBlock || [])
-    .map(line => line.match(/^ {2}([A-Za-z_][A-Za-z0-9_-]*):\s*$/))
+    .map(line => line.match(/^ {2}([A-Za-z_][A-Za-z0-9_-]*):/))
     .filter(Boolean)
     .map(match => match[1]);
   if (triggerNames.length !== 1 || triggerNames[0] !== 'pull_request') {
@@ -1060,7 +1077,7 @@ function inspectWorkflow(root = ROOT) {
   }
   const jobsBlock = indentedYamlBlockAt(configSource, 'jobs', 0) || [];
   const jobNames = jobsBlock
-    .map(line => line.match(/^ {2}([A-Za-z_][A-Za-z0-9_-]*):\s*$/))
+    .map(line => line.match(/^ {2}([A-Za-z_][A-Za-z0-9_-]*):/))
     .filter(Boolean)
     .map(match => match[1]);
   if (jobNames.length !== 1 || jobNames[0] !== 'integration-preflight') {
@@ -1074,6 +1091,12 @@ function inspectWorkflow(root = ROOT) {
     .map(match => match[1]);
   if (!sameStringSet(jobKeys, ['name', 'runs-on', 'timeout-minutes', 'steps'])) {
     errors.push('The integration-preflight job must contain only name, runs-on, timeout-minutes and steps.');
+  }
+  if (!jobBlock.includes('    runs-on: ubuntu-latest')) {
+    errors.push('Workflow job runner must be ubuntu-latest.');
+  }
+  if (!jobBlock.includes('    timeout-minutes: 5')) {
+    errors.push('Workflow job timeout must be exactly five minutes.');
   }
 
   const stepsBlock = indentedYamlBlockAt(configSource, 'steps', 4) || [];
