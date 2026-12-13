@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v50)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v51)."""
 import argparse
 from pathlib import Path
 
@@ -7,6 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 # v33: SS4 mutation-removal history, section ownership and pre-handoff context validation.
 
+# v51: pre-insertion UTF-8 admission and bounded input residency.
 # v50: exact M20 visual enum parity and UTF-8 UI no-truncation regression.
 # v49: fail-closed M21 UTF-8 bounds and invalid-input lifecycle handling.
 # v48: fail-closed NO NOSE status and dispose M21 session on teardown.
@@ -30,7 +31,7 @@ ORDER = (
     ("src/index.html", 3350),
     ("js/core.js", 537),
     ("js/character-model.js", 30001),
-    ("js/character-studio.js", 24854),
+    ("js/character-studio.js", 31886),
     ("js/project-model.js", 4991),
     ("js/demos.js", 4085),
     ("js/project-model.js", 555),

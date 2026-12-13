@@ -1211,6 +1211,7 @@ server
     );
 
     let uiMessage = 'Belum ada kandidat. Tidak ada panggilan AI, upload, penyimpanan, atau perubahan proyek.';
+    let admissionNotice = '';
     let inputValid = false;
     function invalidateCopy() {
       copyEpoch++;
@@ -1228,7 +1229,7 @@ server
       retryButton.disabled = !promptInput.value;
       cancelButton.disabled = !current.candidateSummary && !responseInput.value;
       saveButton.disabled = true;
-      status.textContent = current.error || uiMessage;
+      status.textContent = admissionNotice || current.error || uiMessage;
       summary.replaceChildren();
       if (current.candidateSummary) {
         const candidateTitle = make('h3', '', current.candidateCurrent ? 'Candidate tervalidasi — draft' : 'Candidate sebelumnya — STALE');
@@ -1258,6 +1259,167 @@ server
       }
     }
 
+    function createInputAdmission(control, maxBytes, label, additionalBytes) {
+      let safeValue = control.value || '';
+      let safeBytes = utf8ByteLength(safeValue, label);
+      let pending = null;
+      let pendingText = null;
+      let rejectedAfterInput = false;
+
+      function otherBytes() {
+        try { return typeof additionalBytes === 'function' ? additionalBytes() : 0; }
+        catch (_) { return limits.aggregateStringBytes + 1; }
+      }
+      function reject(event, afterInput) {
+        if (event && event.cancelable !== false && typeof event.preventDefault === 'function') event.preventDefault();
+        pending = null;
+        pendingText = null;
+        admissionNotice = label + ' ditolak: batas UTF-8/resource M20 akan terlampaui atau jalur input tidak dapat diperiksa.';
+        if (afterInput) rejectedAfterInput = true;
+        else render();
+      }
+      function readPlainText(transfer) {
+        if (!transfer || typeof transfer.getData !== 'function') return null;
+        try {
+          const value = transfer.getData('text/plain');
+          return typeof value === 'string' ? value : null;
+        } catch (_) {
+          return null;
+        }
+      }
+      function restoreSafeValue() {
+        const start = Number.isInteger(control.selectionStart) ? control.selectionStart : safeValue.length;
+        control.value = safeValue;
+        if (typeof control.setSelectionRange === 'function') {
+          const position = Math.max(0, Math.min(safeValue.length, start));
+          try { control.setSelectionRange(position, position); } catch (_) {}
+        }
+      }
+      function synchronize() {
+        const current = control.value;
+        if (current === safeValue) return true;
+        let bytes;
+        try { bytes = utf8ByteLength(current, label); }
+        catch (_) {
+          restoreSafeValue();
+          return false;
+        }
+        if (bytes > maxBytes || bytes + otherBytes() > limits.aggregateStringBytes) {
+          restoreSafeValue();
+          return false;
+        }
+        safeValue = current;
+        safeBytes = bytes;
+        return true;
+      }
+      function predict(inserted) {
+        if (typeof inserted !== 'string' || !synchronize()) return null;
+        const current = control.value;
+        const startValue = Number.isInteger(control.selectionStart) ? control.selectionStart : current.length;
+        const endValue = Number.isInteger(control.selectionEnd) ? control.selectionEnd : startValue;
+        const start = Math.max(0, Math.min(current.length, startValue));
+        const end = Math.max(start, Math.min(current.length, endValue));
+        let removedBytes;
+        let insertedBytes;
+        try {
+          removedBytes = utf8ByteLength(current.slice(start, end), label);
+          insertedBytes = utf8ByteLength(inserted, label);
+        } catch (_) {
+          return null;
+        }
+        const nextBytes = safeBytes - removedBytes + insertedBytes;
+        if (nextBytes < 0 || nextBytes > maxBytes || nextBytes + otherBytes() > limits.aggregateStringBytes) return null;
+        return {
+          value: current.slice(0, start) + inserted + current.slice(end),
+          bytes: nextBytes
+        };
+      }
+      function beforeInput(event) {
+        const inputType = event && typeof event.inputType === 'string' ? event.inputType : '';
+        if (inputType.startsWith('delete')) {
+          pending = null;
+          pendingText = null;
+          return;
+        }
+        if (inputType === 'insertFromDrop') {
+          reject(event, false);
+          return;
+        }
+        let inserted = null;
+        if (inputType === 'insertLineBreak' || inputType === 'insertParagraph') inserted = '\n';
+        else if (event && typeof event.data === 'string') inserted = event.data;
+        else if (event) inserted = readPlainText(event.dataTransfer);
+        if (inserted === null && inputType === 'insertFromPaste') inserted = pendingText;
+        if (inserted === null) {
+          reject(event, false);
+          return;
+        }
+        const next = predict(inserted);
+        if (!next) {
+          reject(event, false);
+          return;
+        }
+        pending = next;
+        pendingText = null;
+      }
+      function onPaste(event) {
+        const inserted = readPlainText(event && event.clipboardData);
+        if (inserted === null) {
+          reject(event, false);
+          return;
+        }
+        const next = predict(inserted);
+        if (!next) {
+          reject(event, false);
+          return;
+        }
+        pending = next;
+        pendingText = inserted;
+      }
+      function onDrop(event) {
+        reject(event, false);
+      }
+      function onInput() {
+        const current = control.value;
+        if (pending && current === pending.value) {
+          safeValue = current;
+          safeBytes = pending.bytes;
+          pending = null;
+          pendingText = null;
+          return;
+        }
+        pending = null;
+        pendingText = null;
+        let bytes;
+        try { bytes = utf8ByteLength(current, label); }
+        catch (_) {
+          restoreSafeValue();
+          reject(null, true);
+          return;
+        }
+        if (bytes > maxBytes || bytes + otherBytes() > limits.aggregateStringBytes) {
+          restoreSafeValue();
+          reject(null, true);
+          return;
+        }
+        safeValue = current;
+        safeBytes = bytes;
+      }
+      function consumeRejected() {
+        const rejected = rejectedAfterInput;
+        rejectedAfterInput = false;
+        return rejected;
+      }
+      return Object.freeze({
+        beforeInput,
+        onPaste,
+        onDrop,
+        onInput,
+        consumeRejected,
+        getBytes() { return safeBytes; }
+      });
+    }
+
     function updateDescription() {
       invalidateCopy();
       promptInput.value = '';
@@ -1272,9 +1434,39 @@ server
       }
       render();
     }
-    listen(nameInput, 'input', updateDescription);
-    listen(descriptionInput, 'input', updateDescription);
+    let descriptionGuard;
+    const nameGuard = createInputAdmission(nameInput, 120, 'Nama kerja', function() {
+      return descriptionGuard ? descriptionGuard.getBytes() : 0;
+    });
+    descriptionGuard = createInputAdmission(descriptionInput, limits.stringBytes, 'Deskripsi', function() {
+      return nameGuard.getBytes();
+    });
+    const responseGuard = createInputAdmission(responseInput, limits.rawBytes, 'Respons AI', function() {
+      return 0;
+    });
+
+    for (const [control, guard] of [
+      [nameInput, nameGuard],
+      [descriptionInput, descriptionGuard],
+      [responseInput, responseGuard]
+    ]) {
+      listen(control, 'beforeinput', guard.beforeInput);
+      listen(control, 'paste', guard.onPaste);
+      listen(control, 'drop', guard.onDrop);
+      listen(control, 'input', guard.onInput);
+    }
+    listen(nameInput, 'input', function() {
+      if (nameGuard.consumeRejected()) { render(); return; }
+      admissionNotice = '';
+      updateDescription();
+    });
+    listen(descriptionInput, 'input', function() {
+      if (descriptionGuard.consumeRejected()) { render(); return; }
+      admissionNotice = '';
+      updateDescription();
+    });
     listen(generateButton, 'click', function() {
+      admissionNotice = '';
       invalidateCopy();
       try {
         session.setDescription(nameInput.value, descriptionInput.value);
@@ -1288,6 +1480,8 @@ server
       render();
     });
     listen(responseInput, 'input', function() {
+      if (responseGuard.consumeRejected()) { render(); return; }
+      admissionNotice = '';
       try {
         session.setRawResponse(responseInput.value);
         uiMessage = 'Respons berubah. Candidate lama, bila ada, menjadi stale.';
@@ -1331,12 +1525,14 @@ server
       }
     });
     listen(retryButton, 'click', function() {
+      admissionNotice = '';
       session.retry();
       responseInput.value = '';
       uiMessage = 'Siap menerima respons baru. Candidate sebelumnya tetap stale dan tidak dapat digunakan.';
       render();
     });
     listen(cancelButton, 'click', function() {
+      admissionNotice = '';
       session.cancel();
       responseInput.value = '';
       uiMessage = 'Candidate dibatalkan. Tidak ada data proyek atau aset yang diubah.';

@@ -53,6 +53,8 @@ class FakeElement {
     this.dataset = {};
     this.listeners = {};
     this.value = '';
+    this.selectionStart = 0;
+    this.selectionEnd = 0;
     this.textContent = '';
     this.className = '';
     this.disabled = false;
@@ -64,8 +66,19 @@ class FakeElement {
   getAttribute(name) { return this.attributes[name] ?? null; }
   addEventListener(name, fn) { (this.listeners[name] ||= []).push(fn); }
   removeEventListener(name, fn) { this.listeners[name] = (this.listeners[name] || []).filter(item => item !== fn); }
-  dispatch(name) {
-    for (const fn of this.listeners[name] || []) fn({ target: this, currentTarget: this });
+  dispatch(name, detail = {}) {
+    const event = Object.assign({
+      type: name,
+      target: this,
+      currentTarget: this,
+      cancelable: true,
+      defaultPrevented: false,
+      preventDefault() {
+        if (this.cancelable) this.defaultPrevented = true;
+      }
+    }, detail);
+    for (const fn of this.listeners[name] || []) fn(event);
+    return event;
   }
   focus() { this.focused = true; }
   select() { this.selected = true; }
@@ -78,10 +91,10 @@ function walk(root, out = []) {
   for (const child of root.children || []) walk(child, out);
   return out;
 }
-function mounted(host = {}) {
+function mounted(host = {}, model = DNA) {
   const doc = new FakeDocument();
   const root = new FakeElement('section');
-  const app = Studio.mount(root, DNA, doc, host);
+  const app = Studio.mount(root, model, doc, host);
   return { doc, root, app, elements: app.elements };
 }
 
@@ -399,7 +412,7 @@ test('V72-14b M21 technical UTF-8 limits exercise N-1/N/N+1 and invalidate stale
   assert.equal(overResponse.getState().status, 'INVALID');
   assert.equal(overResponse.getState().candidateSummary !== null, true);
 });
-test('V72-14c UI keeps over-bound input intact and rejects it with UTF-8 byte guards', () => {
+test('V72-14c UI fallback restores over-bound values and keeps only the last admitted input', () => {
   const { app, elements } = mounted();
   assert.equal(elements.nameInput.maxLength, undefined);
   assert.equal(elements.descriptionInput.maxLength, undefined);
@@ -409,28 +422,94 @@ test('V72-14c UI keeps over-bound input intact and rejects it with UTF-8 byte gu
 
   const overName = 'n'.repeat(121);
   elements.nameInput.value = overName;
-  elements.descriptionInput.value = 'Deskripsi valid.';
-  elements.nameInput.dispatch('input');
-  assert.equal(elements.nameInput.value, overName, 'name must not be silently truncated');
-  assert.equal(app.getState().status, 'INVALID');
+  elements.nameInput.dispatch('input', { cancelable: false });
+  assert.equal(elements.nameInput.value, '', 'non-cancelable over-bound name must be restored to the last admitted value');
+  assert.equal(app.getState().name, '');
+  assert.match(elements.status.textContent, /Nama kerja ditolak/i);
   assert.equal(elements.generateButton.disabled, true);
-  assert.match(elements.status.textContent, /Nama kerja/);
 
   const overDescription = 'é'.repeat(Math.floor(DNA.limits.stringBytes / 2) + 1);
-  elements.nameInput.value = '';
   elements.descriptionInput.value = overDescription;
-  elements.descriptionInput.dispatch('input');
-  assert.equal(elements.descriptionInput.value, overDescription, 'description must not be silently truncated');
-  assert.equal(app.getState().status, 'INVALID');
-  assert.match(elements.status.textContent, /Deskripsi/);
+  elements.descriptionInput.dispatch('input', { cancelable: false });
+  assert.equal(elements.descriptionInput.value, '', 'over-bound description must not remain resident in the control');
+  assert.equal(app.getState().description, '');
+  assert.match(elements.status.textContent, /Deskripsi ditolak/i);
 
   const overResponse = 'x'.repeat(DNA.limits.rawBytes + 1);
   elements.responseInput.value = overResponse;
-  elements.responseInput.dispatch('input');
-  assert.equal(elements.responseInput.value, overResponse, 'response must not be silently truncated');
-  assert.equal(app.getState().status, 'INVALID');
+  elements.responseInput.dispatch('input', { cancelable: false });
+  assert.equal(elements.responseInput.value, '', 'over-bound response must be restored immediately');
   assert.equal(elements.validateButton.disabled, true);
-  assert.match(elements.status.textContent, /raw-byte/);
+  assert.match(elements.status.textContent, /Respons AI ditolak/i);
+});
+
+test('V72-14d pre-insertion admission blocks oversized typing, paste, drop and non-cancelable fallback', () => {
+  const smallLimits = Object.assign({}, DNA.limits, {
+    stringBytes: 20,
+    aggregateStringBytes: 130,
+    rawBytes: 12
+  });
+  const smallModel = Object.assign({}, DNA, {
+    limits: smallLimits,
+    limitsStatus: smallLimits.status
+  });
+  const { app, elements } = mounted({}, smallModel);
+
+  elements.nameInput.value = 'n'.repeat(120);
+  elements.nameInput.dispatch('input');
+  elements.descriptionInput.value = 'd'.repeat(10);
+  elements.descriptionInput.dispatch('input');
+  assert.equal(app.getState().name.length, 120);
+  assert.equal(app.getState().description.length, 10);
+
+  elements.nameInput.selectionStart = 120;
+  elements.nameInput.selectionEnd = 120;
+  const typing = elements.nameInput.dispatch('beforeinput', { inputType: 'insertText', data: 'x' });
+  assert.equal(typing.defaultPrevented, true, 'typing N+1 must be rejected before insertion');
+  assert.equal(elements.nameInput.value, 'n'.repeat(120));
+
+  const aggregatePaste = elements.descriptionInput.dispatch('paste', {
+    clipboardData: { getData(type) { assert.equal(type, 'text/plain'); return 'x'; } }
+  });
+  assert.equal(aggregatePaste.defaultPrevented, true, 'aggregate N+1 paste must be rejected before insertion');
+  assert.equal(elements.descriptionInput.value, 'd'.repeat(10));
+
+  elements.nameInput.value = '';
+  elements.nameInput.dispatch('input');
+  elements.descriptionInput.value = 'd'.repeat(20);
+  elements.descriptionInput.dispatch('input');
+  const descriptionPaste = elements.descriptionInput.dispatch('paste', {
+    clipboardData: { getData() { return 'x'; } }
+  });
+  assert.equal(descriptionPaste.defaultPrevented, true, 'description N+1 paste must be rejected before insertion');
+  assert.equal(elements.descriptionInput.value, 'd'.repeat(20));
+
+  elements.descriptionInput.value = 'd'.repeat(19);
+  elements.descriptionInput.dispatch('input');
+  elements.descriptionInput.selectionStart = 19;
+  elements.descriptionInput.selectionEnd = 19;
+  const multibyteTyping = elements.descriptionInput.dispatch('beforeinput', {
+    inputType: 'insertText',
+    data: 'é'
+  });
+  assert.equal(multibyteTyping.defaultPrevented, true, 'UTF-8 byte admission must count multibyte input');
+  assert.equal(elements.descriptionInput.value, 'd'.repeat(19));
+
+  elements.responseInput.value = 'r'.repeat(12);
+  elements.responseInput.dispatch('input');
+  const responsePaste = elements.responseInput.dispatch('paste', {
+    clipboardData: { getData() { return 'r'; } }
+  });
+  assert.equal(responsePaste.defaultPrevented, true, 'raw-response N+1 paste must be rejected before insertion');
+  assert.equal(elements.responseInput.value, 'r'.repeat(12));
+
+  const dropped = elements.nameInput.dispatch('drop', {});
+  assert.equal(dropped.defaultPrevented, true, 'unmeasured drop insertion must be blocked');
+
+  elements.responseInput.value = 'r'.repeat(13);
+  elements.responseInput.dispatch('input', { cancelable: false });
+  assert.equal(elements.responseInput.value, 'r'.repeat(12), 'non-cancelable input fallback must restore the last admitted response');
+  assert.equal(app.getState().status, 'RESPONSE_READY');
 });
 
 test('V72-15 invalid anatomy, palette, rig and self-dependency fail closed', () => {
