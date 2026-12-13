@@ -63,6 +63,8 @@ function adapter(overrides) {
   return Object.assign({
     source: 'M11',
     runtimeVersion: '1.5',
+    rigId: 'rig-2d-basic',
+    rigVersion: 1,
     rigType: '2d articulated',
     contractVersion: '2d-rig/1',
     compatibilityStatus: 'SUPPORTED',
@@ -100,16 +102,15 @@ test('M22 rejects invalid JSON, invalid M20 DNA, and forged candidate identity b
   controller.close();
 });
 
-test('M22 never treats M20 structural NO NOSE status as visual approval', () => {
+test('M22 never treats M20 structural NO NOSE status as visual approval', async () => {
   const controller = Preview.createController({ model: DNA });
   controller.setCandidate(candidate());
   assert.equal(controller.getState().noNoseStatus, 'REVIEW_REQUIRED');
   assert.equal(controller.getState().visualStatus, 'REVIEW_REQUIRED');
   controller.configureRuntime(adapter());
-  controller.preview().then(function () {
-    assert.equal(controller.getState().visualStatus, 'REVIEW_REQUIRED');
-    controller.close();
-  });
+  await controller.preview();
+  assert.equal(controller.getState().visualStatus, 'REVIEW_REQUIRED');
+  controller.close();
 });
 
 test('saved-version preview fails closed when M20 exact resolver and read authority are unavailable', () => {
@@ -141,10 +142,9 @@ test('runtime adapter must be trusted M11 source with an exact rig contract', ()
   assert.equal(controller.configureRuntime(adapter({ compatibilityStatus: 'REVIEW_REQUIRED' })).ok, false);
   assert.equal(controller.configureRuntime(adapter({ contractVersion: '2d-rig/2' })).ok, true);
   controller.setCandidate(candidate());
-  controller.preview().then(function (result) {
-    assert.equal(result.status, Preview.statuses.DEPENDENCY_UNAVAILABLE);
-    controller.close();
-  });
+  const result = await controller.preview();
+  assert.equal(result.status, Preview.statuses.DEPENDENCY_UNAVAILABLE);
+  controller.close();
 });
 
 test('runtime mismatch is reported as dependency unavailable, never as subjective visual failure', async () => {
@@ -188,7 +188,7 @@ test('render failures remain per-tile and do not erase other successful metadata
   }));
   controller.setCandidate(candidate());
   const result = await controller.preview();
-  assert.equal(result.status, Preview.statuses.PARTIAL);
+  assert.equal(result.status, Preview.statuses.RENDER_FAILED);
   assert.equal(result.tiles[0].status, 'UNSUPPORTED');
   assert.equal(result.tiles[1].status, 'FAILED');
   assert.equal(result.tiles.length, 4);
@@ -212,6 +212,7 @@ test('changing candidate while a tile is pending makes the old request stale', a
   const result = await pending;
   assert.equal(result.status, Preview.statuses.STALE);
   assert.equal(controller.getState().identity.candidateId, 'candidate-new');
+  assert.equal(controller.getState().status, Preview.statuses.CANDIDATE_READY);
   assert.equal(controller.getState().tiles.length, 0);
   controller.close();
 });
