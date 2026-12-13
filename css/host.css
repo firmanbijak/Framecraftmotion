@@ -160,4 +160,24 @@ input:focus,textarea:focus,select:focus{outline:2px solid var(--focus);outline-o
 }
 </style><style>#videoDownloadFallback[hidden]{display:none!important}
 .toast[data-kind="success"]{background:#d8f8b9;color:#15230b;border:1px solid #a6d77c;font-weight:650}.toast[data-kind="error"]{background:#48262b;color:#ffd5d9;border:1px solid #9e555f}
-</style><style>#fcDeviceAudit button,#fcDeviceAudit select{min-height:44px}#fcDeviceAudit select{font-size:16px}#fcDeviceAudit .note{overflow-wrap:anywhere}</style>
+</style><style>#fcDeviceAudit button,#fcDeviceAudit select{min-height:44px}#fcDeviceAudit select{font-size:16px}#fcDeviceAudit .note{overflow-wrap:anywhere}</style><style>
+.ss5{margin:12px 0;min-width:0;background:#191b23;border:1px solid #383a48;border-radius:12px;color:#f4f4f6;font:14px/1.5 system-ui,sans-serif}
+.ss5 summary{cursor:pointer;padding:13px 16px;font-weight:650;color:#c8bfff}
+.ss5-layout{display:grid;grid-template-columns:minmax(120px,200px) minmax(0,1fr);gap:16px;align-items:center;padding:0 16px 16px}
+.ss5-stage{position:relative;aspect-ratio:9/16;width:100%;max-width:200px;margin:auto;overflow:hidden;border-radius:10px;background:#080e1c;display:grid;place-items:center;color:#a1a1aa}
+.ss5-stage iframe{border:0;position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.ss5-stage iframe[hidden]{display:none!important}
+.ss5-panel{display:grid;gap:10px;min-width:0;overflow-wrap:anywhere}
+.ss5-panel strong{font-size:17px}
+.ss5-panel small,.ss5-panel output{font-size:12px;color:#bdbdca;font-variant-numeric:tabular-nums}
+.ss5-panel .ss5-warning{color:#f5cf88}
+.ss5 nav,.ss5-actions{display:flex;flex-wrap:wrap;gap:6px}
+.ss5 button{min-height:40px;min-width:40px;padding:8px 12px;background:#292b38;color:#fff;border:1px solid #414352;border-radius:8px;transition:transform .15s}
+.ss5 button.primary,.ss5 button[aria-current=true]{background:#a99af8;color:#101116;border-color:transparent}
+.ss5 button:enabled:hover{transform:translateY(-1px)}
+.ss5 button:active{transform:translateY(1px)}
+.ss5 button:disabled{opacity:.55}
+.ss5 :focus-visible{outline:2px solid #d4cbff;outline-offset:3px}
+.ss5 input[type=range]{width:100%;min-width:0;accent-color:#a99af8;margin:0}
+@media(max-width:680px){.ss5-layout{grid-template-columns:minmax(0,1fr)}.ss5-stage{max-width:152px}}
+</style>
