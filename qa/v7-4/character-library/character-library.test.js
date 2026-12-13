@@ -265,6 +265,39 @@ test('dialog fallback focuses its close control, handles Escape and restores foc
   assert.equal(Object.hasOwn(dialog.attributes, 'open'), false);
   assert.equal(opener.focused, true, 'close button restores focus to the opener');
 });
+// M23 v37 — library error codes bypass inherited Error.prototype setters.
+test('library errors define own code data properties without invoking inherited Error.prototype setters', () => {
+  const metrics = { setterCalls: 0 };
+  const context = vm.createContext({ FramecraftCharacterDNA: fakeModel(), metrics });
+  vm.runInContext(source, context, { filename: 'character-library.js' });
+  const library = context.FramecraftCharacterLibrary;
+  assert.ok(library);
+
+  vm.runInContext(`
+    Object.defineProperty(Error.prototype, 'code', {
+      configurable: true,
+      set() {
+        metrics.setterCalls += 1;
+        throw 1;
+      }
+    });
+  `, context);
+
+  let capturedError;
+  assert.throws(() => library.catalog({}), error => {
+    capturedError = error;
+    const descriptor = Object.getOwnPropertyDescriptor(error, 'code');
+    return !!(descriptor &&
+      Object.prototype.hasOwnProperty.call(descriptor, 'value') &&
+      descriptor.value === 'CHARACTER_LIBRARY_INPUT' &&
+      descriptor.enumerable === true &&
+      descriptor.writable === true &&
+      descriptor.configurable === true);
+  });
+  assert.equal(metrics.setterCalls, 0);
+  assert.equal(capturedError.message, 'Character Library: catalog must be a bounded JSON string.');
+});
+
 test('catalog rejects malformed input and non-canonical records without throwing', () => {
   const library = load(fakeModel());
   assert.throws(() => library.catalog({}), /bounded JSON string/);
