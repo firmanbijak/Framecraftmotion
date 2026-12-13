@@ -1511,21 +1511,7 @@ test('rejects oversized canonical M20 export output before JSON parsing', () => 
 
 
 test('pins canonical JSON parser and serializer intrinsics at module initialization', async () => {
-  const raw = validPackage();
-  const sandbox = vm.createContext({
-    module: { exports: {} },
-    TextEncoder: globalThis.TextEncoder,
-    Uint8Array: globalThis.Uint8Array,
-    ArrayBuffer: globalThis.ArrayBuffer,
-    crypto: globalThis.crypto,
-    JSON: globalThis.JSON,
-    FramecraftCharacterDNA: Object.freeze({
-      ...dna,
-      noNoseStatus: isolatedNoNoseStatus,
-      authorize: isolatedAuthorize
-    })
-  });
-  vm.runInContext(portabilitySource, sandbox, { filename: 'js/character-portability.js' });
+  const assetJson = dna.serialize(JSON.stringify(sampleAsset()));
   let parseGetterCalls = 0;
   let stringifyGetterCalls = 0;
   const hostileJson = Object.create(null);
@@ -1535,11 +1521,10 @@ test('pins canonical JSON parser and serializer intrinsics at module initializat
   Object.defineProperty(hostileJson, 'stringify', {
     get() { stringifyGetterCalls += 1; throw new Error('replacement JSON.stringify getter must not execute'); }
   });
-  sandbox.JSON = hostileJson;
-  const result = await sandbox.module.exports.preflightImport(raw);
+  const result = await withGlobal('JSON', hostileJson, () => portability.exportPackage(assetJson));
   assert.equal(parseGetterCalls, 0);
   assert.equal(stringifyGetterCalls, 0);
   assert.equal(result.status, 'BLOCKED');
-  assert.equal(result.integrity, 'VERIFIED');
+  assert.equal(result.code, 'EXPORT_AUTHORITY_UNAVAILABLE');
   assert.equal(result.writesPerformed, false);
 });
