@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const preflight = require('./integration-preflight');
 const report = preflight.createReport(preflight.ROOT);
+const DNA = require('../../js/character-model.js');
 
 test('official Python assembler ORDER assignment is parsed', () => {
   const source = fs.readFileSync(path.join(preflight.ROOT, 'tools/assemble-v6-s1.py'), 'utf8');
@@ -69,4 +70,93 @@ test('registered module requires file, IDENTITY, assembler entry, source global 
     assert.equal(module.assemblerEntries, 0);
     assert.equal(module.distributionSymbols, 0);
   }
+});
+
+
+function characterAsset(id, owner = 'qa-owner', assetVersion = 1) {
+  return {
+    format: 'framecraft.character', schemaVersion: 1, id, assetVersion,
+    name: 'V7-7 QA Character ' + id,
+    sourceClass: 'personal', owner, namespace: 'personal:' + owner,
+    license: { id: 'custom-license', version: '1', reference: 'license:custom-v1' },
+    dna: {
+      silhouette: 'Rounded head, compact torso, tapered limbs',
+      proportions: { headToBody: 3.2, torsoToLegs: 0.8, shoulderToHip: 1.1, armToTorso: 0.9 },
+      anatomy: {
+        hands: 'Hands with clear palm structure',
+        fingers: 'Five fingers per hand',
+        wrists: 'Continuous narrow wrists'
+      },
+      face: {
+        eyes: 'Large expressive eyes',
+        eyebrows: 'Soft curved brows',
+        mouth: 'Small expressive mouth',
+        expressionNotes: 'No additional facial protrusion'
+      },
+      clothingAccessories: ['Blue jacket', 'Simple boots'],
+      palette: ['#123456', '#ABCDEF'],
+      personality: 'Curious and thoughtful',
+      actingStyle: 'Eye-led gestures with deliberate holds',
+      poses: ['Neutral standing', 'Three-quarter turn'],
+      expressions: ['Calm', 'Surprised'],
+      references: []
+    },
+    rig: {
+      id: 'rig-2d-basic', version: 1, type: '2d articulated',
+      contractVersion: '2d-rig/1',
+      parameters: { arm_bend: 0.5, hand_mode: 'five-finger' }
+    },
+    dependencies: []
+  };
+}
+
+test('module API probe is static, exact and leaves M24 contract explicitly unverified', () => {
+  const api = report.apiReports;
+  assert.equal(api.find(item => item.id === 'M20').status, 'API_SURFACE_PRESENT');
+  for (const id of ['M21', 'M22', 'M23', 'M25']) {
+    assert.equal(api.find(item => item.id === id).status, 'MISSING_UPSTREAM');
+  }
+  const m24 = api.find(item => item.id === 'M24');
+  assert.equal(m24.status, 'MISSING_UPSTREAM');
+  assert.equal(m24.contractStatus, 'UNSPECIFIED');
+  assert.deepEqual(m24.required, []);
+});
+
+test('M20 access authority stays denied and NO NOSE stays REVIEW_REQUIRED', () => {
+  const candidate = DNA.validate(JSON.stringify(characterAsset('char_v7_7_authority')));
+  assert.equal(DNA.noNoseStatus(candidate).status, 'REVIEW_REQUIRED');
+  for (const action of ['read', 'use', 'modify', 'revise', 'delete']) {
+    const result = DNA.authorize(candidate, action);
+    assert.equal(result.allowed, false, action);
+    assert.equal(result.status, 'authority-unavailable', action);
+  }
+  const reference = DNA.createProjectReference(candidate);
+  assert.equal(DNA.resolveProjectReference(reference).status, 'unavailable');
+  assert.equal(DNA.compatibility, 'unavailable');
+  assert.equal(DNA.limitsStatus, 'PROPOSED_NOT_RATIFIED');
+});
+
+test('M20 project references preserve exact versions and reject silent version substitution', () => {
+  const versionOne = DNA.validate(JSON.stringify(characterAsset('char_v7_7_pin', 'qa-owner', 1)));
+  const versionTwo = DNA.validate(JSON.stringify(characterAsset('char_v7_7_pin', 'qa-owner', 2)));
+  const referenceOne = DNA.createProjectReference(versionOne);
+  assert.equal(referenceOne.id, 'char_v7_7_pin');
+  assert.equal(referenceOne.assetVersion, 1);
+
+  const project = DNA.addCharacterReference('{}', versionOne);
+  assert.equal(project.characterRefs[0].assetVersion, 1);
+  assert.throws(
+    () => DNA.addCharacterReference(JSON.stringify(project), versionTwo),
+    /already pins this character ID/
+  );
+
+  const pairForVersionTwo = DNA.createComposition(versionTwo, 'livingtoon-classic@2');
+  assert.throws(
+    () => DNA.normalizeProjectContract(JSON.stringify({
+      characterRefs: [referenceOne],
+      characterStylePairs: [pairForVersionTwo]
+    })),
+    /missing or unpinned character version/
+  );
+  assert.equal(DNA.normalizeProjectContract('{}'), null);
 });

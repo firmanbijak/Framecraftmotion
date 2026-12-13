@@ -15,6 +15,24 @@ const MODULES = Object.freeze([
   Object.freeze({ id: 'M25', path: 'js/character-portability.js', global: 'FramecraftCharacterPortability' })
 ]);
 
+const API_CONTRACTS = Object.freeze({
+  // M21/M22/M23/M25 signatures are observed candidate exports, not merge/acceptance authority.
+  M20: Object.freeze([
+    'parse', 'validate', 'serialize', 'authorize',
+    'createProjectReference', 'normalizeProjectContract',
+    'validateProjectContract', 'resolveProjectReference', 'noNoseStatus'
+  ]),
+  M21: Object.freeze(['buildPrompt', 'createSession', 'mount']),
+  M22: Object.freeze(['createController', 'mount']),
+  M23: Object.freeze(['catalog', 'filter', 'select', 'mount']),
+  // M24 has no reviewable source/public API contract. Do not infer method names from its brief.
+  M24: null,
+  M25: Object.freeze([
+    'status', 'inspectPackage', 'preflightImport', 'exportPackage',
+    'commitImport', 'revise', 'duplicate', 'archive', 'restore'
+  ])
+});
+
 const JOURNEY = Object.freeze([
   Object.freeze({ id: 'J01', name: 'create', requires: ['M20', 'M21'] }),
   Object.freeze({ id: 'J02', name: 'validate', requires: ['M20', 'M21'] }),
@@ -84,7 +102,55 @@ function inspectSourcePacks(root, entries) {
   });
 }
 
-function inspectModules(root, identity, entries, distribution) {
+function inspectModuleApis(root) {
+  return Object.freeze(MODULES.map(module => {
+    const absolute = path.join(root, module.path);
+    const required = API_CONTRACTS[module.id];
+    const contractStatus = required ? 'OBSERVED_CANDIDATE_SURFACE' : 'UNSPECIFIED';
+    if (!fs.existsSync(absolute)) {
+      return Object.freeze({
+        id: module.id,
+        status: 'MISSING_UPSTREAM',
+        contractStatus,
+        required: Object.freeze(required ? required.slice() : []),
+        missing: Object.freeze(required ? required.slice() : [])
+      });
+    }
+    if (!required) {
+      return Object.freeze({
+        id: module.id,
+        status: 'CONTRACT_UNSPECIFIED',
+        contractStatus,
+        required: Object.freeze([]),
+        missing: Object.freeze([])
+      });
+    }
+    const source = fs.readFileSync(absolute, 'utf8');
+    const markers = Array.from(source.matchAll(/return Object\\.freeze\\(\\{|const\\s+api\\s*=\\s*Object\\.freeze\\(\\{/g));
+    if (!markers.length) {
+      return Object.freeze({
+        id: module.id,
+        status: 'API_EXPORT_NOT_FOUND',
+        contractStatus,
+        required: Object.freeze(required.slice()),
+        missing: Object.freeze(required.slice())
+      });
+    }
+    const exportSource = source.slice(markers[markers.length - 1].index);
+    const missing = required.filter(name =>
+      !new RegExp('\\\\b' + name + '\\\\s*(?=:|,|\\\\()').test(exportSource)
+    );
+    return Object.freeze({
+      id: module.id,
+      status: missing.length ? 'API_INCOMPLETE' : 'API_SURFACE_PRESENT',
+      contractStatus,
+      required: Object.freeze(required.slice()),
+      missing: Object.freeze(missing)
+    });
+  }));
+}
+
+function inspectModules(root, identity, entries, distribution, apiReports) {
   return Object.freeze(MODULES.map(module => {
     const absolute = path.join(root, module.path);
     const present = fs.existsSync(absolute);
@@ -95,11 +161,14 @@ function inspectModules(root, identity, entries, distribution) {
     const sourceExportsExpectedGlobal = present
       ? symbolPattern.test(fs.readFileSync(absolute, 'utf8'))
       : false;
+    const apiReport = apiReports.find(item => item.id === module.id) || null;
+    const apiReady = !!apiReport && apiReport.status === 'API_SURFACE_PRESENT';
     const complete = present && !!identityVersion && assemblerEntries > 0 &&
-      sourceExportsExpectedGlobal && distributionSymbols === 1;
+      sourceExportsExpectedGlobal && distributionSymbols === 1 && apiReady;
     let status = 'REGISTERED';
     if (!present) status = 'MISSING_UPSTREAM';
-    else if (!identityVersion || assemblerEntries === 0 || !sourceExportsExpectedGlobal || distributionSymbols !== 1) {
+    else if (!identityVersion || assemblerEntries === 0 || !sourceExportsExpectedGlobal ||
+      distributionSymbols !== 1 || !apiReady) {
       status = 'INTEGRATION_INCOMPLETE';
     }
     return Object.freeze({
@@ -109,7 +178,9 @@ function inspectModules(root, identity, entries, distribution) {
       identityVersion,
       assemblerEntries,
       distributionSymbols,
-      sourceExportsExpectedGlobal
+      sourceExportsExpectedGlobal,
+      apiStatus: apiReport ? apiReport.status : 'NOT_CHECKED',
+      apiMissing: apiReport ? apiReport.missing : []
     });
   }));
 }
@@ -190,7 +261,8 @@ function createReport(root = ROOT) {
   const assembler = fs.readFileSync(path.join(root, 'tools/assemble-v6-s1.py'), 'utf8');
   const entries = parseAssemblerOrder(assembler);
   const distribution = fs.readFileSync(path.join(root, 'dist/index.html'), 'utf8');
-  const modules = inspectModules(root, identity, entries, distribution);
+  const apiReports = inspectModuleApis(root);
+  const modules = inspectModules(root, identity, entries, distribution, apiReports);
   const sourcePacks = inspectSourcePacks(root, entries);
   const assemblerParity = rebuildDistribution(root);
   const m20 = inspectM20(root);
@@ -202,12 +274,18 @@ function createReport(root = ROOT) {
   if (!sourcePacks.ok) blockers.push('Assembler source-pack byte coverage is incomplete.');
   if (!assemblerParity.ok) blockers.push('Official assembler output does not match committed dist.');
   if (m20.status !== 'AVAILABLE') blockers.push('M20 public API is unavailable or incomplete.');
+  for (const api of apiReports) {
+    if (api.contractStatus === 'UNSPECIFIED') {
+      blockers.push(api.id + ': public API contract is not verified; no method names are assumed.');
+    }
+  }
   const ready = blockers.length === 0;
   return Object.freeze({
     scope: 'V7-7 static integration preflight and E2E readiness map',
     status: ready ? 'READY_FOR_E2E_NOT_ACCEPTANCE' : 'BLOCKED',
     acceptanceStatus: 'NOT_RUN',
     modules,
+    apiReports,
     m20,
     sourcePacks,
     assemblerParity,
@@ -232,7 +310,9 @@ module.exports = Object.freeze({
   parseAssemblerOrder,
   inspectSourcePacks,
   inspectModules,
+  inspectModuleApis,
   inspectM20,
+  API_CONTRACTS,
   rebuildDistribution,
   buildJourney,
   createReport
