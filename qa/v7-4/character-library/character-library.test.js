@@ -173,6 +173,7 @@ test('NO NOSE rejects PASS, lowercase, missing, malformed and throwing M20 respo
   const cases = [
     ['PASS', () => ({ status: 'PASS', reason: 'Claimed visual and rig pass.' })],
     ['lowercase', () => ({ status: 'review_required', reason: 'Wrong case.' })],
+    ['missing verifier', null],
     ['missing', () => undefined],
     ['null', () => null],
     ['array', () => ['REVIEW_REQUIRED', 'not a contract object']],
@@ -183,13 +184,17 @@ test('NO NOSE rejects PASS, lowercase, missing, malformed and throwing M20 respo
       status: { enumerable: true, get() { throw new Error('untrusted getter'); } },
       reason: { enumerable: true, value: 'Review pending.' }
     })],
-    ['throwing verifier', () => { throw new Error('M20 verifier unavailable'); }]
+    ['throwing verifier', () => { throw new Error('M20 verifier unavailable'); }],
+    ['proxy trap', () => new Proxy(
+      { status: 'REVIEW_REQUIRED', reason: 'Review pending.' },
+      { ownKeys() { throw new Error('proxy trap'); } }
+    )]
   ];
   for (const [label, noNoseStatus] of cases) {
     const model = {
       parse(raw) { return Object.freeze(JSON.parse(raw)); },
       authorize() { return { allowed: true }; },
-      noNoseStatus,
+      ...(noNoseStatus ? { noNoseStatus } : {}),
       createProjectReference() { throw new Error('NO NOSE must prevent reference creation'); }
     };
     const library = load(model);
@@ -253,8 +258,8 @@ test('duplicate immutable asset identity is not shown twice', () => {
 });
 
 test('UI copy never presents NO NOSE PASS as a selection path', () => {
-  assert.doesNotMatch(source, /NO NOSE.{0,120}\\bPASS\\b/i);
-  assert.match(source, /NO NOSE: REVIEW_REQUIRED; seleksi tetap dinonaktifkan\\./);
+  assert.doesNotMatch(source, /NO NOSE.{0,120}\bPASS\b/i);
+  assert.match(source, /NO NOSE: REVIEW_REQUIRED; seleksi tetap dinonaktifkan\./);
 });
 
 test('module stays local/read-only and never executes catalog metadata', () => {
