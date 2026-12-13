@@ -179,6 +179,21 @@ test('NO NOSE rejects PASS, lowercase, missing, malformed and throwing M20 respo
     ['array', () => ['REVIEW_REQUIRED', 'not a contract object']],
     ['missing reason', () => ({ status: 'REVIEW_REQUIRED' })],
     ['extra field', () => ({ status: 'REVIEW_REQUIRED', reason: 'Review pending.', verified: true })],
+    ['custom prototype', () => Object.assign(
+      Object.create(Object.create(null)),
+      { status: 'REVIEW_REQUIRED', reason: 'Review pending.' }
+    )],
+    ['symbol key', () => {
+      const result = { status: 'REVIEW_REQUIRED', reason: 'Review pending.' };
+      result[Symbol('extra')] = true;
+      return result;
+    }],
+    ['non-enumerable status', () => {
+      const result = { status: 'REVIEW_REQUIRED', reason: 'Review pending.' };
+      Object.defineProperty(result, 'status', { enumerable: false });
+      return result;
+    }],
+    ['blank reason', () => ({ status: 'REVIEW_REQUIRED', reason: '   ' })],
     ['oversized reason', () => ({ status: 'REVIEW_REQUIRED', reason: 'x'.repeat(513) })],
     ['throwing getter', () => Object.defineProperties({}, {
       status: { enumerable: true, get() { throw new Error('untrusted getter'); } },
@@ -203,6 +218,22 @@ test('NO NOSE rejects PASS, lowercase, missing, malformed and throwing M20 respo
     assert.equal(result.items[0].selectable, false, label);
     assert.throws(() => library.select(result.items[0]), /NO NOSE remains REVIEW_REQUIRED/, label);
   }
+});
+
+test('NO NOSE accepts the exact 512-byte UTF-8 reason boundary without enabling selection', () => {
+  const reason = 'é'.repeat(256);
+  const model = {
+    parse(raw) { return Object.freeze(JSON.parse(raw)); },
+    authorize() { return { allowed: true }; },
+    noNoseStatus() { return { status: 'REVIEW_REQUIRED', reason }; },
+    createProjectReference() { throw new Error('NO NOSE must prevent reference creation'); }
+  };
+  const library = load(model);
+  const result = library.catalog(JSON.stringify([JSON.stringify(fixture())]));
+  assert.equal(new TextEncoder().encode(reason).length, 512);
+  assert.equal(result.items[0].noNoseStatus, 'REVIEW_REQUIRED');
+  assert.equal(result.items[0].selectable, false);
+  assert.throws(() => library.select(result.items[0]), /NO NOSE remains REVIEW_REQUIRED/);
 });
 
 test('NO NOSE cannot be promoted to PASS between catalog and selection', () => {

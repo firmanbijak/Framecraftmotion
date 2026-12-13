@@ -50,7 +50,7 @@
         throw new Error('M20 NO NOSE response is not an object.');
       }
       const prototype = Object.getPrototypeOf(decision);
-      if (prototype !== null && Object.getPrototypeOf(prototype) !== null) {
+      if (prototype !== null && prototype !== Object.prototype) {
         throw new Error('M20 NO NOSE response is not a plain data object.');
       }
       const keys = Reflect.ownKeys(decision);
