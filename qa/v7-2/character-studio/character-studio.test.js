@@ -1,5 +1,5 @@
 'use strict';
-// V7-2 QA v65: align bounded-scan regressions with captured native String methods.
+// V7-2 QA v66: correct bounded-scan fixture string escapes.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -1136,7 +1136,7 @@ test('V72-19c parser error sanitization inspects only the bounded prefix', () =>
 
   assert.equal(caught, true);
   assert.equal(s.getState().error.length, 240);
-  const boundedSanitizer = '      const bounded = sliceString(message, 0, 240);\\n      return replaceString(bounded,';
+  const boundedSanitizer = '      const bounded = sliceString(message, 0, 240);\n      return replaceString(bounded,';
   assert.ok(STUDIO_SOURCE.includes(boundedSanitizer), 'only the first 240 characters reach sanitization');
 });
 
@@ -2063,7 +2063,7 @@ test('V72-60 bounds insertion normalization before scanning oversized paste payl
     assert.equal(namePaste.defaultPrevented, true);
     assert.equal(elements.nameInput.value, '');
 
-    const oversizedTextarea = '\\r\\n'.repeat(1000000);
+    const oversizedTextarea = '\r\n'.repeat(1000000);
     const descriptionPaste = elements.descriptionInput.dispatch('paste', {
       clipboardData: { getData() { return oversizedTextarea; } }
     });
@@ -2074,7 +2074,7 @@ test('V72-60 bounds insertion normalization before scanning oversized paste payl
   }
 
   const boundedNormalizer =
-    '          bytes += point <= 0x7f ? 1 : point <= 0x7ff ? 2 : point <= 0xffff ? 3 : 4;\\n' +
+    '          bytes += point <= 0x7f ? 1 : point <= 0x7ff ? 2 : point <= 0xffff ? 3 : 4;\n' +
     '          if (bytes > maxBytes) return null;';
   assert.ok(STUDIO_SOURCE.includes(boundedNormalizer), 'indexed normalization exits at the first byte beyond the insertion budget');
 });
