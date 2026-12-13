@@ -3802,7 +3802,7 @@ function mountStyleStudioPersistenceQA(run) {
   function readOwnGlobalData(key) {
     try {
       const descriptor = Object.getOwnPropertyDescriptor(root, key);
-      return descriptor && Object.hasOwn(descriptor, 'value') ? descriptor.value : undefined;
+      return descriptor && Object.getOwnPropertyDescriptor(descriptor, 'value') ? descriptor.value : undefined;
     } catch (_) {
       return undefined;
     }
@@ -3820,7 +3820,7 @@ function mountStyleStudioPersistenceQA(run) {
         });
         return true;
       }
-      if (Object.hasOwn(descriptor, 'value')) {
+      if (Object.getOwnPropertyDescriptor(descriptor, 'value')) {
         if (!descriptor.writable && !descriptor.configurable) return false;
         Object.defineProperty(root, key, { value });
         return true;
@@ -3863,21 +3863,21 @@ function mountStyleStudioPersistenceQA(run) {
   // Pin native key enumeration so later host mutation cannot hide non-canonical fields.
   const objectGlobalDescriptor = Object.getOwnPropertyDescriptor(root, 'Object');
   const objectConstructor = objectGlobalDescriptor &&
-    Object.hasOwn(objectGlobalDescriptor, 'value') &&
+    Object.getOwnPropertyDescriptor(objectGlobalDescriptor, 'value') &&
     typeof objectGlobalDescriptor.value === 'function'
     ? objectGlobalDescriptor.value
     : null;
   const objectKeysDescriptor = objectConstructor &&
     Object.getOwnPropertyDescriptor(objectConstructor, 'keys');
   const capturedObjectKeys = objectKeysDescriptor &&
-    Object.hasOwn(objectKeysDescriptor, 'value') &&
+    Object.getOwnPropertyDescriptor(objectKeysDescriptor, 'value') &&
     typeof objectKeysDescriptor.value === 'function'
     ? objectKeysDescriptor.value
     : null;
   const reflectOwnKeysDescriptor = reflectObject &&
     Object.getOwnPropertyDescriptor(reflectObject, 'ownKeys');
   const capturedReflectOwnKeys = reflectOwnKeysDescriptor &&
-    Object.hasOwn(reflectOwnKeysDescriptor, 'value') &&
+    Object.getOwnPropertyDescriptor(reflectOwnKeysDescriptor, 'value') &&
     typeof reflectOwnKeysDescriptor.value === 'function'
     ? reflectOwnKeysDescriptor.value
     : null;
@@ -3888,7 +3888,7 @@ function mountStyleStudioPersistenceQA(run) {
   function readOwnDataValue(owner, key) {
     try {
       const descriptor = Object.getOwnPropertyDescriptor(owner, key);
-      return descriptor && Object.hasOwn(descriptor, 'value') ? descriptor.value : undefined;
+      return descriptor && Object.getOwnPropertyDescriptor(descriptor, 'value') ? descriptor.value : undefined;
     } catch (_) {
       return undefined;
     }
@@ -3902,7 +3902,7 @@ function mountStyleStudioPersistenceQA(run) {
   const objectPrototypeDescriptor = objectConstructor &&
     Object.getOwnPropertyDescriptor(objectConstructor, 'prototype');
   const objectPrototype = objectPrototypeDescriptor &&
-    Object.hasOwn(objectPrototypeDescriptor, 'value')
+    Object.getOwnPropertyDescriptor(objectPrototypeDescriptor, 'value')
     ? objectPrototypeDescriptor.value
     : null;
   const arrayConstructor = readOwnDataValue(root, 'Array');
@@ -3912,7 +3912,7 @@ function mountStyleStudioPersistenceQA(run) {
   const functionPrototypeDescriptor = functionConstructor &&
     Object.getOwnPropertyDescriptor(functionConstructor, 'prototype');
   const functionPrototype = functionPrototypeDescriptor &&
-    Object.hasOwn(functionPrototypeDescriptor, 'value')
+    Object.getOwnPropertyDescriptor(functionPrototypeDescriptor, 'value')
     ? functionPrototypeDescriptor.value
     : null;
 
@@ -3943,11 +3943,6 @@ function mountStyleStudioPersistenceQA(run) {
   const weakSetConstructor = captureOwnDataFunction(root, 'WeakSet');
   const weakSetPrototype = readOwnDataValue(weakSetConstructor, 'prototype');
 
-  const capturedArrayIncludes = captureOwnDataFunction(arrayPrototype, 'includes');
-  const capturedArrayJoin = captureOwnDataFunction(arrayPrototype, 'join');
-  const capturedArraySome = captureOwnDataFunction(arrayPrototype, 'some');
-  const capturedArrayEvery = captureOwnDataFunction(arrayPrototype, 'every');
-  const capturedArraySort = captureOwnDataFunction(arrayPrototype, 'sort');
   const capturedStringSlice = captureOwnDataFunction(stringPrototype, 'slice');
   const capturedStringTrim = captureOwnDataFunction(stringPrototype, 'trim');
   const capturedStringTrimEnd = captureOwnDataFunction(stringPrototype, 'trimEnd');
@@ -3961,91 +3956,111 @@ function mountStyleStudioPersistenceQA(run) {
   const capturedWeakSetHas = captureOwnDataFunction(weakSetPrototype, 'has');
   const capturedWeakSetAdd = captureOwnDataFunction(weakSetPrototype, 'add');
 
-  function getOwnPropertyDescriptor(value, key) {
-    if (!capturedGetOwnPropertyDescriptor) throw new Error('Native Object.getOwnPropertyDescriptor is unavailable.');
-    return capturedGetOwnPropertyDescriptor(value, key);
+  // The initial dispatcher/source pair is the bootstrap trust boundary. Runtime
+  // dispatches below use only the copies admitted by native source/name/arity.
+  function bootstrapApplyCaptured(target, receiver, args) {
+    if (!capturedReflectApply) throw new Error('Native Reflect.apply is unavailable.');
+    return capturedReflectApply(target, receiver, args);
   }
 
-  function hasOwn(value, key) {
-    if (!capturedHasOwn) throw new Error('Native Object.hasOwn is unavailable.');
-    return capturedHasOwn(value, key);
-  }
-
-  function getPrototypeOf(value) {
-    if (!capturedGetPrototypeOf) throw new Error('Native Object.getPrototypeOf is unavailable.');
-    return capturedGetPrototypeOf(value);
-  }
-
-  function getOwnPropertyNames(value) {
-    if (!capturedGetOwnPropertyNames) throw new Error('Native Object.getOwnPropertyNames is unavailable.');
-    return capturedGetOwnPropertyNames(value);
-  }
-
-  function getOwnPropertySymbols(value) {
-    if (!capturedGetOwnPropertySymbols) throw new Error('Native Object.getOwnPropertySymbols is unavailable.');
-    return capturedGetOwnPropertySymbols(value);
-  }
-
-  function defineProperty(value, key, descriptor) {
-    if (!capturedDefineProperty) throw new Error('Native Object.defineProperty is unavailable.');
-    return capturedDefineProperty(value, key, descriptor);
-  }
-
-  function createObject(prototype) {
-    if (!capturedCreate) throw new Error('Native Object.create is unavailable.');
-    return capturedCreate(prototype);
-  }
-
-  function freezeObject(value) {
-    if (!capturedFreeze) throw new Error('Native Object.freeze is unavailable.');
-    return capturedFreeze(value);
-  }
-
-  function isArray(value) {
-    if (!capturedArrayIsArray) throw new Error('Native Array.isArray is unavailable.');
-    return capturedArrayIsArray(value);
-  }
-
-  function isFiniteNumber(value) {
-    if (!capturedNumberIsFinite) throw new Error('Native Number.isFinite is unavailable.');
-    return capturedNumberIsFinite(value);
-  }
-
-  function isInteger(value) {
-    if (!capturedNumberIsInteger) throw new Error('Native Number.isInteger is unavailable.');
-    return capturedNumberIsInteger(value);
-  }
-
-  function isSafeInteger(value) {
-    if (!capturedNumberIsSafeInteger) throw new Error('Native Number.isSafeInteger is unavailable.');
-    return capturedNumberIsSafeInteger(value);
-  }
-
-  function stringifyJSON(value) {
-    if (!capturedJSONStringify) throw new Error('Native JSON.stringify is unavailable.');
-    return capturedJSONStringify(value);
-  }
-
-  function functionToString(value) {
+  function bootstrapFunctionToString(value) {
     if (!capturedFunctionToString) throw new Error('Native Function.prototype.toString is unavailable.');
-    return applyCaptured(capturedFunctionToString, value, []);
+    return bootstrapApplyCaptured(capturedFunctionToString, value, []);
   }
 
-  // Collection constructors and methods are executable code too. A same-name
-  // replacement present before M24 loads must not be trusted merely because it
-  // occupies an own data property on the global constructor/prototype.
-  function isNativeFunction(value, expectedName, expectedLength) {
+  function nativeFunctionSourceMatches(value, expectedName) {
     if (typeof value !== 'function') return false;
     try {
-      const name = getOwnPropertyDescriptor(value, 'name');
-      const length = getOwnPropertyDescriptor(value, 'length');
-      return name && hasOwn(name, 'value') && name.value === expectedName &&
-        length && hasOwn(length, 'value') && length.value === expectedLength &&
-        functionToString(value) === 'function ' + expectedName + '() { [native code] }';
+      return bootstrapFunctionToString(value) ===
+        'function ' + expectedName + '() { [native code] }';
     } catch (_) {
       return false;
     }
   }
+
+  // Check source before calling the descriptor candidate. A pre-load JavaScript
+  // replacement for getOwnPropertyDescriptor is rejected before it is invoked.
+  const nativeGetOwnPropertyDescriptor = (() => {
+    if (!nativeFunctionSourceMatches(capturedGetOwnPropertyDescriptor, 'getOwnPropertyDescriptor')) {
+      return null;
+    }
+    try {
+      const name = capturedGetOwnPropertyDescriptor(capturedGetOwnPropertyDescriptor, 'name');
+      const length = capturedGetOwnPropertyDescriptor(capturedGetOwnPropertyDescriptor, 'length');
+      return name && name.value === 'getOwnPropertyDescriptor' &&
+        length && length.value === 2 ? capturedGetOwnPropertyDescriptor : null;
+    } catch (_) {
+      return null;
+    }
+  })();
+
+  function isNativeFunction(value, expectedName, expectedLength) {
+    if (!nativeGetOwnPropertyDescriptor ||
+        !nativeFunctionSourceMatches(value, expectedName)) return false;
+    try {
+      const name = nativeGetOwnPropertyDescriptor(value, 'name');
+      const length = nativeGetOwnPropertyDescriptor(value, 'length');
+      return name && name.value === expectedName &&
+        length && length.value === expectedLength;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  const nativeReflectApply = isNativeFunction(capturedReflectApply, 'apply', 3)
+    ? capturedReflectApply : null;
+  const nativeFunctionToString = isNativeFunction(capturedFunctionToString, 'toString', 0)
+    ? capturedFunctionToString : null;
+
+  const nativeObjectConstructor = isNativeFunction(objectConstructor, 'Object', 1)
+    ? objectConstructor : null;
+  const nativeObjectPrototype = nativeObjectConstructor ? objectPrototype : null;
+  const nativeObjectGetOwnPropertyDescriptor = nativeObjectConstructor ? nativeGetOwnPropertyDescriptor : null;
+  const nativeObjectHasOwn = nativeObjectConstructor && isNativeFunction(capturedHasOwn, 'hasOwn', 2)
+    ? capturedHasOwn : null;
+  const nativeObjectGetPrototypeOf = nativeObjectConstructor && isNativeFunction(capturedGetPrototypeOf, 'getPrototypeOf', 1)
+    ? capturedGetPrototypeOf : null;
+  const nativeObjectGetOwnPropertyNames = nativeObjectConstructor && isNativeFunction(capturedGetOwnPropertyNames, 'getOwnPropertyNames', 1)
+    ? capturedGetOwnPropertyNames : null;
+  const nativeObjectGetOwnPropertySymbols = nativeObjectConstructor && isNativeFunction(capturedGetOwnPropertySymbols, 'getOwnPropertySymbols', 1)
+    ? capturedGetOwnPropertySymbols : null;
+  const nativeObjectDefineProperty = nativeObjectConstructor && isNativeFunction(capturedDefineProperty, 'defineProperty', 3)
+    ? capturedDefineProperty : null;
+  const nativeObjectCreate = nativeObjectConstructor && isNativeFunction(capturedCreate, 'create', 2)
+    ? capturedCreate : null;
+  const nativeObjectFreeze = nativeObjectConstructor && isNativeFunction(capturedFreeze, 'freeze', 1)
+    ? capturedFreeze : null;
+
+  const nativeArrayConstructor = isNativeFunction(arrayConstructor, 'Array', 1)
+    ? arrayConstructor : null;
+  const nativeArrayIsArray = nativeArrayConstructor && isNativeFunction(capturedArrayIsArray, 'isArray', 1)
+    ? capturedArrayIsArray : null;
+  const nativeNumberConstructor = isNativeFunction(numberConstructor, 'Number', 1)
+    ? numberConstructor : null;
+  const nativeNumberIsFinite = nativeNumberConstructor && isNativeFunction(capturedNumberIsFinite, 'isFinite', 1)
+    ? capturedNumberIsFinite : null;
+  const nativeNumberIsInteger = nativeNumberConstructor && isNativeFunction(capturedNumberIsInteger, 'isInteger', 1)
+    ? capturedNumberIsInteger : null;
+  const nativeNumberIsSafeInteger = nativeNumberConstructor && isNativeFunction(capturedNumberIsSafeInteger, 'isSafeInteger', 1)
+    ? capturedNumberIsSafeInteger : null;
+  const nativeJSONStringify = isNativeFunction(capturedJSONStringify, 'stringify', 3)
+    ? capturedJSONStringify : null;
+
+  const nativeStringConstructor = isNativeFunction(stringConstructor, 'String', 1)
+    ? stringConstructor : null;
+  const nativeStringSlice = nativeStringConstructor && isNativeFunction(capturedStringSlice, 'slice', 2)
+    ? capturedStringSlice : null;
+  const nativeStringTrim = nativeStringConstructor && isNativeFunction(capturedStringTrim, 'trim', 0)
+    ? capturedStringTrim : null;
+  const nativeStringTrimEnd = nativeStringConstructor && isNativeFunction(capturedStringTrimEnd, 'trimEnd', 0)
+    ? capturedStringTrimEnd : null;
+  const nativeStringCharCodeAt = nativeStringConstructor && isNativeFunction(capturedStringCharCodeAt, 'charCodeAt', 1)
+    ? capturedStringCharCodeAt : null;
+
+  const nativeRegExpConstructor = isNativeFunction(regexpConstructor, 'RegExp', 2)
+    ? regexpConstructor : null;
+  const nativeRegExpExec = nativeRegExpConstructor && isNativeFunction(capturedRegExpExec, 'exec', 1)
+    ? capturedRegExpExec : null;
 
   const nativeMapConstructor = isNativeFunction(mapConstructor, 'Map', 0) ? mapConstructor : null;
   const nativeSetConstructor = isNativeFunction(setConstructor, 'Set', 0) ? setConstructor : null;
@@ -4057,8 +4072,80 @@ function mountStyleStudioPersistenceQA(run) {
   const nativeSetAdd = isNativeFunction(capturedSetAdd, 'add', 1) ? capturedSetAdd : null;
   const nativeWeakSetHas = isNativeFunction(capturedWeakSetHas, 'has', 1) ? capturedWeakSetHas : null;
   const nativeWeakSetAdd = isNativeFunction(capturedWeakSetAdd, 'add', 1) ? capturedWeakSetAdd : null;
-  const nativeObjectKeys = isNativeFunction(capturedObjectKeys, 'keys', 1) ? capturedObjectKeys : null;
-  const nativeReflectOwnKeys = isNativeFunction(capturedReflectOwnKeys, 'ownKeys', 1) ? capturedReflectOwnKeys : null;
+  const nativeObjectKeys = nativeObjectConstructor && isNativeFunction(capturedObjectKeys, 'keys', 1)
+    ? capturedObjectKeys : null;
+  const nativeReflectOwnKeys = isNativeFunction(capturedReflectOwnKeys, 'ownKeys', 1)
+    ? capturedReflectOwnKeys : null;
+
+  function getOwnPropertyDescriptor(value, key) {
+    if (!nativeObjectGetOwnPropertyDescriptor) throw new Error('Native Object.getOwnPropertyDescriptor is unavailable.');
+    return nativeObjectGetOwnPropertyDescriptor(value, key);
+  }
+
+  function hasOwn(value, key) {
+    if (!nativeObjectHasOwn) throw new Error('Native Object.hasOwn is unavailable.');
+    return nativeObjectHasOwn(value, key);
+  }
+
+  function getPrototypeOf(value) {
+    if (!nativeObjectGetPrototypeOf) throw new Error('Native Object.getPrototypeOf is unavailable.');
+    return nativeObjectGetPrototypeOf(value);
+  }
+
+  function getOwnPropertyNames(value) {
+    if (!nativeObjectGetOwnPropertyNames) throw new Error('Native Object.getOwnPropertyNames is unavailable.');
+    return nativeObjectGetOwnPropertyNames(value);
+  }
+
+  function getOwnPropertySymbols(value) {
+    if (!nativeObjectGetOwnPropertySymbols) throw new Error('Native Object.getOwnPropertySymbols is unavailable.');
+    return nativeObjectGetOwnPropertySymbols(value);
+  }
+
+  function defineProperty(value, key, descriptor) {
+    if (!nativeObjectDefineProperty) throw new Error('Native Object.defineProperty is unavailable.');
+    return nativeObjectDefineProperty(value, key, descriptor);
+  }
+
+  function createObject(prototype) {
+    if (!nativeObjectCreate) throw new Error('Native Object.create is unavailable.');
+    return nativeObjectCreate(prototype);
+  }
+
+  function freezeObject(value) {
+    if (!nativeObjectFreeze) throw new Error('Native Object.freeze is unavailable.');
+    return nativeObjectFreeze(value);
+  }
+
+  function isArray(value) {
+    if (!nativeArrayIsArray) throw new Error('Native Array.isArray is unavailable.');
+    return nativeArrayIsArray(value);
+  }
+
+  function isFiniteNumber(value) {
+    if (!nativeNumberIsFinite) throw new Error('Native Number.isFinite is unavailable.');
+    return nativeNumberIsFinite(value);
+  }
+
+  function isInteger(value) {
+    if (!nativeNumberIsInteger) throw new Error('Native Number.isInteger is unavailable.');
+    return nativeNumberIsInteger(value);
+  }
+
+  function isSafeInteger(value) {
+    if (!nativeNumberIsSafeInteger) throw new Error('Native Number.isSafeInteger is unavailable.');
+    return nativeNumberIsSafeInteger(value);
+  }
+
+  function stringifyJSON(value) {
+    if (!nativeJSONStringify) throw new Error('Native JSON.stringify is unavailable.');
+    return nativeJSONStringify(value);
+  }
+
+  function functionToString(value) {
+    if (!nativeFunctionToString) throw new Error('Native Function.prototype.toString is unavailable.');
+    return applyCaptured(nativeFunctionToString, value, []);
+  }
 
   function invokeCaptured(method, receiver, args, label) {
     if (!method) throw new Error('Native ' + label + ' is unavailable.');
@@ -4066,7 +4153,11 @@ function mountStyleStudioPersistenceQA(run) {
   }
 
   function arrayIncludes(value, item) {
-    return invokeCaptured(capturedArrayIncludes, value, [item], 'Array.prototype.includes');
+    for (let index = 0; index < value.length; index++) {
+      const candidate = value[index];
+      if (candidate === item || (candidate !== candidate && item !== item)) return true;
+    }
+    return false;
   }
 
   function arrayMap(value, callback) {
@@ -4108,19 +4199,44 @@ function mountStyleStudioPersistenceQA(run) {
   }
 
   function arrayJoin(value, separator) {
-    return invokeCaptured(capturedArrayJoin, value, [separator], 'Array.prototype.join');
+    const joiner = separator === undefined ? ',' :
+      (typeof separator === 'string' ? separator : stringFrom(separator));
+    let result = '';
+    for (let index = 0; index < value.length; index++) {
+      if (index) result += joiner;
+      const item = value[index];
+      if (item === null || item === undefined) continue;
+      if (typeof item === 'string' || typeof item === 'number' || typeof item === 'boolean') result += item;
+    }
+    return result;
   }
 
   function arraySome(value, callback) {
-    return invokeCaptured(capturedArraySome, value, [callback], 'Array.prototype.some');
+    for (let index = 0; index < value.length; index++) {
+      if (callback(value[index], index, value)) return true;
+    }
+    return false;
   }
 
   function arrayEvery(value, callback) {
-    return invokeCaptured(capturedArrayEvery, value, [callback], 'Array.prototype.every');
+    for (let index = 0; index < value.length; index++) {
+      if (!callback(value[index], index, value)) return false;
+    }
+    return true;
   }
 
   function arraySort(value) {
-    return invokeCaptured(capturedArraySort, value, [], 'Array.prototype.sort');
+    // Property-name arrays are bounded and dense; insertion sort avoids mutable sort hooks.
+    for (let index = 1; index < value.length; index++) {
+      const current = value[index];
+      let cursor = index - 1;
+      while (cursor >= 0 && value[cursor] > current) {
+        value[cursor + 1] = value[cursor];
+        cursor--;
+      }
+      value[cursor + 1] = current;
+    }
+    return value;
   }
 
   function arrayPush(value, item) {
@@ -4135,27 +4251,33 @@ function mountStyleStudioPersistenceQA(run) {
   }
 
   function stringSlice(value, start, end) {
-    return invokeCaptured(capturedStringSlice, value, [start, end], 'String.prototype.slice');
+    if (!nativeStringSlice) return '';
+    return invokeCaptured(nativeStringSlice, value, [start, end], 'String.prototype.slice');
   }
 
   function stringTrim(value) {
-    return invokeCaptured(capturedStringTrim, value, [], 'String.prototype.trim');
+    if (!nativeStringTrim) return '';
+    return invokeCaptured(nativeStringTrim, value, [], 'String.prototype.trim');
   }
 
   function stringTrimEnd(value) {
-    return invokeCaptured(capturedStringTrimEnd, value, [], 'String.prototype.trimEnd');
+    if (!nativeStringTrimEnd) return '';
+    return invokeCaptured(nativeStringTrimEnd, value, [], 'String.prototype.trimEnd');
   }
 
   function stringCharCodeAt(value, index) {
-    return invokeCaptured(capturedStringCharCodeAt, value, [index], 'String.prototype.charCodeAt');
+    if (!nativeStringCharCodeAt) return -1;
+    return invokeCaptured(nativeStringCharCodeAt, value, [index], 'String.prototype.charCodeAt');
   }
 
   function stringFrom(value) {
-    return invokeCaptured(stringConstructor, undefined, [value], 'String');
+    if (!nativeStringConstructor) throw new Error('Native String is unavailable.');
+    return invokeCaptured(nativeStringConstructor, undefined, [value], 'String');
   }
 
   function regexpTest(expression, value) {
-    return invokeCaptured(capturedRegExpExec, expression, [value], 'RegExp.prototype.exec') !== null;
+    if (!nativeRegExpExec) return false;
+    return invokeCaptured(nativeRegExpExec, expression, [value], 'RegExp.prototype.exec') !== null;
   }
 
   function createMap() {
@@ -4208,8 +4330,8 @@ function mountStyleStudioPersistenceQA(run) {
   }
 
   function applyCaptured(target, receiver, args) {
-    if (!capturedReflectApply) throw new Error('Native Reflect.apply is unavailable.');
-    return capturedReflectApply(target, receiver, args);
+    if (!nativeReflectApply) throw new Error('Native Reflect.apply is unavailable.');
+    return nativeReflectApply(target, receiver, args);
   }
 
   function objectKeys(value) {
@@ -4293,7 +4415,7 @@ function mountStyleStudioPersistenceQA(run) {
     /[\p{Cf}\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028\u2029\u202a-\u202e\u2060-\u206f\ufeff]/u;
 
   function boundedDiagnosticText(value, limit = 512) {
-    if (typeof value !== 'string' || !value) return null;
+    if (!nativeRegExpExec || typeof value !== 'string' || !value) return null;
     let result = stringSlice(value, 0, limit);
     if (regexpTest(UNSAFE_DISPLAY_CHARACTERS, result) || boundedUtf8Bytes(result, 2048) < 0) return null;
     let truncated = result.length < value.length;
@@ -4452,7 +4574,7 @@ function mountStyleStudioPersistenceQA(run) {
   }
 
   function engineLabel(value) {
-    if (typeof value !== 'string' || value.length > 96 ||
+    if (!nativeRegExpExec || typeof value !== 'string' || value.length > 96 ||
         regexpTest(UNSAFE_DISPLAY_CHARACTERS, value) || regexpTest(/[<>]/, value) ||
         boundedUtf8Bytes(value, 384) < 0) return null;
     const label = stringTrim(value);
@@ -4718,11 +4840,12 @@ function mountStyleStudioPersistenceQA(run) {
     let bytes = 0;
     for (let index = 0; index < value.length; index++) {
       const first = stringCharCodeAt(value, index);
+      if (typeof first !== 'number' || first < 0 || first > 0xffff || first % 1 !== 0) return -1;
       let point = first;
       if (first >= 0xd800 && first <= 0xdbff) {
         if (index + 1 >= value.length) return -1;
         const second = stringCharCodeAt(value, index + 1);
-        if (second < 0xdc00 || second > 0xdfff) return -1;
+        if (typeof second !== 'number' || second < 0xdc00 || second > 0xdfff || second % 1 !== 0) return -1;
         point = 0x10000 + ((first - 0xd800) << 10) + (second - 0xdc00);
         index++;
       } else if (first >= 0xdc00 && first <= 0xdfff) {
@@ -4772,11 +4895,11 @@ function mountStyleStudioPersistenceQA(run) {
       }
 
       const prototype = getPrototypeOf(value);
-      let plain = prototype === objectPrototype || prototype === null;
-      if (!plain && prototype && typeof prototype === 'object') {
+      let plain = prototype === nativeObjectPrototype || prototype === null;
+      if (!plain && nativeObjectPrototype && prototype && typeof prototype === 'object') {
         const parent = getPrototypeOf(prototype);
         const actualNames = arraySort(getOwnPropertyNames(prototype));
-        const expectedNames = arraySort(getOwnPropertyNames(objectPrototype));
+        const expectedNames = arraySort(getOwnPropertyNames(nativeObjectPrototype));
         const constructor = getOwnPropertyDescriptor(prototype, 'constructor');
         plain = parent === null &&
           getOwnPropertySymbols(prototype).length === 0 &&
@@ -4831,7 +4954,10 @@ function mountStyleStudioPersistenceQA(run) {
         if (prefix.length >= prefixLimit) break;
       }
       let segment = stringSlice(value, 0, prefixLimit - prefix.length);
-      if (regexpTest(/[\uD800-\uDBFF]$/, segment)) segment = stringSlice(segment, 0, -1);
+      if (segment.length) {
+      const lastCodeUnit = stringCharCodeAt(segment, segment.length - 1);
+      if (lastCodeUnit >= 0xd800 && lastCodeUnit <= 0xdbff) segment = stringSlice(segment, 0, -1);
+    }
       prefix += segment;
       if (segment.length < value.length || prefix.length >= prefixLimit) break;
     }
@@ -5142,11 +5268,11 @@ function mountStyleStudioPersistenceQA(run) {
     try {
       if (isArray(consent)) return false;
       const prototype = getPrototypeOf(consent);
-      let plainPrototype = prototype === objectPrototype || prototype === null;
-      if (!plainPrototype && prototype && typeof prototype === 'object') {
+      let plainPrototype = prototype === nativeObjectPrototype || prototype === null;
+      if (!plainPrototype && nativeObjectPrototype && prototype && typeof prototype === 'object') {
         const parent = getPrototypeOf(prototype);
         const actualNames = arraySort(getOwnPropertyNames(prototype));
-        const expectedNames = arraySort(getOwnPropertyNames(objectPrototype));
+        const expectedNames = arraySort(getOwnPropertyNames(nativeObjectPrototype));
         const constructor = getOwnPropertyDescriptor(prototype, 'constructor');
         plainPrototype = parent === null &&
           getOwnPropertySymbols(prototype).length === 0 &&
@@ -5187,7 +5313,7 @@ function mountStyleStudioPersistenceQA(run) {
 
   function getState() {
     return freeze({
-      version: 34,
+      version: 35,
       status: 'READ_ONLY_FAIL_CLOSED',
       compatibility: 'unknown',
       selection: selectionAvailability(),
@@ -5229,7 +5355,7 @@ function mountStyleStudioPersistenceQA(run) {
   }
 
   const api = freezeObject({
-    version: 34,
+    version: 35,
     status: 'READ_ONLY_FAIL_CLOSED',
     assess,
     assessProject,

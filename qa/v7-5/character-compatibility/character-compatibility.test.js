@@ -1,5 +1,7 @@
 'use strict';
 
+// QA v49 — pre-load native-helper admission and bounded Array helper isolation.
+
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -411,9 +413,9 @@ test('engine/runtime labels reject markup, control characters and executable URL
 test('M24 state keeps NO NOSE REVIEW_REQUIRED and all unavailable boundaries explicit', () => {
   const { api } = load();
   const state = api.getState();
-  assert.equal(api.version, 34);
+  assert.equal(api.version, 35);
 
-  assert.equal(state.version, 34);
+  assert.equal(state.version, 35);
   assert.equal(state.status, 'READ_ONLY_FAIL_CLOSED');
   assert.equal(state.compatibility, 'unknown');
   assert.equal(state.selection.status, 'blocked');
@@ -777,7 +779,7 @@ test('M24 reads global M20/M23 dependencies as own data values and publishes wit
   assert.equal(libraryGetterCalls, 0);
   assert.equal(publicationSetterCalls, 0);
   assert.equal(typeof published.value, 'object');
-  assert.equal(published.value.version, 34);
+  assert.equal(published.value.version, 35);
   assert.equal(published.value.getState().selection.status, 'blocked');
 });
 
@@ -1948,4 +1950,108 @@ test('M24 rejects pre-load non-native Object.keys and Reflect.ownKeys without in
   });
   assert.equal(adaptation.code, 'M24_ADAPTATION_CONSENT_REQUIRED');
   assert.equal(reflectOwnKeysCalls, 0);
+});
+
+
+test('M24 rejects pre-load non-native Object.hasOwn and JSON.stringify without invoking replacements', () => {
+  const referenceJSON = JSON.stringify(reference());
+  const cases = [
+    ['Object.hasOwn', "Object.hasOwn = replacement;"],
+    ['JSON.stringify', 'JSON.stringify = replacement;']
+  ];
+
+  for (const [label, assignment] of cases) {
+    const { api, context } = load(model, null, context => {
+      context.replacementCalls = 0;
+      vm.runInNewContext(`
+        const replacement = function replacement() {
+          replacementCalls++;
+          throw new Error('pre-load non-native intrinsic must not run');
+        };
+        ${assignment}
+      `, context);
+    });
+    const result = api.assess(referenceJSON, 'livingtoon-classic@2', 'HTML5 Canvas 2D');
+    assert.equal(result.status, 'unknown', label);
+    assert.equal(vm.runInContext('replacementCalls', context), 0, label);
+  }
+});
+
+test('M24 rejects pre-load non-native type and text validators without invoking replacements', () => {
+  const referenceJSON = JSON.stringify(reference());
+  const cases = [
+    ['Array.isArray', 'Array.isArray = replacement;'],
+    ['Number.isFinite', 'Number.isFinite = replacement;'],
+    ['String.prototype.charCodeAt', 'String.prototype.charCodeAt = replacement;'],
+    ['RegExp.prototype.exec', 'RegExp.prototype.exec = replacement;']
+  ];
+
+  for (const [label, assignment] of cases) {
+    const { api, context } = load(model, null, context => {
+      context.replacementCalls = 0;
+      vm.runInNewContext(`
+        const replacement = function replacement() {
+          replacementCalls++;
+          throw new Error('pre-load non-native intrinsic must not run');
+        };
+        ${assignment}
+      `, context);
+    });
+    const result = api.assess(referenceJSON, 'livingtoon-classic@2', 'HTML5 Canvas 2D');
+    assert.equal(result.status, 'unknown', label);
+    assert.equal(vm.runInContext('replacementCalls', context), 0, label);
+  }
+});
+
+test('M24 bounded array helpers bypass pre-load mutable Array.prototype replacements', () => {
+  const { api, context } = load(model, null, context => {
+    context.replacementCalls = 0;
+    vm.runInNewContext(`
+      const replacement = function replacement() {
+        replacementCalls++;
+        throw new Error('mutable Array.prototype helper must not intercept M24');
+      };
+      Array.prototype.includes = replacement;
+      Array.prototype.join = replacement;
+      Array.prototype.some = replacement;
+      Array.prototype.every = replacement;
+      Array.prototype.sort = replacement;
+    `, context);
+  });
+
+  const asset = validAsset();
+  const ref = reference(asset);
+  context.project = {
+    characterRefs: [ref],
+    characterStylePairs: [
+      model.createComposition(JSON.stringify(asset), 'livingtoon-classic@2')
+    ],
+    creative: { styleProfile: 'livingtoon-classic@2' },
+    scenes: [{ engine: 'HTML5 Canvas 2D' }]
+  };
+  context.selected = 0;
+  const host = { children: [], append(node) { this.children.push(node); } };
+  context.document = {
+    readyState: 'complete',
+    querySelector() { return host; },
+    getElementById() { return null; },
+    createElement(tagName) {
+      return {
+        tagName,
+        children: [],
+        setAttribute() {},
+        append(...nodes) { this.children.push(...nodes); },
+        textContent: ''
+      };
+    }
+  };
+
+  assert.equal(api.mount(), true);
+  assert.match(host.children[0].children[2].textContent, /NO NOSE: REVIEW_REQUIRED/);
+  const adaptation = api.requestAdaptation('m24.test', {
+    action: 'm24.test',
+    approved: true
+  });
+  assert.equal(adaptation.code, 'M24_ADAPTATION_UNAVAILABLE');
+  assert.equal(vm.runInContext('replacementCalls', context), 0);
 });
