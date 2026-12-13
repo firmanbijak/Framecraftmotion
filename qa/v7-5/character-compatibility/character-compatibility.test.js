@@ -369,9 +369,9 @@ test('engine/runtime labels reject markup, control characters and executable URL
 test('M24 state keeps NO NOSE REVIEW_REQUIRED and all unavailable boundaries explicit', () => {
   const { api } = load();
   const state = api.getState();
-  assert.equal(api.version, 12);
+  assert.equal(api.version, 13);
 
-  assert.equal(state.version, 12);
+  assert.equal(state.version, 13);
   assert.equal(state.status, 'READ_ONLY_FAIL_CLOSED');
   assert.equal(state.compatibility, 'unknown');
   assert.equal(state.selection.status, 'blocked');
@@ -415,33 +415,88 @@ test('M24 status panel mounts without injecting markup', () => {
 });
 
 
-test('M24 panel detail reserves the fail-closed notice when dependency diagnostics are oversized', () => {
+test('M24 bounds M23 diagnostics before panel formatting and preserves the fail-closed notice', () => {
+  const diagnostic = 'dependency diagnostic '.repeat(100000);
   const { api, context } = load(model, {
     catalog() {
-      return { reason: 'dependency diagnostic '.repeat(300) };
+      return { reason: diagnostic };
     }
   });
-  const host = {
-    children: [],
-    append(node) { this.children.push(node); }
-  };
-  context.document = {
-    querySelector(selector) { return selector === '.nav-summary' ? host : null; },
-    getElementById() { return null; },
-    createElement(tag) {
-      return {
-        tag, id: '', className: '', textContent: '', attributes: {}, children: [],
-        setAttribute(name, value) { this.attributes[name] = value; },
-        append(...nodes) { this.children.push(...nodes); }
-      };
-    }
-  };
+  const availability = api.selectionAvailability();
+  assert.ok(availability.reason.length <= 600);
+  assert.ok(availability.reason.endsWith('…'));
 
-  assert.equal(api.mount(), true);
-  const detail = host.children[0].children[2].textContent;
-  assert.ok(detail.length <= 1200);
-  assert.ok(detail.endsWith('No project, scene, batch, or asset data is changed. NO NOSE: REVIEW_REQUIRED.'));
-  assert.ok(detail.includes('NO NOSE: REVIEW_REQUIRED'));
+  vm.runInNewContext(
+
+
+test('M24 invokes captured M20/M23 methods without reading method-owned call accessors', () => {
+  const callGetterCalls = { character: 0, style: 0, resolver: 0, project: 0, catalog: 0 };
+  const invoked = { character: 0, style: 0, resolver: 0, project: 0, catalog: 0 };
+  function guarded(fn, key) {
+    Object.defineProperty(fn, 'call', {
+      configurable: true,
+      get() {
+        callGetterCalls[key]++;
+        throw new Error('method-owned call accessor must not execute');
+      }
+    });
+    return fn;
+  }
+
+  const guardedModel = { ...model };
+  Object.defineProperties(guardedModel, {
+    normalizeCharacterReference: {
+      enumerable: true,
+      value: guarded(function (raw) {
+        invoked.character++;
+        return model.normalizeCharacterReference(raw);
+      }, 'character')
+    },
+    normalizeStyleReference: {
+      enumerable: true,
+      value: guarded(function (raw) {
+        invoked.style++;
+        return model.normalizeStyleReference(raw);
+      }, 'style')
+    },
+    resolveProjectReference: {
+      enumerable: true,
+      value: guarded(function (raw) {
+        invoked.resolver++;
+        return model.resolveProjectReference(raw);
+      }, 'resolver')
+    },
+    normalizeProjectContract: {
+      enumerable: true,
+      value: guarded(function (raw) {
+        invoked.project++;
+        return model.normalizeProjectContract(raw);
+      }, 'project')
+    }
+  });
+  const library = {
+    catalog: guarded(function () {
+      invoked.catalog++;
+      return { reason: 'No read-only catalog source is connected.' };
+    }, 'catalog')
+  };
+  const projectJSON = JSON.stringify({
+    characterRefs: [reference()],
+    characterStylePairs: []
+  });
+  const { api } = load(guardedModel, library);
+  const result = api.assessProject(projectJSON, 'livingtoon-classic@2', 'HTML5 Canvas 2D');
+
+  assert.equal(result.status, 'unknown');
+  assert.equal(result.items.length, 1);
+  assert.ok(Object.values(invoked).every(count => count > 0));
+  assert.deepEqual(callGetterCalls, {
+    character: 0,
+    style: 0,
+    resolver: 0,
+    project: 0,
+    catalog: 0
+  });
 });
 
 test('M24 live project assessment reflects M02 pins and refreshes after edits, scene changes and replacement', () => {

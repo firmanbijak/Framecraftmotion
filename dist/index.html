@@ -3884,24 +3884,28 @@ function mountStyleStudioPersistenceQA(run) {
       : 'unavailable';
   }
 
+  function boundedDiagnosticText(value, limit = 512) {
+    if (typeof value !== 'string' || !value) return null;
+    let result = value.slice(0, limit);
+    let truncated = result.length < value.length;
+    if (/[\uD800-\uDBFF]$/.test(result)) {
+      result = result.slice(0, -1);
+      truncated = true;
+    }
+    return result + (truncated ? '…' : '');
+  }
+
   function selectionAvailability() {
     let snapshot = null;
     try {
       const catalog = ownEnumerableDataValue(library, 'catalog');
-      if (typeof catalog === 'function') snapshot = catalog.call(library, null);
+      if (typeof catalog === 'function') snapshot = Reflect.apply(catalog, library, [null]);
     } catch (_) {
       snapshot = null;
     }
     let detail = 'M23 has no trusted catalog/selection source exposed to M24 on this candidate.';
-    try {
-      const reason = snapshot && Object.getOwnPropertyDescriptor(snapshot, 'reason');
-      if (reason && reason.enumerable && Object.hasOwn(reason, 'value') &&
-          typeof reason.value === 'string' && reason.value) {
-        detail = reason.value;
-      }
-    } catch (_) {
-      // An uninspectable M23 snapshot is not evidence of an available source.
-    }
+    const reason = boundedDiagnosticText(ownEnumerableDataValue(snapshot, 'reason'));
+    if (reason) detail = reason;
     return freeze({
       status: 'blocked',
       available: false,
@@ -3917,7 +3921,7 @@ function mountStyleStudioPersistenceQA(run) {
     if (typeof raw !== 'string' || raw.length > 65536) {
       throw new Error('A bounded canonical M20 character-reference JSON string is required.');
     }
-    return normalize.call(model, raw);
+    return Reflect.apply(normalize, model, [raw]);
   }
 
   function normalizeStyle(styleId) {
@@ -3928,7 +3932,7 @@ function mountStyleStudioPersistenceQA(run) {
     if (typeof styleId !== 'string' || styleId.length > 64) {
       throw new Error('A canonical versioned Style ID is required.');
     }
-    return normalize.call(model, styleId);
+    return Reflect.apply(normalize, model, [styleId]);
   }
 
   function m20Compatibility() {
@@ -3975,7 +3979,7 @@ function mountStyleStudioPersistenceQA(run) {
     try {
       const resolveProjectReference = ownEnumerableDataValue(model, 'resolveProjectReference');
       if (typeof resolveProjectReference === 'function') {
-        resolution = resolveProjectReference.call(model, reference);
+        resolution = Reflect.apply(resolveProjectReference, model, [reference]);
       }
     } catch (_) {
       resolution = null;
@@ -4042,7 +4046,7 @@ function mountStyleStudioPersistenceQA(run) {
       if (typeof projectJSON !== 'string' || projectJSON.length > 262144) {
         throw new Error('A bounded project JSON string is required.');
       }
-      contract = normalizeProjectContract.call(model, projectJSON);
+      contract = Reflect.apply(normalizeProjectContract, model, [projectJSON]);
     } catch (_) {
       return freeze({
         status: 'unknown',
@@ -4212,11 +4216,18 @@ function mountStyleStudioPersistenceQA(run) {
   const PANEL_SAFETY_NOTICE = 'No project, scene, batch, or asset data is changed. NO NOSE: REVIEW_REQUIRED.';
 
   function panelDetailText(parts) {
-    const content = parts.filter(value => typeof value === 'string' && value.length).join(' ');
     const prefixLimit = PANEL_DETAIL_LIMIT - PANEL_SAFETY_NOTICE.length - 1;
-    let prefix = content.slice(0, prefixLimit);
-    if (prefix.length < content.length && /[\uD800-\uDBFF]$/.test(prefix)) {
-      prefix = prefix.slice(0, -1);
+    let prefix = '';
+    for (const value of parts) {
+      if (typeof value !== 'string' || !value.length || prefix.length >= prefixLimit) continue;
+      if (prefix) {
+        prefix += ' ';
+        if (prefix.length >= prefixLimit) break;
+      }
+      let segment = value.slice(0, prefixLimit - prefix.length);
+      if (/[\uD800-\uDBFF]$/.test(segment)) segment = segment.slice(0, -1);
+      prefix += segment;
+      if (segment.length < value.length || prefix.length >= prefixLimit) break;
     }
     prefix = prefix.trimEnd();
     return (prefix ? prefix + ' ' : '') + PANEL_SAFETY_NOTICE;
@@ -4407,7 +4418,7 @@ function mountStyleStudioPersistenceQA(run) {
   function isNativeObjectConstructor(value, prototype) {
     if (typeof value !== 'function') return false;
     try {
-      const source = Function.prototype.toString.call(value);
+      const source = Reflect.apply(Function.prototype.toString, value, []);
       const name = Object.getOwnPropertyDescriptor(value, 'name');
       const constructorPrototype = Object.getOwnPropertyDescriptor(value, 'prototype');
       return /^function Object\b[^{}]*\{\s*\[native code\]\s*\}$/.test(source) &&
@@ -4472,7 +4483,7 @@ function mountStyleStudioPersistenceQA(run) {
 
   function getState() {
     return freeze({
-      version: 12,
+      version: 13,
       status: 'READ_ONLY_FAIL_CLOSED',
       compatibility: 'unknown',
       selection: selectionAvailability(),
@@ -4514,7 +4525,7 @@ function mountStyleStudioPersistenceQA(run) {
   }
 
   const api = Object.freeze({
-    version: 12,
+    version: 13,
     status: 'READ_ONLY_FAIL_CLOSED',
     assess,
     assessProject,
