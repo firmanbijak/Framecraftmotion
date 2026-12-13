@@ -2296,3 +2296,55 @@ test('V72-65 failed Validate gate invalidates a candidate after silent response 
     app.destroy();
   }
 });
+
+
+test('V72-66 clipboard descriptor lookup rejects cyclic and excessive prototype chains without hanging', () => {
+  const { app, elements } = mounted();
+  try {
+    let descriptorReads = 0;
+    let prototypeReads = 0;
+    let cyclicTransfer;
+    cyclicTransfer = new Proxy({}, {
+      getOwnPropertyDescriptor(_target, key) {
+        if (key === 'getData') descriptorReads++;
+        return undefined;
+      },
+      getPrototypeOf() {
+        prototypeReads++;
+        return cyclicTransfer;
+      }
+    });
+
+    let cyclicPaste;
+    assert.doesNotThrow(() => {
+      cyclicPaste = elements.descriptionInput.dispatch('paste', { clipboardData: cyclicTransfer });
+    });
+    assert.equal(cyclicPaste.defaultPrevented, true, 'cyclic prototype lookup is rejected');
+    assert.equal(descriptorReads, 1, 'descriptor lookup stops at the first repeated object');
+    assert.equal(prototypeReads, 1, 'prototype traversal detects the cycle immediately');
+
+    let deepDescriptorReads = 0;
+    let deepPrototypeReads = 0;
+    function makeDeepTransfer() {
+      return new Proxy({}, {
+        getOwnPropertyDescriptor(_target, key) {
+          if (key === 'getData') deepDescriptorReads++;
+          return undefined;
+        },
+        getPrototypeOf() {
+          deepPrototypeReads++;
+          return makeDeepTransfer();
+        }
+      });
+    }
+    const deepPaste = elements.descriptionInput.dispatch('paste', {
+      clipboardData: makeDeepTransfer()
+    });
+    assert.equal(deepPaste.defaultPrevented, true, 'excessive prototype lookup is rejected');
+    assert.equal(deepDescriptorReads, 64, 'descriptor traversal is capped at 64 records');
+    assert.equal(deepPrototypeReads, 64, 'prototype traversal is capped at 64 records');
+    assert.equal(elements.descriptionInput.value, '', 'rejected clipboard data is not admitted');
+  } finally {
+    app.destroy();
+  }
+});
