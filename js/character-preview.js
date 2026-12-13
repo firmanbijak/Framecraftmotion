@@ -5,7 +5,7 @@
 })(globalThis, function (root) {
   'use strict';
 
-  const VERSION = '1.26.0';
+  const VERSION = '1.27.0';
   const functionToString = Function.prototype.toString;
   const nativeObjectConstructorSource = /^function Object\(\)\s*\{\s*\[native code\]\s*\}$/;
   const MAX_POSES = 4;
@@ -473,9 +473,11 @@
         },
         {
           label: 'M21 candidate/session bridge',
-          status: 'UNAVAILABLE',
-          detail: 'M21 Character Studio v7 sudah ada di develop, tetapi getState() hanya mengekspos candidateSummary; immutable raw-DNA candidate/session handoff untuk M22 belum tersedia.',
-          blocking: true
+          status: candidate ? 'AVAILABLE_UNVERIFIED' : 'UNAVAILABLE',
+          detail: candidate
+            ? 'M21 menyerahkan snapshot DNA kanonis immutable hanya di memori sesi; M22 memvalidasi ulang dengan M20. Candidate/session ID tetap klaim, bukan bukti ownership atau authority.'
+            : 'M21 belum menyerahkan candidate current melalui handoff immutable; tidak ada fallback ke summary atau storage.',
+          blocking: !candidate
         },
         {
           label: 'M11 actual rig source',
@@ -639,6 +641,14 @@
         message = safeMessage(cause);
         return { ok: false, code: code || 'INVALID_CANDIDATE', state: emit() };
       }
+    }
+
+    function clearCandidate() {
+      if (closed) return state();
+      invalidate();
+      status = STATUS.EMPTY;
+      message = 'Tidak ada candidate M21 current. Tidak ada snapshot lama yang dipertahankan atau dipulihkan.';
+      return emit();
     }
 
     function setSavedVersion(referenceJSON) {
@@ -899,6 +909,7 @@
     return Object.freeze({
       version: VERSION,
       setCandidate: setCandidate,
+      clearCandidate: clearCandidate,
       setSavedVersion: setSavedVersion,
       preview: preview,
       refresh: refresh,
@@ -950,6 +961,9 @@
     const refreshButton = doc.createElement('button');
     refreshButton.type = 'button';
     refreshButton.textContent = 'Periksa prasyarat';
+    const importButton = doc.createElement('button');
+    importButton.type = 'button';
+    importButton.textContent = 'Ambil candidate M21';
     const planButton = doc.createElement('button');
     planButton.type = 'button';
     planButton.textContent = 'Susun matriks pose / expression';
@@ -962,7 +976,7 @@
     cancelButton.type = 'button';
     cancelButton.textContent = 'Batalkan matriks';
     cancelButton.disabled = true;
-    actions.append(refreshButton, planButton, renderButton, cancelButton);
+    actions.append(refreshButton, importButton, planButton, renderButton, cancelButton);
     const grid = doc.createElement('div');
     grid.className = 'm22-grid';
     const limitation = doc.createElement('p');
@@ -1032,11 +1046,41 @@
     }
 
     const unsubscribe = controller.subscribe(renderState);
-    const onRefresh = function () { controller.refresh(); };
-    const onPlan = function () { controller.preview(); };
+    function syncM21Candidate() {
+      const studioPanel = readOwnDataField(root, 'FramecraftCharacterStudioPanel');
+      const getPreviewCandidate = readOwnDataField(studioPanel, 'getPreviewCandidate');
+      if (typeof getPreviewCandidate !== 'function') {
+        controller.clearCandidate();
+        statusNode.textContent = 'M21 handoff tidak tersedia. Tidak ada candidate lama yang digunakan.';
+        return false;
+      }
+      let envelope;
+      try {
+        envelope = Reflect.apply(getPreviewCandidate, studioPanel, []);
+      } catch (_) {
+        controller.clearCandidate();
+        statusNode.textContent = 'M21 candidate tidak dapat dibaca; snapshot lama dibersihkan.';
+        return false;
+      }
+      if (!envelope) {
+        controller.clearCandidate();
+        statusNode.textContent = 'M21 belum memiliki candidate current. Validasi candidate terbaru terlebih dahulu.';
+        return false;
+      }
+      return controller.setCandidate(envelope).ok;
+    }
+    const onImport = function () { syncM21Candidate(); };
+    const onRefresh = function () {
+      syncM21Candidate();
+      controller.refresh();
+    };
+    const onPlan = function () {
+      if (syncM21Candidate()) controller.preview();
+    };
     const onRender = function () { controller.preview(); };
     const onCancel = function () { controller.cancel(); };
     refreshButton.addEventListener('click', onRefresh);
+    importButton.addEventListener('click', onImport);
     planButton.addEventListener('click', onPlan);
     renderButton.addEventListener('click', onRender);
     cancelButton.addEventListener('click', onCancel);
@@ -1046,6 +1090,7 @@
       destroy: function () {
         unsubscribe();
         refreshButton.removeEventListener('click', onRefresh);
+        importButton.removeEventListener('click', onImport);
         planButton.removeEventListener('click', onPlan);
         renderButton.removeEventListener('click', onRender);
         cancelButton.removeEventListener('click', onCancel);

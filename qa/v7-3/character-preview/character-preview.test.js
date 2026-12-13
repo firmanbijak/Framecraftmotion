@@ -7,6 +7,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const DNA = require('../../../js/character-model.js');
 const Preview = require('../../../js/character-preview.js');
+const Studio = require('../../../js/character-studio.js');
 
 function asset(extra) {
   return Object.assign({
@@ -74,6 +75,47 @@ test('M22 revalidates candidate with M20 and labels identity as unverified claim
   assert.equal(result.state.visualStatus, 'REVIEW_REQUIRED');
   assert.deepEqual(result.state.palette, ['#112233']);
   controller.close();
+});
+
+
+test('M21 exposes only a current immutable canonical DNA snapshot to M22 and invalidates stale handoffs', function () {
+  const session = Studio.createSession(DNA);
+  assert.equal(session.getPreviewCandidate(), null);
+  session.setRawResponse(JSON.stringify(asset()));
+  assert.equal(session.validate().status, 'CANDIDATE_READY');
+
+  const handoff = session.getPreviewCandidate();
+  assert.ok(Object.isFrozen(handoff));
+  assert.deepEqual(Object.keys(handoff).sort(), ['assetJSON', 'candidateId', 'sessionId']);
+  assert.match(handoff.candidateId, /^m21-candidate-[1-9][0-9]*$/);
+  assert.match(handoff.sessionId, /^m21-session-[1-9][0-9]*$/);
+  assert.equal(typeof handoff.assetJSON, 'string');
+  assert.equal(handoff.assetJSON, DNA.serialize(DNA.parse(JSON.stringify(asset()))));
+
+  const controller = Preview.createController({ model: DNA });
+  const accepted = controller.setCandidate(handoff);
+  assert.equal(accepted.ok, true);
+  assert.equal(accepted.state.identity.identityTrust, 'UNVERIFIED');
+  const bridge = accepted.state.readiness.diagnostics.find(function (item) {
+    return item.label === 'M21 candidate/session bridge';
+  });
+  assert.equal(bridge.status, 'AVAILABLE_UNVERIFIED');
+  assert.equal(bridge.blocking, false);
+  assert.equal(accepted.state.readiness.previewReady, false);
+  controller.close();
+
+  session.setRawResponse(JSON.stringify(asset({ name: 'Changed after validation' })));
+  assert.equal(session.getPreviewCandidate(), null);
+  session.cancel();
+  assert.equal(session.getPreviewCandidate(), null);
+  session.dispose();
+  assert.throws(function () { session.getPreviewCandidate(); }, /ditutup/);
+
+  const secondSession = Studio.createSession(DNA);
+  secondSession.setRawResponse(JSON.stringify(asset()));
+  secondSession.validate();
+  assert.notEqual(secondSession.getPreviewCandidate().sessionId, handoff.sessionId);
+  secondSession.dispose();
 });
 
 test('M22 accepts cross-realm plain-data M20 authorization for read and use', function () {

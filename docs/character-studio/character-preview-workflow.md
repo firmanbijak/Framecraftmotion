@@ -244,3 +244,12 @@ This improves early blocker visibility and keeps dependency diagnostics stable. 
 ## M22 bounded compatibility-token diagnostics (v1.26.0)
 
 M22 accepts a bounded ASCII compatibility token with at most one slash-delimited suffix (for example, `candidate-rig/1`) for diagnostic display. A valid token is still reported as `UNVERIFIED` and remains blocking; path-like, malformed, or over-limit values remain `UNAVAILABLE`. This is a metadata-format correction only: it does not ratify a compatibility registry, grant M20 authority, add a DNA→M11 adapter, or enable actual-rig rendering. M20's canonical compatibility value remains unavailable pending ratification. NO NOSE remains `REVIEW_REQUIRED`; paid/provider/backend/payment remain OFF.
+
+
+## M21 → M22 immutable in-memory candidate handoff (M21 v8 / M22 v1.27.0)
+
+M21 now exposes `getPreviewCandidate()` on its session and mounted panel. It returns a frozen envelope containing only opaque candidate/session claims and canonical JSON text produced by M20. The handoff is available only while the candidate revision is current and M21 remains active. Input edits, retries, cancellation, or disposal invalidate the handoff; no raw object reference is shared.
+
+M22 reads the mounted M21 panel through an own data-property, imports the current envelope, and revalidates it through M20. Missing, stale, or unreadable handoffs clear the prior M22 candidate instead of retaining an old snapshot. The M21 diagnostic becomes `AVAILABLE_UNVERIFIED` only after M22 accepts a current envelope; candidate/session IDs remain claims and do not prove ownership, license, or use authority.
+
+This closes the local candidate transport gap only. M20 read/use authority, ratified compatibility, exact-version saved-asset resolution, the DNA→M11 adapter, a character-specific M12 rig lifecycle, and visual NO NOSE review remain independent blockers. Actual-rig rendering remains disabled; NO NOSE remains `REVIEW_REQUIRED`; paid/provider/backend/payment, upload, and persistent writes remain OFF.

@@ -4,11 +4,14 @@
   if (root.document) {
     const mountNode = root.document.getElementById('characterStudioMount');
     if (mountNode && root.FramecraftCharacterDNA) {
-      api.mount(mountNode, root.FramecraftCharacterDNA, root.document, root);
+      const panel = api.mount(mountNode, root.FramecraftCharacterDNA, root.document, root);
+      if (panel) root.FramecraftCharacterStudioPanel = panel;
     }
   }
 })(globalThis, function(root) {
   'use strict';
+
+  let nextPreviewSessionSequence = 0;
 
   function safeError(error) {
     const message = error && typeof error.message === 'string'
@@ -116,6 +119,7 @@
       error: ''
     };
     let disposed = false;
+    const previewSessionId = 'm21-session-' + (++nextPreviewSessionSequence);
 
     function assertActive() {
       if (disposed) throw new Error('Sesi Character Studio sudah ditutup.');
@@ -162,6 +166,39 @@
         canCommit: false,
         authorityStatus: 'BLOCKED',
         visualStatus: 'REVIEW_REQUIRED'
+      });
+    }
+
+    function getPreviewCandidate() {
+      assertActive();
+      if (!state.candidate || state.candidateRevision !== state.revision ||
+          state.status !== 'CANDIDATE_READY') return null;
+      if (typeof model.serialize !== 'function' || typeof model.parse !== 'function' ||
+          typeof model.noNoseStatus !== 'function') {
+        throw new Error('M20 canonical serializer/parser/NO NOSE review tidak tersedia; handoff ditahan.');
+      }
+      const snapshot = model.serialize(state.candidate);
+      if (typeof snapshot !== 'string') {
+        throw new Error('M20 serializer tidak mengembalikan JSON mentah; handoff ditahan.');
+      }
+      const limits = resourceLimits(model);
+      if (utf8ByteLength(snapshot, 'Candidate DNA') > limits.rawBytes) {
+        throw new Error('Snapshot candidate melebihi batas raw-byte teknis M20; handoff ditahan.');
+      }
+      const rechecked = model.parse(snapshot);
+      if (model.serialize(rechecked) !== snapshot) {
+        throw new Error('Snapshot candidate tidak stabil secara kanonis; handoff ditahan.');
+      }
+      const visual = model.noNoseStatus(rechecked);
+      if (!visual || visual.status !== 'REVIEW_REQUIRED' ||
+          typeof visual.reason !== 'string' || !visual.reason.trim() ||
+          utf8ByteLength(visual.reason, 'NO NOSE review') > 512) {
+        throw new Error('NO NOSE tetap REVIEW_REQUIRED; bukti M20 tidak valid untuk handoff.');
+      }
+      return Object.freeze({
+        candidateId: 'm21-candidate-' + state.candidateRevision,
+        sessionId: previewSessionId,
+        assetJSON: snapshot
       });
     }
 
@@ -284,7 +321,7 @@
       return getState();
     }
 
-    return Object.freeze({ getState, setDescription, generatePrompt, setRawResponse, validate, retry, cancel, dispose });
+    return Object.freeze({ getState, getPreviewCandidate, setDescription, generatePrompt, setRawResponse, validate, retry, cancel, dispose });
   }
 
   function mount(rootElement, model, documentOverride, hostOverride) {
@@ -730,8 +767,10 @@
       responseInput, validateButton, summary, status, copyStatus,
       retryButton, cancelButton, saveButton
     });
-    return Object.freeze({
+    let panel;
+    panel = Object.freeze({
       getState: session.getState,
+      getPreviewCandidate: session.getPreviewCandidate,
       elements,
       destroy() {
         if (destroyed) return;
@@ -751,9 +790,11 @@
         uiMessage = '';
         if (rootElement.dataset) delete rootElement.dataset.fcMounted;
         if (typeof rootElement.setAttribute === 'function') rootElement.setAttribute('data-fc-mounted', 'false');
+        if (host.FramecraftCharacterStudioPanel === panel) host.FramecraftCharacterStudioPanel = null;
         rootElement.replaceChildren();
       }
     });
+    return panel;
   }
 
   return Object.freeze({ buildPrompt, createSession, mount });

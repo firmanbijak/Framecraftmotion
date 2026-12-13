@@ -4,6 +4,7 @@ on:
     branches: [develop]
     paths:
       - 'js/character-preview.js'
+      - 'js/character-studio.js'
       - 'qa/v7-3/**'
       - 'docs/character-studio/character-preview-workflow.md'
       - 'tools/assemble-v6-s1.py'
@@ -37,6 +38,7 @@ jobs:
       - name: Syntax checks
         run: |
           node --check js/character-preview.js
+          node --check js/character-studio.js
           node --check qa/v7-3/character-preview/character-preview.test.js
       - name: M22 unit tests
         run: node --test qa/v7-3/character-preview/character-preview.test.js
