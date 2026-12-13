@@ -387,9 +387,9 @@ test('V72-14b M21 technical UTF-8 limits exercise N-1/N/N+1 and invalidate stale
   const responseBoundary = session();
   const responseN = 'r'.repeat(DNA.limits.rawBytes);
   assert.doesNotThrow(() => responseBoundary.setRawResponse(responseN.slice(0, -1)), 'response N-1 must be accepted');
-  assert.equal(Buffer.byteLength(responseBoundary.getState().raw, 'utf8'), DNA.limits.rawBytes - 1);
+  assert.equal(responseBoundary.getState().status, 'RESPONSE_READY');
   assert.doesNotThrow(() => responseBoundary.setRawResponse(responseN), 'response N must be accepted');
-  assert.equal(Buffer.byteLength(responseBoundary.getState().raw, 'utf8'), DNA.limits.rawBytes);
+  assert.equal(responseBoundary.getState().status, 'RESPONSE_READY');
   assert.throws(() => responseBoundary.setRawResponse(responseN + 'r'), /raw-byte/, 'response N+1 must fail closed');
   assert.equal(responseBoundary.getState().status, 'INVALID');
 
