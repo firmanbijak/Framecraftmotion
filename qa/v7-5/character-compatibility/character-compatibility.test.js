@@ -77,11 +77,11 @@ test('M24 reads M20 resolver status only from own enumerable data properties', (
   const referenceJSON = JSON.stringify(reference());
   const style = 'livingtoon-classic@2';
   const engine = 'HTML5 Canvas 2D';
-  const withResolution = resolution => new Proxy(model, {
-    get(target, key, receiver) {
-      if (key === 'resolveProjectReference') return () => resolution;
-      return Reflect.get(target, key, receiver);
-    }
+  // M20 exports a frozen API object; use a delegating copy rather than a Proxy
+  // that violates invariants when replacing its non-configurable resolver method.
+  const withResolution = resolution => ({
+    ...model,
+    resolveProjectReference: () => resolution
   });
 
   const resolved = load(withResolution({ status: 'resolved' })).api.assess(referenceJSON, style, engine);
