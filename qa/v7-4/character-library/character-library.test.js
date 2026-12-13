@@ -1486,3 +1486,52 @@ test('bootstrap retries DOMContentLoaded without reading readyState, head, or bo
   assert.equal(headNode.children.length, 1);
   assert.equal(bodyNode.children.length, 1);
 });
+
+
+// M23 v24 — late element construction failure must not leave orphaned host DOM nodes.
+test('mount stages the complete UI before attaching any host DOM containers', () => {
+  let createCalls = 0;
+  class FakeNode {
+    constructor(tag) {
+      this.tagName = tag;
+      this.children = [];
+      this.attributes = Object.create(null);
+      this.dataset = Object.create(null);
+      this.listeners = Object.create(null);
+      this.textContent = '';
+      this.value = '';
+    }
+    append(...nodes) { this.children.push(...nodes); }
+    setAttribute(name, value) { this.attributes[name] = value; }
+    addEventListener(type, listener) { this.listeners[type] = listener; }
+  }
+  const navSummary = new FakeNode('nav');
+  const head = new FakeNode('head');
+  const body = new FakeNode('body');
+  const document = {
+    createElement(tag) {
+      createCalls++;
+      if (createCalls === 4 || createCalls === 8) {
+        throw new Error('late host element factory failure');
+      }
+      return new FakeNode(tag);
+    },
+    querySelector(selector) {
+      if (selector === '.nav-summary') return navSummary;
+      if (selector === 'head') return head;
+      if (selector === 'body') return body;
+      return null;
+    },
+    getElementById() { return null; }
+  };
+
+  const library = load(fakeModel(), undefined, document);
+  assert.ok(library);
+  assert.equal(library.version, 24);
+  assert.equal(createCalls, 4, 'bootstrap stops at the deliberately failing fourth node');
+  assert.equal(library.mount(), false, 'a later explicit mount contains the same host failure');
+  assert.equal(createCalls, 8);
+  assert.equal(head.children.length, 0, 'no orphaned style is attached');
+  assert.equal(navSummary.children.length, 0, 'no orphaned opener is attached');
+  assert.equal(body.children.length, 0, 'no partial dialog is attached');
+});

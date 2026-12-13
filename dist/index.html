@@ -3229,7 +3229,7 @@ function mountStyleStudioPersistenceQA(run) {
   q("[data-fixture]").click();
   loadBtn.click();
 }
-// M23 v23: resolve document containers without invoking host accessors; retry safely after DOMContentLoaded.
+// M23 v24: stage the complete Library UI before attaching any host DOM nodes.
 (function (root, factory) {
   let model = null;
   try {
@@ -3734,7 +3734,7 @@ function mountStyleStudioPersistenceQA(run) {
     return null;
   }
 
-  function mount(documentOverride) {
+  function mountInternal(documentOverride) {
     let doc;
     try {
       doc = arguments.length ? documentOverride : root.document;
@@ -3812,15 +3812,11 @@ function mountStyleStudioPersistenceQA(run) {
       '.fc-library-state{padding:14px;border:1px dashed #485064;border-radius:10px;color:#c3cad8;font-size:13px}' +
       '.fc-library-dialog button{min-height:36px}' +
       '@media(max-width:600px){.fc-library-shell{padding:14px}.fc-library-head{align-items:flex-start}}';
-    Reflect.apply(appendHead, headNode, [style]);
-
     const opener = element(doc, 'button', 'small full', 'Character Library');
     opener.type = 'button';
     opener.id = 'fcCharacterLibraryOpen';
     opener.setAttribute('aria-haspopup', 'dialog');
     opener.setAttribute('aria-controls', 'fcCharacterLibraryDialog');
-    Reflect.apply(appendNavSummary, navSummary, [opener]);
-
     const dialog = element(doc, 'dialog', 'fc-library-dialog');
     dialog.id = 'fcCharacterLibraryDialog';
     dialog.setAttribute('aria-labelledby', 'fcLibraryTitle');
@@ -3892,7 +3888,6 @@ function mountStyleStudioPersistenceQA(run) {
       'Kategori/tag, status arsip, dependency, dan kompatibilitas tidak tersedia pada kontrak ini. License hanya metadata, bukan bukti hak. Preview M22 belum tersedia. NO NOSE tetap REVIEW_REQUIRED; seleksi dinonaktifkan dan verifikasi visual/rig belum tersedia pada kontrak ini.');
     shell.append(head, tabs, searchWrap, metadataNote, status, list);
     dialog.append(shell);
-    Reflect.apply(appendBody, bodyNode, [dialog]);
     dialog.addEventListener('close', () => {
       try {
         const focusOpener = safeDataMethod(opener, 'focus');
@@ -4003,12 +3998,31 @@ function mountStyleStudioPersistenceQA(run) {
         // Focus is best-effort in the non-modal fallback.
       }
     });
+
+    // Commit only after every node and listener has been prepared off-document.
+    // A late factory/listener failure therefore cannot leave an orphaned style or opener.
+    try {
+      Reflect.apply(appendHead, headNode, [style]);
+      Reflect.apply(appendNavSummary, navSummary, [opener]);
+      Reflect.apply(appendBody, bodyNode, [dialog]);
+    } catch (_) {
+      return false;
+    }
     mounted = true;
     return true;
   }
 
+  function mount(documentOverride) {
+    try {
+      return Reflect.apply(mountInternal, undefined, arguments);
+    } catch (_) {
+      // Any late host DOM factory/listener failure remains a contained, failed mount.
+      return false;
+    }
+  }
+
   const api = Object.freeze({
-    version: 23,
+    version: 24,
     status: 'READ_ONLY_FAIL_CLOSED',
     sourceClasses: SOURCE_CLASSES,
     catalog,
