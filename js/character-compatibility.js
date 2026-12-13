@@ -6,6 +6,8 @@
   'use strict';
 
   let mounted = false;
+  let panelStatus = null;
+  let panelDetail = null;
 
   function freeze(value, seen = new WeakSet()) {
     if (!value || typeof value !== 'object' || seen.has(value)) return value;
@@ -242,6 +244,160 @@
     });
   }
 
+
+  function ownData(record, key) {
+    if (!record || (typeof record !== 'object' && typeof record !== 'function')) {
+      return { present: false, valid: true, value: undefined };
+    }
+    try {
+      const descriptor = Object.getOwnPropertyDescriptor(record, key);
+      if (!descriptor) return { present: false, valid: true, value: undefined };
+      if (!Object.hasOwn(descriptor, 'value')) {
+        return { present: true, valid: false, value: undefined };
+      }
+      return { present: true, valid: true, value: descriptor.value };
+    } catch (_) {
+      return { present: false, valid: false, value: undefined };
+    }
+  }
+
+  function unavailableProjectAssessment(reason) {
+    return freeze({ status: 'unknown', characterCount: 0, items: [], reason });
+  }
+
+  function assessCurrentProject() {
+    try {
+      if (typeof project === 'undefined' || !project ||
+          typeof project !== 'object' || Array.isArray(project)) {
+        return unavailableProjectAssessment(
+          'M02 current project state is unavailable; no compatibility conclusion is possible.'
+        );
+      }
+      const refs = ownData(project, 'characterRefs');
+      const pairs = ownData(project, 'characterStylePairs');
+      if (!refs.valid || !pairs.valid ||
+          (refs.present && refs.value === undefined) ||
+          (pairs.present && pairs.value === undefined)) {
+        return unavailableProjectAssessment(
+          'M02 project character fields are not inspectable own data properties; no compatibility conclusion is possible.'
+        );
+      }
+
+      const contract = {};
+      if (refs.present) contract.characterRefs = refs.value;
+      if (pairs.present) contract.characterStylePairs = pairs.value;
+
+      const creative = ownData(project, 'creative');
+      const styleProfile = creative.valid
+        ? ownData(creative.value, 'styleProfile')
+        : { present: false, valid: false, value: undefined };
+      const styleId = styleProfile.valid && styleProfile.present ? styleProfile.value : null;
+
+      const scenes = ownData(project, 'scenes');
+      let engineId = null;
+      if (scenes.valid && Array.isArray(scenes.value)) {
+        let index = 0;
+        if (typeof selected === 'number' && Number.isInteger(selected) && selected >= 0) {
+          index = selected;
+        }
+        const activeScene = ownData(scenes.value[index], 'engine');
+        if (activeScene.valid && activeScene.present) engineId = activeScene.value;
+      }
+      return assessProject(JSON.stringify(contract), styleId, engineId);
+    } catch (_) {
+      return unavailableProjectAssessment(
+        'M24 could not safely inspect the current M02 project contract; no compatibility conclusion is possible.'
+      );
+    }
+  }
+
+  function refreshProjectPanel() {
+    const assessment = assessCurrentProject();
+    if (!panelStatus || !panelDetail) return assessment;
+    try {
+      const selection = selectionAvailability();
+      if (assessment.status === 'not_checked') {
+        panelStatus.textContent = 'NOT CHECKED · 0 pinned characters';
+        panelDetail.textContent = [
+          assessment.reason,
+          selection.reason,
+          'No project, scene, batch, or asset data is changed. NO NOSE: REVIEW_REQUIRED.'
+        ].join(' ').slice(0, 1200);
+      } else if (assessment.items && assessment.items.length) {
+        const count = assessment.items.length;
+        panelStatus.textContent = 'UNKNOWN / NOT CHECKED · ' + count +
+          ' pinned character' + (count === 1 ? '' : 's');
+        const pins = assessment.items.slice(0, 3).map(item => {
+          const identity = item.identity;
+          if (!identity) return 'M20 reference rejected';
+          const scope = [identity.owner, identity.namespace]
+            .filter(value => typeof value === 'string' && value)
+            .join('/');
+          return identity.id + '@' + identity.assetVersion + ' (' +
+            identity.sourceClass + (scope ? '; ' + scope : '') + ')';
+        }).join(', ');
+        const more = count > 3 ? '; +' + (count - 3) + ' more' : '';
+        const first = assessment.items[0];
+        const styles = Array.isArray(first.styleAssessments)
+          ? first.styleAssessments.map(item =>
+            item.style + (item.pinned ? ' [pinned]' : '') + (item.active ? ' [active]' : '')
+          )
+          : [];
+        const reasons = [...new Set(assessment.items.flatMap(item =>
+          Array.isArray(item.reasons) ? item.reasons : []
+        ))].slice(0, 2);
+        panelDetail.textContent = [
+          'Pinned: ' + pins + more + '.',
+          'Styles: ' + (styles.length ? styles.join(', ') : (first.style || 'not validated')) +
+            '; active scene engine: ' + (first.engine || 'not supplied') + '.',
+          reasons.join(' '),
+          selection.reason,
+          'No project, scene, batch, or asset data is changed. NO NOSE: REVIEW_REQUIRED.'
+        ].filter(Boolean).join(' ').slice(0, 1200);
+      } else {
+        panelStatus.textContent = 'UNKNOWN / NOT CHECKED · project pin contract unavailable';
+        panelDetail.textContent = [
+          assessment.reason,
+          selection.reason,
+          'No project, scene, batch, or asset data is changed. NO NOSE: REVIEW_REQUIRED.'
+        ].join(' ').slice(0, 1200);
+      }
+    } catch (_) {
+      // Status rendering is observational and must never interrupt project actions.
+    }
+    return assessment;
+  }
+
+  function wrapProjectHooks() {
+    try {
+      if (typeof scheduleSave === 'function') {
+        const previousScheduleSave = scheduleSave;
+        scheduleSave = function (...args) {
+          try { return previousScheduleSave.apply(this, args); }
+          finally { refreshProjectPanel(); }
+        };
+      }
+    } catch (_) {}
+    try {
+      if (typeof replace === 'function') {
+        const previousReplace = replace;
+        replace = function (...args) {
+          try { return previousReplace.apply(this, args); }
+          finally { refreshProjectPanel(); }
+        };
+      }
+    } catch (_) {}
+    try {
+      if (typeof selectScene === 'function') {
+        const previousSelectScene = selectScene;
+        selectScene = function (...args) {
+          try { return previousSelectScene.apply(this, args); }
+          finally { refreshProjectPanel(); }
+        };
+      }
+    } catch (_) {}
+  }
+
   function selectFromLibrary() {
     return blocked(
       'M24_SELECTION_BLOCKED',
@@ -331,7 +487,7 @@
 
   function getState() {
     return freeze({
-      version: 7,
+      version: 8,
       status: 'READ_ONLY_FAIL_CLOSED',
       compatibility: 'unknown',
       selection: selectionAvailability(),
@@ -361,18 +517,24 @@
     status.textContent = 'UNKNOWN / NOT CHECKED';
     const detail = doc.createElement('p');
     detail.className = 'note';
-    detail.textContent = 'M20 compatibility and exact-version resolution are unavailable; M23 selection remains blocked. No project, scene, batch, or asset data is changed. NO NOSE: REVIEW_REQUIRED.';
+    detail.textContent = 'Read-only M02 project-pin assessment. Compatibility remains UNKNOWN until trusted M20/M17/M11 metadata is available.';
     panel.append(title, status, detail);
     host.append(panel);
+    panelStatus = status;
+    panelDetail = detail;
     mounted = true;
+    wrapProjectHooks();
+    refreshProjectPanel();
     return true;
   }
 
   const api = Object.freeze({
-    version: 7,
+    version: 8,
     status: 'READ_ONLY_FAIL_CLOSED',
     assess,
     assessProject,
+    assessCurrentProject,
+    refreshProjectAssessment: refreshProjectPanel,
     selectionAvailability,
     selectFromLibrary,
     assignToScene,

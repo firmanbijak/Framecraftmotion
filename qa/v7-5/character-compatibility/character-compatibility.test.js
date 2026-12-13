@@ -368,9 +368,9 @@ test('engine/runtime labels reject markup, control characters and executable URL
 test('M24 state keeps NO NOSE REVIEW_REQUIRED and all unavailable boundaries explicit', () => {
   const { api } = load();
   const state = api.getState();
-  assert.equal(api.version, 7);
+  assert.equal(api.version, 8);
 
-  assert.equal(state.version, 7);
+  assert.equal(state.version, 8);
   assert.equal(state.status, 'READ_ONLY_FAIL_CLOSED');
   assert.equal(state.compatibility, 'unknown');
   assert.equal(state.selection.status, 'blocked');
@@ -410,5 +410,96 @@ test('M24 status panel mounts without injecting markup', () => {
   context.document = doc;
   assert.equal(api.mount(), true);
   assert.equal(host.children.length, 1);
-  assert.equal(host.children[0].children[1].textContent, 'UNKNOWN / NOT CHECKED');
+  assert.match(host.children[0].children[1].textContent, /^UNKNOWN \/ NOT CHECKED/);
+});
+
+
+test('M24 live project assessment reflects M02 pins and refreshes after edits, scene changes and replacement', () => {
+  const { api, context } = load();
+  const host = {
+    children: [],
+    append(node) { this.children.push(node); }
+  };
+  context.document = {
+    querySelector(selector) { return selector === '.nav-summary' ? host : null; },
+    getElementById() { return null; },
+    createElement(tag) {
+      return {
+        tag, id: '', className: '', textContent: '', attributes: {}, children: [],
+        setAttribute(name, value) { this.attributes[name] = value; },
+        append(...nodes) { this.children.push(...nodes); }
+      };
+    }
+  };
+
+  const first = reference();
+  const second = reference(validAsset({ id: 'char_official_2', assetVersion: 3 }));
+  context.project = {
+    characterRefs: [first],
+    characterStylePairs: [],
+    creative: { styleProfile: 'livingtoon-classic@2' },
+    scenes: [{ engine: 'HTML5 Canvas 2D' }, { engine: 'SVG + JavaScript' }]
+  };
+  context.selected = 0;
+  let saveCalls = 0;
+  let replaceCalls = 0;
+  let sceneCalls = 0;
+  context.scheduleSave = () => { saveCalls++; };
+  context.replace = next => { replaceCalls++; context.project = next; };
+  context.selectScene = index => { sceneCalls++; context.selected = index; };
+
+  assert.equal(api.mount(), true);
+  const panel = host.children[0];
+  const status = panel.children[1];
+  const detail = panel.children[2];
+  assert.match(status.textContent, /^UNKNOWN \/ NOT CHECKED · 1 pinned character$/);
+  assert.match(detail.textContent, /char_official_1@1/);
+  assert.match(detail.textContent, /livingtoon-classic@2/);
+  assert.match(detail.textContent, /HTML5 Canvas 2D/);
+  assert.match(detail.textContent, /NO NOSE: REVIEW_REQUIRED/);
+
+  context.project.characterRefs = [first, second];
+  const beforeSave = JSON.stringify(context.project);
+  context.scheduleSave();
+  assert.equal(saveCalls, 1);
+  assert.equal(JSON.stringify(context.project), beforeSave);
+  assert.match(status.textContent, /2 pinned characters/);
+
+  context.selectScene(1);
+  assert.equal(sceneCalls, 1);
+  assert.match(detail.textContent, /SVG \+ JavaScript/);
+
+  const legacy = {
+    creative: { styleProfile: 'Otomatis' },
+    scenes: [{ engine: 'HTML5 Canvas 2D' }]
+  };
+  const beforeReplace = JSON.stringify(legacy);
+  context.replace(legacy);
+  assert.equal(replaceCalls, 1);
+  assert.equal(JSON.stringify(legacy), beforeReplace);
+  assert.equal(status.textContent, 'NOT CHECKED · 0 pinned characters');
+  assert.match(detail.textContent, /no Character DNA references/i);
+});
+
+test('M24 current-project inspection rejects accessor-backed M02 pin fields without invoking getters', () => {
+  const { api, context } = load();
+  let getterCalls = 0;
+  const hostile = {};
+  Object.defineProperty(hostile, 'characterRefs', {
+    enumerable: true,
+    get() {
+      getterCalls++;
+      return [];
+    }
+  });
+  Object.defineProperty(hostile, 'characterStylePairs', {
+    enumerable: true,
+    value: []
+  });
+  context.project = hostile;
+
+  const result = api.assessCurrentProject();
+  assert.equal(getterCalls, 0);
+  assert.equal(result.status, 'unknown');
+  assert.match(result.reason, /own data properties/);
 });
