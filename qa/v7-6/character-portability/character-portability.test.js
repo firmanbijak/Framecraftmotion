@@ -1,5 +1,5 @@
 'use strict';
-// M25 QA v63: capture TextEncoder without invoking mutable host accessors.
+// M25 QA v64: install Node Web Crypto constructors and assert inspection rejections.
 // M25 QA v62: wrapper-scope M20 data-contract regression.
 // M25 QA v59: post-init reflection and collection intrinsic poisoning regressions.
 const test = require('node:test');
@@ -7,25 +7,41 @@ const assert = require('node:assert/strict');
 const { createHash, webcrypto } = require('node:crypto');
 const fs = require('node:fs');
 const vm = require('node:vm');
-// Node 20 exposes globalThis.crypto as an own accessor. M25 intentionally rejects
-// own accessors without invoking them, so the QA host supplies the trusted node:crypto
-// Web Crypto object through an explicit data property before loading the module.
-const cryptoDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'crypto');
-if (!cryptoDescriptor || !Object.hasOwn(cryptoDescriptor, 'value') || cryptoDescriptor.value !== webcrypto) {
-  if (cryptoDescriptor && !cryptoDescriptor.configurable) {
-    throw new Error('Node global crypto cannot be normalized to the trusted QA data fixture.');
+// Node 20 may expose global crypto as an own accessor and may not expose the
+// Web Crypto constructors globally. M25 rejects arbitrary own accessors, so pin the
+// trusted node:crypto provider and its matching platform constructors as data slots.
+const nativeCryptoPrototype = Object.getPrototypeOf(webcrypto);
+const nativeSubtlePrototype = Object.getPrototypeOf(webcrypto.subtle);
+const nativeCryptoConstructor = Object.getOwnPropertyDescriptor(nativeCryptoPrototype, 'constructor')?.value;
+const nativeSubtleConstructor = Object.getOwnPropertyDescriptor(nativeSubtlePrototype, 'constructor')?.value;
+if (typeof nativeCryptoConstructor !== 'function' || typeof nativeSubtleConstructor !== 'function') {
+  throw new Error('Node Web Crypto platform constructors are unavailable.');
+}
+function setTrustedDataGlobal(name, value, enumerable) {
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, name);
+  if (descriptor && Object.hasOwn(descriptor, 'value') && descriptor.value === value) return;
+  if (descriptor && !descriptor.configurable) {
+    throw new Error('Node Web Crypto global cannot be normalized to a trusted data fixture: ' + name);
   }
-  Object.defineProperty(globalThis, 'crypto', {
+  Object.defineProperty(globalThis, name, {
     configurable: true,
-    enumerable: cryptoDescriptor ? cryptoDescriptor.enumerable : true,
+    enumerable: descriptor ? descriptor.enumerable : enumerable,
     writable: true,
-    value: webcrypto
+    value
   });
 }
-const trustedCryptoDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'crypto');
-if (!trustedCryptoDescriptor || !Object.hasOwn(trustedCryptoDescriptor, 'value') ||
-    trustedCryptoDescriptor.value !== webcrypto) {
-  throw new Error('Trusted Node Web Crypto data fixture was not installed.');
+setTrustedDataGlobal('crypto', webcrypto, true);
+setTrustedDataGlobal('Crypto', nativeCryptoConstructor, false);
+setTrustedDataGlobal('SubtleCrypto', nativeSubtleConstructor, false);
+for (const [name, value] of [
+  ['crypto', webcrypto],
+  ['Crypto', nativeCryptoConstructor],
+  ['SubtleCrypto', nativeSubtleConstructor]
+]) {
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, name);
+  if (!descriptor || !Object.hasOwn(descriptor, 'value') || descriptor.value !== value) {
+    throw new Error('Trusted Node Web Crypto data fixture was not installed: ' + name);
+  }
 }
 const dna = require('../../../js/character-model.js');
 const portability = require('../../../js/character-portability.js');
@@ -1692,7 +1708,7 @@ test('pins package exact-key enumeration against later Object.keys replacement',
   const raw = JSON.stringify(envelope);
   const originalKeys = Object.keys;
   let forgedEnumerationCalls = 0;
-  let result;
+  let inspectionError;
 
   try {
     Object.keys = value => {
@@ -1703,15 +1719,17 @@ test('pins package exact-key enumeration against later Object.keys replacement',
       }
       return keys;
     };
-    result = await portability.inspectPackage(raw);
+    try {
+      await portability.inspectPackage(raw);
+    } catch (error) {
+      inspectionError = error;
+    }
   } finally {
     Object.keys = originalKeys;
   }
 
   assert.equal(forgedEnumerationCalls, 0);
-  assert.equal(result.status, 'REJECTED');
-  assert.equal(result.code, 'PACKAGE_FIELDS_INVALID');
-  assert.equal(result.writesPerformed, false);
+  assert.equal(inspectionError && inspectionError.code, 'PACKAGE_FIELDS_INVALID');
 });
 
 
@@ -1934,9 +1952,13 @@ test('avoids mutable Array.prototype methods in schema, NO NOSE, authority and b
   const malformed = JSON.parse(validPackage());
   delete malformed.dependencies;
   malformed.unexpected = [];
-  const rejected = await api.inspectPackage(JSON.stringify(malformed));
-  assert.equal(rejected.status, 'REJECTED');
-  assert.equal(rejected.code, 'PACKAGE_FIELDS_INVALID');
+  let inspectionError;
+  try {
+    await api.inspectPackage(JSON.stringify(malformed));
+  } catch (error) {
+    inspectionError = error;
+  }
+  assert.equal(inspectionError && inspectionError.code, 'PACKAGE_FIELDS_INVALID');
   assert.equal(dispatch.some, 0);
   assert.equal(dispatch.includes, 0);
 
