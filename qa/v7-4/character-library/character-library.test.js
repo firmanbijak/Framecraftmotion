@@ -252,6 +252,11 @@ test('duplicate immutable asset identity is not shown twice', () => {
   assert.equal(result.invalid, 1);
 });
 
+test('UI copy never presents NO NOSE PASS as a selection path', () => {
+  assert.doesNotMatch(source, /NO NOSE.{0,120}\\bPASS\\b/i);
+  assert.match(source, /NO NOSE: REVIEW_REQUIRED; seleksi tetap dinonaktifkan\\./);
+});
+
 test('module stays local/read-only and never executes catalog metadata', () => {
   assert.doesNotMatch(source, /\b(?:fetch|XMLHttpRequest|WebSocket|localStorage|sessionStorage|indexedDB|eval)\b/);
   assert.doesNotMatch(source, /new\s+Function|innerHTML|outerHTML|document\.write/);

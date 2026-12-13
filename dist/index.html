@@ -3553,7 +3553,7 @@ function mountStyleStudioPersistenceQA(run) {
     search.setAttribute('aria-label', 'Cari karakter');
     searchWrap.append(search);
     const metadataNote = element(doc, 'p', 'fc-library-note',
-      'Kategori/tag, status arsip, dependency, dan kompatibilitas tidak tersedia pada kontrak ini. License hanya metadata, bukan bukti hak. Preview M22 belum tersedia. NO NOSE tetap REVIEW_REQUIRED sampai M20 mengeluarkan PASS berdasarkan verifikasi visual dan rig.');
+      'Kategori/tag, status arsip, dependency, dan kompatibilitas tidak tersedia pada kontrak ini. License hanya metadata, bukan bukti hak. Preview M22 belum tersedia. NO NOSE tetap REVIEW_REQUIRED; seleksi dinonaktifkan dan verifikasi visual/rig belum tersedia pada kontrak ini.');
     shell.append(head, tabs, searchWrap, metadataNote, status, list);
     dialog.append(shell);
     doc.body.append(dialog);
@@ -3592,7 +3592,7 @@ function mountStyleStudioPersistenceQA(run) {
       }
       const items = filter(snapshot, search.value, activeClass);
       list.replaceChildren();
-      status.textContent = items.length + ' aset dengan izin baca ditampilkan. NO NOSE: REVIEW_REQUIRED sampai M20 mengeluarkan PASS.';
+      status.textContent = items.length + ' aset dengan izin baca ditampilkan. NO NOSE: REVIEW_REQUIRED; seleksi tetap dinonaktifkan.';
       if (!items.length) {
         showEmpty();
         return;
