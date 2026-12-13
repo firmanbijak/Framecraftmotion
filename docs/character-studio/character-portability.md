@@ -430,3 +430,11 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - Unicode control filtering, visible-reason validation, digest syntax checks and rejection-code validation use the captured RegExp test method.
 - Regression coverage replaces `String.prototype.charCodeAt/codePointAt/Symbol.iterator` and `RegExp.prototype.test` after initialization; integrity verification and bidi-control sanitization remain correct without invoking replacements.
 - This is an input/diagnostic integrity hardening slice only. It does not grant owner/license authority or enable export, import commit, dependency resolution, persistence or lifecycle writes. NO NOSE remains `REVIEW_REQUIRED`; paid/provider/backend/payment remain OFF.
+
+
+## QA v61 — trusted Node Web Crypto fixture and schema-token alignment
+
+- Node 20 exposes `globalThis.crypto` as an own accessor. M25 intentionally rejects own accessor-backed providers without invoking them. The Node QA bootstrap now installs the imported, trusted `node:crypto.webcrypto` object as an explicit own data property before loading M25; the runtime rejection policy is unchanged.
+- The negative accessor regression remains in place and continues to prove arbitrary own crypto/subtle accessors are not invoked. Platform-branded `Crypto.prototype.subtle` and `SubtleCrypto.prototype.digest` checks remain mandatory.
+- The package exact-key regression now expects the established `PACKAGE_FIELDS_INVALID` contract token used by the existing envelope validation path.
+- This changes only the Node test fixture and its expected error token. No package format, runtime authority, NO NOSE status, export/import capability, or lifecycle write policy is relaxed. M20 remains deny-only; NO NOSE remains `REVIEW_REQUIRED`; writes remain disabled.
