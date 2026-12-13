@@ -1252,3 +1252,92 @@ test('mount stops before traversing an excessive host prototype chain', () => {
   assert.equal(document.head.children.length, 0);
   assert.equal(document.body.children.length, 0);
 });
+
+
+function makeDialogAccessorFixture(accessorName) {
+  let getterCalls = 0;
+  class FakeNode {
+    constructor(tag) {
+      this.tagName = tag;
+      this.children = [];
+      this.listeners = Object.create(null);
+      this.dataset = Object.create(null);
+      this.attributes = Object.create(null);
+      this.textContent = '';
+      this.value = '';
+    }
+    append(...nodes) { this.children.push(...nodes); }
+    replaceChildren(...nodes) { this.children = [...nodes]; }
+    setAttribute(name, value) { this.attributes[name] = value; }
+    removeAttribute(name) { delete this.attributes[name]; }
+    addEventListener(type, listener) { this.listeners[type] = listener; }
+    showModal() { this.opened = true; }
+    close() {
+      this.opened = false;
+      if (this.listeners.close) this.listeners.close();
+    }
+    focus() { this.focused = true; }
+  }
+
+  const navSummary = new FakeNode('nav');
+  const document = {
+    readyState: 'complete',
+    head: new FakeNode('head'),
+    body: new FakeNode('body'),
+    createElement(tag) {
+      const node = new FakeNode(tag);
+      if (tag === 'dialog') {
+        Object.defineProperty(node, accessorName, {
+          configurable: true,
+          get() {
+            getterCalls++;
+            throw new Error('host dialog accessor must not run');
+          }
+        });
+      }
+      return node;
+    },
+    querySelector(selector) { return selector === '.nav-summary' ? navSummary : null; },
+    getElementById() { return null; }
+  };
+  const library = load(fakeModel(), undefined, document);
+  function findById(node, id) {
+    if (node.id === id) return node;
+    for (const child of node.children || []) {
+      const found = findById(child, id);
+      if (found) return found;
+    }
+    return null;
+  }
+  const opener = navSummary.children.find(node => node.id === 'fcCharacterLibraryOpen');
+  const dialog = findById(document.body, 'fcCharacterLibraryDialog');
+  const closeButton = dialog.children[0].children[0].children[1];
+  return {
+    library,
+    document,
+    opener,
+    dialog,
+    closeButton,
+    getterCalls: () => getterCalls
+  };
+}
+
+test('dialog showModal accessor is not invoked and accessible fallback opens', () => {
+  const fixture = makeDialogAccessorFixture('showModal');
+  assert.ok(fixture.library);
+  fixture.opener.listeners.click();
+  assert.equal(fixture.getterCalls(), 0);
+  assert.equal(fixture.dialog.attributes.open, '');
+  assert.equal(fixture.closeButton.focused, true);
+});
+
+test('dialog close accessor is not invoked and fallback restores opener focus', () => {
+  const fixture = makeDialogAccessorFixture('close');
+  assert.ok(fixture.library);
+  fixture.opener.listeners.click();
+  assert.equal(fixture.dialog.opened, true);
+  fixture.closeButton.listeners.click();
+  assert.equal(fixture.getterCalls(), 0);
+  assert.equal(fixture.dialog.attributes.open, undefined);
+  assert.equal(fixture.opener.focused, true);
+});
