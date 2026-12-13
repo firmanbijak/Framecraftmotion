@@ -2291,3 +2291,81 @@ test('M22 fails closed when M20 own-method descriptor inspection throws', functi
   assert.equal(ordinaryGetReads, 0);
   controller.close();
 });
+
+
+test('M22 suppresses stale subscriber snapshots when M20 authorization clears the candidate during state construction', function () {
+  let controller;
+  let reenter = true;
+  const model = authorizedModel({
+    authorize: function (_snapshot, action) {
+      if (reenter) {
+        reenter = false;
+        controller.clearCandidate();
+      }
+      return {
+        allowed: action === 'read' || action === 'use',
+        status: 'AUTHORIZED',
+        reason: 'Reentrant fixture grant.'
+      };
+    }
+  });
+  controller = Preview.createController({ model: model });
+  const observed = [];
+  const unsubscribe = controller.subscribe(function (current) {
+    observed.push(current);
+  });
+
+  const result = controller.setCandidate(candidate());
+  assert.equal(result.ok, false);
+  assert.equal(result.code, 'STALE_OPERATION');
+  assert.equal(result.state.identity, null);
+  assert.equal(result.state.tileCount, 0);
+  assert.ok(observed.length >= 2);
+  assert.equal(observed.slice(1).every(function (snapshot) {
+    return snapshot.identity === null && snapshot.tileCount === 0;
+  }), true);
+  assert.equal(observed[observed.length - 1].status, Preview.statuses.EMPTY);
+
+  unsubscribe();
+  controller.close();
+});
+
+test('M22 blocks reentrant M20 authorization while a state read is in progress', function () {
+  let controller;
+  let reenter = false;
+  const nestedSnapshots = [];
+  const model = authorizedModel({
+    authorize: function (_snapshot, action) {
+      if (reenter) {
+        reenter = false;
+        controller.refresh();
+      }
+      return {
+        allowed: action === 'read' || action === 'use',
+        status: 'AUTHORIZED',
+        reason: 'Reentrant refresh fixture grant.'
+      };
+    }
+  });
+  controller = Preview.createController({ model: model });
+  assert.equal(controller.setCandidate(candidate()).ok, true);
+  controller.subscribe(function (current) {
+    nestedSnapshots.push(current);
+  });
+
+  reenter = true;
+  const current = controller.getState();
+  const authority = current.readiness.diagnostics.find(function (item) {
+    return item.label === 'M20 read/use authority';
+  });
+  const nestedAuthority = nestedSnapshots[nestedSnapshots.length - 1].readiness.diagnostics.find(function (item) {
+    return item.label === 'M20 read/use authority';
+  });
+
+  assert.equal(current.identity.candidateId, 'candidate-qa-1');
+  assert.equal(authority.status, 'STALE_SNAPSHOT');
+  assert.equal(authority.blocking, true);
+  assert.equal(nestedAuthority.status, 'CHECK_IN_PROGRESS');
+  assert.equal(nestedAuthority.blocking, true);
+  controller.close();
+});
