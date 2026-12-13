@@ -1,12 +1,14 @@
 """FC-019 browser tests using a real isolated HTTPS origin and localStorage."""
-import functools, hashlib, http.server, json, pathlib, ssl, subprocess, threading, traceback
+import os, sys, functools, hashlib, http.server, json, pathlib, ssl, subprocess, threading, traceback
 from playwright.sync_api import sync_playwright
 root=pathlib.Path.cwd();out=root/"evidence";out.mkdir(exist_ok=True)
-r={"tested_sha":subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip(),"source_sha256":hashlib.sha256((root/"index.html").read_bytes()).hexdigest(),"rows":[],"page_errors":[],"status":"FAIL"}
+target="dist/index.html"
+revision=":" if sys.argv[1:]==["--staged"] else "HEAD:"
+r={"tested_sha":"local-index" if revision==":" else subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip(),"source_sha256":hashlib.sha256((root/target).read_bytes()).hexdigest(),"rows":[],"page_errors":[],"status":"FAIL"}
 def save(): (out/"result.json").write_text(json.dumps(r,ensure_ascii=False,indent=2))
 def passed(name):r["rows"].append({"name":name,"status":"PASS"});save()
 try:
-    assert hashlib.sha256(subprocess.check_output(["git","show","HEAD:index.html"])).hexdigest()==r["source_sha256"]
+    assert hashlib.sha256(subprocess.check_output(["git","show",revision+target])).hexdigest()==r["source_sha256"]
     key=out/"tls-key.pem";cert=out/"tls-cert.pem"
     subprocess.run(["openssl","req","-x509","-newkey","rsa:2048","-nodes","-days","1","-subj","/CN=localhost","-addext","subjectAltName=DNS:localhost,IP:127.0.0.1","-keyout",str(key),"-out",str(cert)],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     server=http.server.ThreadingHTTPServer(("127.0.0.1",0),functools.partial(http.server.SimpleHTTPRequestHandler,directory=str(root)))
@@ -14,14 +16,91 @@ try:
     server.socket=ctx.wrap_socket(server.socket,server_side=True)
     threading.Thread(target=server.serve_forever,daemon=True).start()
     with sync_playwright() as pw:
-        b=pw.chromium.launch(channel="chromium");r["browser"]=b.version
-        browser_context=b.new_context(ignore_https_errors=True,accept_downloads=True)
+        b=pw.chromium.launch(**({"executable_path":os.environ["QA_CHROMIUM"]} if "QA_CHROMIUM" in os.environ else {"channel":"chromium"}));r["browser"]=b.version
+        base=f"https://127.0.0.1:{server.server_port}/"
+        url=base+target
+        key="framecraft-v45-creative"
+        def verify(response):
+            assert response.url==url and response.status==200 and not response.request.redirected_from
+            digest=hashlib.sha256(response.body()).hexdigest()
+            assert digest==r["source_sha256"]
+            r.setdefault("documents",[]).append({"url":url,"sha256":digest})
+        # Real distribution, in a separate profile with no private test adapter.
+        with b.new_context(ignore_https_errors=True,accept_downloads=True) as clean:
+            clean.on("page",lambda tab:tab.on("pageerror",lambda e:r["page_errors"].append(str(e))))
+            clean.tracing.start(snapshots=True)
+            ui=clean.new_page()
+            ui.on("dialog",lambda d:d.accept())
+            verify(ui.goto(url))
+            assert ui.evaluate("isSecureContext")
+            names=["project","localProjects","originalNormalize","normalizeDecodedProject","packForStorage","compactLocalProject",
+                   "characterContract","requireLocalProject","normalize","packLocalProject","parseProjectRaw",
+                   "serializeProject","replace","replaceLocalProject","resetProject","freshProject","commitImportedProject",
+                   "oldReplace","oldReplace45","rcReplace","envReplace","v5Replace","save","requestNewProject"]
+            for name in names:
+                assert ui.evaluate(f"typeof {name}==='undefined' && !('{name}' in globalThis)"),name
+            assert ui.evaluate("!!window.FramecraftCharacterDNA && !!window.FramecraftMediaIntake")
+            assert ui.evaluate("""()=>{try{window.mountStyleStudioPersistenceQA('test')}catch(e){return e.message.includes('allowlisted')}return false}""")
+            def upload(data):
+                ui.locator("#importFile").set_input_files({"name":"project.json","mimeType":"application/json","buffer":data})
+                ui.wait_for_function("document.getElementById('importFile').value===''")
+            ui.evaluate("""key=>{window.writes=0;const set=Storage.prototype.setItem;
+                Storage.prototype.setItem=function(k,v){if(k===key)writes++;return set.call(this,k,v)}}""",key)
+            prior=ui.evaluate("key=>localStorage.getItem(key)",key)
+            upload(b'{"scenes":[],"scenes":[{}]}')
+            assert ui.evaluate("document.getElementById('toast').textContent.includes('duplikat')")
+            assert ui.evaluate("key=>localStorage.getItem(key)",key)==prior and ui.evaluate("writes===0")
+            src='<!doctype html><html><head><meta name="framecraft-batch" content="1"></head><body><canvas></canvas><script>window.renderScene=()=>{};</script></body></html>'
+            fixture={"name":"Compact","version":4,"sharedStorageVersion":1,"sharedSources":[src],"scenes":[{"sharedCode":{"index":0,"scene":1}}]}
+            ref={"format":"framecraft.character-ref","schemaVersion":1,"id":"char_a","assetVersion":3,
+                 "sourceClass":"personal","owner":"alice","namespace":"personal:alice","dependencies":[],
+                 "rig":{"id":"rig-2d-basic","version":1,"type":"2d articulated","contractVersion":"2d-rig/1","parameters":{}}}
+            pair={"format":"framecraft.character-style-pair","schemaVersion":1,"characterId":"char_a","assetVersion":3,
+                  "styleRef":{"format":"framecraft.style-ref","schemaVersion":1,"id":"livingtoon-classic@2"}}
+            fixture.update(characterRefs=[ref],characterStylePairs=[pair])
+            upload(json.dumps(fixture).encode())
+            assert ui.evaluate("writes===1") and ui.locator("iframe").count()==0
+            ui.evaluate("""()=>{const n=document.getElementById('projectName');n.value='Edited';n.dispatchEvent(new Event('input',{bubbles:true}))}""")
+            ui.wait_for_function("key=>JSON.parse(localStorage.getItem(key)).name==='Edited'",arg=key)
+            verify(ui.reload())
+            assert ui.input_value("#projectName")=="Edited" and ui.locator("iframe").count()==0
+            with ui.expect_download() as download:ui.evaluate("document.getElementById('exportBtn').click()")
+            exported=download.value.path().read_bytes()
+            data=json.loads(exported)
+            assert data["name"]=="Edited" and data["characterRefs"]==[ref] and data["characterStylePairs"]==[pair]
+            upload(exported)
+            assert ui.evaluate("key=>JSON.parse(localStorage.getItem(key)).sharedStorageVersion===1",key)
+            assert ui.locator("iframe").count()==0
+            ui.evaluate("document.getElementById('renderBtn').click()")
+            ui.wait_for_function("document.getElementById('previewTag').textContent==='READY'")
+            tab=clean.new_page()
+            verify(tab.goto(url))
+            assert tab.input_value("#projectName")=="Edited"
+            tab.close()
+            ui.evaluate("document.getElementById('newBtn').click()")
+            reset=ui.evaluate("key=>JSON.parse(localStorage.getItem(key))",key)
+            assert reset["name"]=="Proyek baru" and "characterRefs" not in reset and "characterStylePairs" not in reset
+            clean.tracing.stop(path=out/"dist-trace.zip")
+            r["distribution"]="PASS"
+        # Private fault injection only. Strip exactly the two shell markers in
+        # memory for a different URL/profile. Never change the served dist.
+        private_url=base+"private-rc66.html"
+        body=(root/target).read_bytes()
+        for marker in (b"(()=>{ // Framecraft private scope",b"})(); // End Framecraft private scope"):
+            assert body.count(marker)==1
+            body=body.replace(marker,b"")
+        r["private_harness_sha256"]=hashlib.sha256(body).hexdigest()
+        def private_context():
+            context=b.new_context(ignore_https_errors=True,accept_downloads=True)
+            context.route(private_url,lambda route:route.fulfill(content_type="text/html; charset=utf-8",body=body))
+            return context
+        browser_context=private_context()
         page=browser_context.new_page()
         page.on("pageerror",lambda e:r["page_errors"].append(str(e)))
         dialogs=[]; accept_dialog=[True]; attached=[]
         page.on("dialog",lambda d:(dialogs.append(d.message),d.accept() if accept_dialog[0] else d.dismiss()))
         page.on("frameattached",lambda f:attached.append(f.url))
-        page.goto(f"https://127.0.0.1:{server.server_port}/index.html")
+        page.goto(private_url)
         assert page.evaluate("isSecureContext")
         r["rows"]=page.evaluate((root/"tests"/"rc66_compact_guard.js").read_text());save()
         assert all(x["status"]=="PASS" for x in r["rows"])
@@ -98,7 +177,7 @@ try:
         # Save failure must not overwrite the last good stored bytes.
         # Test the guard through save(), using a synthetic in-memory project; restore immediately.
         good=page.evaluate("localStorage.getItem(KEY)")
-        res=page.evaluate("""()=>{const old=project;try{const src='<!doctype html><html><head><meta name="framecraft-batch" content="1"></head><body>'+('x'.repeat(200000))+'</body></html>';project={...freshProject(),scenes:Array.from({length:200},(_,i)=>({...makeScene(i+1),code:src.replace('</body>',sharedAdapter(i+1)+'</body>')}))};save();return document.getElementById('saveState').textContent;}finally{project=old;}}""")
+        res=page.evaluate("""()=>{const old=project;try{const src='<!doctype html><html><head><meta name="framecraft-batch" content="1"></head><body>'+('x'.repeat(200000))+'</body></html>';project=freshProject();project.scenes=Array.from({length:200},(_,i)=>({...makeScene(i+1),code:src.replace('</body>',sharedAdapter(i+1)+'</body>')}));save();return document.getElementById('saveState').textContent;}finally{project=old;}}""")
         assert "batas backup compact" in res and page.evaluate("localStorage.getItem(KEY)")==good
         passed("oversized autosave preserves prior stored bytes")
         # R52-QA04: no old writer in startup recovery fixtures. Keep both original
@@ -126,7 +205,7 @@ try:
             assert operands["storedEqual"],"localStorage operand failed: "+json.dumps(diag)
         for name,obj in [("malformed",malformed),("over budget",huge)]:
             raw=json.dumps(obj,ensure_ascii=False,indent=1)
-            isolated=b.new_context(ignore_https_errors=True,accept_downloads=True)
+            isolated=private_context()
             next_page=isolated.new_page();next_page.on("pageerror",lambda e:r["page_errors"].append(str(e)))
             trace_tab(next_page,"isolated-"+name,raw)
             next_page.goto(origin)
@@ -150,7 +229,7 @@ try:
         # #98 must protect raw even before event delivery, not merely harness isolation.
         for name,obj in [("malformed",malformed),("over budget",huge)]:
             raw=json.dumps(obj,ensure_ascii=False,indent=1)
-            pair=b.new_context(ignore_https_errors=True,accept_downloads=True)
+            pair=private_context()
             writer=pair.new_page();writer.on("pageerror",lambda e:r["page_errors"].append(str(e)))
             trace_tab(writer,"writer-"+name);writer.goto(origin)
             writer.evaluate("""()=>{qaRecoveryReason='prior valid save';project.name='QA prior writer';save();
@@ -176,7 +255,7 @@ try:
         # No network policy changes. Prior raw bytes are real localStorage values.
         origin=page.url
         def fresh_context():
-            c=b.new_context(ignore_https_errors=True,accept_downloads=True)
+            c=private_context()
             p=c.new_page();p.on("pageerror",lambda e:r["page_errors"].append(str(e)))
             p.on("dialog",lambda d:d.accept())
             p.goto(origin)

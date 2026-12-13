@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v44)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v45)."""
 import argparse
 from pathlib import Path
 
@@ -7,6 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 # v33: SS4 mutation-removal history, section ownership and pre-handoff context validation.
 
+# v45: isolate app scope and gate project roots before import and replacement.
 # v44: M20 primitive input boundary and M02 duplicate-aware project decoding.
 # v43: crypto-only Character DNA IDs and broader NO NOSE guards; M20 remains after M01.
 # Each entry consumes the next N bytes from that source pack.
@@ -21,19 +22,19 @@ ORDER = (
     ("css/host.css", 257),
     ("src/index.html", 6),
     ("css/host.css", 1806),
-    ("src/index.html", 3315),
+    ("src/index.html", 3350),
     ("js/core.js", 537),
     ("js/character-model.js", 30001),
-    ("js/project-model.js", 2949),
+    ("js/project-model.js", 3687),
     ("js/demos.js", 4085),
     ("js/project-model.js", 555),
     ("js/style-gallery.js", 8031),
-    ("js/project-model.js", 7383),
+    ("js/project-model.js", 7272),
     ("js/project-flow.js", 1),
     ("js/storage.js", 1274),
-    ("js/project-model.js", 1675),
+    ("js/project-model.js", 1710),
     ("js/storage.js", 75),
-    ("js/project-model.js", 904),
+    ("js/project-model.js", 938),
     ("js/storage.js", 2022),
     ("js/preview.js", 211),
     ("js/scenes.js", 167),
@@ -49,7 +50,7 @@ ORDER = (
     ("js/core.js", 346),
     ("js/scenes.js", 183),
     ("js/storage.js", 157),
-    ("js/project-flow.js", 2753),
+    ("js/project-flow.js", 2801),
     ("js/demos.js", 3385),
     ("js/project-model.js", 446),
     ("js/scenes.js", 1243),
@@ -73,7 +74,7 @@ ORDER = (
     ("js/batch.js", 5983),
     ("js/preview.js", 9557),
     ("js/batch.js", 1314),
-    ("js/project-flow.js", 114),
+    ("js/project-flow.js", 137),
     ("js/batch.js", 61),
     ("js/wizard.js", 35),
     ("js/frame-capture.js", 526),
@@ -88,7 +89,7 @@ ORDER = (
     ("js/narration.js", 10727),
     ("js/batch.js", 8294),
     ("js/narration.js", 2203),
-    ("js/project-flow.js", 205),
+    ("js/project-flow.js", 228),
     ("js/wizard.js", 2256),
     ("js/demos.js", 716),
     ("js/wizard.js", 1653),
@@ -96,7 +97,7 @@ ORDER = (
     ("js/batch.js", 4308),
     ("js/narration.js", 2285),
     ("js/storage.js", 3900),
-    ("js/project-flow.js", 1178),
+    ("js/project-flow.js", 1201),
     ("js/style-gallery.js", 1),
     ("js/environment.js", 5388),
     ("js/style-gallery.js", 22956),
@@ -105,11 +106,11 @@ ORDER = (
     ("js/style-media.js", 92189),
     ("js/style-gallery.js", 45423),
     ("js/device-audit.js", 6796),
-    ("js/project-flow.js", 8625),
+    ("js/project-flow.js", 8894),
     # SS1 foundation: append declarations in dependency order before closing script.
     ("js/project-model.js", 9209),
     ("js/storage.js", 12095),
-    ("src/index.html", 24),
+    ("src/index.html", 130),
 )
 
 

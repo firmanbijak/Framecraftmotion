@@ -416,3 +416,48 @@ test('M02 actual raw parser, pack and normalize reject duplicates before project
   }
   assert.equal(ctx.decodeProjectRaw('{"a":{"id":1},"b":{"id":2}}').b.id,2);
 });
+
+test('F-02 M02 rejects foreign roots without inspecting any part of their graph', () => {
+  const ctx=vm.createContext({engines:['x'],ratios:[],styles:['x'],uid:()=> 'id',pick:(_,v)=>v||'x',
+    str:(v,d='')=>typeof v==='string'?v:d,clamp:Number});
+  vm.runInContext(source+'\n'+projectModel,ctx);
+  const local=ctx.parseProjectRaw('{"scenes":[{"code":"legacy"}]}');
+  const traps=['apply','construct','defineProperty','deleteProperty','get','getOwnPropertyDescriptor',
+    'getPrototypeOf','has','isExtensible','ownKeys','preventExtensions','set','setPrototypeOf'];
+  let hits=0;
+  const touched=()=>{hits++;throw Error('foreign hook');};
+  const handler=Object.fromEntries(traps.map(k=>[k,touched]));
+  const revoked=Proxy.revocable([],{});revoked.revoke();
+  const getter=Object.defineProperty([],0,{get:touched});
+  const values=[local.scenes,JSON.parse(JSON.stringify(local)),new Proxy(local,handler),revoked.proxy,
+    Object.create({get scenes(){return touched();}}),{get scenes(){return touched();}},
+    {toJSON:touched,[Symbol.toPrimitive]:touched},new String('{}'),getter];
+  for(const root of [{scenes:[{}]},[]]){
+    for(const h of [handler,Object.fromEntries(traps.map(k=>[k,(...args)=>{hits++;return Reflect[k](...args);}]))]){
+      const proxy=new Proxy(root,h);
+      try{Reflect.ownKeys(proxy);}catch{}
+      assert.equal(hits,1);hits=0;
+      values.push(proxy);
+    }
+  }
+  for(const child of [...values]){
+    for(const key of ['characterRefs','characterStylePairs','scenes']){
+      values.push({...local,[key]:child},{...local,[key]:[child]});
+    }
+  }
+  for(const fn of ['parseProjectRaw','normalize','packLocalProject','serializeProject','validatedResetBackup','meaningfulProject']){
+    for(const value of values)assert.throws(()=>ctx[fn](value),/Proyek asing|Backup proyek/);
+    assert.equal(hits,0,fn);
+  }
+  const snapshot=ctx.packLocalProject(local);
+  snapshot.scenes[0].code=new Proxy({},handler);
+  snapshot.creative.custom=getter;
+  assert.throws(()=>ctx.serializeProject(snapshot),/Proyek asing/);
+  local.name='Edited';
+  const restored=ctx.parseProjectRaw(ctx.serializeProject(local,revoked.proxy));
+  assert.equal(restored.name,'Edited');
+  assert.equal(restored.scenes[0].code,'legacy');
+  assert.equal(Object.hasOwn(restored,'characterRefs'),false);
+  assert.throws(()=>ctx.normalize('{"scenes":[],"scen\\u0065s":[]}'),/duplikat/);
+  assert.equal(hits,0);
+});
