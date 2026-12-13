@@ -509,3 +509,46 @@ test('workflow inspector rejects duplicate top-level trigger declarations', () =
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('static API probe ignores regex literals after control-flow parentheses', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'framecraft-v7-7-control-regex-decoy-'));
+  try {
+    fs.mkdirSync(path.join(root, 'js'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'js/character-studio.js'), [
+      '(function () {',
+      '  if (true) /root\\.FramecraftCharacterStudio = api; return Object\\.freeze\\(\\{ buildPrompt, createSession, mount \\}\\);/.test("decoy");',
+      '})();'
+    ].join('\\n'));
+    const m21 = preflight.inspectModuleApis(root).find(item => item.id === 'M21');
+    assert.equal(m21.status, 'API_EXPORT_NOT_FOUND');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('workflow inspector ignores action-shaped text inside YAML block scalars', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'framecraft-v7-7-workflow-scalar-decoy-'));
+  try {
+    const workflowPath = path.join(root, preflight.WORKFLOW_PATH);
+    fs.mkdirSync(path.dirname(workflowPath), { recursive: true });
+    const original = fs.readFileSync(path.join(preflight.ROOT, preflight.WORKFLOW_PATH), 'utf8');
+    const source = original.replace(
+      '        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683',
+      [
+        '        run: |',
+        '          uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683',
+        '          ref: ${{ github.event.pull_request.head.sha }}',
+        '          fetch-depth: 0',
+        '          persist-credentials: false'
+      ].join('\\n')
+    );
+    assert.notEqual(source, original, 'fixture must replace the real checkout action');
+    fs.writeFileSync(workflowPath, source);
+    const result = preflight.inspectWorkflow(root);
+    assert.equal(result.ok, false);
+    assert.ok(result.errors.some(error => error.includes('exactly the reviewed full-SHA pins')));
+    assert.ok(result.errors.some(error => error.includes('Checkout must pin the exact PR head')));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
