@@ -37,7 +37,7 @@
   const UNICODE_DEFAULT_IGNORABLE = /\p{Default_Ignorable_Code_Point}/u;
   const UNICODE_VARIATION_SELECTOR = /\p{Variation_Selector}/u;
   const UNICODE_MARK = /\p{M}/u;
-  // M25 v50: pin exact-key enumeration for canonical package schema validation.
+  // M25 v51: pin Reflect invocation and own-key enumeration across M25 runtime paths.
   // Defensive parser ceiling only. M20 labels its numeric limits PROPOSED_NOT_RATIFIED.
   // Snapshot M20 members as own data; accessor getters are never invoked.
   // Proxy descriptor traps may run, but ownDataValue contains failures as unavailable.
@@ -57,7 +57,9 @@
   const OBJECT_KEYS = ownDataValue(ownDataValue(root, 'Object'), 'keys');
   // Pin invocation and digest decoding as well as the provider; mutable globals must not
   // be able to substitute a forged digest result after module initialization.
-  const REFLECT_APPLY = ownDataValue(ownDataValue(root, 'Reflect'), 'apply');
+  const REFLECT_OBJECT = ownDataValue(root, 'Reflect');
+  const REFLECT_APPLY = ownDataValue(REFLECT_OBJECT, 'apply');
+  const REFLECT_OWN_KEYS = ownDataValue(REFLECT_OBJECT, 'ownKeys');
   const UINT8_ARRAY = ownDataValue(root, 'Uint8Array');
   const ARRAY_BUFFER_BYTE_LENGTH_GETTER = (() => {
     try {
@@ -124,8 +126,8 @@
       const typedArrayPrototype = Object.getPrototypeOf(Uint8Array.prototype);
       const typeTagGetter = Object.getOwnPropertyDescriptor(typedArrayPrototype, Symbol.toStringTag).get;
       const byteLengthGetter = Object.getOwnPropertyDescriptor(typedArrayPrototype, 'byteLength').get;
-      if (!ArrayBuffer.isView(bytes) || Reflect.apply(typeTagGetter, bytes, []) !== 'Uint8Array' ||
-          Reflect.apply(byteLengthGetter, bytes, []) !== expectedByteLength) {
+      if (!ArrayBuffer.isView(bytes) || REFLECT_APPLY(typeTagGetter, bytes, []) !== 'Uint8Array' ||
+          REFLECT_APPLY(byteLengthGetter, bytes, []) !== expectedByteLength) {
         fail('UTF8_ENCODER_UNAVAILABLE', 'UTF-8 encoder returned an invalid byte buffer.');
       }
       // Shape and length are insufficient: a replaced host encoder could return same-length
@@ -231,11 +233,11 @@
   }
   function parseJson(value) {
     if (typeof JSON_PARSE !== 'function') fail('JSON_UNAVAILABLE', 'The canonical JSON parser is unavailable; package inspection is blocked.');
-    return Reflect.apply(JSON_PARSE, JSON_OBJECT, [value]);
+    return REFLECT_APPLY(JSON_PARSE, JSON_OBJECT, [value]);
   }
   function stringifyJson(value) {
     if (typeof JSON_STRINGIFY !== 'function') fail('JSON_UNAVAILABLE', 'The canonical JSON serializer is unavailable; package inspection is blocked.');
-    const result = Reflect.apply(JSON_STRINGIFY, JSON_OBJECT, [value]);
+    const result = REFLECT_APPLY(JSON_STRINGIFY, JSON_OBJECT, [value]);
     if (typeof result !== 'string') fail('JSON_UNAVAILABLE', 'The canonical JSON serializer returned an invalid result; package inspection is blocked.');
     return result;
   }
@@ -294,11 +296,11 @@
   }
   function noNoseReviewStatus(asset) {
     let result;
-    try { result = Reflect.apply(M20_NO_NOSE_STATUS, dna, [asset]); }
+    try { result = REFLECT_APPLY(M20_NO_NOSE_STATUS, dna, [asset]); }
     catch (_) { fail('M20_NO_NOSE_UNAVAILABLE', 'Canonical M20 NO NOSE review result is unavailable.'); }
     try {
       if (!isPlainObject(result)) fail('M20_NO_NOSE_INVALID', 'M20 NO NOSE result must be a plain object.');
-      const keys = Reflect.ownKeys(result);
+      const keys = REFLECT_OWN_KEYS(result);
       if (keys.length !== 2 || !keys.includes('status') || !keys.includes('reason')) {
         fail('M20_NO_NOSE_INVALID', 'M20 NO NOSE result must contain exactly status and reason.');
       }
@@ -325,11 +327,11 @@
       reason: 'M20 authorization report is unavailable or malformed.'
     });
     let result;
-    try { result = Reflect.apply(M20_AUTHORIZE, dna, [asset, action]); }
+    try { result = REFLECT_APPLY(M20_AUTHORIZE, dna, [asset, action]); }
     catch (_) { return unavailable; }
     try {
       if (!isPlainObject(result)) return unavailable;
-      const keys = Reflect.ownKeys(result);
+      const keys = REFLECT_OWN_KEYS(result);
       if (keys.length !== 3 || !keys.includes('allowed') || !keys.includes('status') || !keys.includes('reason')) {
         return unavailable;
       }
@@ -386,10 +388,10 @@
     // Re-serialization rejects duplicate keys, unsafe extra fields and alternate encodings.
     if (stringifyJson(envelope) !== raw) fail('PACKAGE_NOT_CANONICAL', 'Package envelope must use canonical JSON encoding.');
     let asset;
-    try { asset = Reflect.apply(M20_PARSE, dna, [envelope.assetJson]); }
+    try { asset = REFLECT_APPLY(M20_PARSE, dna, [envelope.assetJson]); }
     catch (_) { fail('PACKAGE_ASSET_INVALID', 'M20 rejected the package asset.'); }
     let canonicalAsset;
-    try { canonicalAsset = Reflect.apply(M20_SERIALIZE, dna, [asset]); }
+    try { canonicalAsset = REFLECT_APPLY(M20_SERIALIZE, dna, [asset]); }
     catch (_) { fail('PACKAGE_ASSET_INVALID', 'M20 could not canonicalize the package asset.'); }
     if (canonicalAsset !== envelope.assetJson) fail('PACKAGE_ASSET_NOT_CANONICAL', 'Embedded DNA must match canonical M20 serialization.');
     const canonicalData = canonicalAssetData(canonicalAsset);
@@ -491,9 +493,9 @@
       if (utf8ByteLength(assetJson, PACKAGE_MAX_BYTES) > PACKAGE_MAX_BYTES) {
         fail('PACKAGE_TOO_LARGE', 'Character DNA exceeds the current defensive M20 byte ceiling.');
       }
-      const asset = Reflect.apply(M20_PARSE, dna, [assetJson]);
+      const asset = REFLECT_APPLY(M20_PARSE, dna, [assetJson]);
       let canonicalAsset;
-      try { canonicalAsset = Reflect.apply(M20_SERIALIZE, dna, [asset]); }
+      try { canonicalAsset = REFLECT_APPLY(M20_SERIALIZE, dna, [asset]); }
       catch (_) { fail('PACKAGE_ASSET_INVALID', 'M20 could not canonicalize the export candidate.'); }
       const canonicalData = canonicalAssetData(canonicalAsset);
       const authorization = authorizationDecision(asset, 'read');

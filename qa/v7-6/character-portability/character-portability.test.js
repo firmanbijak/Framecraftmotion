@@ -1660,3 +1660,59 @@ test('pins package exact-key enumeration against later Object.keys replacement',
   assert.equal(result.code, 'PACKAGE_ENVELOPE_INVALID');
   assert.equal(result.writesPerformed, false);
 });
+
+
+
+test('pins Reflect invocation and own-key intrinsics across M25 runtime checks', async () => {
+  const nativeReflect = globalThis.Reflect;
+  const forgedReflect = Object.create(nativeReflect);
+  let forgedApplyCalls = 0;
+  Object.defineProperty(forgedReflect, 'apply', {
+    configurable: true,
+    value() {
+      forgedApplyCalls += 1;
+      throw new Error('mutable Reflect.apply must not intercept M25');
+    }
+  });
+
+  const applyResult = await withGlobal('Reflect', forgedReflect, () =>
+    portability.preflightImport(validPackage())
+  );
+  assert.equal(forgedApplyCalls, 0);
+  assert.equal(applyResult.status, 'BLOCKED');
+  assert.equal(applyResult.code, 'IMPORT_AUTHORITY_UNAVAILABLE');
+  assert.equal(applyResult.integrity, 'VERIFIED');
+  assert.equal(applyResult.writesPerformed, false);
+
+  const sandbox = vm.createContext({
+    module: { exports: {} },
+    TextEncoder: globalThis.TextEncoder,
+    Uint8Array: globalThis.Uint8Array,
+    ArrayBuffer: globalThis.ArrayBuffer,
+    crypto: globalThis.crypto,
+    FramecraftCharacterDNA: Object.freeze({
+      ...dna,
+      noNoseStatus: isolatedNoNoseStatus,
+      authorize: isolatedAuthorize
+    })
+  });
+  vm.runInContext(portabilitySource, sandbox, { filename: 'js/character-portability.js' });
+  const sandboxReflect = vm.runInContext('Reflect', sandbox);
+  const forgedSandboxReflect = Object.create(sandboxReflect);
+  let forgedOwnKeysCalls = 0;
+  Object.defineProperty(forgedSandboxReflect, 'ownKeys', {
+    configurable: true,
+    value() {
+      forgedOwnKeysCalls += 1;
+      throw new Error('mutable Reflect.ownKeys must not intercept M25');
+    }
+  });
+  sandbox.Reflect = forgedSandboxReflect;
+
+  const isolatedResult = await sandbox.module.exports.preflightImport(validPackage());
+  assert.equal(forgedOwnKeysCalls, 0);
+  assert.equal(isolatedResult.status, 'BLOCKED');
+  assert.equal(isolatedResult.code, 'IMPORT_AUTHORITY_UNAVAILABLE');
+  assert.equal(isolatedResult.integrity, 'VERIFIED');
+  assert.equal(isolatedResult.writesPerformed, false);
+});

@@ -1,6 +1,6 @@
 # V7-6 M25 Character Portability — bounded implementation slice
 
-Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v50 pinned exact-key schema enumeration).
+Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v51 pinned Reflect invocation and own-key enumeration).
 
 ## Baseline and implementation
 
@@ -395,3 +395,13 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - A later host replacement of `Object.keys` can no longer hide unknown fields from the strict package schema check. Missing key-enumeration support fails closed.
 - Regression coverage appends an unexpected top-level package field, then replaces `Object.keys` with a same-shape filter that hides it. Inspection still returns `REJECTED / PACKAGE_ENVELOPE_INVALID` with `writesPerformed: false`.
 - This is parser/schema integrity hardening only. It does not establish owner/license authority or enable export, import commit, dependency resolution, persistence or lifecycle writes. NO NOSE remains `REVIEW_REQUIRED`; writes remain false.
+
+
+
+## M25 v51 pinned Reflect invocation and own-key enumeration
+
+- M25 snapshots native `Reflect.apply` and `Reflect.ownKeys` as own data-property functions at module initialization.
+- Every runtime invocation path now uses the captured apply function, including UTF-8 byte-buffer validation, canonical JSON parsing/serialization, M20 parse/serialize/authorization/NO NOSE calls and SHA-256 invocation. M20 report key validation uses the captured own-key enumerator.
+- Replacing global `Reflect.apply` or `Reflect.ownKeys` after initialization can no longer intercept M25 calls or conceal unexpected fields in M20 reports.
+- Regression coverage replaces both global methods with throwing functions during inspection; the valid package remains integrity-verified and correctly BLOCKED by unavailable authority, with no writes.
+- This is invocation-boundary hardening only. It does not establish owner/license authority or enable export, import commit, dependency resolution, persistence or lifecycle writes. NO NOSE remains `REVIEW_REQUIRED`; writes remain false.
