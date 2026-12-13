@@ -173,6 +173,23 @@
   const M20_AVAILABLE = M20_FORMAT === 'framecraft.character' &&
     typeof M20_PARSE === 'function' && typeof M20_SERIALIZE === 'function' &&
     typeof M20_AUTHORIZE === 'function' && typeof M20_NO_NOSE_STATUS === 'function';
+  // M25 v65: advertise inspection only when every required integrity primitive
+  // was captured successfully. M20 presence alone cannot make SHA-256 inspection work.
+  const INTEGRITY_PRIMITIVES_AVAILABLE =
+    typeof JSON_PARSE === 'function' && typeof JSON_STRINGIFY === 'function' &&
+    typeof OBJECT_KEYS === 'function' && typeof OBJECT_GET_OWN_PROPERTY_DESCRIPTOR === 'function' &&
+    typeof OBJECT_GET_PROTOTYPE_OF === 'function' && typeof OBJECT_HAS_OWN === 'function' &&
+    typeof OBJECT_FREEZE === 'function' && typeof ARRAY_IS_ARRAY === 'function' &&
+    typeof NUMBER_IS_SAFE_INTEGER === 'function' && typeof ARRAY_BUFFER_IS_VIEW === 'function' &&
+    typeof STRING_CHAR_CODE_AT === 'function' && typeof REGEXP_TEST === 'function' &&
+    typeof REFLECT_APPLY === 'function' && typeof REFLECT_OWN_KEYS === 'function' &&
+    typeof TEXT_ENCODER === 'function' && typeof TEXT_ENCODER_ENCODE === 'function' &&
+    typeof TYPED_ARRAY_INTRINSICS.tagGetter === 'function' &&
+    typeof TYPED_ARRAY_INTRINSICS.byteLengthGetter === 'function' &&
+    typeof UINT8_ARRAY_DECODER === 'function' &&
+    typeof ARRAY_BUFFER_BYTE_LENGTH_GETTER === 'function' &&
+    !!WEB_CRYPTO_PROVIDER.subtle && typeof WEB_CRYPTO_PROVIDER.digestMethod === 'function';
+  const INSPECTION_AVAILABLE = M20_AVAILABLE && INTEGRITY_PRIMITIVES_AVAILABLE;
   // M20 numeric limits are PROPOSED_NOT_RATIFIED. They may tighten this local
   // defensive ceiling, but can never increase it until product policy is ratified.
   const DEFENSIVE_MAX_PACKAGE_BYTES = 262144;
@@ -768,21 +785,25 @@
     const limitsStatus = M20_AVAILABLE && M20_LIMITS_STATUS === 'PROPOSED_NOT_RATIFIED'
       ? 'PROPOSED_NOT_RATIFIED' : 'UNKNOWN';
     const m20AuthorityReason = m20AuthorityDiagnostic();
+    const blockers = [];
+    if (!INTEGRITY_PRIMITIVES_AVAILABLE) {
+      blockers[blockers.length] = blocker('INTEGRITY_UNAVAILABLE', 'M25',
+        'Required native UTF-8 encoding, Web Crypto SHA-256 or digest-decoding primitives are unavailable.');
+    }
+    blockers[blockers.length] = blocker('M20_AUTHORITY_UNAVAILABLE', 'M20', m20AuthorityReason);
+    blockers[blockers.length] = blocker('M21_NOT_IN_BASE', 'M21', 'Character Studio revision workflow is not merged into develop.');
+    blockers[blockers.length] = blocker('M22_NOT_IN_BASE', 'M22', 'Character preview workflow is not merged into develop.');
+    blockers[blockers.length] = blocker('M23_NOT_IN_BASE', 'M23', 'Character Library owner/license/availability authority is not merged into develop.');
+    blockers[blockers.length] = blocker('M24_NOT_IN_BASE', 'M24', 'Character compatibility resolver is not merged into develop.');
+    blockers[blockers.length] = blocker('M03_CHARACTER_TRANSACTION_UNAVAILABLE', 'M03', 'No Character Library transaction and rollback contract is available.');
     return freezeObject({
       status: 'INSPECTION_ONLY', packageFormat: PACKAGE_FORMAT, packageVersion: PACKAGE_VERSION,
       capabilities: freezeObject({
-        inspectPackage: M20_AVAILABLE, preflightImport: M20_AVAILABLE, exportPackage: false,
+        inspectPackage: INSPECTION_AVAILABLE, preflightImport: INSPECTION_AVAILABLE, exportPackage: false,
         commitImport: false, revise: false, duplicate: false, archive: false, restore: false
       }),
       integrations: BASELINE, limitsStatus,
-      blockers: freezeObject([
-        blocker('M20_AUTHORITY_UNAVAILABLE', 'M20', m20AuthorityReason),
-        blocker('M21_NOT_IN_BASE', 'M21', 'Character Studio revision workflow is not merged into develop.'),
-        blocker('M22_NOT_IN_BASE', 'M22', 'Character preview workflow is not merged into develop.'),
-        blocker('M23_NOT_IN_BASE', 'M23', 'Character Library owner/license/availability authority is not merged into develop.'),
-        blocker('M24_NOT_IN_BASE', 'M24', 'Character compatibility resolver is not merged into develop.'),
-        blocker('M03_CHARACTER_TRANSACTION_UNAVAILABLE', 'M03', 'No Character Library transaction and rollback contract is available.')
-      ])
+      blockers: freezeObject(blockers)
     });
   }
   return freezeObject({
