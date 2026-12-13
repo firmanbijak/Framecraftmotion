@@ -2,7 +2,7 @@
 
 ## Status
 
-**M24 v15 is a read-only, fail-closed assessment slice. Overall V7-5 remains HOLD / PARTIAL.** This PR is stacked on the latest V7-4 candidate branch commit `848ed895163972207e21ccb16acbd392fcc0f61a`. PR #79 remains OPEN / DRAFT / NOT MERGED; V7-5 was rebased onto that candidate without merging either PR.
+**M24 v16 is a read-only, fail-closed assessment slice. Overall V7-5 remains HOLD / PARTIAL.** This PR is stacked on the latest V7-4 candidate branch commit `848ed895163972207e21ccb16acbd392fcc0f61a`. PR #79 remains OPEN / DRAFT / NOT MERGED; V7-5 was rebased onto that candidate without merging either PR.
 
 ## Base synchronization
 
@@ -31,7 +31,7 @@
 - Captures global M20/M23 dependencies and their callable API members only through own data-property descriptors; accessor-backed dependencies fail closed without invoking getters. Publishes the M24 global API without invoking a pre-existing host setter.
 - Invokes captured M20/M23 functions with `Reflect.apply`, preserving the dependency receiver without reading method-owned `.call` accessors.
 - Snapshots M20-normalized character-reference, style-reference, and project-contract outputs through bounded own-data inspection before reading their fields. The original M20-issued character reference is retained for resolver handoff; proxy/accessor/malformed normalized outputs fail closed without invoking property getters.
-- Bounds M23 catalog diagnostics to 512 characters before exposing them and formats panel detail incrementally under the 1,200-character cap without joining potentially oversized strings. Rejects C0/C1, bidi and invisible format controls plus malformed Unicode before exposing catalog diagnostics or engine labels.
+- Bounds M23 catalog diagnostics to 512 characters before exposing them and formats panel detail incrementally under the 1,200-character cap without joining potentially oversized strings. Rejects C0/C1 controls, every Unicode General_Category=Cf format control (including Egyptian Hieroglyph and tag-block controls), and malformed Unicode before exposing catalog diagnostics or engine labels.
 - Uses DOM `textContent` only for a small status panel; no metadata is executed or inserted as markup.
 - Requires action-specific consent as exactly two enumerable own data properties on an ordinary plain record, a cross-realm plain record whose prototype is tied to the native Object intrinsic, or a null-prototype record. Accessors, inherited/custom-prototype, forged Object-like prototypes, symbol-extended and uninspectable consent values fail closed. No adaptation runs because no approved adapter/derived-asset/storage contract exists.
 - Consent inspection keeps trap-capable operations inside the fail-closed boundary; revoked proxies and throwing proxy traps return `consent_required` without propagating inspection exceptions.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v71)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v72)."""
 import argparse
 from pathlib import Path
 
@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # v62: M23 captures M20 contract methods through own data descriptors.
 # v69: M24 invokes captured dependencies via Reflect.apply and bounds untrusted M23 diagnostics.
 # v71: snapshot normalized M20 records through bounded own-data inspection.
+# v72: M24 rejects every Unicode General_Category=Cf format control in diagnostics and engine labels.
 # v70: reject invisible/bidirectional display controls in diagnostics and engine labels.
 # v68: M24 captures M20/M23 globals and methods through own data descriptors; safe API publication.
 # v61: M23 non-modal fallback focuses the close control and supports Escape.
@@ -132,7 +133,7 @@ ORDER = (
     ("js/project-model.js", 9209),
     ("js/storage.js", 12095),
     ("js/character-library.js", 23844),
-    ("js/character-compatibility.js", 31317),
+    ("js/character-compatibility.js", 31323),
     ("src/index.html", 130),
 )
 

@@ -358,6 +358,33 @@ test('revoked and hostile consent proxies fail closed without throwing', () => {
   assert.equal(hostileResult.changed, false);
 });
 
+test('M24 rejects all Unicode format controls in M23 diagnostics and engine labels', () => {
+  for (const point of [0x13430, 0xe0001]) {
+    const { api } = load();
+    const marker = String.fromCodePoint(point);
+    const result = api.assess(
+      JSON.stringify(reference()),
+      'livingtoon-classic@2',
+      'HTML5' + marker + ' Canvas 2D'
+    );
+    assert.equal(result.status, 'unknown');
+    assert.equal(result.engine, null);
+  }
+
+  const marker = String.fromCodePoint(0x13430);
+  const { api } = load(model, {
+    catalog() {
+      return { reason: 'catalog' + marker + ' approved' };
+    }
+  });
+  const availability = api.selectionAvailability();
+  assert.equal(availability.available, false);
+  assert.equal(
+    availability.reason,
+    'Character selection remains blocked: M23 has no trusted catalog/selection source exposed to M24 on this candidate.'
+  );
+});
+
 test('engine/runtime labels reject markup, control characters and executable URLs', () => {
   const { api } = load();
   const result = api.assess(JSON.stringify(reference()), 'livingtoon-classic@2', 'javascript:alert(1)');
@@ -377,9 +404,9 @@ test('engine/runtime labels reject markup, control characters and executable URL
 test('M24 state keeps NO NOSE REVIEW_REQUIRED and all unavailable boundaries explicit', () => {
   const { api } = load();
   const state = api.getState();
-  assert.equal(api.version, 15);
+  assert.equal(api.version, 16);
 
-  assert.equal(state.version, 15);
+  assert.equal(state.version, 16);
   assert.equal(state.status, 'READ_ONLY_FAIL_CLOSED');
   assert.equal(state.compatibility, 'unknown');
   assert.equal(state.selection.status, 'blocked');

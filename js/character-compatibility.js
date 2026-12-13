@@ -85,7 +85,7 @@
   }
 
   const UNSAFE_DISPLAY_CHARACTERS =
-    /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028\u2029\u202a-\u202e\u2060-\u206f\ufeff]/u;
+    /[\p{Cf}\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028\u2029\u202a-\u202e\u2060-\u206f\ufeff]/u;
 
   function boundedDiagnosticText(value, limit = 512) {
     if (typeof value !== 'string' || !value) return null;
@@ -723,7 +723,7 @@
 
   function getState() {
     return freeze({
-      version: 15,
+      version: 16,
       status: 'READ_ONLY_FAIL_CLOSED',
       compatibility: 'unknown',
       selection: selectionAvailability(),
@@ -765,7 +765,7 @@
   }
 
   const api = Object.freeze({
-    version: 15,
+    version: 16,
     status: 'READ_ONLY_FAIL_CLOSED',
     assess,
     assessProject,
