@@ -1,4 +1,4 @@
-// M23 v17: keep API publication alive when host DOM bootstrap is unsafe.
+// M23 v18: reject accessor-backed DOM element factories before mounting.
 (function (root, factory) {
   let model = null;
   try {
@@ -445,7 +445,12 @@
   }
 
   function element(doc, tag, className, value) {
-    const node = doc.createElement(tag);
+    // Use only a descriptor-backed DOM factory; never invoke a host accessor.
+    const createElement = safeDataMethod(doc, 'createElement');
+    if (!createElement) {
+      throw libraryError('host document cannot create elements through a data method.', 'CHARACTER_LIBRARY_DOM');
+    }
+    const node = Reflect.apply(createElement, doc, [tag]);
     if (className) node.className = className;
     if (value !== undefined) node.textContent = value;
     return node;
@@ -497,7 +502,13 @@
       return false;
     }
 
-    const style = element(doc, 'style');
+    let style;
+    try {
+      // Preflight the factory before the first host DOM mutation.
+      style = element(doc, 'style');
+    } catch (_) {
+      return false;
+    }
     style.textContent =
       '.fc-library-dialog{width:min(920px,calc(100% - 24px));max-width:920px;max-height:88vh;padding:0;border:1px solid #3a4050;border-radius:16px;background:#171b24;color:#edf0f7;box-shadow:0 24px 80px #000a}' +
       '.fc-library-dialog::backdrop{background:#05070bcc;backdrop-filter:blur(3px)}' +
@@ -678,7 +689,7 @@
   }
 
   const api = Object.freeze({
-    version: 17,
+    version: 18,
     status: 'READ_ONLY_FAIL_CLOSED',
     sourceClasses: SOURCE_CLASSES,
     catalog,

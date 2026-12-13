@@ -1127,3 +1127,71 @@ test('mount catches a throwing querySelector data method before creating DOM nod
   assert.equal(document.head.children.length, 0);
   assert.equal(document.body.children.length, 0);
 });
+
+
+// M23 v18 — DOM element creation must use a safe data-method factory.
+test('mount fails closed when the document has no element factory', () => {
+  const navSummary = { children: [], append(...nodes) { this.children.push(...nodes); } };
+  const document = {
+    readyState: 'complete',
+    head: { children: [] },
+    body: { children: [] },
+    querySelector(selector) { return selector === '.nav-summary' ? navSummary : null; },
+    getElementById() { return null; }
+  };
+  const library = load(fakeModel(), undefined, document);
+  assert.ok(library);
+  assert.equal(library.mount(), false);
+  assert.equal(navSummary.children.length, 0);
+  assert.equal(document.head.children.length, 0);
+  assert.equal(document.body.children.length, 0);
+});
+
+test('mount rejects an accessor-backed element factory without invoking its getter', () => {
+  let getterCalls = 0;
+  const navSummary = { children: [], append(...nodes) { this.children.push(...nodes); } };
+  const document = {
+    readyState: 'complete',
+    head: { children: [] },
+    body: { children: [] },
+    querySelector(selector) { return selector === '.nav-summary' ? navSummary : null; },
+    getElementById() { return null; }
+  };
+  Object.defineProperty(document, 'createElement', {
+    configurable: true,
+    get() {
+      getterCalls++;
+      return () => ({});
+    }
+  });
+  const library = load(fakeModel(), undefined, document);
+  assert.ok(library);
+  assert.equal(library.mount(), false);
+  assert.equal(getterCalls, 0);
+  assert.equal(navSummary.children.length, 0);
+  assert.equal(document.head.children.length, 0);
+  assert.equal(document.body.children.length, 0);
+});
+
+test('mount catches a throwing element factory before changing the DOM', () => {
+  let calls = 0;
+  const navSummary = { children: [], append(...nodes) { this.children.push(...nodes); } };
+  const document = {
+    readyState: 'complete',
+    head: { children: [] },
+    body: { children: [] },
+    querySelector(selector) { return selector === '.nav-summary' ? navSummary : null; },
+    getElementById() { return null; },
+    createElement() {
+      calls++;
+      throw new Error('host createElement blocked');
+    }
+  };
+  const library = load(fakeModel(), undefined, document);
+  assert.ok(library);
+  assert.equal(library.mount(), false);
+  assert.equal(calls, 2);
+  assert.equal(navSummary.children.length, 0);
+  assert.equal(document.head.children.length, 0);
+  assert.equal(document.body.children.length, 0);
+});
