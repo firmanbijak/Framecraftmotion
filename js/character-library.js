@@ -157,6 +157,63 @@
     }
   }
 
+  function ownEnumerableDataValue(object, name) {
+    const descriptor = Object.getOwnPropertyDescriptor(object, name);
+    if (!descriptor || !Object.hasOwn(descriptor, 'value') || descriptor.enumerable !== true) {
+      throw new Error('M20 asset metadata must be own enumerable data properties.');
+    }
+    return descriptor.value;
+  }
+
+  function readAssetMetadata(asset) {
+    try {
+      if (!isPlainDataObject(asset)) return null;
+      const metadata = {
+        sourceClass: ownEnumerableDataValue(asset, 'sourceClass'),
+        namespace: ownEnumerableDataValue(asset, 'namespace'),
+        owner: ownEnumerableDataValue(asset, 'owner'),
+        id: ownEnumerableDataValue(asset, 'id'),
+        name: ownEnumerableDataValue(asset, 'name'),
+        assetVersion: ownEnumerableDataValue(asset, 'assetVersion'),
+        schemaVersion: ownEnumerableDataValue(asset, 'schemaVersion'),
+        license: ownEnumerableDataValue(asset, 'license')
+      };
+      if (!SOURCE_CLASSES.includes(metadata.sourceClass) ||
+          !Number.isSafeInteger(metadata.assetVersion) || metadata.assetVersion < 1 ||
+          !Number.isSafeInteger(metadata.schemaVersion) || metadata.schemaVersion < 1 ||
+          !isPlainDataObject(metadata.license)) return null;
+
+      for (const name of ['namespace', 'owner', 'id', 'name']) {
+        const value = metadata[name];
+        if (typeof value !== 'string' || utf8ByteLength(value, 16384) > 16384 || !value.trim()) return null;
+      }
+
+      const license = {
+        id: ownEnumerableDataValue(metadata.license, 'id'),
+        version: ownEnumerableDataValue(metadata.license, 'version'),
+        reference: ownEnumerableDataValue(metadata.license, 'reference')
+      };
+      for (const value of Object.values(license)) {
+        if (typeof value !== 'string' || utf8ByteLength(value, 16384) > 16384 || !value.trim()) return null;
+      }
+
+      return Object.freeze({
+        sourceClass: metadata.sourceClass,
+        namespace: metadata.namespace,
+        owner: metadata.owner,
+        id: metadata.id,
+        name: metadata.name,
+        assetVersion: metadata.assetVersion,
+        schemaVersion: metadata.schemaVersion,
+        licenseId: license.id,
+        licenseVersion: license.version,
+        licenseReference: license.reference
+      });
+    } catch (_) {
+      return null;
+    }
+  }
+
   function makeSnapshot(value) {
     const result = Object.freeze({
       sourceAvailable: value.sourceAvailable === true,
@@ -227,6 +284,12 @@
         invalid++;
         continue;
       }
+      const metadata = readAssetMetadata(asset);
+      if (!metadata) {
+        invalid++;
+        continue;
+      }
+
       let readDecision;
       try {
         readDecision = m20.authorize(asset, 'read');
@@ -235,11 +298,11 @@
       }
       if (!authorizationAllowed(readDecision)) {
         restricted++;
-        if (Object.hasOwn(withheldByClass, asset.sourceClass)) withheldByClass[asset.sourceClass]++;
+        withheldByClass[metadata.sourceClass]++;
         continue;
       }
 
-      const key = JSON.stringify([asset.sourceClass, asset.namespace, asset.owner, asset.id, asset.assetVersion]);
+      const key = JSON.stringify([metadata.sourceClass, metadata.namespace, metadata.owner, metadata.id, metadata.assetVersion]);
       if (seen.has(key)) {
         invalid++;
         continue;
@@ -252,24 +315,23 @@
       } catch (_) {
         useDecision = null;
       }
-      const license = asset.license;
       const noseReview = noNoseReview(asset);
       const useAllowed = authorizationAllowed(useDecision);
       const useReason = authorizationReason(useDecision);
       const item = Object.freeze({
         key,
         asset,
-        id: asset.id,
-        name: asset.name,
-        assetVersion: asset.assetVersion,
-        schemaVersion: asset.schemaVersion,
-        sourceClass: asset.sourceClass,
-        sourceLabel: SOURCE_LABELS[asset.sourceClass],
-        owner: asset.owner,
-        namespace: asset.namespace,
-        licenseId: license.id,
-        licenseVersion: license.version,
-        licenseReference: license.reference,
+        id: metadata.id,
+        name: metadata.name,
+        assetVersion: metadata.assetVersion,
+        schemaVersion: metadata.schemaVersion,
+        sourceClass: metadata.sourceClass,
+        sourceLabel: SOURCE_LABELS[metadata.sourceClass],
+        owner: metadata.owner,
+        namespace: metadata.namespace,
+        licenseId: metadata.licenseId,
+        licenseVersion: metadata.licenseVersion,
+        licenseReference: metadata.licenseReference,
         selectable: false,
         selectReason: !useAllowed
           ? (useReason || 'M20 did not authorize use.')
@@ -551,7 +613,7 @@
   }
 
   const api = Object.freeze({
-    version: 10,
+    version: 11,
     status: 'READ_ONLY_FAIL_CLOSED',
     sourceClasses: SOURCE_CLASSES,
     catalog,

@@ -284,6 +284,76 @@ test('M20 read denial withholds records and records their source class', () => {
   assert.equal(result.withheldByClass.official, 1);
 });
 
+test('M20 parser output accessors are rejected without invoking getters or authorization', () => {
+  for (const field of ['sourceClass', 'license.id']) {
+    let getterCalls = 0;
+    let authorizeCalls = 0;
+    const model = {
+      parse(raw) {
+        const asset = JSON.parse(raw);
+        const target = field === 'license.id' ? asset.license : asset;
+        const key = field === 'license.id' ? 'id' : 'sourceClass';
+        Object.defineProperty(target, key, {
+          enumerable: true,
+          configurable: true,
+          get() {
+            getterCalls++;
+            throw new Error('M20 parsed-asset getter must not run');
+          }
+        });
+        return asset;
+      },
+      authorize() {
+        authorizeCalls++;
+        return { allowed: false };
+      },
+      noNoseStatus() {
+        return { status: 'REVIEW_REQUIRED', reason: 'Visual and rig review remains required.' };
+      },
+      createProjectReference() {
+        throw new Error('Invalid parsed metadata must not create a reference.');
+      }
+    };
+    const library = load(model);
+    const result = library.catalog(JSON.stringify([JSON.stringify(fixture())]));
+    assert.equal(result.items.length, 0, field);
+    assert.equal(result.invalid, 1, field);
+    assert.equal(result.restricted, 0, field);
+    assert.equal(getterCalls, 0, field);
+    assert.equal(authorizeCalls, 0, field);
+  }
+});
+
+test('M20 parsed-asset proxy get traps are not invoked during read-denial classification', () => {
+  let getCalls = 0;
+  const model = {
+    parse(raw) {
+      return new Proxy(JSON.parse(raw), {
+        get() {
+          getCalls++;
+          throw new Error('M20 parsed-asset property read must not run');
+        }
+      });
+    },
+    authorize() {
+      return { allowed: false };
+    },
+    noNoseStatus() {
+      return { status: 'REVIEW_REQUIRED', reason: 'Visual and rig review remains required.' };
+    },
+    createProjectReference() {
+      throw new Error('Read denial must prevent reference creation.');
+    }
+  };
+  const library = load(model);
+  const result = library.catalog(JSON.stringify([JSON.stringify(fixture())]));
+  assert.equal(result.items.length, 0);
+  assert.equal(result.invalid, 0);
+  assert.equal(result.restricted, 1);
+  assert.equal(result.withheldByClass.official, 1);
+  assert.equal(getCalls, 0);
+});
+
 test('catalog size limit counts UTF-8 bytes rather than UTF-16 code units', () => {
   let parseCalls = 0;
   const library = load({
