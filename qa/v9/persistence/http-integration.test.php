@@ -170,16 +170,26 @@ if ($pdo->query('SELECT DATABASE()')->fetchColumn() !== 'framecraft_test') {
 }
 
 $sessionSecret = bin2hex(random_bytes(32));
-$auth = new AuthMembership($pdo, $sessionSecret);
-$email = 'http-' . bin2hex(random_bytes(6)) . '@example.test';
-$registered = $auth->register(
-    $email,
-    'Strong-Passphrase-42',
-    static function (PDO $transaction, int $userId): void {
-        // Project persistence does not consume quota; registration remains transaction-bound.
+$verificationTokens = [];
+$auth = new AuthMembership(
+    $pdo,
+    $sessionSecret,
+    verificationSender: static function (string $recipient, string $token) use (&$verificationTokens): bool {
+        $verificationTokens[$recipient] = $token;
+        return true;
     }
 );
-$userId = (int) $registered['user']['id'];
+$email = 'http-' . bin2hex(random_bytes(6)) . '@example.test';
+$auth->register($email, 'Strong-Passphrase-42');
+$userLookup = $pdo->prepare('SELECT id FROM fc_v9_users WHERE email = :email');
+$userLookup->execute(['email' => $email]);
+$userId = (int) $userLookup->fetchColumn();
+$auth->verifyEmail(
+    $verificationTokens[$email],
+    static function (PDO $transaction, int $verifiedUserId): void {
+        // This HTTP persistence fixture does not exercise quota ownership.
+    }
+);
 $login = $auth->login($email, 'Strong-Passphrase-42');
 $expiredLogin = $auth->login($email, 'Strong-Passphrase-42');
 $revokedLogin = $auth->login($email, 'Strong-Passphrase-42');
@@ -193,14 +203,16 @@ $sessionToken = $login['sessionToken'];
 $csrfToken = $login['csrfToken'];
 
 $otherEmail = 'http-other-' . bin2hex(random_bytes(6)) . '@example.test';
-$otherRegistered = $auth->register(
-    $otherEmail,
-    'Strong-Passphrase-42',
-    static function (PDO $transaction, int $userId): void {
-        // Project persistence does not consume quota.
+$auth->register($otherEmail, 'Strong-Passphrase-42');
+$otherLookup = $pdo->prepare('SELECT id FROM fc_v9_users WHERE email = :email');
+$otherLookup->execute(['email' => $otherEmail]);
+$otherUserId = (int) $otherLookup->fetchColumn();
+$auth->verifyEmail(
+    $verificationTokens[$otherEmail],
+    static function (PDO $transaction, int $verifiedUserId): void {
+        // Project persistence fixture intentionally does not create quota rows.
     }
 );
-$otherUserId = (int) $otherRegistered['user']['id'];
 $otherLogin = $auth->login($otherEmail, 'Strong-Passphrase-42');
 $otherSessionToken = $otherLogin['sessionToken'];
 
