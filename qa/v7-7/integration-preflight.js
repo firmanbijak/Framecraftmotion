@@ -391,7 +391,8 @@ function hasCapturedM21FreezeValueHelper(tokens) {
       ['candidate', ',', 'expectedName', ',', 'expectedLength'],
       ['intrinsicFunctionSource', '(', 'candidate', ')', '=', '=', '=', 'function ', '+', 'expectedName', '+', '() { [native code] }']) &&
     hasTokenSequenceAtDepth(tokens,
-      ['nativeFunctionMatches', '(', 'intrinsicGetOwnPropertyDescriptor', ',', 'getOwnPropertyDescriptor', ',', '2', ')'], 1) &&
+      ['if', '(', '!', 'nativeFunctionMatches', '(', 'intrinsicGetOwnPropertyDescriptor', ',', 'getOwnPropertyDescriptor', ',', '2', ')', ')', '{',
+        'intrinsicGetOwnPropertyDescriptor', '=', 'null', ';'], 1) &&
     hasTokenSequenceAtDepth(tokens,
       ['const', 'objectConstructorTrusted', '=', 'nativeFunctionMatches', '(', 'Object', ',', 'Object', ',', '1', ')', ';'], 1) &&
     hasTokenSequenceAtDepth(tokens,
@@ -408,8 +409,11 @@ function hasCapturedM21FreezeValueHelper(tokens) {
 
 function findFrozenApiObject(tokens, binding) {
   if (!binding) return null;
-  const supportsFreezeValue = hasCapturedFreezeValueHelper(tokens) ||
-    hasCapturedM21FreezeValueHelper(tokens);
+  const freezeValueStrategy = hasCapturedM21FreezeValueHelper(tokens)
+    ? 'CAPTURED_M21_FREEZE_HELPER'
+    : hasCapturedFreezeValueHelper(tokens)
+      ? 'CAPTURED_FREEZE_HELPER'
+      : null;
   const frozenObjectOpen = index => {
     if (
       tokens[index]?.value === 'Object' &&
@@ -419,11 +423,11 @@ function findFrozenApiObject(tokens, binding) {
       tokens[index + 4]?.value === '{'
     ) return { index: index + 4, strategy: 'OBJECT_FREEZE' };
     if (
-      supportsFreezeValue &&
+      freezeValueStrategy &&
       tokens[index]?.value === 'freezeValue' &&
       tokens[index + 1]?.value === '(' &&
       tokens[index + 2]?.value === '{'
-    ) return { index: index + 2, strategy: 'CAPTURED_FREEZE_HELPER' };
+    ) return { index: index + 2, strategy: freezeValueStrategy };
     return null;
   };
 

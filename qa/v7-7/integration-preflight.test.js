@@ -125,7 +125,7 @@ test('module API probe recognizes merged M20-M22 contracts and leaves M24 unspec
     assert.equal(api.find(item => item.id === id).contractStatus, 'MERGED_BASELINE', id);
   }
   assert.equal(api.find(item => item.id === 'M21').binding, 'COMMONJS_MODULE_EXPORT');
-  assert.equal(api.find(item => item.id === 'M21').freezeStrategy, 'CAPTURED_FREEZE_HELPER');
+  assert.equal(api.find(item => item.id === 'M21').freezeStrategy, 'CAPTURED_M21_FREEZE_HELPER');
   assert.equal(api.find(item => item.id === 'M22').binding, 'UMD_GLOBAL');
   assert.equal(api.find(item => item.id === 'M22').freezeStrategy, 'CAPTURED_FREEZE_HELPER');
   for (const id of ['M23', 'M25']) {
@@ -212,14 +212,24 @@ test('merged M21 panel exposes the immutable candidate handoff consumed by M22',
   const shell = fs.readFileSync(path.join(preflight.ROOT, 'src/index.html'), 'utf8');
   assert.match(shell, /id=["']characterStudioMount["']/);
   assert.match(studio, /getPreviewCandidate:\s*session\.getPreviewCandidate/);
-  assert.match(studio, /const PANEL_HOST_PROPERTY\s*=\s*['"]FramecraftCharacterStudioPanel['"]/);
+  assert.match(studio, /const PANEL_HOST_PROPERTY = ['"]FramecraftCharacterStudioPanel['"]/);
+  assert.match(studio, /function publishPanel\(host,\s*panel\)/);
+  assert.match(studio, /const newDescriptor = createObject\(null\)/);
+  assert.match(studio, /newDescriptor\.value = panel/);
+  assert.match(studio, /intrinsicObjectDefineProperty\(host,\s*PANEL_HOST_PROPERTY,\s*newDescriptor\)/);
+  assert.match(studio, /const published = ownDescriptor\(host,\s*PANEL_HOST_PROPERTY\)/);
+  assert.match(studio, /descriptorHasValue\(published\)\s*&&\s*published\.value === panel/);
   assert.match(studio, /publishPanel\(host,\s*panel\)/);
+  assert.doesNotMatch(studio, /FramecraftCharacterStudioPanel\s*=\s*panel/);
+  assert.match(studio, /function clearPublishedPanel\(host,\s*panel\)/);
+  assert.match(studio, /if \(!descriptor \|\| !descriptorHasValue\(descriptor\) \|\| descriptor\.value !== panel\) return;/);
+  assert.match(studio, /const clearDescriptor = createObject\(null\)/);
+  assert.match(studio, /intrinsicObjectDefineProperty\(host,\s*PANEL_HOST_PROPERTY,\s*clearDescriptor\)/);
+  assert.match(studio, /clearPublishedPanel\(host,\s*panel\)/);
   assert.match(preview, /FramecraftCharacterStudioPanel/);
   assert.match(preview, /getPreviewCandidate/);
   assert.match(preview, /assetJSON/);
 });
-
-
 test('candidate API inspection reads only a public UMD export and never executes candidate code', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'framecraft-v7-7-static-api-'));
   const marker = '__framecraft_v77_candidate_was_executed__';
@@ -290,6 +300,96 @@ test('static API probe accepts M22 captured Object.freeze helper but rejects an 
   }
 });
 
+test('static API probe accepts M21 captured native freeze and rejects lookalikes', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'framecraft-v7-7-m21-freeze-helper-'));
+  const file = path.join(root, 'js/character-studio.js');
+  try {
+    fs.mkdirSync(path.join(root, 'js'), { recursive: true });
+    const acceptedSource = [
+      '(function (root, factory) {',
+      '  const api = factory(root);',
+      "  if (typeof module !== 'undefined' && module.exports) module.exports = api;",
+      '})(globalThis, function (root) {',
+      '  let intrinsicGetOwnPropertyDescriptor = null;',
+      '  try {',
+      '    intrinsicGetOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;',
+      '  } catch (_) {',
+      '    intrinsicGetOwnPropertyDescriptor = null;',
+      '  }',
+      '  function ownDescriptor(target, key) {',
+      "    if (typeof intrinsicGetOwnPropertyDescriptor !== 'function') throw new Error('unavailable');",
+      '    return intrinsicGetOwnPropertyDescriptor(target, key);',
+      '  }',
+      '  function descriptorHasValue(descriptor) {',
+      "    return !!descriptor && ownDescriptor(descriptor, 'value') !== undefined;",
+      '  }',
+      '  const intrinsicFunctionSource = function(candidate) { return candidate.toString(); };',
+      '  function nativeFunctionMatches(candidate, expectedName, expectedLength) {',
+      '    try {',
+      "      if (!intrinsicFunctionSource || typeof candidate !== 'function') return false;",
+      "      const nameDescriptor = ownDescriptor(candidate, 'name');",
+      "      const lengthDescriptor = ownDescriptor(candidate, 'length');",
+      '      if (!descriptorHasValue(nameDescriptor) || !descriptorHasValue(lengthDescriptor)) return false;',
+      '      return nameDescriptor.value === expectedName &&',
+      '        lengthDescriptor.value === expectedLength &&',
+      "        intrinsicFunctionSource(candidate) === 'function ' + expectedName + '() { [native code] }';",
+      '    } catch (_) { return false; }',
+      '  }',
+      "  if (!nativeFunctionMatches(intrinsicGetOwnPropertyDescriptor, 'getOwnPropertyDescriptor', 2)) {",
+      '    intrinsicGetOwnPropertyDescriptor = null;',
+      '    intrinsicFunctionSource = null;',
+      '  }',
+      "  const objectConstructorTrusted = nativeFunctionMatches(Object, 'Object', 1);",
+      '  let intrinsicObjectFreeze = null;',
+      '  try {',
+      '    if (objectConstructorTrusted) {',
+      "      const freezeDescriptor = ownDescriptor(Object, 'freeze');",
+      "      if (freezeDescriptor && descriptorHasValue(freezeDescriptor) && nativeFunctionMatches(freezeDescriptor.value, 'freeze', 1)) {",
+      '        intrinsicObjectFreeze = freezeDescriptor.value;',
+      '      }',
+      '    }',
+      '  } catch (_) { intrinsicObjectFreeze = null; }',
+      '  function freezeValue(value) {',
+      "    if (typeof intrinsicObjectFreeze !== 'function') throw new Error('unavailable');",
+      '    return intrinsicObjectFreeze(value);',
+      '  }',
+      '  return freezeValue({ buildPrompt, createSession, mount });',
+      '});'
+    ].join(String.fromCharCode(10));
+    fs.writeFileSync(file, acceptedSource);
+    const accepted = preflight.inspectModuleApis(root).find(item => item.id === 'M21');
+    assert.equal(accepted.status, 'API_SURFACE_PRESENT');
+    assert.equal(accepted.binding, 'COMMONJS_MODULE_EXPORT');
+    assert.equal(accepted.freezeStrategy, 'CAPTURED_M21_FREEZE_HELPER');
+
+    const descriptorBypass = acceptedSource.replace(
+      "  if (!nativeFunctionMatches(intrinsicGetOwnPropertyDescriptor, 'getOwnPropertyDescriptor', 2)) {",
+      '  if (true) {'
+    );
+    assert.notEqual(descriptorBypass, acceptedSource);
+    fs.writeFileSync(file, descriptorBypass);
+    const rejectedDescriptorBypass = preflight.inspectModuleApis(root).find(item => item.id === 'M21');
+    assert.equal(rejectedDescriptorBypass.status, 'API_EXPORT_NOT_FOUND');
+
+    fs.writeFileSync(file, [
+      '(function (root, factory) {',
+      '  const api = factory(root);',
+      "  if (typeof module !== 'undefined' && module.exports) module.exports = api;",
+      '})(globalThis, function (root) {',
+      '  function nativeFunctionMatches() { return true; }',
+      "  const objectConstructorTrusted = nativeFunctionMatches(Object, 'Object', 1);",
+      '  let intrinsicObjectFreeze = Object.freeze;',
+      '  function freezeValue(value) { return intrinsicObjectFreeze(value); }',
+      '  return freezeValue({ buildPrompt, createSession, mount });',
+      '});'
+    ].join(String.fromCharCode(10)));
+    const rejectedLookalike = preflight.inspectModuleApis(root).find(item => item.id === 'M21');
+    assert.equal(rejectedLookalike.status, 'API_EXPORT_NOT_FOUND');
+    assert.equal(rejectedLookalike.binding, 'COMMONJS_MODULE_EXPORT');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
 test('static API probe rejects an M21 freeze helper decoy outside freezeValue', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'framecraft-v7-7-m21-freeze-decoy-'));
   try {
