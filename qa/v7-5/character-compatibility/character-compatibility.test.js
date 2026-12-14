@@ -1,6 +1,6 @@
 'use strict';
 
-// QA v77 — reject browser transport and durable-storage API families.
+// QA v78 — reject browser transport, cross-context messaging and durable-storage API families.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -13,7 +13,7 @@ const model = require(path.join(root, 'js/character-model.js'));
 const librarySource = fs.readFileSync(path.join(root, 'js/character-library.js'), 'utf8');
 const source = fs.readFileSync(path.join(root, 'js/character-compatibility.js'), 'utf8');
 const FORBIDDEN_UPLOAD_DEPENDENCY = /ScansUpload(?:Transport|BatchRunner)/;
-const FORBIDDEN_REMOTE_OR_PERSISTENCE = /\b(?:innerHTML|outerHTML)\b|\bdocument\.(?:write|cookie)\b|\b(?:fetch|XMLHttpRequest|WebSocketStream|WebSocket|WebTransport|EventSource|RTCPeerConnection|sendBeacon|localStorage|sessionStorage|indexedDB|caches|CacheStorage|cookieStore|openDatabase|eval)\b|\bnavigator\s*\.\s*(?:storage|serviceWorker)\b|\bimport\s*\(/;
+const FORBIDDEN_REMOTE_OR_PERSISTENCE = /\b(?:innerHTML|outerHTML)\b|\bdocument\.(?:write|cookie)\b|\b(?:fetch|XMLHttpRequest|WebSocketStream|WebSocket|WebTransport|EventSource|RTCPeerConnection|BroadcastChannel|SharedWorker|Worker|MessageChannel|MessagePort|postMessage|onmessage|SharedArrayBuffer|Atomics|importScripts|sendBeacon|localStorage|sessionStorage|indexedDB|caches|CacheStorage|cookieStore|openDatabase|eval)\b|\bnavigator\s*\.\s*(?:storage|serviceWorker|locks)\b|\bimport\s*\(/;
 
 function load(modelOverride = model, libraryOverride = null, prepareContext = null) {
   const context = {
@@ -451,12 +451,22 @@ test('M24 UI stays read-only and excludes upload, remote and persistence capabil
   assert.doesNotMatch(source, FORBIDDEN_REMOTE_OR_PERSISTENCE);
 });
 
-test('M24 source policy rejects additional browser transports and durable storage APIs', () => {
+test('M24 source policy rejects browser transports, cross-context messaging and durable storage APIs', () => {
   const forbidden = [
     'new EventSource("/events")',
     'new WebTransport("https://example.invalid")',
     'new WebSocketStream("wss://example.invalid")',
     'new RTCPeerConnection()',
+    'new BroadcastChannel("framecraft")',
+    'new Worker("/worker.js")',
+    'new SharedWorker("/shared-worker.js")',
+    'new MessageChannel()',
+    'port.postMessage("cross-context")',
+    'onmessage = handler',
+    'navigator.locks.request("framecraft", () => {})',
+    'new SharedArrayBuffer(16)',
+    'Atomics.store(view, 0, 1)',
+    'importScripts("/worker-module.js")',
     'caches.open("framecraft")',
     'CacheStorage',
     'cookieStore.set("session", "x")',
@@ -473,6 +483,14 @@ test('M24 source policy rejects additional browser transports and durable storag
   const allowed = [
     'safeEventSourceMetadata',
     'safeWebSocketStreamMetadata',
+    'safeBroadcastChannelMetadata',
+    'safeWorkerMetadata',
+    'safeMessageChannelMetadata',
+    'safeMessagePortMetadata',
+    'safeSharedArrayBufferMetadata',
+    'safeAtomicsMetadata',
+    'safeImportScriptsMetadata',
+    'navigator.lockStatus',
     'safeCacheStorageMetadata',
     'navigator.storageInfo',
     'document.cookiesEnabled',
