@@ -24,10 +24,10 @@ final class V9QuotaService
 
     public static function requireAdmin(array $session): int
     {
-        $userId = self::requireAuthenticatedUser($session);
+        $userId = $session['user_id'] ?? null;
         $role = $session['role'] ?? null;
 
-        if ($role !== 'admin') {
+        if (!is_int($userId) || $userId < 1 || $role !== 'admin') {
             throw new DomainException('ADMIN_REQUIRED');
         }
         return $userId;
