@@ -196,7 +196,7 @@ test('character identity accepts canonical size and revision boundaries but reje
 });
 
 test('voice name and language reject missing, empty, malformed, or unsafe values', () => {
-  for (const voiceName of ['', '   ', 12, null, '<b>voice</b>', 'https://voice.example/name', 'ftp://voice.example/name', 'mailto:voice@example.com', 'http:', 'javascript: alert(1)', 'data: text/plain', 'file: /tmp/voice', 'Voice: https://voice.example/name', 'Voice: javascript: alert(1)', 'Voice: http:', 'voice\u2028name', 'voice\u2029name', 'voice\u0085name', 'voice\u009fname', 'é'.repeat(41), 'x'.repeat(81)]) {
+  for (const voiceName of ['', '   ', 12, null, '<b>voice</b>', 'https://voice.example/name', 'ftp://voice.example/name', 'mailto:voice@example.com', 'http:', 'javascript: alert(1)', 'data: text/plain', 'file: /tmp/voice', 'Voice: https://voice.example/name', 'Voice: javascript: alert(1)', 'Voice: http:', 'voice\u2028name', 'voice\u2029name', 'voice\u0085name', 'voice\u009fname', 'voice\u061cname', 'voice\u200ename', 'voice\u200fname', 'voice\u202ename', 'voice\u202dname', 'voice\u2066name', 'voice\u2069name', 'é'.repeat(41), 'x'.repeat(81)]) {
     const input = profile();
     input.voice.voiceName = voiceName;
     assert.throws(() => profileModel.validate(input));
