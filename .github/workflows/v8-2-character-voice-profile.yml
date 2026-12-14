@@ -5,6 +5,10 @@ on:
     branches: [develop]
     paths:
       - 'js/character-voice-profile.js'
+      - 'js/character-studio.js'
+      - 'qa/v7-2/character-studio/character-studio.test.js'
+      - 'tools/assemble-v6-s1.py'
+      - 'dist/index.html'
       - 'qa/v8-2/character-voice-profile/**'
       - 'docs/character-studio/character-voice-profile.md'
       - '.github/workflows/v8-2-character-voice-profile.yml'
@@ -41,7 +45,9 @@ jobs:
       - name: Check V8-2 module and test syntax
         run: |
           node --check js/character-voice-profile.js
+          node --check js/character-studio.js
           node --check qa/v8-2/character-voice-profile/character-voice-profile.test.js
+          node --check qa/v7-2/character-studio/character-studio.test.js
       - name: Run focused V8-2 tests
         run: node --test qa/v8-2/character-voice-profile/character-voice-profile.test.js
       - name: Run existing V7-1 through V7-6 character regression suite
@@ -53,5 +59,19 @@ jobs:
             qa/v7-4/character-library/character-library.test.js \
             qa/v7-5/character-compatibility/character-compatibility.test.js \
             qa/v7-6/character-portability/character-portability.test.js
+      - name: Assemble main UI and verify exact distribution parity
+        run: |
+          python3 tools/assemble-v6-s1.py --output /tmp/framecraft-v8-2-ui-dist.html
+          cmp /tmp/framecraft-v8-2-ui-dist.html dist/index.html
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          html = Path('/tmp/framecraft-v8-2-ui-dist.html').read_text(encoding='utf-8')
+          scripts = re.findall(r'<script(?:\s[^>]*)?>(.*?)</script>', html, flags=re.IGNORECASE | re.DOTALL)
+          if len(scripts) != 1:
+              raise SystemExit(f'expected exactly one inline script, found {len(scripts)}')
+          Path('/tmp/framecraft-v8-2-inline.js').write_text(scripts[0], encoding='utf-8')
+          PY
+          node --check /tmp/framecraft-v8-2-inline.js
       - name: Check commit whitespace
         run: git diff --check "${{ github.event.pull_request.base.sha }}...HEAD"

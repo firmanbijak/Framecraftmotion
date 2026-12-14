@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v124)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v125)."""
 import argparse
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
+# v125: include the V8-2 voice profile model before the main Character Studio UI.
 # v124: integrate M24 v49 after M23 and before the M25 candidate extension.
 # v123: include the M23 Character Library before the M25 candidate extension.
 # v122: keep the M25 v76 candidate extension outside the merged M20-M22 core source order.
@@ -85,7 +86,8 @@ ORDER = (
     ("src/index.html", 3350),
     ("js/core.js", 537),
     ("js/character-model.js", 30001),
-    ("js/character-studio.js", 84613),
+    ("js/character-voice-profile.js", 10780),
+    ("js/character-studio.js", 89423),
     ("js/project-model.js", 4991),
     ("js/demos.js", 4085),
     ("js/project-model.js", 555),

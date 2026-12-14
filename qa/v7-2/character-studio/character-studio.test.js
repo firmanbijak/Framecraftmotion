@@ -3539,3 +3539,35 @@ test('V72-95 M21 falls back safely when Reflect.apply has a poisoned function pr
   assert.equal(context.poisonProbe.calls, 0,
     'prompt generation does not invoke the poisoned inherited accessor');
 });
+
+
+test('V82-UI exposes the per-character voice profile in the main Character Studio and fails closed without trusted character authority', () => {
+  const Profile = require('../../../js/character-voice-profile.js');
+  const result = mounted({ FramecraftCharacterVoiceProfile: Profile }, DNA);
+  const elements = result.elements;
+
+  assert.equal(elements.voiceProfileModuleAvailable, true);
+  assert.equal(elements.voiceResolverAvailable, false);
+  assert.equal(elements.voiceProfileBadge.textContent, 'NONAKTIF');
+  assert.match(elements.voiceProfileStatus.textContent, /trusted Character DNA resolver belum tersedia/);
+  assert.equal(elements.voiceCharacterInput.disabled, true);
+  assert.equal(elements.voiceNameInput.disabled, true);
+  assert.equal(elements.voiceSpeedInput.disabled, true);
+  assert.equal(elements.voicePitchInput.disabled, true);
+  assert.equal(elements.voiceLanguageInput.disabled, true);
+  assert.equal(elements.voiceApplyButton.disabled, true);
+  assert.equal(elements.voiceProfilePanel.getAttribute('data-state'), 'disabled');
+  assert.equal(elements.voiceProfilePanel.getAttribute('aria-disabled'), 'true');
+
+  result.app.destroy();
+  assert.equal(elements.voiceProfileStatus.textContent, '');
+});
+
+test('V82-UI remains safely inactive when the V8-2 profile module is missing', () => {
+  const result = mounted({}, DNA);
+  assert.equal(result.elements.voiceProfileModuleAvailable, false);
+  assert.equal(result.elements.voiceResolverAvailable, false);
+  assert.match(result.elements.voiceProfileStatus.textContent, /modul V8-2 tidak tersedia/);
+  assert.equal(result.elements.voiceApplyButton.disabled, true);
+  result.app.destroy();
+});
