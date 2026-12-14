@@ -96,7 +96,7 @@ jobs:
 
           identity = set(Path("IDENTITY.txt").read_text(encoding="utf-8").splitlines())
           expected = {
-              "tools/assemble-v6-s1.py — v126",
+              "tools/assemble-v6-s1.py — v127",
               "js/character-studio.js — v55",
               "js/character-preview.js — v45",
               "js/character-portability.js — v71",
