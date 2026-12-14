@@ -67,7 +67,11 @@ jobs:
           from pathlib import Path
           import re
           html = Path('/tmp/framecraft-v8-2-ui-dist.html').read_text(encoding='utf-8')
-          scripts = re.findall(r'<script(?:\s[^>]*)?>(.*?)</script>', html, flags=re.IGNORECASE | re.DOTALL)
+          script_tags = re.findall(r'<script\b([^>]*)>(.*?)</script>', html, flags=re.IGNORECASE | re.DOTALL)
+          scripts = [
+              body for attributes, body in script_tags
+              if not re.search(r'\bsrc\s*=', attributes, flags=re.IGNORECASE)
+          ]
           if len(scripts) != 1:
               raise SystemExit(f'expected exactly one inline script, found {len(scripts)}')
           Path('/tmp/framecraft-v8-2-inline.js').write_text(scripts[0], encoding='utf-8')

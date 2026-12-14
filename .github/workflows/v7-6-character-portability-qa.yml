@@ -96,14 +96,14 @@ jobs:
 
           identity = set(Path("IDENTITY.txt").read_text(encoding="utf-8").splitlines())
           expected = {
-              "tools/assemble-v6-s1.py — v126",
+              "tools/assemble-v6-s1.py — v127",
               "js/character-studio.js — v56",
               "js/character-preview.js — v45",
               "js/character-portability.js — v71",
-              "dist/index.html — v113",
+              "dist/index.html — v114",
               "docs/character-studio/character-portability.md — v90",
               "qa/v7-6/character-portability/character-portability.test.js — v91",
-              ".github/workflows/v7-6-character-portability-qa.yml — v8",
+              ".github/workflows/v7-6-character-portability-qa.yml — v9",
           }
           missing = sorted(expected - identity)
           if missing:
