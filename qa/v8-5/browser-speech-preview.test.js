@@ -205,7 +205,8 @@ test('play uses current scene narration and reports start/end events', () => {
 test('remote and unknown-locality voices are rejected without default fallback', () => {
   const candidates = [
     { name: 'Remote Indonesian voice', lang: 'id-ID', localService: false },
-    { name: 'Unknown Indonesian voice', lang: 'id-ID' }
+    { name: 'Unknown Indonesian voice', lang: 'id-ID' },
+    { name: 'Wrong-language local voice', lang: 'en-US', localService: true }
   ];
 
   for (const voice of candidates) {
