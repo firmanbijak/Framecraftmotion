@@ -145,7 +145,7 @@ test('module does not call network, media, speech, or storage capabilities', asy
 test('source contains no network transport, browser audio activation, or credential surface', () => {
   assert.doesNotMatch(
     source,
-    /\\b(?:fetch|XMLHttpRequest|WebSocket|WebTransport|EventSource|sendBeacon|AudioContext|webkitAudioContext|SpeechSynthesisUtterance|speechSynthesis|localStorage|sessionStorage|indexedDB)\\b/
+    /\b(?:fetch|XMLHttpRequest|WebSocket|WebTransport|EventSource|sendBeacon|AudioContext|webkitAudioContext|SpeechSynthesisUtterance|speechSynthesis|localStorage|sessionStorage|indexedDB)\b/
   );
-  assert.doesNotMatch(source, /\\b(?:apiKey|api_key|authorization|bearer|token)\\b/i);
+  assert.doesNotMatch(source, /\b(?:apiKey|api_key|authorization|bearer|token)\b/i);
 });
