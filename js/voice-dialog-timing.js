@@ -170,7 +170,7 @@ var FramecraftV8DialogTiming = (function () {
         var wordCount = dialogueText.split(/\s+/u).length;
         if (wordCount < 1 || wordCount > MAX_WORDS_PER_TURN) return blocked('LIMIT_EXCEEDED');
 
-        var durationMs = Math.ceil((wordCount * 60000) / rateWpm);
+        var durationMs = Math.floor((wordCount * 60000 + rateWpm - 1) / rateWpm);
         var startMs = cursorMs;
         var endMs = startMs + durationMs;
         if (!Number.isSafeInteger(durationMs) || !Number.isSafeInteger(endMs) ||
