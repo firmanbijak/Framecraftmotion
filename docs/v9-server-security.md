@@ -5,7 +5,7 @@
 ## Security boundary
 
 - `server/v9/provider-config.php` is an include-only PHP module, not an HTTP endpoint.
-- Direct HTTP access returns 404; `server/v9/.htaccess` denies direct web access on Apache.
+- If a direct request reaches PHP, the include guard returns 404. On Apache, `server/v9/.htaccess` denies the request at the web-server layer (normally 403) before PHP runs.
 - Backend, paid API, and provider activation are hard-disabled in this version.
 - A future provider key may only be read by trusted PHP from the server process environment variable `FRAMECRAFT_V9_PROVIDER_API_KEY`, and only after all three activation flags are deliberately changed in a separately approved change.
 - The current key accessor returns `null` while any activation flag is OFF. No key is included in the repository, HTML, JavaScript, browser storage, or response payload.
