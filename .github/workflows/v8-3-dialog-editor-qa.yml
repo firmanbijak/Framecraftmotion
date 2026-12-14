@@ -4,14 +4,16 @@ on:
   pull_request:
     branches: [develop]
     paths:
+      - 'index.html'
       - 'js/dialog-editor.js'
       - 'v8/dialog-editor.html'
       - 'qa/v8-3/dialog-editor/**'
       - 'docs/voice-dialog/v8-3-dialog-editor.md'
       - '.github/workflows/v8-3-dialog-editor-qa.yml'
   push:
-    branches: [feature/40-v8-3-dialog-editor]
+    branches: [feature/40-v8-3-dialog-editor, feature/40-v8-3-main-ui-integration]
     paths:
+      - 'index.html'
       - 'js/dialog-editor.js'
       - 'v8/dialog-editor.html'
       - 'qa/v8-3/dialog-editor/**'
@@ -45,4 +47,4 @@ jobs:
       - name: Check editor syntax
         run: node --check js/dialog-editor.js
       - name: Run focused dialog editor tests
-        run: node --test qa/v8-3/dialog-editor/dialog-editor.test.js
+        run: node --test qa/v8-3/dialog-editor/dialog-editor.test.js qa/v8-3/dialog-editor/main-ui-integration.test.js
