@@ -17,6 +17,7 @@ assert.ok(ui.includes("'BACKEND_DISABLED'"), 'Backend-disabled response must be 
 assert.ok(ui.includes('apiReady = false'), 'Account actions must default to disabled.');
 assert.ok(ui.includes('Login belum aktif. Backend masih OFF'), 'Disabled backend must be shown honestly.');
 assert.doesNotMatch(ui, /\b(localStorage|sessionStorage|Authorization)\b/, 'No browser token storage or bearer header.');
+assert.doesNotMatch(ui, /AuthMembership/, 'Server-only auth implementation must not enter the browser bundle.');
 assert.doesNotMatch(ui, /https?:\/\//, 'No external service URL is permitted.');
 assert.ok(ui.includes("openButton.textContent = 'Akun';"), 'The account entry must be visible in the app header.');
 assert.ok(ui.includes("dialog.showModal()"), 'The account panel must use an accessible native dialog.');

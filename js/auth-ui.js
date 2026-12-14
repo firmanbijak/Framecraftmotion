@@ -73,7 +73,7 @@
     '  </section>',
     '  <section id="fcAuthSession" class="fc-auth-session" hidden>',
     '    <p>Anda masuk sebagai</p><strong id="fcAuthSessionEmail"></strong>',
-    '    <p id="fcAuthMembership">Paket Free</p>',
+    '    <p id="fcAuthPlan">Paket Free</p>',
     '    <button id="fcAuthLogout" type="button">Keluar</button>',
     '  </section>',
     '  <p class="fc-auth-foot">Akun standar menggunakan paket Free. Fitur berbayar dan penyedia eksternal tidak diaktifkan di sini.</p>',
@@ -94,7 +94,7 @@
   const logoutButton = dialog.querySelector('#fcAuthLogout');
   const closeButton = dialog.querySelector('#fcAuthClose');
   const sessionEmail = dialog.querySelector('#fcAuthSessionEmail');
-  const membershipLabel = dialog.querySelector('#fcAuthMembership');
+  const membershipLabel = dialog.querySelector('#fcAuthPlan');
 
   let mode = 'login';
   let apiReady = false;
