@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Framecraft\V9\Persistence;
 
+use DomainException;
 use InvalidArgumentException;
 use OutOfBoundsException;
 use PDO;
@@ -511,11 +512,25 @@ final class PersistenceStore
         return is_array($row) ? self::formatRow($row) : null;
     }
 
-    public function saveRecord(string $kind, ?string $recordId, string $raw): array
-    {
+    /**
+     * A new character must reserve its quota slot in this exact asset-write transaction.
+     * Updates never reserve again; they must retain the original character ID and active owner slot.
+     *
+     * @param null|callable(PDO, int, string): array $reserveCustomAssetSlot
+     */
+    public function saveRecord(
+        string $kind,
+        ?string $recordId,
+        string $raw,
+        ?callable $reserveCustomAssetSlot = null
+    ): array {
         self::assertKind($kind);
         $validated = self::validateRaw($kind, $raw);
         $status = $validated['status'];
+
+        if ($kind === 'character' && $recordId === null && $reserveCustomAssetSlot === null) {
+            throw new DomainException('QUOTA_RESERVATION_UNAVAILABLE');
+        }
 
         $ownsTransaction = !$this->pdo->inTransaction();
         if ($ownsTransaction) {
@@ -524,6 +539,22 @@ final class PersistenceStore
 
         try {
             if ($recordId === null) {
+                if ($kind === 'character') {
+                    $assetId = $validated['decoded']->id ?? null;
+                    if (!is_string($assetId) || $assetId === '') {
+                        throw new InvalidArgumentException('INVALID_CHARACTER_ENVELOPE');
+                    }
+                    $reservation = $reserveCustomAssetSlot($this->pdo, $this->userId, $assetId);
+                    if (!is_array($reservation) || ($reservation['ok'] ?? false) !== true) {
+                        $reservationCode = is_array($reservation) && is_string($reservation['code'] ?? null)
+                            ? $reservation['code']
+                            : 'QUOTA_RESERVATION_FAILED';
+                        throw new DomainException(
+                            $reservationCode === 'QUOTA_EXCEEDED' ? 'QUOTA_EXCEEDED' : 'QUOTA_RESERVATION_FAILED'
+                        );
+                    }
+                }
+
                 $recordId = 'rec_' . bin2hex(random_bytes(16));
                 $insert = $this->pdo->prepare(
                     'INSERT INTO ' . self::TABLE . '
@@ -543,17 +574,45 @@ final class PersistenceStore
                     ? ' FOR UPDATE'
                     : '';
                 $lock = $this->pdo->prepare(
-                    'SELECT record_id FROM ' . self::TABLE . '
-                     WHERE user_id = :user_id AND kind = :kind AND record_id = :record_id' .
-                    $lockSuffix
+                    'SELECT record_id, raw_json FROM ' . self::TABLE . '
+                     WHERE user_id = :user_id AND kind = :kind AND record_id = :record_id
+                     LIMIT 1' . $lockSuffix
                 );
                 $lock->execute([
                     'user_id' => $this->userId,
                     'kind' => $kind,
                     'record_id' => $recordId,
                 ]);
-                if ($lock->fetchColumn() === false) {
+                $existing = $lock->fetch(PDO::FETCH_ASSOC);
+                if (!is_array($existing)) {
                     throw new OutOfBoundsException('RECORD_NOT_FOUND');
+                }
+
+                if ($kind === 'character') {
+                    $existingDecoded = is_string($existing['raw_json'] ?? null)
+                        ? json_decode($existing['raw_json'])
+                        : null;
+                    $existingAssetId = $existingDecoded instanceof \stdClass
+                        ? ($existingDecoded->id ?? null)
+                        : null;
+                    $assetId = $validated['decoded']->id ?? null;
+                    if (!is_string($existingAssetId) || !is_string($assetId) || $existingAssetId !== $assetId) {
+                        throw new InvalidArgumentException('CHARACTER_ID_IMMUTABLE');
+                    }
+
+                    $slot = $this->pdo->prepare(
+                        "SELECT asset_id FROM fc_v9_asset_slots
+                         WHERE user_id = :user_id AND category = 'character'
+                           AND asset_id = :asset_id AND status = 'active'
+                         LIMIT 1" . $lockSuffix
+                    );
+                    $slot->execute([
+                        'user_id' => $this->userId,
+                        'asset_id' => $assetId,
+                    ]);
+                    if ($slot->fetchColumn() === false) {
+                        throw new DomainException('QUOTA_SLOT_REQUIRED');
+                    }
                 }
 
                 $update = $this->pdo->prepare(

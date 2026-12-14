@@ -24,6 +24,7 @@ Status: Integrated in develop (quota service PR #101 and auth/session PR #106 ar
 - PR #103 owns the shared server-security shell and the single backend kill switch.
 - PR #108 owns the shared server-side PDO factory.
 - PR #107 owns project/style/character persistence. It does not own quota policy or auth issuance.
+- Integration PR #109 wires persistence to the already-merged #101 quota ledger, #106 auth/session, and #108 database factory without changing those owners' contracts.
 - This PR does not create users, verify passwords, issue sessions, manage membership, expose membership status, or grant paid entitlements.
 
 ## Backend gate and database contract
@@ -72,7 +73,7 @@ It creates or updates the quota assignment for an existing account. A missing ac
 - Reservation locks the quota-assignment row with InnoDB SELECT ... FOR UPDATE, counts active slots for the requested category, and inserts only when below that category's cap.
 - Reservation refuses to run without an active caller-owned database transaction. It never begins or commits a separate transaction. #107 must call it inside the same transaction as the related asset insert and roll back the whole transaction if reservation returns `ok=false` or throws.
 - Archiving releases a quota slot without deleting the asset. Downgrades do not delete existing assets; new reservations are denied at or above the new cap.
-- #107 still needs its owner to call reserveCustomAssetSlot() in the same transaction as a new custom character/style insert. This PR does not edit #107 or claim end-to-end persistence quota enforcement.
+- PR #109 wires new custom-character creates through reserveCustomAssetSlot() in the same transaction as the persistence INSERT. Updates retain the original validated character ID and require an active slot owned by the same authenticated principal; they do not reserve a second slot. Style writes remain blocked until the production pattern registry is approved.
 
 ## Schema and release boundary
 
@@ -81,6 +82,8 @@ backend/v9/schema.sql is manual-only and creates only:
 - fc_v9_quota_assignments (with a foreign key to `fc_v9_users.id` from #106);
 - fc_v9_asset_slots.
 
+`backend/v9/persistence-schema.sql` separately adds an explicit `fc_v9_persistence_records.user_id` foreign key to `fc_v9_users.id` with `ON DELETE RESTRICT`. Existing installations require the manual orphan-preflight/ALTER script in `backend/v9/migrations/20261214-persistence-user-fk.sql`; it is not executed by this PR or CI.
+
 Apply the #106 user/session schema first, then this quota schema. No migration is executed. No user, credential, session, membership, payment, checkout, webhook, billing, marketplace, or payout table is created by this PR. No database provisioning, live MySQL concurrency acceptance, deployment, payment, provider call, or paid API is claimed.
 
-NO NOSE remains REVIEW_REQUIRED. PR #101 is merged into develop; this document records the integrated quota contract. Backend, paid API, and provider remain OFF. No deployment, migration, provisioning, or activation is authorized. PRs #85–#88 remain parked and untouched.
+NO NOSE remains REVIEW_REQUIRED. PR #101 is merged into develop; PR #109 supplies the persistence integration candidate. Backend, paid API, and provider remain OFF. No deployment, migration, provisioning, or activation is authorized. PRs #85–#88 remain parked and untouched.
