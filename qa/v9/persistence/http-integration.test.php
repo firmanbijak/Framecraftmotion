@@ -27,24 +27,25 @@ function http_expect(array $response, int $expectedStatus, string $expectedCode,
     );
 }
 
-function http_request(string $url, array $headers, string $body): array
+function http_request(string $url, array $headers, string $body, string $method = 'POST'): array
 {
-    $context = stream_context_create([
-        'http' => [
-            'method' => 'POST',
-            'header' => implode("\r\n", $headers),
-            'content' => $body,
-            'ignore_errors' => true,
-            'timeout' => 8,
-        ],
-    ]);
+    $options = [
+        'method' => $method,
+        'header' => implode("\r\n", $headers),
+        'ignore_errors' => true,
+        'timeout' => 8,
+    ];
+    if ($method !== 'GET' && $body !== '') {
+        $options['content'] = $body;
+    }
+    $context = stream_context_create(['http' => $options]);
     $response = @file_get_contents($url, false, $context);
     $statusLine = $http_response_header[0] ?? '';
     if (!preg_match('/\\s([0-9]{3})\\s/', $statusLine, $matches)) {
-        return [0, null];
+        return [0, null, is_string($response) ? $response : ''];
     }
     $payload = is_string($response) ? json_decode($response, true) : null;
-    return [(int) $matches[1], $payload];
+    return [(int) $matches[1], $payload, is_string($response) ? $response : ''];
 }
 
 function http_next_port(): int
@@ -191,6 +192,28 @@ $auth->logout($revokedLogin['sessionToken']);
 $sessionToken = $login['sessionToken'];
 $csrfToken = $login['csrfToken'];
 
+$otherEmail = 'http-other-' . bin2hex(random_bytes(6)) . '@example.test';
+$otherRegistered = $auth->register(
+    $otherEmail,
+    'Strong-Passphrase-42',
+    static function (PDO $transaction, int $userId): void {
+        // Project persistence does not consume quota.
+    }
+);
+$otherUserId = (int) $otherRegistered['user']['id'];
+$otherLogin = $auth->login($otherEmail, 'Strong-Passphrase-42');
+$otherSessionToken = $otherLogin['sessionToken'];
+
+$ownedRecordId = 'rec_' . bin2hex(random_bytes(16));
+$seedRecord = $pdo->prepare(
+    "INSERT INTO fc_v9_persistence_records (user_id, kind, record_id, status, raw_json)
+     VALUES (:user_id, 'project', :record_id, 'DRAFT', '{}')"
+);
+$seedRecord->execute([
+    'user_id' => $userId,
+    'record_id' => $ownedRecordId,
+]);
+
 
 $repositoryRoot = dirname(__DIR__, 3);
 $tempRoot = sys_get_temp_dir() . '/framecraft-v9-http-' . bin2hex(random_bytes(8));
@@ -222,12 +245,13 @@ if (!is_string($config) || substr_count($config, $disabledFlag) !== 1) {
     http_remove_tree($tempRoot);
     throw new RuntimeException('Unable to prepare the isolated test-only backend gate.');
 }
-// This modified config exists only in the temporary test tree. The repository
-// config and all production flags remain unchanged; paid/provider stay false.
-$config = str_replace($disabledFlag, $enabledFlag, $config);
+// Preserve the production-default OFF config for the early-exit request.
+// Only the temporary endpoint copy is enabled for subsequent positive/negative
+// boundary tests; paid/provider remain false.
+$enabledConfig = str_replace($disabledFlag, $enabledFlag, $config);
 if (file_put_contents($tempRoot . '/server/v9/provider-config.php', $config) === false) {
     http_remove_tree($tempRoot);
-    throw new RuntimeException('Unable to write the isolated test-only backend config.');
+    throw new RuntimeException('Unable to write the isolated backend-OFF config.');
 }
 
 $routerSource = <<<'ROUTER'
@@ -257,13 +281,38 @@ if (file_put_contents($tempRoot . '/router.php', $routerSource) === false) {
     throw new RuntimeException('Unable to write the isolated HTTP router.');
 }
 
-putenv('FC_V9_DB_DSN=' . $dsn);
 putenv('FC_V9_DB_USER=' . $user);
-putenv('FC_V9_DB_PASSWORD=' . $password);
 putenv('FC_SESSION_SECRET=' . $sessionSecret);
 $servers = [];
 
 try {
+    // Backend-OFF must exit before attempting to connect. The intentionally
+    // closed loopback port makes a DB connection attempt observable.
+    putenv('FC_V9_DB_DSN=mysql:host=127.0.0.1;port=1;dbname=framecraft_test;charset=utf8mb4;connect_timeout=1');
+    putenv('FC_V9_DB_PASSWORD=do-not-expose-db-password');
+    [$disabledProcess, $disabledPort] = http_start_server($tempRoot, true);
+    $servers[] = $disabledProcess;
+    $disabledOrigin = 'https://127.0.0.1:' . $disabledPort;
+    http_expect(
+        http_request(
+            'http://127.0.0.1:' . $disabledPort . '/api/v9/persistence.php?kind=project',
+            ['Content-Type: application/json', 'Origin: ' . $disabledOrigin],
+            '{"id":null,"raw":"{}"}'
+        ),
+        503,
+        'BACKEND_DISABLED',
+        'backend-OFF gate exits before cookie validation or DB connection'
+    );
+    proc_terminate($disabledProcess);
+    proc_close($disabledProcess);
+    $servers = [];
+
+    if (file_put_contents($tempRoot . '/server/v9/provider-config.php', $enabledConfig) === false) {
+        throw new RuntimeException('Unable to write the isolated test-only backend config.');
+    }
+    putenv('FC_V9_DB_DSN=' . $dsn);
+    putenv('FC_V9_DB_PASSWORD=' . $password);
+
     [$httpsProcess, $httpsPort] = http_start_server($tempRoot, true);
     $servers[] = $httpsProcess;
     $httpsUrl = 'http://127.0.0.1:' . $httpsPort . '/api/v9/persistence.php?kind=project';
@@ -304,6 +353,28 @@ try {
         $userId
     );
 
+    $ownerRead = http_request(
+        $httpsUrl . '&id=' . rawurlencode($ownedRecordId),
+        [$cookie, $originHeader],
+        '',
+        'GET'
+    );
+    http_check(
+        ($ownerRead[0] ?? 0) === 200 && is_array($ownerRead[1]['record'] ?? null),
+        'record owner can read the seeded persistence record over HTTP'
+    );
+    http_expect(
+        http_request(
+            $httpsUrl . '&id=' . rawurlencode($ownedRecordId),
+            ['Cookie: __Host-fc_session=' . $otherSessionToken, $originHeader],
+            '',
+            'GET'
+        ),
+        404,
+        'RECORD_NOT_FOUND',
+        'a different authenticated principal cannot read another user record'
+    );
+
     [$httpProcess, $httpPort] = http_start_server($tempRoot, false);
     $servers[] = $httpProcess;
     $httpUrl = 'http://127.0.0.1:' . $httpPort . '/api/v9/persistence.php?kind=project';
@@ -319,6 +390,34 @@ try {
         $user,
         $password,
         $userId
+    );
+
+    // Force the actual V9Database factory to fail after the endpoint's
+    // security checks. The response must remain generic and must not disclose
+    // the DSN, credentials, SQLSTATE, or underlying PDO exception.
+    putenv('FC_V9_DB_DSN=mysql:host=127.0.0.1;port=1;dbname=framecraft_test;charset=utf8mb4;connect_timeout=1');
+    putenv('FC_V9_DB_PASSWORD=do-not-expose-db-password');
+    [$failureProcess, $failurePort] = http_start_server($tempRoot, true);
+    $servers[] = $failureProcess;
+    $failureOrigin = 'https://127.0.0.1:' . $failurePort;
+    $beforeDbFailure = http_counts($dsn, $user, $password, $userId);
+    $dbFailure = http_request(
+        'http://127.0.0.1:' . $failurePort . '/api/v9/persistence.php?kind=project',
+        [$contentType, $cookie, 'Origin: ' . $failureOrigin, $csrf],
+        $body
+    );
+    http_expect($dbFailure, 503, 'BACKEND_UNAVAILABLE', 'database connection failure returns a generic unavailable response');
+    http_check(
+        http_counts($dsn, $user, $password, $userId) === $beforeDbFailure,
+        'database connection failure causes no persistence-record or quota-slot write'
+    );
+    http_check(
+        ($dbFailure[1] ?? null) === ['ok' => false, 'code' => 'BACKEND_UNAVAILABLE'],
+        'database connection failure response contains only the sanitized public error code'
+    );
+    http_check(
+        !preg_match('/127\\.0\\.0\\.1|do-not-expose-db-password|SQLSTATE|PDOException|FC_V9_DB_DSN/i', (string) ($dbFailure[2] ?? '')),
+        'database connection failure does not expose DSN, credentials, or exception details'
     );
 
     $disablePdo = new PDO($dsn, $user, $password, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
@@ -343,13 +442,16 @@ try {
             proc_close($process);
         }
     }
-    if ($userId > 0) {
+    foreach ([$userId, $otherUserId] as $cleanupUserId) {
+        if ($cleanupUserId < 1) {
+            continue;
+        }
         $cleanup = new PDO($dsn, $user, $password, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
-        $cleanup->prepare('DELETE FROM fc_v9_asset_slots WHERE user_id = :user_id')->execute(['user_id' => $userId]);
-        $cleanup->prepare('DELETE FROM fc_v9_quota_assignments WHERE user_id = :user_id')->execute(['user_id' => $userId]);
-        $cleanup->prepare('DELETE FROM fc_v9_sessions WHERE user_id = :user_id')->execute(['user_id' => $userId]);
-        $cleanup->prepare('DELETE FROM fc_v9_persistence_records WHERE user_id = :user_id')->execute(['user_id' => $userId]);
-        $cleanup->prepare('DELETE FROM fc_v9_users WHERE id = :user_id')->execute(['user_id' => $userId]);
+        $cleanup->prepare('DELETE FROM fc_v9_asset_slots WHERE user_id = :user_id')->execute(['user_id' => $cleanupUserId]);
+        $cleanup->prepare('DELETE FROM fc_v9_quota_assignments WHERE user_id = :user_id')->execute(['user_id' => $cleanupUserId]);
+        $cleanup->prepare('DELETE FROM fc_v9_sessions WHERE user_id = :user_id')->execute(['user_id' => $cleanupUserId]);
+        $cleanup->prepare('DELETE FROM fc_v9_persistence_records WHERE user_id = :user_id')->execute(['user_id' => $cleanupUserId]);
+        $cleanup->prepare('DELETE FROM fc_v9_users WHERE id = :user_id')->execute(['user_id' => $cleanupUserId]);
     }
     http_remove_tree($tempRoot);
 }
