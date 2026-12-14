@@ -119,6 +119,36 @@ function http_remove_tree(string $path): void
     rmdir($path);
 }
 
+function http_counts(string $dsn, string $user, string $password, int $userId): array
+{
+    $pdo = new PDO($dsn, $user, $password, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+    $records = $pdo->prepare('SELECT COUNT(*) FROM fc_v9_persistence_records WHERE user_id = :user_id');
+    $records->execute(['user_id' => $userId]);
+    $slots = $pdo->prepare('SELECT COUNT(*) FROM fc_v9_asset_slots WHERE user_id = :user_id');
+    $slots->execute(['user_id' => $userId]);
+    return [(int) $records->fetchColumn(), (int) $slots->fetchColumn()];
+}
+
+function http_expect_no_write(
+    string $label,
+    string $url,
+    array $headers,
+    string $body,
+    int $expectedStatus,
+    string $expectedCode,
+    string $dsn,
+    string $user,
+    string $password,
+    int $userId
+): void {
+    $before = http_counts($dsn, $user, $password, $userId);
+    http_expect(http_request($url, $headers, $body), $expectedStatus, $expectedCode, $label);
+    http_check(
+        http_counts($dsn, $user, $password, $userId) === $before,
+        $label . ' causes no persistence-record or quota-slot write'
+    );
+}
+
 $dsn = getenv('FC_TEST_DB_DSN');
 $user = getenv('FC_TEST_DB_USER');
 $password = getenv('FC_TEST_DB_PASSWORD');
@@ -141,17 +171,26 @@ if ($pdo->query('SELECT DATABASE()')->fetchColumn() !== 'framecraft_test') {
 $sessionSecret = bin2hex(random_bytes(32));
 $auth = new AuthMembership($pdo, $sessionSecret);
 $email = 'http-' . bin2hex(random_bytes(6)) . '@example.test';
-$auth->register(
+$registered = $auth->register(
     $email,
     'Strong-Passphrase-42',
     static function (PDO $transaction, int $userId): void {
-        // Project persistence does not consume quota; this callback keeps registration transactional.
+        // Project persistence does not consume quota; registration remains transaction-bound.
     }
 );
+$userId = (int) $registered['user']['id'];
 $login = $auth->login($email, 'Strong-Passphrase-42');
+$expiredLogin = $auth->login($email, 'Strong-Passphrase-42');
+$revokedLogin = $auth->login($email, 'Strong-Passphrase-42');
+$disabledLogin = $auth->login($email, 'Strong-Passphrase-42');
+$pdo->prepare('UPDATE fc_v9_sessions SET expires_at = :expires_at WHERE token_hash = :token_hash')->execute([
+    'expires_at' => time() - 1,
+    'token_hash' => hash_hmac('sha256', $expiredLogin['sessionToken'], $sessionSecret),
+]);
+$auth->logout($revokedLogin['sessionToken']);
 $sessionToken = $login['sessionToken'];
 $csrfToken = $login['csrfToken'];
-unset($auth, $pdo);
+
 
 $repositoryRoot = dirname(__DIR__, 3);
 $tempRoot = sys_get_temp_dir() . '/framecraft-v9-http-' . bin2hex(random_bytes(8));
@@ -230,57 +269,83 @@ try {
     $httpsUrl = 'http://127.0.0.1:' . $httpsPort . '/api/v9/persistence.php?kind=project';
     $origin = 'https://127.0.0.1:' . $httpsPort;
     $cookie = 'Cookie: __Host-fc_session=' . $sessionToken;
-    $body = '{"id":null,"raw":"{}"}';
+    $body = json_encode(['id' => null, 'raw' => '{}'], JSON_THROW_ON_ERROR);
+    $contentType = 'Content-Type: application/json';
+    $cookie = 'Cookie: __Host-fc_session=' . $sessionToken;
+    $csrf = 'X-CSRF-Token: ' . $csrfToken;
+    $originHeader = 'Origin: ' . $origin;
 
-    http_expect(
-        http_request($httpsUrl, ['Content-Type: application/json', $cookie, 'Origin: https://attacker.example', 'X-CSRF-Token: ' . $csrfToken], $body),
-        403,
-        'ORIGIN_REJECTED',
-        'HTTP endpoint rejects a mismatched Origin'
-    );
-    http_expect(
-        http_request($httpsUrl, ['Content-Type: application/json', $cookie, 'X-CSRF-Token: ' . $csrfToken], $body),
-        403,
-        'ORIGIN_REJECTED',
-        'HTTP endpoint rejects a missing Origin on POST'
-    );
-    http_expect(
-        http_request($httpsUrl, ['Content-Type: application/json', $cookie, 'Origin: ' . $origin], $body),
-        403,
-        'CSRF_REJECTED',
-        'HTTP endpoint rejects a missing CSRF token'
-    );
-    http_expect(
-        http_request($httpsUrl, ['Content-Type: application/json', $cookie, 'Origin: ' . $origin, 'X-CSRF-Token: invalid-token'], $body),
-        403,
-        'CSRF_REJECTED',
-        'HTTP endpoint rejects an invalid CSRF token'
-    );
-    http_expect(
-        http_request($httpsUrl, ['Content-Type: application/json', 'Origin: ' . $origin, 'X-CSRF-Token: ' . $csrfToken], $body),
-        401,
-        'UNAUTHENTICATED',
-        'HTTP endpoint rejects a missing session cookie'
-    );
-    http_expect(
-        http_request($httpsUrl, ['Content-Type: application/json', $cookie, 'Origin: ' . $origin, 'X-CSRF-Token: ' . $csrfToken], $body),
+    $negativeRequests = [
+        ['missing session cookie', [$contentType, $originHeader, $csrf], 401, 'UNAUTHENTICATED'],
+        ['fake session cookie', [$contentType, 'Cookie: __Host-fc_session=' . str_repeat('z', 64), $originHeader, $csrf], 401, 'UNAUTHENTICATED'],
+        ['expired session cookie', [$contentType, 'Cookie: __Host-fc_session=' . $expiredLogin['sessionToken'], $originHeader, 'X-CSRF-Token: ' . $expiredLogin['csrfToken']], 401, 'UNAUTHENTICATED'],
+        ['revoked session cookie', [$contentType, 'Cookie: __Host-fc_session=' . $revokedLogin['sessionToken'], $originHeader, 'X-CSRF-Token: ' . $revokedLogin['csrfToken']], 401, 'UNAUTHENTICATED'],
+        ['missing CSRF header', [$contentType, $cookie, $originHeader], 403, 'CSRF_REJECTED'],
+        ['wrong CSRF header', [$contentType, $cookie, $originHeader, 'X-CSRF-Token: ' . str_repeat('0', 64)], 403, 'CSRF_REJECTED'],
+        ['missing Origin header', [$contentType, $cookie, $csrf], 403, 'ORIGIN_REJECTED'],
+        ['wrong Origin header', [$contentType, $cookie, 'Origin: https://attacker.example', $csrf], 403, 'ORIGIN_REJECTED'],
+    ];
+    foreach ($negativeRequests as [$label, $headers, $status, $code]) {
+        http_expect_no_write($label, $httpsUrl, $headers, $body, $status, $code, $dsn, $user, $password, $userId);
+    }
+
+    // A valid session + exact Origin + CSRF reaches record validation, but the
+    // deliberately invalid project envelope must not create a persistence row.
+    http_expect_no_write(
+        'valid session, Origin and CSRF reach payload validation',
+        $httpsUrl,
+        [$contentType, $cookie, $originHeader, $csrf],
+        $body,
         422,
         'INVALID_RECORD',
-        'valid session, Origin and CSRF pass the HTTP security boundary before payload validation'
+        $dsn,
+        $user,
+        $password,
+        $userId
     );
 
     [$httpProcess, $httpPort] = http_start_server($tempRoot, false);
     $servers[] = $httpProcess;
     $httpUrl = 'http://127.0.0.1:' . $httpPort . '/api/v9/persistence.php?kind=project';
     $httpOrigin = 'https://127.0.0.1:' . $httpPort;
-    http_expect(
-        http_request($httpUrl, ['Content-Type: application/json', $cookie, 'Origin: ' . $httpOrigin, 'X-CSRF-Token: ' . $csrfToken], $body),
+    http_expect_no_write(
+        'non-HTTPS request',
+        $httpUrl,
+        [$contentType, $cookie, 'Origin: ' . $httpOrigin, $csrf],
+        $body,
         403,
         'HTTPS_REQUIRED',
-        'HTTP endpoint rejects a request without the HTTPS server flag'
+        $dsn,
+        $user,
+        $password,
+        $userId
+    );
+
+    $disablePdo = new PDO($dsn, $user, $password, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+    $disablePdo->prepare("UPDATE fc_v9_users SET account_status = 'disabled' WHERE id = :user_id")->execute(['user_id' => $userId]);
+    unset($disablePdo);
+    http_expect_no_write(
+        'disabled-account session',
+        $httpsUrl,
+        [$contentType, 'Cookie: __Host-fc_session=' . $disabledLogin['sessionToken'], $originHeader, 'X-CSRF-Token: ' . $disabledLogin['csrfToken']],
+        $body,
+        401,
+        'UNAUTHENTICATED',
+        $dsn,
+        $user,
+        $password,
+        $userId
     );
 } finally {
-    foreach ($servers as $process) {
+    foreach ($servers as $process)
+    if ($userId > 0) {
+        $cleanup = new PDO($dsn, $user, $password, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+        $cleanup->prepare('DELETE FROM fc_v9_asset_slots WHERE user_id = :user_id')->execute(['user_id' => $userId]);
+        $cleanup->prepare('DELETE FROM fc_v9_quota_assignments WHERE user_id = :user_id')->execute(['user_id' => $userId]);
+        $cleanup->prepare('DELETE FROM fc_v9_sessions WHERE user_id = :user_id')->execute(['user_id' => $userId]);
+        $cleanup->prepare('DELETE FROM fc_v9_persistence_records WHERE user_id = :user_id')->execute(['user_id' => $userId]);
+        $cleanup->prepare('DELETE FROM fc_v9_users WHERE id = :user_id')->execute(['user_id' => $userId]);
+    } {
         if (is_resource($process)) {
             proc_terminate($process);
             proc_close($process);
