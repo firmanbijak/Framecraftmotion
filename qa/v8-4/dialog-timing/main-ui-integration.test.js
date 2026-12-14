@@ -11,11 +11,12 @@ const HTML = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
 const UI_SOURCE = fs.readFileSync(path.join(ROOT, 'js/voice-dialog-timing-ui.js'), 'utf8');
 const UI = require(path.join(ROOT, 'js/voice-dialog-timing-ui.js'));
 
-function loadTiming() {
-  const source = fs.readFileSync(path.join(ROOT, 'js/voice-dialog-timing.js'), 'utf8');
-  const sandbox = {};
-  vm.runInNewContext(source, sandbox, { timeout: 1000 });
-  return sandbox.FramecraftV8DialogTiming;
+function loadIntegratedUI() {
+  const timingSource = fs.readFileSync(path.join(ROOT, 'js/voice-dialog-timing.js'), 'utf8');
+  const sandbox = vm.createContext({ module: { exports: {} } });
+  vm.runInContext(timingSource, sandbox, { timeout: 1000 });
+  vm.runInContext(UI_SOURCE, sandbox, { timeout: 1000 });
+  return { ui: sandbox.module.exports, timing: sandbox.FramecraftV8DialogTiming };
 }
 
 test('root main UI loads the timing model before its deferred UI adapter', () => {
@@ -44,7 +45,8 @@ test('one non-empty line becomes one ordered narrator turn', () => {
 });
 
 test('timing calculation uses the existing V8-4 engine and returns subtitle cues', () => {
-  const result = UI.calculate('One two\nThree four', 120, 500, loadTiming());
+  const integrated = loadIntegratedUI();
+  const result = integrated.ui.calculate('One two\nThree four', 120, 500, integrated.timing);
   assert.equal(result.ok, true);
   assert.equal(result.status, 'ESTIMATED');
   assert.equal(result.turns[0].startMs, 0);
@@ -58,17 +60,18 @@ test('timing calculation uses the existing V8-4 engine and returns subtitle cues
 });
 
 test('blank lines and over-limit turn counts fail closed without a partial schedule', () => {
-  const blank = UI.calculate('First line\n\nThird line', 150, 0, loadTiming());
+  const integrated = loadIntegratedUI();
+  const blank = integrated.ui.calculate('First line\n\nThird line', 150, 0, integrated.timing);
   assert.equal(blank.ok, false);
   assert.equal(blank.status, 'BLOCKED');
   assert.equal(blank.code, 'EMPTY_DIALOGUE');
   assert.equal(Object.hasOwn(blank, 'turns'), false);
 
-  const tooMany = UI.calculate(
+  const tooMany = integrated.ui.calculate(
     Array.from({ length: 101 }, (_, i) => 'Line ' + String(i + 1)).join('\n'),
     150,
     0,
-    loadTiming()
+    integrated.timing
   );
   assert.equal(tooMany.ok, false);
   assert.equal(tooMany.code, 'TURN_LIMIT');
