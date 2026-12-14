@@ -140,6 +140,11 @@ test('parse and serialize preserve the complete explicit profile without default
   );
   assert.throws(() => profileModel.validate(raw.slice(0, -1)), /malformed|invalid|expected/i);
   assert.equal(profileModel.serialize(parsed), JSON.stringify(parsed));
+  assert.equal(profileModel.serialize(raw), JSON.stringify(parsed));
+  assert.throws(
+    () => profileModel.serialize(raw.replace('"speed":1', '"speed":1,"speed":1')),
+    /duplicate or unsafe/
+  );
   assert.deepEqual(profileModel.parse(profileModel.serialize(input)), parsed);
   assert.equal(profileModel.format, 'framecraft.character-voice-profile');
   assert.equal(profileModel.schemaVersion, 1);
