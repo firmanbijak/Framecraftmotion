@@ -11,6 +11,7 @@ on:
       - 'src/**'
       - 'css/**'
       - 'js/**'
+      - 'v8/dialogue-model.js'
       - 'tools/assemble-v6-s1.py'
 
 permissions:

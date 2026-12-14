@@ -839,6 +839,7 @@ test('workflow path filters cover every assembler source and preflight input', (
     'src/**',
     'css/**',
     'js/**',
+    'v8/dialogue-model.js',
     'tools/assemble-v6-s1.py'
   ];
   assert.deepEqual(preflight.WORKFLOW_PATH_FILTERS, expectedFilters);

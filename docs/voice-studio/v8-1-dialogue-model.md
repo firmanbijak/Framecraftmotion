@@ -1,6 +1,6 @@
 # V8-1 — Two-character dialogue foundation
 
-Status: isolated data-model slice; draft review only.
+Status: V8-1 main-UI integration; local validation only; character-authority gated.
 
 ## Contract
 - Exactly two pinned Character DNA references (ID + asset version).
@@ -26,10 +26,18 @@ Status: isolated data-model slice; draft review only.
 - Own and inherited `then` accessors are detected from property descriptors and rejected without executing their getters.
 - Validation returns a detached, deeply frozen value and does not mutate input.
 
+## Main UI integration
+- The main Framecraft Studio UI includes a compact V8-1 dialogue validation panel in the project setup step.
+- The panel accepts JSON only when both the V8-1 model and M20's own-data `resolveCharacterRef` function are present.
+- Missing, inherited, accessor-backed, unreadable, or non-function resolver values keep the input and action disabled. No local/test resolver is created or substituted.
+- Validation rechecks the authority at action time and delegates to the merged V8-1 model. Invalid structure or unresolved/mismatched pinned references are rejected.
+- A successful result is memory-only validation; it is not saved to the project, rendered, played, uploaded, or sent to a provider.
+- The current M20 source does not expose `resolveCharacterRef`; therefore the integrated panel remains visibly NONAKTIF / BLOCKED on this baseline.
+
 ## Ownership boundary
 V8-1 owns dialogue structure and turn-taking only. Per-character voice profile/configuration is Robert's V8-2; editor UI Jessica's V8-3; timing/subtitles Scans' V8-4; provider shell Beaked's V8-5.
 
 ## Non-goals
 No project schema migration, M02/M03 integration, persistence, audio asset/playback, timing, subtitle, voice ID/model/settings, provider, network, API key, backend, payment, deployment, or renderer wiring. The current Character DNA resolver is unavailable, so product-level validation remains fail-closed until trusted authority is approved and available.
 
-NO NOSE remains REVIEW_REQUIRED. Paid/provider/backend/payment remain OFF. Draft only; merge is Firman's decision.
+NO NOSE remains REVIEW_REQUIRED; this panel does not certify visual/rig safety. Paid/provider/backend/payment remain OFF. No persistence, migration, API key, network, or deployment is added.
