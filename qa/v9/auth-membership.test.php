@@ -33,6 +33,7 @@ $pdo->exec(
         password_hash TEXT NOT NULL,
         membership_tier TEXT NOT NULL DEFAULT 'free',
         account_status TEXT NOT NULL DEFAULT 'active',
+        role TEXT NOT NULL DEFAULT 'user',
         created_at INTEGER NOT NULL
     )"
 );
@@ -43,6 +44,12 @@ $pdo->exec(
         expires_at INTEGER NOT NULL,
         created_at INTEGER NOT NULL
     )'
+);
+$pdo->exec(
+    "CREATE TABLE fc_v9_quota_assignments (
+        user_id INTEGER PRIMARY KEY,
+        plan_key TEXT NOT NULL DEFAULT 'regular'
+    )"
 );
 
 $now = 1700000000;
@@ -55,77 +62,88 @@ $service = new AuthMembership(
     3600
 );
 
-$registered = $service->register('Creator@Example.com', 'Strong-Passphrase-42');
+$assignmentRanInTransaction = false;
+$ensureDefaultAssignment = static function (PDO $db, int $userId) use (&$assignmentRanInTransaction): void {
+    $assignmentRanInTransaction = $db->inTransaction();
+    $statement = $db->prepare(
+        "INSERT INTO fc_v9_quota_assignments (user_id, plan_key)
+         VALUES (:user_id, 'regular')"
+    );
+    $statement->execute(['user_id' => $userId]);
+};
+
+$registered = $service->register('Creator@Example.com', 'Strong-Passphrase-42', $ensureDefaultAssignment);
 check($registered['user']['email'] === 'creator@example.com', 'Email must be normalized.');
 check($registered['membership']['tier'] === 'free', 'Registration must assign the free tier.');
 check($registered['membership']['paid'] === false, 'Paid entitlement must remain disabled.');
 check($registered['membership']['entitlements'] === [], 'No paid entitlements may be issued.');
-expectCode('EMAIL_UNAVAILABLE', static fn () => $service->register('creator@example.com', 'Another-Passphrase-42'));
-expectCode('INVALID_INPUT', static fn () => $service->register('not-an-email', 'Strong-Passphrase-42'));
-expectCode('INVALID_INPUT', static fn () => $service->register('short@example.com', 'short'));
+check($assignmentRanInTransaction, 'Default regular quota assignment must share the account transaction.');
+check(
+    $pdo->query("SELECT plan_key FROM fc_v9_quota_assignments WHERE user_id = " . (int) $registered['user']['id'])->fetchColumn() === 'regular',
+    'Registration must create the default regular quota assignment.'
+);
+check(
+    $pdo->query("SELECT role FROM fc_v9_users WHERE email = 'creator@example.com'")->fetchColumn() === 'user',
+    'Registration must assign the user role server-side.'
+);
 
-ini_set('session.use_strict_mode', '1');
-ini_set('session.use_only_cookies', '1');
-ini_set('session.use_trans_sid', '0');
-ini_set('session.sid_length', '64');
-ini_set('session.sid_bits_per_character', '4');
-session_name('PHPSESSID');
-session_save_path(sys_get_temp_dir());
-session_set_cookie_params([
-    'lifetime' => 28800,
-    'path' => '/',
-    'secure' => true,
-    'httponly' => true,
-    'samesite' => 'Strict',
-]);
-check(session_start(), 'Native PHP session must start.');
-check(session_regenerate_id(true), 'Login must rotate the PHP session ID.');
-$token = session_id();
-check(preg_match('/\\A[a-f0-9]{64}\\z/D', $token) === 1, 'PHP session ID must be 64-character hexadecimal.');
-$cookieParams = session_get_cookie_params();
-check(session_name() === 'PHPSESSID', 'Auth must use the shared PHP session cookie name.');
-check($cookieParams['secure'] === true && $cookieParams['httponly'] === true, 'PHP session cookie must be Secure and HttpOnly.');
-check(($cookieParams['samesite'] ?? '') === 'Strict', 'PHP session cookie must use SameSite Strict.');
+$rollbackObserved = false;
+try {
+    $service->register(
+        'rollback@example.com',
+        'Strong-Passphrase-42',
+        static function (PDO $db, int $userId): void {
+            throw new RuntimeException('default quota assignment unavailable');
+        }
+    );
+} catch (RuntimeException $error) {
+    $rollbackObserved = $error->getMessage() === 'default quota assignment unavailable';
+}
+check($rollbackObserved, 'Registration must fail if default quota assignment fails.');
+check(
+    (int) $pdo->query("SELECT COUNT(*) FROM fc_v9_users WHERE email = 'rollback@example.com'")->fetchColumn() === 0,
+    'Failed default quota assignment must roll back account creation.'
+);
 
-$login = $service->login('CREATOR@example.com', 'Strong-Passphrase-42', $token);
+expectCode(
+    'EMAIL_UNAVAILABLE',
+    static fn () => $service->register('creator@example.com', 'Another-Passphrase-42', $ensureDefaultAssignment)
+);
+expectCode('INVALID_INPUT', static fn () => $service->register('not-an-email', 'Strong-Passphrase-42', $ensureDefaultAssignment));
+expectCode('INVALID_INPUT', static fn () => $service->register('short@example.com', 'short', $ensureDefaultAssignment));
+
+$login = $service->login('CREATOR@example.com', 'Strong-Passphrase-42');
+$token = $login['sessionToken'];
 $csrf = $login['csrfToken'];
-check($login['sessionToken'] === $token, 'Auth token must be the native PHP session ID.');
-check(preg_match('/\\A[a-f0-9]{64}\\z/D', $csrf) === 1, 'CSRF token must be bounded.');
+$userId = (int) $registered['user']['id'];
+check(preg_match('/\A[a-f0-9]{64}\z/D', $token) === 1, 'Session token must be opaque random hex.');
+check(preg_match('/\A[a-f0-9]{64}\z/D', $csrf) === 1, 'CSRF token must be bounded.');
 check(!array_key_exists('password_hash', $login['user']), 'Password hash must never leave the server.');
 check($login['membership']['tier'] === 'free' && $login['membership']['paid'] === false, 'Login must return free-only membership.');
-
-$userId = filter_var($login['user']['id'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-check(is_int($userId), 'Authenticated user ID must fit the PHP session integer contract.');
-$_SESSION = [
-    'user_id' => $userId,
-    'role' => 'user',
-    'csrf_token' => $csrf,
-    'auth_expires_at' => $login['expiresAt'],
-];
-check(session_write_close(), 'Native PHP session must persist for sibling V9 endpoints.');
-session_id($token);
-check(session_start(), 'Sibling endpoint must reopen the same PHP session.');
-check($_SESSION['user_id'] === $userId, 'Shared PHP session must expose integer user_id.');
-check($_SESSION['role'] === 'user', 'New accounts must never receive admin role.');
-check($_SESSION['csrf_token'] === $csrf, 'Shared PHP session must expose the CSRF token.');
-check(session_write_close(), 'Shared PHP session must close cleanly.');
+check($login['principal']['user_id'] === $userId, 'Login must expose an integer server-side user_id principal.');
+check($login['principal']['role'] === 'user', 'New accounts must receive the default user role only.');
 
 $authenticated = $service->authenticate($token);
 check($authenticated['user']['email'] === 'creator@example.com', 'Session must resolve the registered user.');
 check($authenticated['membership']['tier'] === 'free', 'Authenticated membership must remain free.');
+check($authenticated['principal']['user_id'] === $userId, 'Authenticated principal must contain the account ID as an integer.');
+check($authenticated['principal']['role'] === 'user', 'Authenticated principal must use the database role.');
 check($service->verifyCsrf($token, $csrf), 'Valid CSRF token must be accepted.');
 check(!$service->verifyCsrf($token, str_repeat('0', 64)), 'Invalid CSRF token must be rejected.');
 expectCode('UNAUTHENTICATED', static fn () => $service->authenticate(str_repeat('z', 64)));
-expectCode('INVALID_SESSION', static fn () => $service->login('creator@example.com', 'Strong-Passphrase-42', 'invalid'));
+
+$pdo->exec("UPDATE fc_v9_users SET role = 'admin' WHERE email = 'creator@example.com'");
+$adminPrincipal = $service->authenticate($token)['principal'];
+check($adminPrincipal['role'] === 'admin', 'Admin role must be derived from trusted server-side database state.');
+check($adminPrincipal['user_id'] === $userId, 'Admin principal must retain the integer user ID.');
+$pdo->exec("UPDATE fc_v9_users SET role = 'owner' WHERE email = 'creator@example.com'");
+expectCode('UNAUTHENTICATED', static fn () => $service->authenticate($token));
+$pdo->exec("UPDATE fc_v9_users SET role = 'user' WHERE email = 'creator@example.com'");
 
 $service->logout($token);
 expectCode('UNAUTHENTICATED', static fn () => $service->authenticate($token));
-session_id($token);
-check(session_start(), 'PHP session must reopen before logout cleanup.');
-$_SESSION = [];
-check(session_destroy(), 'PHP session must be destroyable on logout.');
 
-$secondLogin = $service->login('creator@example.com', 'Strong-Passphrase-42', str_repeat('b', 64));
+$secondLogin = $service->login('creator@example.com', 'Strong-Passphrase-42');
 $now += 3601;
 expectCode('UNAUTHENTICATED', static fn () => $service->authenticate($secondLogin['sessionToken']));
 
@@ -137,14 +155,27 @@ expectCode('BACKEND_DISABLED', static fn () => new AuthMembership($pdo, 'too-sho
 $root = dirname(__DIR__, 2);
 $publicDistribution = file_get_contents($root . '/dist/index.html');
 check(is_string($publicDistribution), 'Main distribution must be readable for the browser-secret guard.');
-foreach (['FC_SESSION_SECRET', 'FC_DB_PASSWORD', 'FC_DB_DSN', 'AuthMembership', '__Host-fc_session'] as $forbidden) {
+foreach (['FC_V9_DB_PASSWORD', 'FC_SESSION_SECRET', 'FRAMECRAFT_V9_PROVIDER_API_KEY', 'AuthMembership', '__Host-fc_session'] as $forbidden) {
     check(!str_contains($publicDistribution, $forbidden), 'Server-only value leaked into dist: ' . $forbidden);
 }
+
 $api = file_get_contents($root . '/api/v9/index.php');
-check(is_string($api), 'Auth API source must be readable for the session contract guard.');
-check(str_contains($api, "session_name('PHPSESSID')"), 'Auth API must use the shared PHP session cookie name.');
-check(str_contains($api, "'user_id' =>"), 'Auth API must publish the user_id key into the PHP session.');
-check(str_contains($api, "'csrf_token' =>"), 'Auth API must publish the shared CSRF session key.');
-check(!str_contains($api, '__Host-fc_session'), 'Custom auth cookie must not remain beside the shared PHP session.');
+$schema = file_get_contents($root . '/server/v9/schema.sql');
+check(is_string($api) && is_string($schema), 'Auth API and schema sources must be readable.');
+$gatePosition = strpos($api, 'FRAMECRAFT_V9_BACKEND_ENABLED');
+$secretPosition = strpos($api, "getenv('FC_SESSION_SECRET')");
+$databasePosition = strpos($api, 'V9Database::connect()');
+check(
+    is_int($gatePosition) && is_int($secretPosition) && is_int($databasePosition) &&
+    $gatePosition < $secretPosition && $gatePosition < $databasePosition,
+    'Shared backend gate must precede environment and database work.'
+);
+check(str_contains($api, "require_once $securityConfig"), 'Auth API must load the shared security shell.');
+check(str_contains($api, 'V9Database::connect()'), 'Auth API must use the shared V9 database factory.');
+check(!str_contains($api, "getenv('FC_DB_DSN')"), 'Legacy private DB configuration must be removed.');
+check(str_contains($api, '__Host-fc_session'), 'Auth API must use the canonical opaque session cookie.');
+check(!str_contains($api, 'session_start(') && !str_contains($api, '$_SESSION'), 'Auth API must not create or depend on native PHP sessions.');
+check(str_contains($api, 'V9QuotaService::ensureDefaultAssignment'), 'Registration must call the quota owner default-assignment contract.');
+check(str_contains($schema, "role ENUM('user', 'admin') NOT NULL DEFAULT 'user'"), 'User schema must default to user and support trusted admin role.');
 
 echo "V9 auth/membership tests passed.\n";

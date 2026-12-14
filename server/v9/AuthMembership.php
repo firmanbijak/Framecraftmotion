@@ -49,7 +49,7 @@ final class AuthMembership
         $this->sessionTtlSeconds = $sessionTtlSeconds;
     }
 
-    public function register(string $email, string $password): array
+    public function register(string $email, string $password, callable $ensureDefaultAssignment): array
     {
         $email = $this->normalizeEmail($email);
         $this->validatePassword($password);
@@ -59,47 +59,73 @@ final class AuthMembership
             throw new AuthException('BACKEND_UNAVAILABLE', 503, 'Password hashing is unavailable.');
         }
 
+        $ownsTransaction = !$this->db->inTransaction();
+        if ($ownsTransaction) {
+            $this->db->beginTransaction();
+        }
+
         try {
             $statement = $this->db->prepare(
                 "INSERT INTO fc_v9_users
-                    (email, password_hash, membership_tier, account_status, created_at)
+                    (email, password_hash, membership_tier, account_status, role, created_at)
                  VALUES
-                    (:email, :password_hash, 'free', 'active', :created_at)"
+                    (:email, :password_hash, 'free', 'active', 'user', :created_at)"
             );
             $statement->execute([
                 'email' => $email,
                 'password_hash' => $passwordHash,
                 'created_at' => $this->now(),
             ]);
+
+            $userId = filter_var(
+                $this->db->lastInsertId(),
+                FILTER_VALIDATE_INT,
+                ['options' => ['min_range' => 1]]
+            );
+            if (!is_int($userId)) {
+                throw new AuthException('BACKEND_UNAVAILABLE', 503, 'Account ID cannot be represented safely.');
+            }
+
+            // The quota owner supplies an idempotent regular-tier assignment using this same PDO transaction.
+            $ensureDefaultAssignment($this->db, $userId);
+
+            if ($ownsTransaction) {
+                $this->db->commit();
+            }
         } catch (PDOException $error) {
+            if ($ownsTransaction && $this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
             $sqlState = (string) ($error->errorInfo[0] ?? $error->getCode());
             if ($sqlState === '23000' || $sqlState === '23505') {
                 throw new AuthException('EMAIL_UNAVAILABLE', 409, 'Email is already registered.');
+            }
+            throw $error;
+        } catch (Throwable $error) {
+            if ($ownsTransaction && $this->db->inTransaction()) {
+                $this->db->rollBack();
             }
             throw $error;
         }
 
         return [
             'user' => [
-                'id' => (string) $this->db->lastInsertId(),
+                'id' => (string) $userId,
                 'email' => $email,
             ],
             'membership' => $this->freeMembership(),
         ];
     }
 
-    public function login(string $email, string $password, string $sessionToken): array
+    public function login(string $email, string $password): array
     {
         $email = $this->normalizeEmail($email);
         if ($password === '' || strlen($password) > 72 || str_contains($password, "\0")) {
             throw new AuthException('INVALID_CREDENTIALS', 401, 'Email or password is invalid.');
         }
-        if (!preg_match('/\\A[a-f0-9]{64}\\z/D', $sessionToken)) {
-            throw new AuthException('INVALID_SESSION', 400, 'A valid native PHP session ID is required.');
-        }
 
         $statement = $this->db->prepare(
-            'SELECT id, email, password_hash, membership_tier, account_status
+            'SELECT id, email, password_hash, membership_tier, account_status, role
              FROM fc_v9_users
              WHERE email = :email
              LIMIT 1'
@@ -112,12 +138,14 @@ final class AuthMembership
             !is_string($user['password_hash'] ?? null) ||
             !password_verify($password, $user['password_hash']) ||
             ($user['account_status'] ?? '') !== 'active' ||
-            ($user['membership_tier'] ?? '') !== 'free'
+            ($user['membership_tier'] ?? '') !== 'free' ||
+            !in_array($user['role'] ?? null, ['user', 'admin'], true) ||
+            !in_array($user['role'] ?? null, ['user', 'admin'], true)
         ) {
             throw new AuthException('INVALID_CREDENTIALS', 401, 'Email or password is invalid.');
         }
 
-        $token = $sessionToken;
+        $token = bin2hex(random_bytes(32));
         $expiresAt = $this->now() + $this->sessionTtlSeconds;
         $statement = $this->db->prepare(
             'INSERT INTO fc_v9_sessions (token_hash, user_id, expires_at, created_at)
@@ -135,6 +163,7 @@ final class AuthMembership
             'csrfToken' => $this->csrfTokenFor($token),
             'expiresAt' => $expiresAt,
             'user' => $this->publicUser($user),
+            'principal' => $this->principalFor($user),
             'membership' => $this->membershipFor($user),
         ];
     }
@@ -146,7 +175,7 @@ final class AuthMembership
         }
 
         $statement = $this->db->prepare(
-            'SELECT u.id, u.email, u.membership_tier, u.account_status, s.expires_at
+            'SELECT u.id, u.email, u.membership_tier, u.account_status, u.role, s.expires_at
              FROM fc_v9_sessions AS s
              INNER JOIN fc_v9_users AS u ON u.id = s.user_id
              WHERE s.token_hash = :token_hash AND s.expires_at > :now
@@ -168,6 +197,7 @@ final class AuthMembership
 
         return [
             'user' => $this->publicUser($user),
+            'principal' => $this->principalFor($user),
             'membership' => $this->membershipFor($user),
             'csrfToken' => $this->csrfTokenFor($token),
             'expiresAt' => (int) $user['expires_at'],
@@ -249,6 +279,29 @@ final class AuthMembership
         return [
             'id' => (string) $user['id'],
             'email' => (string) $user['email'],
+        ];
+    }
+
+    /**
+     * Internal server-only identity for trusted sibling V9 endpoints.
+     *
+     * @return array{user_id: int, role: 'user'|'admin'}
+     */
+    private function principalFor(array $user): array
+    {
+        $userId = filter_var(
+            $user['id'] ?? null,
+            FILTER_VALIDATE_INT,
+            ['options' => ['min_range' => 1]]
+        );
+        $role = $user['role'] ?? null;
+        if (!is_int($userId) || !in_array($role, ['user', 'admin'], true)) {
+            throw new AuthException('UNAUTHENTICATED', 401, 'A valid server-side principal is required.');
+        }
+
+        return [
+            'user_id' => $userId,
+            'role' => $role,
         ];
     }
 

@@ -4,57 +4,45 @@ Status: draft implementation, not deployed and not production-certified.
 
 ## Included in this slice
 
-- PHP 8.1+ / PDO / MySQL-compatible server API.
-- Register, login, current-session, membership-read and logout routes under /api/v9.
-- Passwords are stored using PHP password_hash and checked with password_verify.
-- Login uses the native PHP `PHPSESSID` session with strict mode, 64-character hexadecimal IDs, and a Secure + HttpOnly + SameSite=Strict cookie (8-hour lifetime). The session ID is never returned in JSON; only its HMAC-SHA256 hash is stored in `fc_v9_sessions`.
-- Logout requires a server-derived CSRF token.
-- Registration assigns only the free membership tier. Membership responses always set paid=false and entitlements=[].
-- Request bodies are bounded and reject unknown fields. Database and session secrets are read only from server environment variables.
+- PHP 8.1+ server API for register, login, current-session, membership-read and logout under /api/v9.
+- Passwords use PHP password_hash() / password_verify().
+- #106 is the sole issuer and verifier of the opaque __Host-fc_session cookie (Secure, HttpOnly, SameSite=Strict, Path=/, no Domain). Only its HMAC-SHA256 token hash is stored in fc_v9_sessions; the raw token is never returned in JSON.
+- AuthMembership::authenticate($token) returns an internal server-only principal { user_id: positive integer, role: "user" | "admin" }, derived from the database. The principal is not included in browser responses.
+- AuthMembership::verifyCsrf($token, $providedToken) validates the session-bound CSRF token for sibling server endpoints.
+- User role is stored in fc_v9_users.role, defaults to user, and is never accepted from registration/request JSON. An admin role may only be provisioned by trusted server-side administration.
+- Registration creates Free membership only (paid=false, entitlements=[]) and calls V9QuotaService::ensureDefaultAssignment($pdo, $userId) inside the same PDO transaction as user creation. If the quota service/method is unavailable or the assignment fails, the account insert rolls back and registration fails closed.
+
+## Canonical shared V9 gate and database
+
+- The API loads server/v9/provider-config.php and requires FRAMECRAFT_V9_BACKEND_ENABLED === true before reading environment variables, authenticating a session, or connecting to a database.
+- The API uses V9Database::connect() from PR #108 and the canonical server environment names FC_V9_DB_DSN, FC_V9_DB_USER, and FC_V9_DB_PASSWORD.
+- Missing shared config/factory, missing activation constant, or a false backend flag returns BACKEND_DISABLED. PR #103 currently hard-codes the backend flag false; paid API and provider flags also remain hard OFF.
+- The auth signing secret (FC_SESSION_SECRET, at least 32 random bytes) and exact HTTPS app origin (FC_APP_ORIGIN) are read only by PHP from the server environment.
+- The shared security shell #103 and database factory #108 are separate unmerged dependencies. Until they are available on the integration base and the backend is explicitly approved, this API remains disabled.
 
 ## Explicitly not included
 
-No payment provider, billing, paid plans, paid entitlement grants, upgrade endpoint, admin panel, quota enforcement, project sync/storage, email verification, password reset, MFA, or rate limiting. The proposed Free/Creator/Professional/Studio slot numbers in the Master PRD remain illustrative and are not implemented or treated as approved policy. This slice does not make any paid capability available.
+No payment provider, billing, paid plans, paid entitlement grants, upgrade endpoint, admin panel, quota policy/slot implementation, project persistence, email verification, password reset, MFA, or rate limiting. Free membership is not a paid entitlement. NO NOSE remains REVIEW_REQUIRED.
 
-## Shared PHP session contract
+## Integration contract with sibling drafts
 
-After successful login, this PR rotates the native PHP session ID and stores the following server-side session values:
-
-- `$_SESSION['user_id']`: positive PHP integer, matching the account ID.
-- `$_SESSION['role']`: always `user` for accounts created by this PR; no admin role is granted.
-- `$_SESSION['csrf_token']`: the CSRF token returned to the caller and sent as `X-CSRF-Token` for writes.
-- `$_SESSION['auth_expires_at']`: server-side Unix expiry timestamp.
-
-The PHP session uses the shared `PHPSESSID` cookie name. The session ID is 64 hexadecimal characters, regenerated on login, strict-mode validated, and never returned in JSON. #107 already starts the native PHP session and consumes `user_id` / `csrf_token`. #101 consumes the same `user_id`, `role`, and `csrf_token` keys, but its current endpoint requires an already-active PHP session and does not itself call `session_start()`; a trusted shared bootstrap or a separately reviewed #101 change must start the same PHP session before its auth-context check. Normal accounts remain `role=user`, so #101's admin-only operation stays denied. No admin grant is introduced here.
-
-#106 validates the session ID against the HMAC-backed session row and checks the PHP session values on `/me`, `/membership`, and `/logout`. The current #101/#107 consumers do not validate `auth_expires_at` or the HMAC-backed session row themselves; they must enforce the shared expiry/auth middleware before production activation. This PR does not modify those other workstreams.
-
-## Server configuration
-
-Configure these values in the PHP-FPM/cPanel server environment only:
-
-- FC_DB_DSN — a MySQL PDO DSN, for example mysql:host=localhost;dbname=framecraft;charset=utf8mb4
-- FC_DB_USER — database user
-- FC_DB_PASSWORD — database password
-- FC_SESSION_SECRET — at least 32 random bytes; never commit it
-- FC_APP_ORIGIN — exact HTTPS origin, with no path, such as https://studio.example.com
-
-Apply server/v9/schema.sql manually after review. The API requires HTTPS and an exact same-origin Origin header for state-changing requests. The API does not enable CORS.
-
-Direct HTTP access to server/v9 is owned by the shared security foundation PR #103 through server/v9/.htaccess; this auth/membership PR intentionally does not duplicate that shared file. Keep #106 unmerged and undeployed unless the #103 deny rule is present in the target branch and hosting configuration. The committed relative include assumes server/v9 is a sibling of api/v9 under the project root. If relocating server/v9 outside the public document root, update the require_once path in api/v9/index.php to that private absolute path. Only api/v9/index.php is intended as the public PHP entry point. GitHub Pages is static hosting and cannot execute this PHP API.
+- #101 must consume $_COOKIE['__Host-fc_session'] through AuthMembership::authenticate($token), pass the returned principal to V9QuotaService::requireAdmin(), and validate writes with AuthMembership::verifyCsrf($token, $header). It must not create a second PHP session or CSRF store. The current #101 draft still reads native $_SESSION; that cross-PR consumer change is outstanding and is not modified here.
+- #101 must provide the idempotent V9QuotaService::ensureDefaultAssignment(PDO $pdo, int $userId) method. It must insert the regular assignment only when absent and never overwrite an existing trusted admin-assigned tier. The current #101 draft does not yet expose this method; until it does, #106 registration returns BACKEND_DISABLED and commits no account.
+- #107 must consume the same server-only principal and shared V9Database factory; its current PHP-session/local-PDO contract is not yet aligned. This PR does not modify #107.
+- Existing databases need a separately reviewed manual schema update to add fc_v9_users.role; CREATE TABLE IF NOT EXISTS does not alter an existing table.
 
 ## Routes
 
-- POST /api/v9/register — JSON {email, password}; creates a free account, but does not create a login session.
-- POST /api/v9/login — JSON {email, password}; creates an HttpOnly session cookie and returns a CSRF token.
-- GET /api/v9/me — returns the authenticated user and free membership.
-- GET /api/v9/membership — returns the same server-authoritative free membership status.
-- POST /api/v9/logout — requires X-CSRF-Token and revokes the session.
+- POST /api/v9/register — JSON {email, password} only; no client-supplied role or plan.
+- POST /api/v9/login — JSON {email, password}; issues the opaque HttpOnly session cookie and returns the CSRF token.
+- GET /api/v9/me — validates the opaque session and returns the authenticated user and Free membership.
+- GET /api/v9/membership — returns the same server-authoritative Free membership status.
+- POST /api/v9/logout — requires exact same-origin and X-CSRF-Token, then revokes the HMAC-backed session.
 
-The browser must never receive FC_DB_PASSWORD or FC_SESSION_SECRET. Do not put database credentials, signing secrets, or session tokens in JavaScript, HTML, localStorage, or source maps.
+The browser must never receive database credentials, FC_SESSION_SECRET, or the internal principal as an authority token. Do not put secrets or session tokens in JavaScript, HTML, localStorage, or source maps.
 
 ## Release boundary
 
-This PR is source and tests only. No hosting, deployment, database provisioning, secret configuration, payment, or external paid service is performed. The auth API still uses its existing `FC_DB_*` environment names; #101/#108 use `FC_V9_DB_*`. A same-database environment mapping/shared-factory decision remains separate and is not changed by this session-only alignment. Before production use, add and review email verification, abuse/rate controls, password recovery, operational logging without secrets, backup/restore, and a deployment-specific HTTPS/origin review.
+Source and focused tests only. No live MySQL, schema migration, database provisioning, secret setup, hosting configuration, deployment, payment, or provider activation was performed. The API requires HTTPS and an exact same-origin Origin header for state-changing requests; it does not enable CORS.
 
-NO NOSE remains REVIEW_REQUIRED; this backend slice does not change character visual approval.
+Direct HTTP access to server/v9 is owned by the shared security foundation PR #103 through server/v9/.htaccess. Keep #106 unmerged and undeployed until #103/#108 dependencies and the #101/#107 consumers are aligned and reviewed. GitHub Pages is static hosting and cannot execute this PHP API.

@@ -4,6 +4,7 @@ CREATE TABLE IF NOT EXISTS fc_v9_users (
     password_hash VARCHAR(255) NOT NULL,
     membership_tier ENUM('free') NOT NULL DEFAULT 'free',
     account_status ENUM('active', 'disabled') NOT NULL DEFAULT 'active',
+    role ENUM('user', 'admin') NOT NULL DEFAULT 'user',
     created_at BIGINT UNSIGNED NOT NULL,
     PRIMARY KEY (id),
     UNIQUE KEY uq_fc_v9_users_email (email)
