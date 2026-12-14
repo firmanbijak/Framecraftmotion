@@ -11,7 +11,12 @@
 - Independent QA runner attempted both https://64.saiba.id/ and http://64.saiba.id/; both returned curl: (6) Could not resolve host: 64.saiba.id. The web fetcher also could not retrieve the URL. This is a runner-side access blocker, not proof the website is down.
 - Source baseline on develop: v8/voice-provider.js is immutable disabled/not_connected; synthesize() returns {ok:false,status:"disabled",reason:"VOICE_PROVIDER_DISABLED",audio:null}. v8/voice-provider-status.js displays disabled/unavailable. index.html and dist/index.html have no speechSynthesis / SpeechSynthesisUtterance integration.
 - Current app entrypoints contain no login/register form or login UI. Auth API/service contracts are not a substitute for the missing UI.
-- Current status: no audible preview verified. Do not claim audio plays until a human tester hears it after Robert's implementation is available.
+- Robert's PR #117 is OPEN / DRAFT: https://github.com/firmanbijak/Framecraftmotion/pull/117. Exact HEAD e2453d1e898f6be9b3b4e868811304379a4f98db; base develop 4f6b3088e1c82110cce7d745a7775ea7150a4f33; two changed files only.
+- PR #117 V8-5 workflow 49409509738 completed SUCCESS; Node test suite reports 28 tests, 28 pass, 0 fail. The new browser-speech-preview.test.js uses mocked DOM/speechSynthesis; it tests Play text selection, onstart/onend, mute/unmute, empty text and unsupported API. This is not a real browser or audible-output test.
+- Source review of v8/voice-provider-status.js: Play reads current sceneNarration / autoStory / storyText and calls speechSynthesis.cancel() before a new utterance; Mute toggles and cancels. The provider stub remains disabled/not_connected and still returns audio:null. The new UI does not call an external provider or network API.
+- **QA GAP:** there is no listener for scene/dialogue selection or sceneNarration input changes. synthesis.cancel() is only called by Play and Mute. If the user changes dialogue while speech is active, the previous utterance may continue. The new test file has no dialogue-switch-while-speaking regression case.
+- Additional browser compatibility gap: getVoices() is read at Play time; no voiceschanged listener is present. No cross-browser matrix or real-device sound test has been performed.
+- Current status: mock control tests PASS; dialogue-switch acceptance GAP; actual audible preview remains NOT TESTED. Do not claim sound plays until a human tester hears it after an authorized deployment.
 
 ## B. Live static-site smoke (safe, no login, no state changes)
 
@@ -72,12 +77,13 @@ The login/register UI is a release prerequisite. Current API tests do not satisf
 
 ## E. STOP conditions
 
-- No Robert UI PR or exact SHA → do not claim login/voice UI PASS.
+- Voice PR #117 exists but is DRAFT; its mock tests do not prove audible output. Do not claim voice PASS until dialogue-switch gap is fixed/verified and a human tester hears sound on an authorized live build.
+- Login/register UI PR remains absent; do not claim login UI PASS.
 - No independent live URL access → live TLS/title/asset/audio remains NOT VERIFIED.
 - Backend OFF → do not submit live register/login or persistence requests.
 - No explicit Firman GO → do not enable backend, create DB, migrate, or test paid/provider flows.
 - Voice API unavailable/empty voice list → truthful unavailable state; no external provider fallback.
-- Any wrong-owner access, CSRF/Origin bypass, leaked secret, false audio success, stale/overlapping speech, or test SHA drift → FAIL and stop.
+- Any wrong-owner access, CSRF/Origin bypass, leaked secret, false audio success, stale/overlapping speech, uncancelled speech after dialogue change, or test SHA drift → FAIL and stop.
 - NO NOSE remains REVIEW_REQUIRED.
 
 Current disposition: **HOLD / NOT RELEASE-READY**. Backend, paid API, provider and payment remain OFF. No deploy, merge, cPanel access, DB provisioning, migration or activation by QA.
