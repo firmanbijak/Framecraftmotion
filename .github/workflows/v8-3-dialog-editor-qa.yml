@@ -1,0 +1,48 @@
+name: V8-3 Dialog Editor QA
+
+on:
+  pull_request:
+    branches: [develop]
+    paths:
+      - 'js/dialog-editor.js'
+      - 'v8/dialog-editor.html'
+      - 'qa/v8-3/dialog-editor/**'
+      - 'docs/voice-dialog/v8-3-dialog-editor.md'
+      - '.github/workflows/v8-3-dialog-editor-qa.yml'
+  push:
+    branches: [feature/40-v8-3-dialog-editor]
+    paths:
+      - 'js/dialog-editor.js'
+      - 'v8/dialog-editor.html'
+      - 'qa/v8-3/dialog-editor/**'
+      - 'docs/voice-dialog/v8-3-dialog-editor.md'
+      - '.github/workflows/v8-3-dialog-editor-qa.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: v8-3-dialog-editor-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dialog-editor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout exact candidate commit
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Set up Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '20.19.0'
+      - name: Check editor syntax
+        run: node --check js/dialog-editor.js
+      - name: Run focused dialog editor tests
+        run: node --test qa/v8-3/dialog-editor/dialog-editor.test.js
