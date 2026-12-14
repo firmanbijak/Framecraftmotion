@@ -1,66 +1,77 @@
-# Framecraft — cPanel package for 64.saiba.id (DRAFT)
+# Framecraft — cPanel static package for 64.saiba.id (DRAFT)
 
-**Status:** preparation only. This PR does not authorize merge, deployment, upload, backend activation, paid features, provider use, database migration, or public release.
+**Status:** package preparation only. This PR does not authorize merge, upload, deployment, backend activation, paid features, provider use, database migration, provisioning, or public release.
 
-## Target domain and source pin
+## Scope and source pin
 
-- Release domain: https://64.saiba.id
-- In cPanel, use the exact document root assigned to **64.saiba.id**. Do not assume it is \`public_html\`; this package uses \`<DOCROOT>\` below.
-- Repository: firmanbijak/Framecraftmotion
-- Source branch: develop
-- Source commit: 4f6b3088e1c82110cce7d745a7775ea7150a4f33
+- Target domain: `https://64.saiba.id`
+- Repository: `firmanbijak/Framecraftmotion`
+- Baseline: `develop@4f6b3088e1c82110cce7d745a7775ea7150a4f33`
 - Package PR: #114 (draft only)
+- Package type: **static-only**. No PHP, API, login/register UI, backend, database, payment, or provider integration is uploaded.
 
-The static entrypoint is \`dist/index.html\`. Its Account button opens a compact Masuk/Daftar panel wired to the existing \`/api/v9\` routes. The studio remains usable as a local-only app; the account panel does not claim a session or grant access when the API is disabled.
+The canonical static entrypoint is `dist/index.html` from the pinned baseline. The previous PR-only login markup injected into `dist/index.html` has been removed; the page is restored to the baseline file and must remain byte-identical to the official assembler output. Login/register belongs to PR #119 and is not part of this package. The new local voice-preview work belongs to PR #117 and is not part of this package. The two existing V8 files below are only the disabled provider stub/status dependencies already referenced by the baseline page; they do not enable speech or a provider.
 
-## Exact upload allowlist
+Use the exact cPanel document root assigned to `64.saiba.id`; do not assume it is `public_html`. In this README, `<DOCROOT>` means that confirmed domain document root.
 
-Upload only these seven files, preserving the paths under the domain document root:
+## Exact upload manifest — four files only
 
-| Repository source | cPanel destination | Purpose |
-|---|---|---|
-| \`dist/index.html\` | \`<DOCROOT>/index.html\` | Static studio and login/register UI |
-| \`v8/voice-provider.js\` | \`<DOCROOT>/v8/voice-provider.js\` | Disabled voice-provider stub |
-| \`v8/voice-provider-status.js\` | \`<DOCROOT>/v8/voice-provider-status.js\` | Disabled-provider status display |
-| \`api/v9/index.php\` | \`<DOCROOT>/api/v9/index.php\` | Existing V9 auth API router; hard-OFF response |
-| \`api/v9/.htaccess\` | \`<DOCROOT>/api/v9/.htaccess\` | Routes register/login/me/logout to the API router |
-| \`server/v9/provider-config.php\` | \`<DOCROOT>/server/v9/provider-config.php\` | Include-only config; backend, paid API and provider flags remain false |
-| \`deploy/cpanel/public_html/.htaccess\` | \`<DOCROOT>/.htaccess\` | Static access restrictions; permits only the V9 API router |
+Upload exactly these four files, preserving the destination paths:
 
-Create the \`v8/\`, \`api/v9/\`, and \`server/v9/\` folders if they do not already exist. Do **not** upload this README or \`config.env.example\`.
+| # | Repository source | cPanel destination | Purpose / source pin |
+|---:|---|---|---|
+| 1 | `dist/index.html` | `<DOCROOT>/index.html` | Static app entrypoint; exact baseline file from `develop@4f6b3088e1c82110cce7d745a7775ea7150a4f33`; no #119 login UI |
+| 2 | `v8/voice-provider.js` | `<DOCROOT>/v8/voice-provider.js` | Disabled provider stub from `develop@4f6b3088e1c82110cce7d745a7775ea7150a4f33` |
+| 3 | `v8/voice-provider-status.js` | `<DOCROOT>/v8/voice-provider-status.js` | Disabled status adapter from `develop@4f6b3088e1c82110cce7d745a7775ea7150a4f33` |
+| 4 | `deploy/cpanel/public_html/.htaccess` | `<DOCROOT>/.htaccess` | Static-only access restrictions from this PR |
 
-## Login/register behavior and API boundary
+Create only the `v8/` subdirectory if it does not already exist.
 
-- UI routes: \`POST /api/v9/register\`, \`POST /api/v9/login\`, \`GET /api/v9/me\`, and \`POST /api/v9/logout\`.
-- Requests are same-origin. The session cookie is issued by PHP as Secure + HttpOnly + SameSite=Strict; the browser keeps only the CSRF token in page memory and never writes session tokens to localStorage/sessionStorage.
-- Registration creates Free membership only. No paid plans, payment, email verification, password reset, or provider features are added.
-- The uploaded \`server/v9/provider-config.php\` hard-codes all three V9 flags to false. The API router therefore returns \`503 BACKEND_DISABLED\` before database/auth classes are loaded. This is the expected state while the backend remains OFF.
-- Do **not** upload \`server/v9/Database.php\`, \`server/v9/AuthMembership.php\`, \`backend/\`, database schemas/migrations, admin/quota endpoints, or any other PHP files. No DB or secrets are part of this package.
-- The UI reports \`BACKEND_DISABLED\`; it must not show a successful login/register until a separately approved and verified server-side activation exists.
+### Explicitly not uploaded
 
-## Safe configuration template
+- `deploy/cpanel/README.md` and `deploy/cpanel/config.env.example` (documentation/reference only).
+- Any PHP or API file, including `api/`, `server/`, `backend/`, `*.php`, database/schema/migration files, admin/quota endpoints.
+- Any credentials, secrets, `.env`, server environment file, provider key, or database value.
+- Source/build/QA/development folders such as `src/`, `css/`, `js/`, `tools/`, `qa/`, `tests/`, `.github/`, `docs/`.
+- Login/register UI or API behavior from PR #119.
+- Voice preview/playback changes from PR #117.
 
-\`config.env.example\` is reference-only, contains placeholders, is not loaded by this static package, and must not be uploaded, renamed to \`.env\`, or placed in the document root.
+The configuration template is placeholder-only future reference. It is not read by this static package and is **not an upload item**. It cannot turn on backend, paid API, or provider flags.
 
-The template sets the non-secret origin to \`https://64.saiba.id\`. Database credentials, session secret and provider key remain placeholders/blank. Never put real secrets in Git, browser code, HTML, JavaScript, or \`.htaccess\`. If a future approved backend deployment cannot use protected server-side environment variables outside the document root, stop and ask the host; do not fall back to public config files.
+## Apache rules and HTTPS/TLS condition
 
-## Short cPanel install procedure — not authorized yet
+The root `.htaccess`:
+- disables directory listings;
+- allows the ACME `/.well-known/` challenge path and denies other dotfiles;
+- denies repository-only folders and all PHP scripts (there is no PHP/API exception);
+- blocks sensitive config, secret, backup, source-document and key/certificate file extensions;
+- leaves normal static files such as `index.html` and the two required `/v8/*.js` assets reachable;
+- adds basic response headers when `mod_headers` is available.
 
-1. In cPanel, confirm the document root mapped specifically to \`64.saiba.id\`; back up its current contents.
-2. Confirm AutoSSL has issued a valid certificate and \`https://64.saiba.id\` works. The API requires HTTPS. Keep the optional redirect block in \`.htaccess\` commented until HTTPS is verified.
-3. Confirm the domain's PHP handler is PHP 8.1 or newer. If not, stop; do not upload PHP files or weaken the rules.
-4. After separate deployment approval, upload exactly the seven allowlisted files to \`<DOCROOT>\`, creating the listed subdirectories. Do not upload any other repository files.
-5. Place the supplied root \`.htaccess\` at \`<DOCROOT>/.htaccess\`. If the host rejects a directive or returns HTTP 500, remove the new file and ask the host to confirm supported Apache directives; do not silently weaken restrictions.
-6. After a separately authorized install, smoke-check the home page and both \`/v8/\` scripts. Until backend activation is separately approved, \`GET /api/v9/me\` and login/register should report \`BACKEND_DISABLED\`; that is not a live-auth PASS. Confirm other PHP paths, \`/server/\`, dotfiles, and repository-only paths are denied.
+**TLS status is not verified by this PR. This package does not claim that the domain is HTTPS-ready and does not force an HTTP-to-HTTPS redirect by default.** The redirect block remains commented intentionally until AutoSSL has issued a valid certificate and a real browser check confirms `https://64.saiba.id` loads without certificate warnings. Before that condition is met, do not enable the redirect and do not describe HTTP as protected by HTTPS.
 
-## Release and safety gates — not waived by this draft
+Only after TLS is verified, an authorized operator may uncomment the clearly marked redirect block in `.htaccess`, then test:
+1. HTTP redirects to HTTPS with a 301 response;
+2. the HTTPS home page and both `/v8/` scripts load;
+3. `/.well-known/acme-challenge/` remains reachable for certificate renewal.
 
-- The built page title still reads **“Framecraft Studio — V5 RC.6.6 Device Audit”**; V10 branding/release acceptance is not established by this package.
-- Repository \`docs/SETUP.md\` says public release packaging is not approved. This draft does not supersede that restriction.
-- Post-merge CI on \`4f6b3088e1c82110cce7d745a7775ea7150a4f33\` is **NOT VERIFIED**; do not inherit pre-merge PR #110 CI as a merge-SHA PASS (Issue #40 comments #7715088926 and #7715178696).
-- V8 remains **BLOCKED / NOT TEST-READY**; G0/G1 and later gates are not satisfied (Issue #40 comments #7714970650 and #7714974388).
-- Backend, paid API, provider, payment, database provisioning and migration remain OFF / NOT AUTHORIZED.
-- NO NOSE remains REVIEW_REQUIRED; no visual acceptance is claimed.
-- No cPanel login, password collection, upload, deployment, production DB access, migration, provisioning, payment, provider call, or activation was performed.
+The CI test verifies that the redirect is disabled by default and that the README explicitly requires TLS verification before enabling it. CI cannot verify the live certificate or cPanel host configuration.
 
-**Review intent:** review the domain-specific upload manifest, minimal V9 login/register UI, API hard-OFF boundary, Apache restrictions, placeholder-only config reference, and short install notes. Keep this PR in draft until Firman separately resolves the release gates.
+## Short cPanel install procedure — instructions only, not authorization
+
+1. Confirm the domain's exact document root in cPanel and back up its current contents.
+2. Confirm AutoSSL/TLS status. If a valid certificate is not verified, leave the redirect block commented; no HTTPS-readiness claim is permitted.
+3. Only after separate deployment approval, upload exactly the four manifest files to their listed destinations. Do not upload the README, config template, PHP/API, source files, or any other repository files.
+4. Check that `/index.html`, `/v8/voice-provider.js`, and `/v8/voice-provider-status.js` load. The provider status must remain disabled/not connected. Confirm dotfiles, `/api/`, `/server/`, repository-only paths and PHP endpoints are denied; confirm `/.well-known/` remains available.
+5. If the host rejects an Apache directive or returns HTTP 500, remove the new `.htaccess` and stop for host review; do not silently weaken its restrictions.
+6. Enable the HTTPS redirect only after the TLS condition above is satisfied and the redirect checks pass.
+
+## Safety and release gates
+
+- Backend, Paid API and Provider remain **OFF**. This static-only package contains no server/API code and performs no activation.
+- No database, migration, payment, provider call, secret, or cPanel credential is included.
+- No upload, deployment, merge, activation, or live-host test has been performed by this PR.
+- Existing V10 release/branding and NO NOSE acceptance are separate gates. **NO NOSE remains REVIEW_REQUIRED.**
+- The old V5 RC.6.6 title in the pinned baseline page is not a claim of V10 branding approval.
+
+**Review intent:** verify the four-file static manifest, baseline source/dist parity, disabled provider dependencies, Apache restrictions, TLS precondition, and short install instructions. Keep PR #114 draft; this document does not authorize deployment.
