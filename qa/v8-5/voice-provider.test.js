@@ -1,0 +1,142 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const sourcePath = path.join(__dirname, '../../js/voice-provider.js');
+const source = fs.readFileSync(sourcePath, 'utf8');
+const provider = require(sourcePath);
+
+test('default provider truthfully reports disabled and not connected', () => {
+  const status = provider.getStatus();
+
+  assert.deepEqual(status, {
+    status: 'disabled',
+    connection: 'not_connected',
+    enabled: false,
+    connected: false,
+    available: false,
+    provider: null,
+    reason: 'VOICE_PROVIDER_DISABLED'
+  });
+  assert.equal(Object.isFrozen(status), true);
+});
+
+test('provider interface is immutable and exposes no activation or credential setter', () => {
+  assert.equal(provider.contractVersion, '1.0.0');
+  assert.deepEqual(Object.keys(provider).sort(), [
+    'cancel',
+    'contractVersion',
+    'dispose',
+    'getStatus',
+    'synthesize'
+  ]);
+  assert.equal(Object.isFrozen(provider), true);
+  assert.equal(typeof provider.connect, 'undefined');
+  assert.equal(typeof provider.configure, 'undefined');
+  assert.equal(typeof provider.setCredentials, 'undefined');
+  assert.equal(typeof provider.setApiKey, 'undefined');
+});
+
+test('synthesis fails closed without reading, retaining, or echoing caller input', async () => {
+  let inspected = 0;
+  const hostileRequest = new Proxy({}, {
+    get() {
+      inspected += 1;
+      throw new Error('request must not be inspected');
+    },
+    ownKeys() {
+      inspected += 1;
+      throw new Error('request must not be enumerated');
+    },
+    getOwnPropertyDescriptor() {
+      inspected += 1;
+      throw new Error('request must not be inspected');
+    }
+  });
+
+  const result = await provider.synthesize(hostileRequest);
+
+  assert.equal(inspected, 0);
+  assert.deepEqual(result, {
+    ok: false,
+    status: 'disabled',
+    reason: 'VOICE_PROVIDER_DISABLED',
+    audio: null
+  });
+  assert.equal(Object.isFrozen(result), true);
+});
+
+test('cancel and dispose preserve the disabled state', async () => {
+  const cancelled = await provider.cancel();
+  const disposed = provider.dispose();
+
+  assert.equal(cancelled.status, 'disabled');
+  assert.equal(cancelled.ok, false);
+  assert.equal(disposed.status, 'disabled');
+  assert.equal(disposed.connection, 'not_connected');
+  assert.equal(provider.getStatus().enabled, false);
+});
+
+test('browser build publishes a read-only global interface', () => {
+  const sandbox = {};
+  vm.runInNewContext(source, sandbox);
+
+  const browserProvider = sandbox.FramecraftVoiceProvider;
+  assert.equal(typeof browserProvider.getStatus, 'function');
+  assert.equal(browserProvider.getStatus().status, 'disabled');
+
+  const descriptor = Object.getOwnPropertyDescriptor(sandbox, 'FramecraftVoiceProvider');
+  assert.equal(descriptor.writable, false);
+  assert.equal(descriptor.configurable, false);
+  assert.equal(descriptor.enumerable, false);
+  assert.equal(Object.isFrozen(browserProvider), true);
+});
+
+test('browser build does not overwrite an existing global with the same name', () => {
+  const existing = { owner: 'existing-module' };
+  const sandbox = { FramecraftVoiceProvider: existing };
+
+  vm.runInNewContext(source, sandbox);
+
+  assert.equal(sandbox.FramecraftVoiceProvider, existing);
+});
+
+test('module does not call network, media, speech, or storage capabilities', async () => {
+  const calls = { network: 0, media: 0, storage: 0 };
+  const forbidden = group => function () {
+    calls[group] += 1;
+    throw new Error('forbidden capability invoked');
+  };
+  const sandbox = {
+    fetch: forbidden('network'),
+    XMLHttpRequest: forbidden('network'),
+    WebSocket: forbidden('network'),
+    WebTransport: forbidden('network'),
+    EventSource: forbidden('network'),
+    Audio: forbidden('media'),
+    AudioContext: forbidden('media'),
+    webkitAudioContext: forbidden('media'),
+    SpeechSynthesisUtterance: forbidden('media'),
+    speechSynthesis: { speak: forbidden('media') },
+    localStorage: { setItem: forbidden('storage') },
+    sessionStorage: { setItem: forbidden('storage') },
+    indexedDB: { open: forbidden('storage') }
+  };
+
+  vm.runInNewContext(source, sandbox);
+  await sandbox.FramecraftVoiceProvider.synthesize({ text: 'test' });
+
+  assert.deepEqual(calls, { network: 0, media: 0, storage: 0 });
+});
+
+test('source contains no network transport, browser audio activation, or credential surface', () => {
+  assert.doesNotMatch(
+    source,
+    /\b(?:fetch|XMLHttpRequest|WebSocket|WebTransport|EventSource|sendBeacon|AudioContext|webkitAudioContext|SpeechSynthesisUtterance|speechSynthesis|localStorage|sessionStorage|indexedDB)\b/
+  );
+  assert.doesNotMatch(source, /\b(?:apiKey|api_key|authorization|bearer|token)\b/i);
+});
