@@ -53,6 +53,19 @@ test('parse and serialize preserve the complete explicit profile without default
   assert.throws(() => profileModel.parse(undefined), /JSON string/);
 });
 
+test('explicit default factory supplies neutral speed and pitch but requires voice, language and character', () => {
+  const character = { id: 'char_default_1', assetVersion: 3, namespace: 'personal:default' };
+  const created = profileModel.createDefault(character, 'System Default', 'id-ID');
+  assert.deepEqual(created.voice, {
+    voiceName: 'System Default', speed: 1, pitch: 1, language: 'id-ID'
+  });
+  assert.equal(created.character.id, 'char_default_1');
+  assert.equal(Object.isFrozen(created), true);
+  assert.throws(() => profileModel.createDefault(character, undefined, 'id-ID'));
+  assert.throws(() => profileModel.createDefault(character, 'System Default', undefined));
+  assert.throws(() => profileModel.createDefault(undefined, 'System Default', 'id-ID'));
+});
+
 test('missing required envelope, identity, or voice fields are rejected', () => {
   const missingEnvelope = profile();
   delete missingEnvelope.voice;

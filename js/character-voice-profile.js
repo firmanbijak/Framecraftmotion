@@ -206,6 +206,14 @@
       voice: normalizeVoice(envelope.voice)
     });
   }
+  function createDefault(character, voiceName, language) {
+    return validate({
+      format: FORMAT,
+      schemaVersion: SCHEMA_VERSION,
+      character,
+      voice: { voiceName, speed: 1, pitch: 1, language }
+    });
+  }
   function parse(raw) {
     if (typeof raw !== 'string') fail('parse input must be a JSON string');
     return validate(raw);
@@ -213,5 +221,5 @@
   function serialize(input) {
     return JSON.stringify(validate(input));
   }
-  return Object.freeze({ format: FORMAT, schemaVersion: SCHEMA_VERSION, limits: LIMITS, validate, parse, serialize });
+  return Object.freeze({ format: FORMAT, schemaVersion: SCHEMA_VERSION, limits: LIMITS, validate, createDefault, parse, serialize });
 });

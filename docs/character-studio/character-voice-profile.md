@@ -27,7 +27,7 @@ The character key uses the existing Character DNA identity dimensions: namespace
 ## Validation rules
 
 - All envelope, identity, and voice fields are required. Missing fields, unknown fields, wrong types, empty strings, accessors, inherited records, unsafe keys, duplicate JSON keys, malformed JSON, and oversized input are rejected.
-- No default values are inserted. A caller must supply every voice setting explicitly.
+- `validate`, `parse`, and `serialize` never invent missing values. The explicit `createDefault(character, voiceName, language)` factory supplies only neutral `speed: 1` and `pitch: 1`; the caller must still choose a voice name and language.
 - voiceName: non-empty trimmed text, maximum 80 UTF-8 bytes; markup and URL-like values are rejected.
 - language: required language tag in the supported BCP-47 subset, such as id-ID, en-US, or zh-Hant-TW.
 - speed and pitch: finite numeric multipliers from 0.5 through 2 inclusive. No numeric-string coercion.
@@ -35,7 +35,7 @@ The character key uses the existing Character DNA identity dimensions: namespace
 
 ## API
 
-FramecraftCharacterVoiceProfile exposes validate(input), parse(json), and serialize(input). The returned profile and nested records are immutable. The module does not select a fallback voice when a named voice is unavailable.
+FramecraftCharacterVoiceProfile exposes validate(input), createDefault(character, voiceName, language), parse(json), and serialize(input). The returned profile and nested records are immutable. The module does not select a fallback voice when a named voice is unavailable.
 
 ## Safety boundary
 
