@@ -132,6 +132,7 @@
     const listeners = [];
     const speakerSelects = [];
     const removeButtons = [];
+    const turnControls = [];
     let destroyed = false;
 
     function element(tag, className, text) {
@@ -214,6 +215,11 @@
     function renderTurns() {
       const state = model.getState();
       if (!state || destroyed) return;
+      const activeElement = doc.activeElement;
+      const activeTurnId = activeElement && typeof activeElement.getAttribute === 'function'
+        ? activeElement.getAttribute('data-turn-id') : null;
+      const activeControl = activeElement && typeof activeElement.getAttribute === 'function'
+        ? (activeElement.getAttribute('data-role') || activeElement.getAttribute('data-action')) : null;
       const previousItems = turnList.children ? Array.from(turnList.children) : [];
       for (let index = 0; index < previousItems.length; index++) {
         scrubRetainedNode(previousItems[index]);
@@ -221,6 +227,7 @@
       turnList.replaceChildren();
       speakerSelects.length = 0;
       removeButtons.length = 0;
+      turnControls.length = 0;
       if (!state.turns.length) {
         const emptyState = element('li', 'fc-dialog-empty',
           'Belum ada giliran. Pilih “Tambah giliran” untuk memulai percakapan.');
@@ -241,6 +248,7 @@
         removeButton.setAttribute('data-turn-id', turn.id);
         removeButton.setAttribute('aria-label', 'Hapus giliran ' + (index + 1));
         removeButtons.push(removeButton);
+        turnControls.push([turn.id, 'remove-turn', removeButton]);
         top.appendChild(turnTitle);
         top.appendChild(removeButton);
 
@@ -258,6 +266,7 @@
           else speakerSelects[speakerSelects.length - 1][1] = option;
         }
         select.value = turn.speakerId;
+        turnControls.push([turn.id, 'speaker', select]);
         speakerLabel.appendChild(select);
 
         const textLabel = element('label', 'fc-dialog-turn-field');
@@ -270,12 +279,22 @@
         textarea.setAttribute('data-turn-id', turn.id);
         textarea.setAttribute('aria-label', 'Teks dialog untuk giliran ' + (index + 1));
         textarea.setAttribute('placeholder', 'Tulis dialog karakter di sini…');
+        turnControls.push([turn.id, 'dialogue', textarea]);
         textLabel.appendChild(textarea);
 
         item.appendChild(top);
         item.appendChild(speakerLabel);
         item.appendChild(textLabel);
         turnList.appendChild(item);
+      }
+      if (activeTurnId && activeControl) {
+        for (let index = 0; index < turnControls.length; index++) {
+          const control = turnControls[index];
+          if (control[0] === activeTurnId && control[1] === activeControl) {
+            if (typeof control[2].focus === 'function') control[2].focus();
+            break;
+          }
+        }
       }
     }
 
@@ -374,6 +393,7 @@
       listeners.length = 0;
       speakerSelects.length = 0;
       removeButtons.length = 0;
+      turnControls.length = 0;
 
       scrubRetainedNode(shell);
       if (turnList && typeof turnList.replaceChildren === 'function') turnList.replaceChildren();

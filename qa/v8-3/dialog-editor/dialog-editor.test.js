@@ -386,3 +386,26 @@ test('V83-29 UI rejects canonically equivalent duplicate speaker labels', () => 
   assert.equal(second.value, 'Karakter 2');
   assert.equal(controller.getState().speakers[1].name, 'Karakter 2');
 });
+
+
+test('V83-30 rerender preserves focus on the same turn control', () => {
+  const { root, controller } = mount();
+
+  const originalSelect = find(root, 'data-turn-id', 'turn-1')
+    .find(node => node.getAttribute('data-role') === 'speaker');
+  originalSelect.focus();
+  assert.equal(controller.setTurnCharacter('turn-1', 'speaker-2'), true);
+  const refreshedSelect = find(root, 'data-turn-id', 'turn-1')
+    .find(node => node.getAttribute('data-role') === 'speaker');
+  assert.notEqual(refreshedSelect, originalSelect);
+  assert.equal(doc.activeElement, refreshedSelect);
+
+  const originalArea = find(root, 'data-turn-id', 'turn-1')
+    .find(node => node.getAttribute('data-role') === 'dialogue');
+  originalArea.focus();
+  assert.equal(controller.setTurnText('turn-1', 'Fokus tetap di sini'), true);
+  const refreshedArea = find(root, 'data-turn-id', 'turn-1')
+    .find(node => node.getAttribute('data-role') === 'dialogue');
+  assert.notEqual(refreshedArea, originalArea);
+  assert.equal(doc.activeElement, refreshedArea);
+});
