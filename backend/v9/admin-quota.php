@@ -23,48 +23,6 @@ function v9_backend_is_enabled(): bool
         FRAMECRAFT_V9_BACKEND_ENABLED === true;
 }
 
-/**
- * Read the existing PHPSESSID issued by the auth API. This endpoint does not
- * create, rotate, or destroy authentication sessions.
- */
-function v9_admin_start_php_session(): void
-{
-    if (session_status() === PHP_SESSION_ACTIVE) {
-        return;
-    }
-    if (session_status() !== PHP_SESSION_NONE || session_name('PHPSESSID') === false) {
-        throw new RuntimeException('AUTH_CONTEXT_REQUIRED');
-    }
-
-    $settings = [
-        'session.use_strict_mode' => '1',
-        'session.use_only_cookies' => '1',
-        'session.use_cookies' => '1',
-        'session.use_trans_sid' => '0',
-        'session.cookie_httponly' => '1',
-        'session.cookie_secure' => '1',
-        'session.cookie_samesite' => 'Strict',
-        'session.sid_length' => '64',
-        'session.sid_bits_per_character' => '4',
-        'session.gc_maxlifetime' => '28800',
-    ];
-    foreach ($settings as $name => $value) {
-        if (ini_set($name, $value) === false) {
-            throw new RuntimeException('AUTH_CONTEXT_REQUIRED');
-        }
-    }
-
-    if (!session_set_cookie_params([
-        'lifetime' => 28800,
-        'path' => '/',
-        'secure' => true,
-        'httponly' => true,
-        'samesite' => 'Strict',
-    ]) || !session_start()) {
-        throw new RuntimeException('AUTH_CONTEXT_REQUIRED');
-    }
-}
-
 if (PHP_SAPI !== 'cli') {
     // The single backend kill switch is owned by PR #103 and defaults OFF.
     $root = dirname(__DIR__, 2);
@@ -87,7 +45,7 @@ if (PHP_SAPI !== 'cli') {
         v9_admin_json(403, ['ok' => false, 'code' => 'HTTPS_REQUIRED']);
     }
 
-    // Match the auth API's exact same-origin rule for state-changing requests.
+    // Match #106's exact same-origin rule for this state-changing endpoint.
     $appOrigin = getenv('FC_APP_ORIGIN');
     $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
     $originParts = is_string($appOrigin) ? parse_url($appOrigin) : false;
@@ -144,8 +102,8 @@ if (PHP_SAPI !== 'cli') {
         v9_admin_json(422, ['ok' => false, 'code' => 'UNKNOWN_PLAN']);
     }
 
-    // #106 owns auth/session issuance. #108 owns the shared PDO factory.
-    // Keep this endpoint unavailable until both dependencies are on the base.
+    // #106 owns the opaque auth cookie/principal; #108 owns the shared PDO factory.
+    // Missing unmerged dependencies remain a hard failure, never a fallback.
     $authFile = $root . '/server/v9/AuthMembership.php';
     $databaseFile = $root . '/server/v9/Database.php';
     if (!is_file($authFile) || !is_file($databaseFile)) {
@@ -154,38 +112,9 @@ if (PHP_SAPI !== 'cli') {
     require_once $databaseFile;
     require_once $authFile;
 
-    $sessionCookie = $_COOKIE['PHPSESSID'] ?? null;
-    if (!is_string($sessionCookie) || !preg_match('/\A[a-f0-9]{64}\z/D', $sessionCookie)) {
-        v9_admin_json(401, ['ok' => false, 'code' => 'AUTH_CONTEXT_REQUIRED']);
-    }
-
-    try {
-        v9_admin_start_php_session();
-    } catch (Throwable $error) {
-        v9_admin_json(503, ['ok' => false, 'code' => 'AUTH_CONTEXT_REQUIRED']);
-    }
-
-    $sessionId = session_id();
-    if (!is_string($sessionId) || !hash_equals($sessionCookie, $sessionId) ||
-        !isset($_SESSION) || !is_array($_SESSION)) {
-        v9_admin_json(401, ['ok' => false, 'code' => 'AUTH_CONTEXT_REQUIRED']);
-    }
-
-    $sessionUserId = $_SESSION['user_id'] ?? null;
-    $sessionRole = $_SESSION['role'] ?? null;
-    $sessionCsrf = $_SESSION['csrf_token'] ?? null;
-    $sessionExpiry = $_SESSION['auth_expires_at'] ?? null;
-    if (!is_int($sessionUserId) || $sessionUserId < 1 ||
-        !is_string($sessionCsrf) || $sessionCsrf === '' ||
-        !is_int($sessionExpiry) || $sessionExpiry <= time()) {
-        v9_admin_json(401, ['ok' => false, 'code' => 'AUTH_CONTEXT_REQUIRED']);
-    }
-
-    // #106 currently issues role=user. Never infer or accept admin from request data.
-    try {
-        V9QuotaService::requireAdmin($_SESSION);
-    } catch (DomainException $error) {
-        v9_admin_json(403, ['ok' => false, 'code' => 'ADMIN_REQUIRED']);
+    $sessionToken = $_COOKIE['__Host-fc_session'] ?? '';
+    if (!is_string($sessionToken) || $sessionToken === '') {
+        v9_admin_json(401, ['ok' => false, 'code' => 'UNAUTHENTICATED']);
     }
 
     $sessionSecret = getenv('FC_SESSION_SECRET');
@@ -196,34 +125,17 @@ if (PHP_SAPI !== 'cli') {
     try {
         $pdo = V9Database::connect();
         $auth = new AuthMembership($pdo, $sessionSecret);
-        $authenticated = $auth->authenticate($sessionId);
-
-        $authenticatedUserId = filter_var(
-            $authenticated['user']['id'] ?? null,
-            FILTER_VALIDATE_INT,
-            ['options' => ['min_range' => 1]]
-        );
-        $authenticatedCsrf = $authenticated['csrfToken'] ?? null;
-        $authenticatedExpiry = $authenticated['expiresAt'] ?? null;
-        if (
-            !is_int($authenticatedUserId) || $authenticatedUserId !== $sessionUserId ||
-            !is_string($authenticatedCsrf) || !hash_equals($authenticatedCsrf, $sessionCsrf) ||
-            !is_int($authenticatedExpiry) || $authenticatedExpiry !== $sessionExpiry
-        ) {
+        $authenticated = $auth->authenticate($sessionToken);
+        $principal = $authenticated['principal'] ?? null;
+        if (!is_array($principal)) {
             v9_admin_json(401, ['ok' => false, 'code' => 'AUTH_CONTEXT_REQUIRED']);
         }
 
-        $requestToken = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
-        if (
-            !is_string($requestToken) || $requestToken === '' ||
-            !hash_equals($sessionCsrf, $requestToken) ||
-            !$auth->verifyCsrf($sessionId, $requestToken)
-        ) {
-            v9_admin_json(403, ['ok' => false, 'code' => 'CSRF_REJECTED']);
-        }
+        V9QuotaService::requireAdmin($principal);
 
-        if (!session_write_close()) {
-            v9_admin_json(503, ['ok' => false, 'code' => 'AUTH_CONTEXT_REQUIRED']);
+        $requestToken = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
+        if (!is_string($requestToken) || !$auth->verifyCsrf($sessionToken, $requestToken)) {
+            v9_admin_json(403, ['ok' => false, 'code' => 'CSRF_REJECTED']);
         }
 
         V9QuotaService::assignPlan($pdo, $payload['user_id'], $payload['plan_key']);
