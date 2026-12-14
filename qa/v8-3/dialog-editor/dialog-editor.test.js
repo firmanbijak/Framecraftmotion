@@ -274,3 +274,17 @@ test('V83-23 speaker labels reject unsafe text and enforce the 80-byte limit', (
   assert.equal(controller.getState().speakers[0].name, 'Karakter 1');
   assert.equal(root.children.length, 1);
 });
+
+
+test('V83-24 speaker labels reject additional invisible format controls', () => {
+  const model = Editor.createModel();
+  const rejected = [
+    'bad\u180ename', 'bad\u200cname', 'bad\u200dname',
+    'bad\u206aname', 'bad\u206fname',
+    'bad\ufff9name', 'bad\ufffaname', 'bad\ufffbname'
+  ];
+  for (const value of rejected) {
+    assert.equal(model.setSpeakerName(0, value), false, JSON.stringify(value));
+    assert.equal(model.getState().speakers[0].name, 'Karakter 1');
+  }
+});
