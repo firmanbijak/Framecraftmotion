@@ -327,3 +327,11 @@ NO NOSE = `REVIEW_REQUIRED` · fail-closed · paid/provider OFF · no merge.
 - Extended M24's static read-only source denylist to reject browser cross-context and worker APIs: `BroadcastChannel`, `Worker`, `SharedWorker`, `MessageChannel`, `MessagePort`, `postMessage`, `onmessage`, `SharedArrayBuffer`, `Atomics`, worker `importScripts`, and `navigator.locks`.
 - Added positive forbidden-expression cases and benign near-match controls in the existing source-policy test. The suite remains at **78 test declarations**; this is static QA only and adds no runtime messaging, worker, network, storage, or persistence capability.
 - M24 production remains v49; QA v78; documentation v65. Assembler v105 and distribution v95 remain unchanged. Full V7-5 remains HOLD / PARTIAL on the trusted upstream contracts already listed above. Paid/provider/backend/payment/upload remain OFF.
+
+
+## QA v79 — dynamic-code execution guard
+
+- Extended the static M24 source-policy guard to reject direct and global-object `Function` constructor calls, including bracket-form `window["Function"]`, plus string-valued `setTimeout` / `setInterval` callbacks.
+- Added positive forbidden-expression cases and benign controls for `Function.prototype.toString` and callback-based timers. The read-only production source is checked against the new guard.
+- M24 production remains v49; QA advances to v79 (**79 test declarations**); documentation advances to v66. Assembler v105 and distribution v95 remain unchanged because production source did not change.
+- This is static QA only. No runtime code-generation, timer, network, storage, upload, persistence, provider, backend, payment or paid capability is added.
