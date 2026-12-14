@@ -1,5 +1,5 @@
-# Framecraft static-only cPanel package.
-# Install as public_html/.htaccess after the domain document root is confirmed.
+# Framecraft cPanel package for https://64.saiba.id.
+# Install as <DOCROOT>/.htaccess after the domain document root is confirmed.
 
 Options -Indexes
 DirectoryIndex index.html
@@ -10,23 +10,18 @@ DirectoryIndex index.html
   # Keep AutoSSL/ACME challenge paths reachable; deny other dot-paths.
   RewriteRule "(^|/)\.(?!well-known(?:/|$))" - [F,L]
 
+  # Allow only the V9 API router; provider-config.php hard-disables the backend.
+  RewriteRule ^api/v9/index\.php$ - [END]
+
   # Defense in depth if repository-only folders are accidentally copied.
-  RewriteRule ^(?:api|backend|server|qa|tests|reports|docs|src|tools|\.github|\.git|node_modules|vendor)(?:/|$) - [F,L,NC]
+  RewriteRule ^(?:backend|server|qa|tests|reports|docs|src|tools|\.github|\.git|node_modules|vendor)(?:/|$) - [F,L,NC]
+
+  # Deny every other PHP script.
+  RewriteRule \.php$ - [F,L,NC]
 </IfModule>
 
 # Block secrets, source/config artifacts, backups and repository documentation.
 <FilesMatch "(?i)(^\.|.*\.(?:env|ini|log|sql|bak|old|orig|example|md|ya?ml|toml|sh|pem|key|crt))$">
-  <IfModule mod_authz_core.c>
-    Require all denied
-  </IfModule>
-  <IfModule !mod_authz_core.c>
-    Order allow,deny
-    Deny from all
-  </IfModule>
-</FilesMatch>
-
-# This package is static-only; no PHP endpoint is part of the upload allowlist.
-<FilesMatch "(?i)\.php$">
   <IfModule mod_authz_core.c>
     Require all denied
   </IfModule>
