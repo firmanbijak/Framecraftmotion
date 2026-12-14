@@ -248,6 +248,7 @@ test('V83-23 speaker labels reject unsafe text and enforce the 80-byte limit', (
     'bad\u00adname', 'bad\u034fname', 'bad\u061cname', 'bad\u200bname',
     'bad\u200ename', 'bad\u200fname', 'bad\u202ename', 'bad\u2066name', 'bad\ufeffname',
     '<b>name</b>', 'https://example.test', 'ftp://example.test',
+    'http:', 'ftp:', 'mailto:', 'javascript:', 'data:',
     'mailto:user@example.test', 'javascript:alert(1)', '\uD800'
   ];
   for (const value of rejected) {
@@ -263,6 +264,10 @@ test('V83-23 speaker labels reject unsafe text and enforce the 80-byte limit', (
   const { root, controller } = mount();
   assert.equal(controller.elements.speakerInputs[0].maxLength, 80);
   const input = controller.elements.speakerInputs[0];
+  input.value = 'http:';
+  input.dispatch('change');
+  assert.equal(input.value, 'Karakter 1');
+  assert.equal(controller.getState().speakers[0].name, 'Karakter 1');
   input.value = 'https://example.test';
   input.dispatch('change');
   assert.equal(input.value, 'Karakter 1');
