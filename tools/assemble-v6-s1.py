@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v125)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v126)."""
 import argparse
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
+# v126: keep the V8-5 status adapter external so the generated app retains one canonical inline script.
 # v125: include the V8-5 status-only UI shell in both app entrypoints; paid/backend remain OFF.
 # v124: integrate M24 v49 after M23 and before the M25 candidate extension.
 # v123: include the M23 Character Library before the M25 candidate extension.
@@ -175,7 +176,7 @@ ORDER = (
     ("js/character-preview.js", 72846),
     ("js/character-library.js", 61718),
     ("js/character-compatibility.js", 82694),
-    ("src/index.html", 1127),
+    ("src/index.html", 232),
 )
 
 
@@ -183,7 +184,7 @@ def assemble(root):
     sources = {path: (root / path).read_bytes() for path, _ in ORDER}
     cursors = dict.fromkeys(sources, 0)
     result = bytearray()
-    # Keep the final 130-byte HTML closing fragment last; M25 sits immediately before it.
+    # Keep the final 232-byte HTML closing fragment last; M25 sits immediately before it.
     for path, length in ORDER[:-1]:
         start = cursors[path]
         end = start + length
