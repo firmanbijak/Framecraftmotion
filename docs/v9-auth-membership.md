@@ -31,7 +31,7 @@ No payment provider, billing, paid plans, paid entitlement grants, upgrade endpo
 ## Integration contract with sibling drafts
 
 - The merged #101 admin quota endpoint consumes the __Host-fc_session cookie through AuthMembership::authenticate(), passes the database-derived principal to V9QuotaService::requireAdmin(), validates writes with AuthMembership::verifyCsrf(), and uses V9Database::connect().
-- #101 is the sole owner of admin authorization endpoints and quota policy/assignment/reservation/slot operations. It consumes the database-derived principal and CSRF/session contract from #106. During registration, #106 calls #101's ensureDefaultAssignment() helper through a callback inside the same account-creation transaction; a missing helper/schema or callback error aborts registration and rolls back the account.
+- #101 is the sole owner of admin authorization endpoints and quota policy/assignment/reservation/slot operations. It consumes the database-derived principal and CSRF/session contract from #106. During email verification, #106 calls #101's ensureDefaultAssignment() helper through a callback inside the same token-consumption/account-activation transaction; a missing helper/schema or callback error aborts verification and rolls back activation.
 - The persistence integration follow-up consumes the same server-only principal and shared V9Database factory. Character create reserves quota in the same PDO transaction as persistence; character update verifies the existing owner slot without double reservation.
 - Existing databases need a separately reviewed manual schema update to add fc_v9_users.role; CREATE TABLE IF NOT EXISTS does not alter an existing table.
 
