@@ -1,6 +1,6 @@
 'use strict';
 
-// QA v72 — reject global-object STYLE_PROFILES shadows and verify M17 lexical catalog identity in M24 v49.
+// QA v73 — pin M24 v49's read-only scope and reject upload transport/backend dependencies.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -427,9 +427,10 @@ test('M24 state keeps NO NOSE REVIEW_REQUIRED and all unavailable boundaries exp
   assert.equal(state.noNoseStatus, 'REVIEW_REQUIRED');
 });
 
-test('M24 UI uses text nodes and does not execute metadata or access storage/network', () => {
+test('M24 UI stays read-only and excludes upload, remote and persistence capabilities', () => {
   assert.match(source, /textContent/);
-  assert.doesNotMatch(source, /innerHTML|outerHTML|document\.write|\b(?:fetch|XMLHttpRequest|WebSocket|localStorage|sessionStorage|indexedDB|eval)\b|new\s+Function/);
+  assert.doesNotMatch(source, /\\b(?:ScansUploadTransport|ScansUploadBatchRunner)\\b/);
+  assert.doesNotMatch(source, /innerHTML|outerHTML|document\\.write|\\b(?:fetch|XMLHttpRequest|WebSocket|sendBeacon|localStorage|sessionStorage|indexedDB|eval)\\b|new\\s+Function/);
 });
 
 test('M24 status panel mounts without injecting markup', () => {

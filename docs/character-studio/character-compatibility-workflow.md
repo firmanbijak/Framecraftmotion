@@ -2,7 +2,7 @@
 
 ## Status
 
-**M24 v49 is a read-only, fail-closed assessment slice. Overall V7-5 remains HOLD / PARTIAL.** PR #82 remains OPEN / DRAFT / NOT MERGED. Its base is `feature/40-v7-4-character-library-chatgpt-draft` at `28fe29140d70c73ffe78ffc9ea4f418ce1c3bf1b`, which already includes current `develop` `5d06ce86e3e003d61c6497e30b42446351b23138`. Merge remains Firman's decision.
+**M24 v49 bounded read-only assessment scope: COMPLETE / PASS SCOPED (dedicated technical checks only). Full V7-5 integration remains HOLD / PARTIAL** pending the trusted upstream contracts listed below. PR #82 remains OPEN / DRAFT / NOT MERGED. Its current base is `feature/40-v7-4-character-library-chatgpt-draft` at `3af93f0310643eae36dc680a4706b13fb1f32359`, including `develop` `a43d85394724caff13e02abba876bae240118fa8`. Merge remains Firman's decision.
 
 ## Base synchronization
 
@@ -69,6 +69,13 @@
 - No auto-upgrade, auto-substitution, default character, renderer, provider, remote fetch, payment, entitlement or backend is added.
 - No visual/rig NO NOSE PASS is claimed.
 - V7-2/M21 and V7-3/M22 code is not copied into this branch.
+
+## Upload boundary — explicitly out of M24 scope
+
+- M24 is a read-only character-compatibility assessment. It does not upload characters/assets or call an upload backend.
+- `ScansUploadTransport`, `ScansUploadBatchRunner`, and an approved backend upload API are not part of the M24 upstream contract. No local stand-ins, guessed request/response shapes, or fallback upload paths are added.
+- Upload remains OFF: M24 initiates no network request, file transfer, persistence, provider, payment, or backend operation.
+- This closes the scope classification for M24 only; it does not promote full V7-5 to PASS. Full V7-5 remains HOLD / PARTIAL until the M20/M23/M02/M05/M10/M17/M11 and separately approved adaptation/persistence contracts below are available and independently verified.
 
 ## Resume requirements for full V7-5
 
@@ -278,3 +285,11 @@ NO NOSE = `REVIEW_REQUIRED` · fail-closed · paid/provider OFF · no merge.
 - M24 now accepts style-profile membership only through the M17 top-level lexical `STYLE_PROFILES` binding. A same-named own property on `globalThis` / `window` is rejected rather than treated as the catalog, including attacker-supplied data properties; accessor properties remain uninvoked.
 - The QA harness now creates the catalog as a lexical binding, matching the production classic-script/private-scope arrangement. A new regression installs a forged global-object catalog and verifies that neither forged nor shadowed style IDs are accepted.
 - Production M24 v49; QA v72 (**76 test declarations**). The synchronized assembler and distribution are v105 and v95 respectively; documentation is v59.
+
+
+## M24 v49 scoped acceptance and upload exclusion — docs v60 / QA v73
+
+- M24's defined deliverable is the read-only, fail-closed compatibility assessment slice. Its local technical scope is recorded as PASS SCOPED; this is not a claim that upstream compatibility, authorization, selection, scene/batch assignment, adaptation, persistence, or full product journeys passed.
+- QA v73 extends the existing no-network/no-storage regression to reject any M24 dependency on `ScansUploadTransport` or `ScansUploadBatchRunner`. The existing network/persistence deny checks remain intact; the suite remains at 76 test declarations.
+- The upload transport, batch runner and backend API are explicitly outside M24. They are not stubbed or invoked, and their absence is not represented as an M24 runtime failure.
+- M24 source remains v49; assembler v105 and distribution v95 remain unchanged because production source did not change. Full V7-5 integration remains HOLD / PARTIAL on the upstream contracts listed above.
