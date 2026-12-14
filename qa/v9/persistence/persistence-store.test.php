@@ -1,14 +1,13 @@
 <?php
 declare(strict_types=1);
 
-require_once __DIR__ . '/../../../server/v9/persistence/PersistenceStore.php';
-
 use Framecraft\V9\Persistence\PersistenceStore;
-use InvalidArgumentException;
-use PDO;
+
+require_once __DIR__ . '/../../../server/v9/persistence/PersistenceStore.php';
 
 function check(bool $condition, string $message): void
 {
+    $GLOBALS['assertions']++;
     if (!$condition) {
         throw new RuntimeException('FAIL: ' . $message);
     }
@@ -18,7 +17,8 @@ function rejects(callable $callback, string $message): void
 {
     try {
         $callback();
-    } catch (InvalidArgumentException $error) {
+    } catch (\InvalidArgumentException $error) {
+        $GLOBALS['assertions']++;
         return;
     }
     throw new RuntimeException('FAIL: expected rejection — ' . $message);
@@ -26,7 +26,7 @@ function rejects(callable $callback, string $message): void
 
 check(in_array('sqlite', PDO::getAvailableDrivers(), true), 'pdo_sqlite is required by the focused test');
 
-$pdo = new PDO('sqlite::memory:');
+$pdo = new \PDO('sqlite::memory:');
 $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 $pdo->exec(
     'CREATE TABLE fc_v9_persistence_records (
@@ -161,4 +161,4 @@ check(!str_contains($api, 'Access-Control-Allow-Origin'), 'no permissive CORS');
 check(!str_contains($api, 'FRAMECRAFT_V9_PROVIDER_API_KEY'), 'persistence does not read provider API key');
 check(is_string($privateRules) && str_contains($privateRules, 'Require all denied'), 'store source is not directly web-accessible');
 
-echo "V9 persistence tests: 22 assertions passed.\n";
+echo 'V9 persistence tests: ' . $GLOBALS['assertions'] . " assertions passed.\n";

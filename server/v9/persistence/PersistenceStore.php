@@ -363,6 +363,10 @@ final class PersistenceStore
             throw new InvalidArgumentException('JSON_COMPLEXITY_LIMIT');
         }
 
+        if (is_float($value) && !is_finite($value)) {
+            throw new InvalidArgumentException('JSON_NONFINITE_NUMBER');
+        }
+
         if (is_string($value)) {
             $bytes = strlen($value);
             if ($bytes > $limits['string']) {
@@ -380,7 +384,15 @@ final class PersistenceStore
             if (count($members) > $limits['object']) {
                 throw new InvalidArgumentException('JSON_OBJECT_MEMBER_LIMIT');
             }
-            foreach ($members as $child) {
+            foreach ($members as $key => $child) {
+                $keyBytes = strlen((string) $key);
+                if ($keyBytes > $limits['string']) {
+                    throw new InvalidArgumentException('JSON_KEY_LIMIT');
+                }
+                $stats['aggregate'] += $keyBytes;
+                if ($stats['aggregate'] > $limits['aggregate']) {
+                    throw new InvalidArgumentException('JSON_AGGREGATE_STRING_LIMIT');
+                }
                 self::checkBounds($child, $depth + 1, $limits, $stats);
             }
             return;
