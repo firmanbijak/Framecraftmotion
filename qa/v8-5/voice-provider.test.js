@@ -270,9 +270,15 @@ const dialogueSecurityPaths = [
 ];
 
 test('dialogue editor and timing remain local-only with no remote TTS or secret surface', () => {
-  const networkSurface = /\\b(?:fetch|XMLHttpRequest|WebSocket|WebTransport|EventSource|sendBeacon|RTCPeerConnection|Worker|SharedWorker)\\b/;
-  const remoteEndpoint = /https?:\\/\\//i;
-  const serverSecret = /\\b(?:FC_SESSION_SECRET|FC_V9_DB_PASSWORD|FRAMECRAFT_V9_PROVIDER_API_KEY|apiKey|api_key|authorization|bearer)\\b/i;
+  const networkSurface = new RegExp(
+    '(?:fetch|XMLHttpRequest|WebSocket|WebTransport|EventSource|sendBeacon|RTCPeerConnection|Worker|SharedWorker)',
+    'i'
+  );
+  const remoteEndpoint = new RegExp('https?://', 'i');
+  const serverSecret = new RegExp(
+    '(?:FC_SESSION_SECRET|FC_V9_DB_PASSWORD|FRAMECRAFT_V9_PROVIDER_API_KEY|apiKey|api_key|authorization|bearer)',
+    'i'
+  );
 
   for (const relativePath of dialogueSecurityPaths) {
     const source = fs.readFileSync(path.join(__dirname, relativePath), 'utf8');
