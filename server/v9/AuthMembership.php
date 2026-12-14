@@ -49,7 +49,10 @@ final class AuthMembership
         $this->sessionTtlSeconds = $sessionTtlSeconds;
     }
 
-    public function register(string $email, string $password): array
+    /**
+     * @param callable(PDO, int): void $afterAccountCreated
+     */
+    public function register(string $email, string $password, callable $afterAccountCreated): array
     {
         $email = $this->normalizeEmail($email);
         $this->validatePassword($password);
@@ -65,17 +68,25 @@ final class AuthMembership
         }
 
         try {
-            $statement = $this->db->prepare(
-                "INSERT INTO fc_v9_users
-                    (email, password_hash, membership_tier, account_status, role, created_at)
-                 VALUES
-                    (:email, :password_hash, 'free', 'active', 'user', :created_at)"
-            );
-            $statement->execute([
-                'email' => $email,
-                'password_hash' => $passwordHash,
-                'created_at' => $this->now(),
-            ]);
+            try {
+                $statement = $this->db->prepare(
+                    "INSERT INTO fc_v9_users
+                        (email, password_hash, membership_tier, account_status, role, created_at)
+                     VALUES
+                        (:email, :password_hash, 'free', 'active', 'user', :created_at)"
+                );
+                $statement->execute([
+                    'email' => $email,
+                    'password_hash' => $passwordHash,
+                    'created_at' => $this->now(),
+                ]);
+            } catch (PDOException $error) {
+                $sqlState = (string) ($error->errorInfo[0] ?? $error->getCode());
+                if ($sqlState === '23000' || $sqlState === '23505') {
+                    throw new AuthException('EMAIL_UNAVAILABLE', 409, 'Email is already registered.');
+                }
+                throw $error;
+            }
 
             $userId = filter_var(
                 $this->db->lastInsertId(),
@@ -86,19 +97,12 @@ final class AuthMembership
                 throw new AuthException('BACKEND_UNAVAILABLE', 503, 'Account ID cannot be represented safely.');
             }
 
+            // The quota owner supplies this callback; it must share the account transaction.
+            $afterAccountCreated($this->db, $userId);
 
             if ($ownsTransaction) {
                 $this->db->commit();
             }
-        } catch (PDOException $error) {
-            if ($ownsTransaction && $this->db->inTransaction()) {
-                $this->db->rollBack();
-            }
-            $sqlState = (string) ($error->errorInfo[0] ?? $error->getCode());
-            if ($sqlState === '23000' || $sqlState === '23505') {
-                throw new AuthException('EMAIL_UNAVAILABLE', 409, 'Email is already registered.');
-            }
-            throw $error;
         } catch (\Throwable $error) {
             if ($ownsTransaction && $this->db->inTransaction()) {
                 $this->db->rollBack();
