@@ -818,7 +818,7 @@ resolveProjectReference(value) { return resolveProjectReference(input(value)); }
 server
 });
 });
-(function(root, factory) {(function(root,factory){
+(function(root,factory){
  const api=factory(root);
  if(typeof module!=='undefined'&&module.exports)module.exports=api;
  root.FramecraftDialogueModel=api;
@@ -903,7 +903,7 @@ server
  }
  return Object.freeze({format:'framecraft.dialogue',schemaVersion:1,limits:LIMITS,limitsStatus:DNA.limitsStatus,normalizeProjectDialogue,assertCharacterAuthority});
 });
-
+(function(root, factory) {
   const api = factory(root);
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root.document) {

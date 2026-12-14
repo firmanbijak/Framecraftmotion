@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const DNA=require('../../../js/character-model.js'),Dialogue=require('../../../js/dialogue-model.js');
-function ref(id,owner){return {format:'framecraft.character-ref',schemaVersion:1,id,assetVersion:1,sourceClass:'personal',owner,namespace:'personal:'+owner,rig:{id:'rig_2d_basic',version:1,type:'2d articulated',contractVersion:'2d-rig/1',parameters:{}},dependencies:[]};}
+function ref(id,owner){return {format:'framecraft.character-ref',schemaVersion:1,id,assetVersion:1,sourceClass:'personal',owner,namespace:'personal:'+owner,rig:{id:'rig_2d_basic',version:1,type:'2d articulated',contractVersion:'2d-rig/1',parameters:{hand_mode:'five-finger',arm_bend:0.5}},dependencies:[]};}
 const refs=[ref('char_a','owner_a'),ref('char_b','owner_b')],scenes=[{id:'scene_1',duration:6},{id:'scene_2',duration:5}];
 function sample(){return {format:'framecraft.dialogue',schemaVersion:1,language:'id-ID',participants:[
  {characterRef:{id:'char_a',assetVersion:1},voice:{id:'voice_profile_a',source:'manual',providerId:null,voiceId:'voice_a',modelId:null,language:'id-ID',settingsRevision:1}},

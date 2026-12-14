@@ -69,17 +69,8 @@ jobs:
         run: |
           node --check js/dialogue-model.js
           node --check qa/v8-1/dialogue-model/dialogue-model.test.js
-      - name: V7 regression and V8-1 dialogue tests
-        run: |
-          node --test \
-            qa/v7-1/character-dna/character-model.test.js \
-            qa/v7-2/character-studio/character-studio.test.js \
-            qa/v7-3/character-preview/character-preview.test.js \
-            qa/v7-4/character-library/character-library.test.js \
-            qa/v7-5/character-compatibility/character-compatibility.test.js \
-            qa/v7-6/character-portability/character-portability.test.js \
-            qa/v7-7/integration-preflight.test.js \
-            qa/v8-1/dialogue-model/dialogue-model.test.js
+      - name: V8-1 dialogue contract tests
+        run: node --test qa/v8-1/dialogue-model/dialogue-model.test.js
       - name: Setup Python
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:

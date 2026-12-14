@@ -1639,7 +1639,7 @@ test('V72-46 M21 is registered immediately after M20 and before M02 in assembler
   const assembler = fs.readFileSync(path.join(ROOT, 'tools/assemble-v6-s1.py'), 'utf8');
   const m20 = assembler.indexOf('("js/character-model.js", 30001)');
   const m21 = assembler.indexOf('("js/character-studio.js",');
-  const m02 = assembler.indexOf('("js/project-model.js", 4991)');
+  const m02 = assembler.indexOf('("js/project-model.js", 5671)');
   assert.ok(m20 >= 0 && m21 > m20 && m02 > m21);
 });
 
