@@ -1,8 +1,8 @@
 # V8-4 — Dialog timing and subtitle model
 
 **Module:** M26 — `js/voice-dialog-timing.js` v1.0.4
-**Status:** isolated deterministic estimate; review required.
-**Baseline:** `develop` at `a4cc34f010ee79dc330cb8a8cc7af1eed5484d0d`.
+**Status:** deterministic estimate integrated into the root main-UI candidate; review required.
+**Baseline:** `develop` at `97fa654c539343e0f4e5d3080360b30935c5408d`.
 
 ## Scope
 
@@ -62,3 +62,15 @@ A successful calculation returns `status: 'ESTIMATED'`, identifies its method, a
 The focused Node suite covers arithmetic, sequence/gap behavior, independent subtitle copy, validation, atomic rejection, accessor avoidance, symbol and non-enumerable property rejection, sparse/decorated arrays, limits, immutability, and absence of provider/network/audio/browser/persistence hooks. CI is scoped to these new V8-4 paths.
 
 NO NOSE remains `REVIEW_REQUIRED`. Independent review is still required. Paid/provider/API/key/backend, audio generation/playback, persistence, project migration, renderer integration, and export integration remain OFF / NOT IMPLEMENTED. No merge is authorized by this document.
+
+
+## Main UI integration (draft)
+
+- The root application `index.html` loads the existing timing model once and mounts a compact timing/subtitle panel in the **Scene & batch** page.
+- Enter dialog text with one turn per line. The UI uses the existing M26 calculation contract, exposes WPM and inter-turn gap controls, and displays the returned subtitle cues and estimated timeline.
+- Blank turns, invalid values, unsupported input and limits remain blocked atomically; no partial schedule is displayed.
+- The UI is page-memory-only. It does not modify scene narration, project JSON, localStorage, IndexedDB or any server store. Recalculate after editing the text.
+- The result remains `ESTIMATED`, not measured speech. No audio is generated, decoded, played, uploaded or synchronized; no provider is connected.
+- This is a root-UI integration only. `dist/index.html` and the V6 assembler remain unchanged. The V8-3 editor integration in PR #98 is independent and is not a dependency of this draft.
+
+The main-UI integration suite checks script order, single-load wiring, line-to-turn mapping, estimate arithmetic, subtitle output, atomic blocking and absence of network/audio/provider/storage/payment paths.

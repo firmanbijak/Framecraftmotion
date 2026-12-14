@@ -1,0 +1,89 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const ROOT = path.resolve(__dirname, '../../..');
+const HTML = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+const UI_SOURCE = fs.readFileSync(path.join(ROOT, 'js/voice-dialog-timing-ui.js'), 'utf8');
+const UI = require(path.join(ROOT, 'js/voice-dialog-timing-ui.js'));
+
+function loadTiming() {
+  const source = fs.readFileSync(path.join(ROOT, 'js/voice-dialog-timing.js'), 'utf8');
+  const sandbox = {};
+  vm.runInNewContext(source, sandbox, { timeout: 1000 });
+  return sandbox.FramecraftV8DialogTiming;
+}
+
+test('root main UI loads the timing model before its deferred UI adapter', () => {
+  const coreTag = '<script src="js/voice-dialog-timing.js"></script>';
+  const uiTag = '<script src="js/voice-dialog-timing-ui.js" defer></script>';
+  const corePosition = HTML.indexOf(coreTag);
+  const uiPosition = HTML.indexOf(uiTag);
+
+  assert.ok(corePosition >= 0, 'timing model must be loaded by the root application');
+  assert.ok(uiPosition > corePosition, 'UI adapter must load after the timing model');
+  assert.equal(HTML.split(coreTag).length - 1, 1, 'timing model must load exactly once');
+  assert.equal(HTML.split(uiTag).length - 1, 1, 'UI adapter must load exactly once');
+  assert.match(HTML, /class="step-page page-scenes" data-page="3"/);
+});
+
+test('one non-empty line becomes one ordered narrator turn', () => {
+  const built = UI.buildTurns('Halo dunia.\r\nApa kabar?');
+  assert.equal(built.ok, true);
+  assert.deepEqual(
+    built.turns.map((turn) => [turn.id, turn.speaker, turn.text]),
+    [
+      ['line-1', 'narrator', 'Halo dunia.'],
+      ['line-2', 'narrator', 'Apa kabar?']
+    ]
+  );
+});
+
+test('timing calculation uses the existing V8-4 engine and returns subtitle cues', () => {
+  const result = UI.calculate('One two\nThree four', 120, 500, loadTiming());
+  assert.equal(result.ok, true);
+  assert.equal(result.status, 'ESTIMATED');
+  assert.equal(result.turns[0].startMs, 0);
+  assert.equal(result.turns[0].endMs, 1000);
+  assert.equal(result.turns[1].startMs, 1500);
+  assert.equal(result.turns[1].endMs, 2500);
+  assert.equal(result.totalDurationMs, 2500);
+  assert.equal(result.audioMeasured, false);
+  assert.equal(result.audioGenerated, false);
+  assert.equal(result.providerConnected, false);
+});
+
+test('blank lines and over-limit turn counts fail closed without a partial schedule', () => {
+  const blank = UI.calculate('First line\n\nThird line', 150, 0, loadTiming());
+  assert.equal(blank.ok, false);
+  assert.equal(blank.status, 'BLOCKED');
+  assert.equal(blank.code, 'EMPTY_DIALOGUE');
+  assert.equal(Object.hasOwn(blank, 'turns'), false);
+
+  const tooMany = UI.calculate(
+    Array.from({ length: 101 }, (_, i) => 'Line ' + String(i + 1)).join('\n'),
+    150,
+    0,
+    loadTiming()
+  );
+  assert.equal(tooMany.ok, false);
+  assert.equal(tooMany.code, 'TURN_LIMIT');
+  assert.equal(Object.hasOwn(tooMany, 'turns'), false);
+});
+
+test('time formatting is stable and bounded', () => {
+  assert.equal(UI.formatTime(61001), '00:01:01,001');
+  assert.equal(UI.formatTime(3600000), '01:00:00,000');
+  assert.equal(UI.formatTime(-1), '');
+  assert.equal(UI.formatTime(1.5), '');
+});
+
+test('UI adapter has no network, audio, provider, browser-storage or payment path', () => {
+  assert.doesNotMatch(UI_SOURCE, /\bfetch\s*\(|XMLHttpRequest|WebSocket|AudioContext|new Audio|localStorage|sessionStorage|indexedDB|api[_-]?key|payment|checkout/i);
+  assert.match(UI_SOURCE, /ESTIMATED/);
+  assert.match(UI_SOURCE, /tidak menyimpan dialog ke proyek atau browser/i);
+});
