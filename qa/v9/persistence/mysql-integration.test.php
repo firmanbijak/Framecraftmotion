@@ -185,6 +185,11 @@ mysql_check(
     'concurrency fixture starts with exactly four active Regular slots'
 );
 
+// Do not fork while this process owns a live PDO connection. MySQL protocol
+// shutdown on a forked descriptor can otherwise close the parent's session.
+unset($store, $raceStore, $registerUser, $auth);
+$pdo = null;
+
 $workers = [];
 for ($i = 1; $i <= 2; $i++) {
     $pair = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
@@ -265,6 +270,32 @@ foreach ($workers as $worker) {
     }
     $raceResults[] = $decoded['result'] ?? 'error';
 }
+// Reconnect in the parent after all forked workers have exited.
+$pdo = new PDO($dsn, $user, $password, [
+    PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+    PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+    PDO::ATTR_EMULATE_PREPARES => false,
+]);
+$auth = new AuthMembership(
+    $pdo,
+    str_repeat('mysql-test-session-secret-', 2),
+    static function () use (&$now): int {
+        return $now;
+    },
+    3600
+);
+$registerUser = static function (string $email) use ($auth): int {
+    $registered = $auth->register(
+        $email,
+        'Strong-Passphrase-42',
+        static function (PDO $transaction, int $userId): void {
+            V9QuotaService::ensureDefaultAssignment($transaction, $userId);
+        }
+    );
+    return (int) $registered['user']['id'];
+};
+$store = new PersistenceStore($pdo, $ownerId);
+
 sort($raceResults);
 mysql_check(
     $raceResults === ['created', 'rejected'],
