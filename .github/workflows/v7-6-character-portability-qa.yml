@@ -3,6 +3,10 @@ on:
   pull_request:
     branches: [develop]
     paths:
+      - 'js/character-model.js'
+      - 'qa/v7-1/character-dna/**'
+      - 'qa/v7-2/character-studio/**'
+      - 'qa/v7-3/character-preview/**'
       - 'js/character-studio.js'
       - 'js/character-preview.js'
       - 'js/character-portability.js'
@@ -15,6 +19,10 @@ on:
   push:
     branches: [feature/40-v7-6-character-portability]
     paths:
+      - 'js/character-model.js'
+      - 'qa/v7-1/character-dna/**'
+      - 'qa/v7-2/character-studio/**'
+      - 'qa/v7-3/character-preview/**'
       - 'js/character-studio.js'
       - 'js/character-preview.js'
       - 'js/character-portability.js'
@@ -93,9 +101,9 @@ jobs:
               "js/character-preview.js — v45",
               "js/character-portability.js — v71",
               "dist/index.html — v109",
-              "docs/character-studio/character-portability.md — v89",
-              "qa/v7-6/character-portability/character-portability.test.js — v90",
-              ".github/workflows/v7-6-character-portability-qa.yml — v5",
+              "docs/character-studio/character-portability.md — v90",
+              "qa/v7-6/character-portability/character-portability.test.js — v91",
+              ".github/workflows/v7-6-character-portability-qa.yml — v6",
           }
           missing = sorted(expected - identity)
           if missing:
