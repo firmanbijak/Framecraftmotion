@@ -351,8 +351,8 @@ check(str_contains($api, "getenv('FC_EMAIL_FROM')") && str_contains($api, 'mail(
 check(str_contains($api, 'str_contains($emailFrom, "\\r")') && str_contains($api, 'str_contains($emailFrom, "\\n")'), 'Email sender header must reject CR/LF injection.');
 check(str_contains($api, '$appOrigin . \'/api/v9/verify-email\''), 'Verification endpoint must derive from the configured HTTPS app origin.');
 check(str_contains($api, 'V9QuotaService::ensureDefaultAssignment'), 'Quota helper must run on verification, not registration.');
-$verifyRoutePosition = strpos($api, "if ($route === '/verify-email')");
-$registerRoutePosition = strpos($api, "if ($route === '/register')");
+$verifyRoutePosition = strpos($api, "if (\$route === '/verify-email')");
+$registerRoutePosition = strpos($api, "if (\$route === '/register')");
 $quotaCallbackPosition = strpos($api, 'V9QuotaService::ensureDefaultAssignment');
 check(
     is_int($verifyRoutePosition) && is_int($registerRoutePosition) &&
@@ -362,7 +362,7 @@ check(
 );
 check(str_contains($authSource, "'pending_verification'"), 'New registrations must be pending.');
 check(str_contains($authSource, 'random_bytes(32)'), 'Verification token must use at least 32 cryptographically random bytes.');
-check(str_contains($authSource, "hash('sha256', $token)"), 'Only SHA-256 verification-token hashes may be persisted.');
+check(str_contains($authSource, "hash('sha256', \$token)"), 'Only SHA-256 verification-token hashes may be persisted.');
 check(str_contains($authSource, '$now + 86400'), 'Verification token expiry must be 24 hours.');
 check(str_contains($authSource, '$now - 300'), 'Resend cooldown must be five minutes.');
 check(str_contains($authSource, 'FOR UPDATE'), 'MySQL verification and resend paths must lock rows.');
