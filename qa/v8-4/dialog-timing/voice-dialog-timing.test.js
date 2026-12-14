@@ -108,6 +108,22 @@ test('rejects invalid subtitle text overrides atomically', () => {
   }
 });
 
+test('reports blank dialogue and blank subtitle separately', () => {
+  const blankDialogue = api.calculate({
+    turns: [turn('line', 'speaker-a', '   ', { subtitleText: 'Caption' })]
+  });
+  assert.equal(blankDialogue.status, 'BLOCKED');
+  assert.equal(blankDialogue.code, 'EMPTY_DIALOGUE');
+  assert.equal(Object.prototype.hasOwnProperty.call(blankDialogue, 'turns'), false);
+
+  const blankSubtitle = api.calculate({
+    turns: [turn('line', 'speaker-a', 'Spoken words', { subtitleText: '  ' })]
+  });
+  assert.equal(blankSubtitle.status, 'BLOCKED');
+  assert.equal(blankSubtitle.code, 'EMPTY_SUBTITLE');
+  assert.equal(Object.prototype.hasOwnProperty.call(blankSubtitle, 'turns'), false);
+});
+
 test('rejects empty, non-record, unknown-field and empty-turn inputs atomically', () => {
   for (const input of [null, [], {}, { turns: [] }, { turns: [turn('a', 'A', 'Hi')], audioUrl: 'x' }]) {
     const result = api.calculate(input);
