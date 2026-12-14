@@ -74,7 +74,7 @@ v9_expect_invalid(function () {
 }, 'negative usage snapshot is rejected');
 
 v9_check(V9QuotaService::requireAdmin(['user_id' => 42, 'role' => 'admin']) === 42,
-    'trusted server session admin is admitted');
+    'trusted auth principal admin is admitted');
 foreach ([
     ['user_id' => 42, 'role' => 'user'],
     ['user_id' => '42', 'role' => 'admin'],
@@ -88,6 +88,40 @@ foreach ([
         v9_check($error->getMessage() === 'ADMIN_REQUIRED', 'non-admin or incomplete session fails closed');
     }
 }
+
+$quotaDb = new PDO('sqlite::memory:');
+$quotaDb->exec(
+    'CREATE TABLE fc_v9_quota_assignments (
+        user_id INTEGER PRIMARY KEY,
+        plan_key TEXT NOT NULL
+    )'
+);
+$quotaDb->beginTransaction();
+V9QuotaService::ensureDefaultAssignment($quotaDb, 42);
+$quotaDb->commit();
+$quotaLookup = $quotaDb->prepare('SELECT plan_key FROM fc_v9_quota_assignments WHERE user_id = :user_id');
+$quotaLookup->execute(['user_id' => 42]);
+v9_check($quotaLookup->fetchColumn() === 'regular', 'new Free account receives the default regular quota');
+
+try {
+    V9QuotaService::ensureDefaultAssignment($quotaDb, 42);
+    v9_check(false, 'default quota assignment requires the caller transaction');
+} catch (LogicException $error) {
+    v9_check($error->getMessage() === 'QUOTA_ASSIGNMENT_TRANSACTION_REQUIRED',
+        'default quota assignment refuses to run outside the account transaction');
+}
+
+$quotaDb->exec("UPDATE fc_v9_quota_assignments SET plan_key = 'pro' WHERE user_id = 42");
+$quotaDb->beginTransaction();
+V9QuotaService::ensureDefaultAssignment($quotaDb, 42);
+$quotaDb->commit();
+$quotaLookup->execute(['user_id' => 42]);
+v9_check($quotaLookup->fetchColumn() === 'pro', 'existing admin-assigned quota tier is never overwritten');
+
+v9_expect_invalid(
+    static fn () => V9QuotaService::ensureDefaultAssignment($quotaDb, 0),
+    'default quota assignment rejects invalid user IDs'
+);
 
 $serviceSource = file_get_contents(__DIR__ . '/../QuotaService.php');
 $endpointSource = file_get_contents(__DIR__ . '/../admin-quota.php');
@@ -126,22 +160,23 @@ v9_check(strpos($serviceSource, 'beginTransaction') !== false &&
 v9_check(strpos($serviceSource, 'INSERT INTO fc_v9_asset_slots') !== false,
     'slot reservation is performed server-side');
 v9_check(is_string($endpointSource) &&
-    strpos($endpointSource, "session_name('PHPSESSID')") !== false &&
-    strpos($endpointSource, 'session_start()') !== false &&
-    strpos($endpointSource, "['user_id']") !== false,
-    'quota endpoint consumes the native PHPSESSID session contract from #106');
-v9_check(strpos($endpointSource, 'session_regenerate_id') === false &&
-    strpos($endpointSource, 'session_destroy') === false &&
+    strpos($endpointSource, '__Host-fc_session') !== false &&
+    strpos($endpointSource, "['principal']") !== false &&
+    strpos($endpointSource, '->authenticate(') !== false,
+    'quota endpoint consumes the opaque server-authenticated principal from #106');
+v9_check(strpos($endpointSource, 'session_start') === false &&
+    strpos($endpointSource, 'PHPSESSID') === false &&
+    strpos($endpointSource, '$_SESSION') === false &&
     strpos($endpointSource, 'setcookie(') === false &&
     strpos($endpointSource, 'AuthMembership::login') === false &&
     strpos($endpointSource, 'AuthMembership::register') === false &&
     strpos($endpointSource, 'AuthMembership::logout') === false,
-    'quota endpoint does not issue, rotate, destroy, or own auth sessions');
+    'quota endpoint does not create or own auth sessions or cookies');
 v9_check(strpos($endpointSource, 'new AuthMembership(') !== false &&
     strpos($endpointSource, '->authenticate(') !== false &&
     strpos($endpointSource, 'verifyCsrf') !== false &&
     strpos($endpointSource, 'FC_SESSION_SECRET') !== false,
-    'quota endpoint validates the server-issued auth session and CSRF through #106');
+    'quota endpoint validates the server-issued auth token and CSRF through #106');
 v9_check(strpos($endpointSource, 'V9Database::connect()') !== false &&
     strpos($endpointSource, 'new PDO(') === false &&
     strpos($endpointSource, 'FC_V9_DB_DSN') === false,
@@ -151,9 +186,12 @@ v9_check(strpos($endpointSource, 'FC_APP_ORIGIN') !== false &&
     strpos($endpointSource, 'ORIGIN_REJECTED') !== false,
     'admin mutation requires the exact configured same-origin');
 v9_check(strpos($endpointSource, 'HTTPS_REQUIRED') !== false &&
-    strpos($endpointSource, 'V9QuotaService::requireAdmin($_SESSION)') !== false &&
+    strpos($endpointSource, 'V9QuotaService::requireAdmin($principal)') !== false &&
     strpos($serviceSource, "['role']") !== false,
-    'admin endpoint requires HTTPS and a trusted admin session role');
+    'admin endpoint requires HTTPS and a trusted database-derived admin principal');
+v9_check(strpos($serviceSource, 'ensureDefaultAssignment') !== false &&
+    strpos($serviceSource, 'QUOTA_ASSIGNMENT_TRANSACTION_REQUIRED') !== false,
+    'default regular quota assignment is idempotent and requires the caller transaction');
 v9_check(strpos($endpointSource, 'Access-Control-Allow-Origin') === false,
     'admin endpoint does not enable cross-origin access');
 v9_check(is_string($schemaSource) && strpos($schemaSource, 'ENGINE=InnoDB') !== false &&
