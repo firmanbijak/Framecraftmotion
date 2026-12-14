@@ -21,6 +21,7 @@ Status: isolated data-model slice; draft review only.
 - The resolver contract is synchronous; Promise/async results are rejected immediately and are never awaited or treated as authority.
 - Promise-like authority results are rejected even if they carry spoofed own `status`, `id`, and `assetVersion` fields; inherited `then` accessors are inspected by descriptor and never invoked.
 - Own-data `then` methods are rejected without being called, just like inherited thenables and native Promises.
+- Own and inherited `then` accessors are detected from property descriptors and rejected without executing their getters.
 - Validation returns a detached, deeply frozen value and does not mutate input.
 
 ## Ownership boundary
