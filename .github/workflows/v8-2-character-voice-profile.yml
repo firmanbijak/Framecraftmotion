@@ -13,7 +13,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: v8-2-character-voice-profile-\${{ github.event.pull_request.number }}
+  group: v8-2-character-voice-profile-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 jobs:
@@ -29,7 +29,7 @@ jobs:
       - name: Checkout exact candidate commit
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: \${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
           fetch-depth: 0
       - name: Set up Node
@@ -53,4 +53,4 @@ jobs:
             qa/v7-6/character-portability/character-portability.test.js \
             qa/v7-7/integration-preflight.test.js
       - name: Check commit whitespace
-        run: git diff --check "\${{ github.event.pull_request.base.sha }}...HEAD"
+        run: git diff --check "${{ github.event.pull_request.base.sha }}...HEAD"
