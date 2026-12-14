@@ -140,7 +140,7 @@ test('profile format and character identity types are strict', () => {
   for (const [pathParts, value] of [
     [['format'], 7], [['schemaVersion'], '1'], [['characterRef'], null],
     [['characterRef', 'id'], 42], [['characterRef', 'id'], 'Alice/1'],
-    ...['\\n', '\\r', '\\u2028', '\\u2029'].map(suffix => [['characterRef', 'id'], 'char_alice_1' + suffix]),
+    ...['\n', '\r', '\u2028', '\u2029'].map(suffix => [['characterRef', 'id'], 'char_alice_1' + suffix]),
     [['characterRef', 'assetVersion'], '2'], [['characterRef', 'assetVersion'], 0],
     [['characterRef', 'assetVersion'], 1.5]
   ]) {
@@ -158,7 +158,7 @@ test('voice name and language reject missing, empty, malformed, or unsafe values
     input.voice.voiceName = voiceName;
     assert.throws(() => profileModel.validate(input));
   }
-  for (const language of ['', '   ', 'english', 'en_US', 'id-ID-', 'x', 12, null, 'a'.repeat(36), 'en-12', 'en-abc', 'en-1234', 'en-US-extra', 'zh-Hant-12', 'id-ID-USA', 'en-US\\n', 'en-US\\r', 'en-US\\u2028', 'en-US\\u2029']) {
+  for (const language of ['', '   ', 'english', 'en_US', 'id-ID-', 'x', 12, null, 'a'.repeat(36), 'en-12', 'en-abc', 'en-1234', 'en-US-extra', 'zh-Hant-12', 'id-ID-USA', 'en-US\n', 'en-US\r', 'en-US\u2028', 'en-US\u2029']) {
     const input = profile();
     input.voice.language = language;
     assert.throws(() => profileModel.validate(input));
