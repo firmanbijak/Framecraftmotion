@@ -1,5 +1,5 @@
-# Framecraft cPanel package for https://64.saiba.id.
-# Install as <DOCROOT>/.htaccess after the domain document root is confirmed.
+# Framecraft cPanel STATIC-ONLY package for https://64.saiba.id.
+# Install as <DOCROOT>/.htaccess only after separate deployment approval.
 
 Options -Indexes
 DirectoryIndex index.html
@@ -7,16 +7,16 @@ DirectoryIndex index.html
 <IfModule mod_rewrite.c>
   RewriteEngine On
 
-  # Keep AutoSSL/ACME challenge paths reachable; deny other dot-paths.
-  RewriteRule "(^|/)\.(?!well-known(?:/|$))" - [F,L]
+  # Keep ACME challenge files reachable for certificate issuance/renewal.
+  RewriteRule ^\.well-known(?:/|$) - [L]
 
-  # Allow only the V9 API router; provider-config.php hard-disables the backend.
-  RewriteRule ^api/v9/index\.php$ - [END]
+  # Deny every other dot-path (including .env, .git, and hidden config files).
+  RewriteRule (^|/)\.(?!well-known(?:/|$)) - [F,L]
 
-  # Defense in depth if repository-only folders are accidentally copied.
-  RewriteRule ^(?:backend|server|qa|tests|reports|docs|src|tools|\.github|\.git|node_modules|vendor)(?:/|$) - [F,L,NC]
+  # Static-only package: repository/server/API directories are never public.
+  RewriteRule ^(?:api|backend|server|qa|tests|reports|docs|src|tools|\.github|\.git|node_modules|vendor)(?:/|$) - [F,L,NC]
 
-  # Deny every other PHP script.
+  # No PHP entrypoint is part of this package.
   RewriteRule \.php$ - [F,L,NC]
 </IfModule>
 
@@ -38,7 +38,9 @@ DirectoryIndex index.html
   Header always set Permissions-Policy "camera=(), microphone=(), geolocation=()"
 </IfModule>
 
-# After AutoSSL confirms a valid certificate, uncomment to force HTTPS:
+# HTTPS REDIRECT — ENABLE ONLY AFTER a valid AutoSSL certificate is verified
+# in a real browser for https://64.saiba.id. Until then, HTTP may remain
+# reachable; this package makes no HTTPS-readiness claim.
 # <IfModule mod_rewrite.c>
 #   RewriteCond %{HTTPS} !=on
 #   RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
