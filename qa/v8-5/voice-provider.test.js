@@ -193,16 +193,18 @@ test('source contains no network, capture, recording, peer, worker, browser audi
 
 test('application entrypoints load the provider only for truthful disabled status display', () => {
   const entrypoints = [
-    { path: '../../index.html', providerPath: 'v8/voice-provider.js' },
-    { path: '../../dist/index.html', providerPath: '../v8/voice-provider.js' }
+    { path: '../../index.html', providerPath: 'v8/voice-provider.js', statusPath: 'v8/voice-provider-status.js' },
+    { path: '../../dist/index.html', providerPath: '../v8/voice-provider.js', statusPath: '../v8/voice-provider-status.js' }
   ];
 
   for (const entrypoint of entrypoints) {
     const html = fs.readFileSync(path.join(__dirname, entrypoint.path), 'utf8');
     assert.ok(html.includes('id="voiceProviderStatus"'));
     assert.ok(html.includes('role="status" aria-live="polite"'));
-    assert.ok(html.includes('src="' + entrypoint.providerPath + '"'));
-    assert.ok(html.includes('id="voiceProviderStatusBinding"'));
+    assert.ok(html.includes('<script src="' + entrypoint.providerPath + '"></script>'));
+    assert.ok(html.includes('<script src="' + entrypoint.statusPath + '"></script>'));
+    assert.ok(html.indexOf(entrypoint.providerPath) < html.indexOf(entrypoint.statusPath));
+    assert.equal((html.match(/id="voiceProviderStatusBinding"/g) || []).length, 0);
   }
 });;
 

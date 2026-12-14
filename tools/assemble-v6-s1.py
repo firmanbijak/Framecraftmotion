@@ -176,7 +176,7 @@ ORDER = (
     ("js/character-preview.js", 72846),
     ("js/character-library.js", 61718),
     ("js/character-compatibility.js", 82694),
-    ("src/index.html", 232),
+    ("src/index.html", 142),
 )
 
 
@@ -184,7 +184,7 @@ def assemble(root):
     sources = {path: (root / path).read_bytes() for path, _ in ORDER}
     cursors = dict.fromkeys(sources, 0)
     result = bytearray()
-    # Keep the final 232-byte HTML closing fragment last; M25 sits immediately before it.
+    # Keep the final 142-byte HTML closing fragment last; M25 sits immediately before it.
     for path, length in ORDER[:-1]:
         start = cursors[path]
         end = start + length
