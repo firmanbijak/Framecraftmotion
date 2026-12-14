@@ -7,7 +7,7 @@
 A small PHP/PDO persistence layer for three record kinds:
 
 - **Project:** version 4 project JSON, stored as an inert DRAFT.
-- **Style:** framecraft.style schema v1 envelope, stored as an inert REVIEW_REQUIRED draft.
+- **Style:** framecraft.style schema v1 is recognized, but writes remain BLOCKED until the approved production pattern registry exists. The current registry is empty/unverified; no guessed pattern is accepted.
 - **Character:** framecraft.character schema v1 envelope, stored as an inert REVIEW_REQUIRED draft.
 
 One owner-scoped table stores the raw JSON and a server-generated record ID. The authenticated session's integer user_id is the owner; the request body cannot choose or override ownership or status. Reads and updates are scoped by that owner. Writes use prepared statements and a transaction; MySQL updates lock the matching row with SELECT ... FOR UPDATE.
@@ -32,7 +32,8 @@ The DB credentials are never returned to the browser. No API key is used or embe
 - The server generates rec_<32 hex> record IDs. Client cannot submit user_id, owner_id, status, plan, or reviewStatus.
 - JSON object keys are checked for duplicates and prototype-sensitive names. Input size, depth, node, string, array, object-member, kind and envelope limits are checked before storage.
 - Project envelope is restricted to version 4 and 1–200 structurally valid scenes; duration/code fields and compact-storage references are checked, and unsupported project storage versions are rejected.
-- Style and character root envelopes are bounded and checked, but this is not full trusted asset approval. Their server status is always REVIEW_REQUIRED; owner/namespace claims inside character JSON are inert and do not authorize access.
+- Character DNA v1 nested shapes, source class, descriptors, NO NOSE structural fields, rig parameters and dependencies are checked against the existing v1 contract. Character status is always REVIEW_REQUIRED; owner/namespace claims inside character JSON are inert and do not authorize access. This is not visual/rig approval.
+- Style writes fail closed because SS1/SS7 has no approved production pattern registry; style persistence must not be enabled until that registry is supplied and validated server-side.
 - No trusted style pattern registry, character visual/rig approval, or NO NOSE pass is asserted. No renderer, library activation, quota slot, or entitlement is granted.
 - Raw JSON is stored and returned as JSON data only; this API never evaluates project code, style code, or character data.
 - Invalid updates fail before commit; the prior record remains intact. Cross-owner reads/updates return not found.
@@ -53,4 +54,4 @@ No user/account creation, membership or plan assignment, quota reservation, down
 
 ## Verification
 
-The focused PHP test uses an in-memory SQLite table to exercise owner scoping, create/read/update, invalid-update atomicity, duplicate/prototype-key rejection, envelope limits and immutable review status. This is not evidence of live MySQL concurrency, cPanel configuration, authentication integration, or deployment.
+The focused PHP test uses an in-memory SQLite table to exercise owner scoping, project create/read/update, invalid-update atomicity, duplicate/prototype-key rejection, character v1 nested validation and NO NOSE structural rejection, style fail-closed behavior without an approved pattern registry, envelope limits and immutable review status. This is not evidence of live MySQL concurrency, cPanel configuration, authentication integration, or deployment.
