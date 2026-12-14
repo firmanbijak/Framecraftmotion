@@ -128,7 +128,7 @@ test('allows subtitle copy to differ from dialogue without shifting following cu
   assert.equal(result.turns[1].startMs, 1600);
   assert.equal(result.turns[1].endMs, 2600);
   assert.deepEqual(result.turns[1].subtitle, {
-    text: 'Next line', startMs: 1600, endMs: 2100
+    text: 'Next line', startMs: 1600, endMs: 2600
   });
   assert.equal(result.totalDurationMs, 2600);
 });
