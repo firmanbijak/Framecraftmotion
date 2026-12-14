@@ -2,11 +2,13 @@
 const FORMAT='framecraft.dialogue',SCHEMA_VERSION=1,ID=/^[a-z0-9][a-z0-9_-]{0,63}$/,MAX_RAW=65536,MAX_LINES=500,MAX_LINE_TEXT=2000;
 function reject(code,message){const e=new Error(message);e.code=code;throw e;}
 function exactKeys(v,keys,label){if(!v||typeof v!=='object'||Array.isArray(v))reject('DIALOGUE_INVALID',label+' must be an object');const a=Object.keys(v).sort(),b=keys.slice().sort();if(a.length!==b.length||a.some((k,i)=>k!==b[i]))reject('DIALOGUE_INVALID',label+' has missing or unknown fields');}
+function assertUniqueObjectKeys(raw){const stack=[];for(let i=0;i<raw.length;){const c=raw[i];if(c==='"'){const start=i++;while(i<raw.length){if(raw[i]==='\\'){i+=2;continue;}if(raw[i]==='"'){i++;break;}i++;}const frame=stack[stack.length-1];if(frame&&frame.object&&frame.expectKey){const key=JSON.parse(raw.slice(start,i));if(frame.keys.has(key))reject('DIALOGUE_INVALID','Dialogue JSON contains a duplicate object key');frame.keys.add(key);frame.expectKey=false;}continue;}if(c==='{'){stack.push({object:true,keys:new Set(),expectKey:true});i++;continue;}if(c==='['){stack.push({object:false});i++;continue;}if(c===','){const frame=stack[stack.length-1];if(frame&&frame.object)frame.expectKey=true;i++;continue;}if(c==='}'||c===']'){stack.pop();i++;continue;}i++;}}
 function validId(v,label){if(typeof v!=='string'||!ID.test(v))reject('DIALOGUE_INVALID',label+' is invalid');return v;}
 function freeze(v){if(v&&typeof v==='object'&&!Object.isFrozen(v)){for(const k of Object.keys(v))freeze(v[k]);Object.freeze(v);}return v;}
 function validate(raw,authority){
 if(typeof raw!=='string'||raw.length>MAX_RAW)reject('DIALOGUE_INVALID','Dialogue JSON is missing or too large');
 let input;try{input=JSON.parse(raw);}catch(_){reject('DIALOGUE_INVALID','Dialogue JSON is malformed');}
+assertUniqueObjectKeys(raw);
 exactKeys(input,['format','schemaVersion','language','participants','lines'],'dialogue');
 if(input.format!==FORMAT||input.schemaVersion!==SCHEMA_VERSION)reject('DIALOGUE_INVALID','Unsupported dialogue format or schema version');
 if(typeof input.language!=='string'||!/^[a-z]{2,3}(?:-[A-Z]{2})?$/.test(input.language))reject('DIALOGUE_INVALID','Dialogue language is invalid');
