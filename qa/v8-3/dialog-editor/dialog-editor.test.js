@@ -442,3 +442,24 @@ test('V83-32 rejected over-limit UI input restores focus and preserves the last 
   assert.equal(controller.getState().turns[0].text, 'Valid dialogue');
   assert.equal(doc.activeElement, restoredArea);
 });
+
+test('V83-33 destroy detaches listeners from retained controls', () => {
+  const { root, controller } = mount();
+  const retainedSpeakerInput = controller.elements.speakerInputs[0];
+  const retainedAddButton = controller.elements.addButton;
+  const retainedRemoveButton = find(root, 'data-action', 'remove-turn')[0];
+  const retainedSelect = find(root, 'data-role', 'speaker')[0];
+  const retainedArea = find(root, 'data-role', 'dialogue')[0];
+
+  controller.destroy();
+
+  retainedSpeakerInput.value = 'Late name';
+  retainedArea.value = 'Late dialogue';
+  assert.doesNotThrow(() => retainedSpeakerInput.dispatch('change'));
+  assert.doesNotThrow(() => retainedAddButton.dispatch('click'));
+  assert.doesNotThrow(() => retainedRemoveButton.dispatch('click'));
+  assert.doesNotThrow(() => retainedSelect.dispatch('change'));
+  assert.doesNotThrow(() => retainedArea.dispatch('input'));
+  assert.equal(controller.getState(), null);
+  assert.deepEqual(root.children, []);
+});
