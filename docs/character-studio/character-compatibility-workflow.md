@@ -293,3 +293,10 @@ NO NOSE = `REVIEW_REQUIRED` · fail-closed · paid/provider OFF · no merge.
 - QA v73 extends the existing no-network/no-storage regression to reject any M24 dependency on `ScansUploadTransport` or `ScansUploadBatchRunner`. The existing network/persistence deny checks remain intact; the suite remains at 76 test declarations.
 - The upload transport, batch runner and backend API are explicitly outside M24. They are not stubbed or invoked, and their absence is not represented as an M24 runtime failure.
 - M24 source remains v49; assembler v105 and distribution v95 remain unchanged because production source did not change. Full V7-5 integration remains HOLD / PARTIAL on the upstream contracts listed above.
+
+
+## QA v74 — source-policy guard regex regression
+
+- Corrected the read-only source-policy expressions to use real regular-expression word boundaries and a literal dot for document.write. The prior doubled escaping matched literal backslash sequences instead of the intended token boundaries, allowing exact upload/network/persistence identifiers to evade the static scan.
+- Added positive and near-match negative self-tests for both upload identifiers and forbidden network/persistence APIs; the source scan now reuses those exact tested expressions.
+- M24 production remains v49; QA v74 (**77 test declarations**); documentation v61. Assembler v105 and distribution v95 remain unchanged because this is a QA-only correction. No upload, backend, network, or persistence behavior is enabled.

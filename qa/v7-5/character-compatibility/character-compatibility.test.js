@@ -1,6 +1,6 @@
 'use strict';
 
-// QA v73 — pin M24 v49's read-only scope and reject upload transport/backend dependencies.
+// QA v74 — repair exact-token source guards and self-test forbidden capability patterns.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -12,6 +12,8 @@ const root = path.join(__dirname, '../../..');
 const model = require(path.join(root, 'js/character-model.js'));
 const librarySource = fs.readFileSync(path.join(root, 'js/character-library.js'), 'utf8');
 const source = fs.readFileSync(path.join(root, 'js/character-compatibility.js'), 'utf8');
+const FORBIDDEN_UPLOAD_DEPENDENCY = /\b(?:ScansUploadTransport|ScansUploadBatchRunner)\b/;
+const FORBIDDEN_REMOTE_OR_PERSISTENCE = /\b(?:innerHTML|outerHTML)\b|\bdocument\.write\b|\b(?:fetch|XMLHttpRequest|WebSocket|sendBeacon|localStorage|sessionStorage|indexedDB|eval)\b|new\s+Function\b/;
 
 function load(modelOverride = model, libraryOverride = null, prepareContext = null) {
   const context = {
@@ -427,10 +429,23 @@ test('M24 state keeps NO NOSE REVIEW_REQUIRED and all unavailable boundaries exp
   assert.equal(state.noNoseStatus, 'REVIEW_REQUIRED');
 });
 
+test('M24 source-policy patterns recognize forbidden identifiers and APIs', () => {
+  assert.equal(FORBIDDEN_UPLOAD_DEPENDENCY.test('ScansUploadTransport'), true);
+  assert.equal(FORBIDDEN_UPLOAD_DEPENDENCY.test('ScansUploadBatchRunner'), true);
+  assert.equal(FORBIDDEN_UPLOAD_DEPENDENCY.test('ScansUploadTransportAdapter'), false);
+  assert.equal(FORBIDDEN_REMOTE_OR_PERSISTENCE.test('innerHTML'), true);
+  assert.equal(FORBIDDEN_REMOTE_OR_PERSISTENCE.test('myinnerHTML'), false);
+  assert.equal(FORBIDDEN_REMOTE_OR_PERSISTENCE.test('fetch("/upload")'), true);
+  assert.equal(FORBIDDEN_REMOTE_OR_PERSISTENCE.test('document.write("x")'), true);
+  assert.equal(FORBIDDEN_REMOTE_OR_PERSISTENCE.test('sendBeacon("/x")'), true);
+  assert.equal(FORBIDDEN_REMOTE_OR_PERSISTENCE.test('safeFetchMetadata'), false);
+  assert.equal(FORBIDDEN_REMOTE_OR_PERSISTENCE.test('document.writer("x")'), false);
+});
+
 test('M24 UI stays read-only and excludes upload, remote and persistence capabilities', () => {
   assert.match(source, /textContent/);
-  assert.doesNotMatch(source, /\\b(?:ScansUploadTransport|ScansUploadBatchRunner)\\b/);
-  assert.doesNotMatch(source, /innerHTML|outerHTML|document\\.write|\\b(?:fetch|XMLHttpRequest|WebSocket|sendBeacon|localStorage|sessionStorage|indexedDB|eval)\\b|new\\s+Function/);
+  assert.doesNotMatch(source, FORBIDDEN_UPLOAD_DEPENDENCY);
+  assert.doesNotMatch(source, FORBIDDEN_REMOTE_OR_PERSISTENCE);
 });
 
 test('M24 status panel mounts without injecting markup', () => {
