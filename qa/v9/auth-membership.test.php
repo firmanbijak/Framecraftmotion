@@ -105,6 +105,22 @@ check(
     'Failed default quota assignment must roll back account creation.'
 );
 
+$falseAssignmentObserved = false;
+try {
+    $service->register(
+        'false-assignment@example.com',
+        'Strong-Passphrase-42',
+        static fn (PDO $db, int $userId): bool => false
+    );
+} catch (RuntimeException $error) {
+    $falseAssignmentObserved = $error->getMessage() === 'Default quota assignment failed.';
+}
+check($falseAssignmentObserved, 'A false quota-assignment result must fail closed.');
+check(
+    (int) $pdo->query("SELECT COUNT(*) FROM fc_v9_users WHERE email = 'false-assignment@example.com'")->fetchColumn() === 0,
+    'A false quota-assignment result must roll back account creation.'
+);
+
 expectCode(
     'EMAIL_UNAVAILABLE',
     static fn () => $service->register('creator@example.com', 'Another-Passphrase-42', $ensureDefaultAssignment)
