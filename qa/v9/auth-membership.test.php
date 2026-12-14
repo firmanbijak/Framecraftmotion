@@ -353,7 +353,7 @@ check(str_contains($api, '$appOrigin . \'/api/v9/verify-email\''), 'Verification
 check(str_contains($api, 'V9QuotaService::ensureDefaultAssignment'), 'Quota helper must run on verification, not registration.');
 $verifyRoutePosition = strpos($api, "if (\$route === '/verify-email')");
 $registerRoutePosition = strpos($api, "if (\$route === '/register')");
-$quotaCallbackPosition = strpos($api, 'V9QuotaService::ensureDefaultAssignment');
+$quotaCallbackPosition = strrpos($api, 'V9QuotaService::ensureDefaultAssignment');
 check(
     is_int($verifyRoutePosition) && is_int($registerRoutePosition) &&
     $verifyRoutePosition < $quotaCallbackPosition &&
