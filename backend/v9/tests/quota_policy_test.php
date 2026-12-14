@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../QuotaPolicy.php';
 require_once __DIR__ . '/../QuotaService.php';
+require_once __DIR__ . '/../admin-quota.php';
 
 $checks = 0;
 
@@ -25,6 +26,14 @@ function v9_expect_invalid(callable $callback, string $message): void
     }
     v9_check(false, $message);
 }
+
+putenv('FC_V9_BACKEND_ENABLED');
+v9_check(!v9_backend_is_enabled(), 'backend defaults OFF when its server activation flag is missing');
+putenv('FC_V9_BACKEND_ENABLED=0');
+v9_check(!v9_backend_is_enabled(), 'backend remains OFF unless activation flag is exactly 1');
+putenv('FC_V9_BACKEND_ENABLED=1');
+v9_check(v9_backend_is_enabled(), 'backend activation requires the explicit server-side flag');
+putenv('FC_V9_BACKEND_ENABLED');
 
 $expected = [
     'regular' => ['Reguler', 5],
