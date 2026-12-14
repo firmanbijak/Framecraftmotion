@@ -5,6 +5,7 @@
 
   if (typeof module === 'object' && module && module.exports) {
     module.exports = api;
+    return;
   }
 
   if (!root) return;
