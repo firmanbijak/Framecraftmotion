@@ -6,7 +6,7 @@
 
 - Target domain: `https://64.saiba.id`
 - Repository: `firmanbijak/Framecraftmotion`
-- Baseline: `develop@4f6b3088e1c82110cce7d745a7775ea7150a4f33`
+- Baseline: `develop@78ae2b829464d69eeb374535e24ce74c69662190`
 - Package PR: #114 (draft only)
 - Package type: **static-only**. No PHP, API, login/register UI, backend, database, payment, or provider integration is uploaded.
 
@@ -20,9 +20,9 @@ Upload exactly these four files, preserving the destination paths:
 
 | # | Repository source | cPanel destination | Purpose / source pin |
 |---:|---|---|---|
-| 1 | `dist/index.html` | `<DOCROOT>/index.html` | Static app entrypoint; exact baseline file from `develop@4f6b3088e1c82110cce7d745a7775ea7150a4f33`; no #119 login UI |
-| 2 | `v8/voice-provider.js` | `<DOCROOT>/v8/voice-provider.js` | Disabled provider stub from `develop@4f6b3088e1c82110cce7d745a7775ea7150a4f33` |
-| 3 | `v8/voice-provider-status.js` | `<DOCROOT>/v8/voice-provider-status.js` | Disabled status adapter from `develop@4f6b3088e1c82110cce7d745a7775ea7150a4f33` |
+| 1 | `dist/index.html` | `<DOCROOT>/index.html` | Static app entrypoint; exact baseline file from `develop@78ae2b829464d69eeb374535e24ce74c69662190`; no #119 login UI |
+| 2 | `v8/voice-provider.js` | `<DOCROOT>/v8/voice-provider.js` | Disabled provider stub from `develop@78ae2b829464d69eeb374535e24ce74c69662190` |
+| 3 | `v8/voice-provider-status.js` | `<DOCROOT>/v8/voice-provider-status.js` | Disabled status adapter from `develop@78ae2b829464d69eeb374535e24ce74c69662190` |
 | 4 | `deploy/cpanel/public_html/.htaccess` | `<DOCROOT>/.htaccess` | Static-only access restrictions from this PR |
 
 Create only the `v8/` subdirectory if it does not already exist.
