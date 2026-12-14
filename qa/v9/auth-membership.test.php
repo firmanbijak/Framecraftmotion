@@ -170,7 +170,7 @@ check(
     $gatePosition < $secretPosition && $gatePosition < $databasePosition,
     'Shared backend gate must precede environment and database work.'
 );
-check(str_contains($api, "require_once $securityConfig"), 'Auth API must load the shared security shell.');
+check(str_contains($api, 'require_once $securityConfig'), 'Auth API must load the shared security shell.');
 check(str_contains($api, 'V9Database::connect()'), 'Auth API must use the shared V9 database factory.');
 check(!str_contains($api, "getenv('FC_DB_DSN')"), 'Legacy private DB configuration must be removed.');
 check(str_contains($api, '__Host-fc_session'), 'Auth API must use the canonical opaque session cookie.');
