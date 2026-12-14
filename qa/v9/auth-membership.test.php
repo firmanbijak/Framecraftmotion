@@ -45,12 +45,6 @@ $pdo->exec(
         created_at INTEGER NOT NULL
     )'
 );
-$pdo->exec(
-    "CREATE TABLE fc_v9_quota_assignments (
-        user_id INTEGER PRIMARY KEY,
-        plan_key TEXT NOT NULL DEFAULT 'regular'
-    )"
-);
 
 $now = 1700000000;
 $service = new AuthMembership(
@@ -62,71 +56,22 @@ $service = new AuthMembership(
     3600
 );
 
-$assignmentRanInTransaction = false;
-$ensureDefaultAssignment = static function (PDO $db, int $userId) use (&$assignmentRanInTransaction): void {
-    $assignmentRanInTransaction = $db->inTransaction();
-    $statement = $db->prepare(
-        "INSERT INTO fc_v9_quota_assignments (user_id, plan_key)
-         VALUES (:user_id, 'regular')"
-    );
-    $statement->execute(['user_id' => $userId]);
-};
-
-$registered = $service->register('Creator@Example.com', 'Strong-Passphrase-42', $ensureDefaultAssignment);
+$registered = $service->register('Creator@Example.com', 'Strong-Passphrase-42');
 check($registered['user']['email'] === 'creator@example.com', 'Email must be normalized.');
 check($registered['membership']['tier'] === 'free', 'Registration must assign the free tier.');
 check($registered['membership']['paid'] === false, 'Paid entitlement must remain disabled.');
 check($registered['membership']['entitlements'] === [], 'No paid entitlements may be issued.');
-check($assignmentRanInTransaction, 'Default regular quota assignment must share the account transaction.');
-check(
-    $pdo->query("SELECT plan_key FROM fc_v9_quota_assignments WHERE user_id = " . (int) $registered['user']['id'])->fetchColumn() === 'regular',
-    'Registration must create the default regular quota assignment.'
-);
 check(
     $pdo->query("SELECT role FROM fc_v9_users WHERE email = 'creator@example.com'")->fetchColumn() === 'user',
     'Registration must assign the user role server-side.'
 );
 
-$rollbackObserved = false;
-try {
-    $service->register(
-        'rollback@example.com',
-        'Strong-Passphrase-42',
-        static function (PDO $db, int $userId): void {
-            throw new RuntimeException('default quota assignment unavailable');
-        }
-    );
-} catch (RuntimeException $error) {
-    $rollbackObserved = $error->getMessage() === 'default quota assignment unavailable';
-}
-check($rollbackObserved, 'Registration must fail if default quota assignment fails.');
-check(
-    (int) $pdo->query("SELECT COUNT(*) FROM fc_v9_users WHERE email = 'rollback@example.com'")->fetchColumn() === 0,
-    'Failed default quota assignment must roll back account creation.'
-);
-
-$falseAssignmentObserved = false;
-try {
-    $service->register(
-        'false-assignment@example.com',
-        'Strong-Passphrase-42',
-        static fn (PDO $db, int $userId): bool => false
-    );
-} catch (RuntimeException $error) {
-    $falseAssignmentObserved = $error->getMessage() === 'Default quota assignment failed.';
-}
-check($falseAssignmentObserved, 'A false quota-assignment result must fail closed.');
-check(
-    (int) $pdo->query("SELECT COUNT(*) FROM fc_v9_users WHERE email = 'false-assignment@example.com'")->fetchColumn() === 0,
-    'A false quota-assignment result must roll back account creation.'
-);
-
 expectCode(
     'EMAIL_UNAVAILABLE',
-    static fn () => $service->register('creator@example.com', 'Another-Passphrase-42', $ensureDefaultAssignment)
+    static fn () => $service->register('creator@example.com', 'Another-Passphrase-42')
 );
-expectCode('INVALID_INPUT', static fn () => $service->register('not-an-email', 'Strong-Passphrase-42', $ensureDefaultAssignment));
-expectCode('INVALID_INPUT', static fn () => $service->register('short@example.com', 'short', $ensureDefaultAssignment));
+expectCode('INVALID_INPUT', static fn () => $service->register('not-an-email', 'Strong-Passphrase-42'));
+expectCode('INVALID_INPUT', static fn () => $service->register('short@example.com', 'short'));
 
 $login = $service->login('CREATOR@example.com', 'Strong-Passphrase-42');
 $token = $login['sessionToken'];
@@ -177,8 +122,9 @@ foreach (['FC_V9_DB_PASSWORD', 'FC_SESSION_SECRET', 'FRAMECRAFT_V9_PROVIDER_API_
 }
 
 $api = file_get_contents($root . '/api/v9/index.php');
+$authSource = file_get_contents($root . '/server/v9/AuthMembership.php');
 $schema = file_get_contents($root . '/server/v9/schema.sql');
-check(is_string($api) && is_string($schema), 'Auth API and schema sources must be readable.');
+check(is_string($api) && is_string($authSource) && is_string($schema), 'Auth API, service, and schema sources must be readable.');
 $gatePosition = strpos($api, 'FRAMECRAFT_V9_BACKEND_ENABLED');
 $secretPosition = strpos($api, "getenv('FC_SESSION_SECRET')");
 $databasePosition = strpos($api, 'V9Database::connect()');
@@ -202,7 +148,8 @@ check(!str_contains($api, "'domain' =>"), 'Host-prefixed cookie must not set a D
 check(!str_contains($api, "'sessionToken' =>"), 'Raw session token must never be returned in JSON.');
 check(!str_contains($api, 'new PDO'), 'Auth API must not create a parallel PDO connection.');
 check(!str_contains($api, 'session_start(') && !str_contains($api, '$_SESSION'), 'Auth API must not create or depend on native PHP sessions.');
-check(str_contains($api, 'V9QuotaService::ensureDefaultAssignment'), 'Registration must call the quota owner default-assignment contract.');
+check(!str_contains($api, 'QuotaService') && !str_contains($api, 'quota_assignments'), 'Auth API must not implement or invoke quota ownership.');
+check(!str_contains($authSource, 'QuotaService') && !str_contains($authSource, 'quota_assignments'), 'Auth service must remain separate from quota ownership.');
 check(str_contains($schema, "role ENUM('user', 'admin') NOT NULL DEFAULT 'user'"), 'User schema must default to user and support trusted admin role.');
 
 echo "V9 auth/membership tests passed.\n";
