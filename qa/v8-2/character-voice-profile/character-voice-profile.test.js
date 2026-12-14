@@ -14,7 +14,7 @@ function profile(characterId = 'char_alice_1') {
   return {
     format: 'framecraft.character-voice-profile',
     schemaVersion: 1,
-    characterRef: { id: characterId, assetVersion: 2 },
+    characterRef: { namespace: 'personal:alice', id: characterId, assetVersion: 2 },
     voice: { voiceName: 'Indonesian Warm', speed: 1, pitch: 1, language: 'id-ID' }
   };
 }
@@ -25,6 +25,7 @@ test('valid voice profiles remain isolated and pinned to each character identity
   bob.voice = { voiceName: 'English Clear', speed: 1.1, pitch: 0.9, language: 'en-US' };
   const aliceResult = profileModel.validate(alice);
   const bobResult = profileModel.validate(bob);
+  assert.equal(aliceResult.characterRef.namespace, 'personal:alice');
   assert.equal(aliceResult.characterRef.id, 'char_alice_1');
   assert.equal(aliceResult.characterRef.assetVersion, 2);
   assert.equal(aliceResult.voice.voiceName, 'Indonesian Warm');
@@ -42,8 +43,14 @@ test('valid voice profiles remain isolated and pinned to each character identity
 });
 
 test('validateForCharacter accepts only the exact character ID and asset revision', () => {
+  for (const namespace of ['official', 'marketplace:publisher_a']) {
+    const candidate = profile();
+    candidate.characterRef.namespace = namespace;
+    assert.equal(profileModel.validate(candidate).characterRef.namespace, namespace);
+  }
+
   const input = profile('char_alice_1');
-  const expected = { id: 'char_alice_1', assetVersion: 2 };
+  const expected = { namespace: 'personal:alice', id: 'char_alice_1', assetVersion: 2 };
   const validated = profileModel.validateForCharacter(input, expected);
   assert.equal(validated.characterRef.id, expected.id);
   assert.equal(validated.characterRef.assetVersion, expected.assetVersion);
@@ -53,11 +60,15 @@ test('validateForCharacter accepts only the exact character ID and asset revisio
     /requested character revision/
   );
   assert.throws(
-    () => profileModel.validateForCharacter(input, { id: 'char_alice_1', assetVersion: 3 }),
+    () => profileModel.validateForCharacter(input, { namespace: 'personal:bob', id: 'char_alice_1', assetVersion: 2 }),
+    /requested character revision/
+  );
+  assert.throws(
+    () => profileModel.validateForCharacter(input, { namespace: 'personal:alice', id: 'char_alice_1', assetVersion: 3 }),
     /requested character revision/
   );
   assert.throws(() => profileModel.validateForCharacter(input, null));
-  assert.throws(() => profileModel.validateForCharacter(input, { id: 'char_alice_1', assetVersion: '2' }));
+  assert.throws(() => profileModel.validateForCharacter(input, { namespace: 'personal:alice', id: 'char_alice_1', assetVersion: '2' }));
 });
 
 test('validateForCharacter rejects accessor-backed and inherited expected references without reading getters', () => {
@@ -111,6 +122,9 @@ test('missing required envelope, identity, or voice fields are rejected', () => 
   const missingCharacterRef = profile();
   delete missingCharacterRef.characterRef;
   assert.throws(() => profileModel.validate(missingCharacterRef), /missing or unknown fields/);
+  const missingNamespace = profile();
+  delete missingNamespace.characterRef.namespace;
+  assert.throws(() => profileModel.validate(missingNamespace), /missing or unknown fields/);
   const missingIdentity = profile();
   delete missingIdentity.characterRef.assetVersion;
   assert.throws(() => profileModel.validate(missingIdentity), /missing or unknown fields/);
@@ -140,6 +154,8 @@ test('profile format and character identity types are strict', () => {
   for (const [pathParts, value] of [
     [['format'], 7], [['schemaVersion'], '1'], [['characterRef'], null],
     [['characterRef', 'id'], 42], [['characterRef', 'id'], 'Alice/1'],
+    [['characterRef', 'namespace'], ''], [['characterRef', 'namespace'], 'personal/alice'],
+    [['characterRef', 'namespace'], 'https://example.test'], [['characterRef', 'namespace'], 'personal:alice\n'],
     ...['\n', '\r', '\u2028', '\u2029'].map(suffix => [['characterRef', 'id'], 'char_alice_1' + suffix]),
     [['characterRef', 'assetVersion'], '2'], [['characterRef', 'assetVersion'], 0],
     [['characterRef', 'assetVersion'], 1.5]
