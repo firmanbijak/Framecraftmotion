@@ -177,3 +177,18 @@ test('V83-18 accepted speaker-name edits trim the visible field and selector lab
   assert.equal(controller.getState().speakers[1].name, 'Bima');
   assert.ok(find(root, 'data-role', 'speaker').every(n => n.children[1].textContent === 'Bima'));
 });
+
+test('V83-19 controller removal restores focus to the next turn or add action', () => {
+  const { root, controller } = mount();
+  const firstRemove = find(root, 'data-action', 'remove-turn')[0];
+  firstRemove.focus();
+  assert.equal(controller.removeTurn('turn-1'), true);
+  let removeButtons = find(root, 'data-action', 'remove-turn');
+  assert.equal(doc.activeElement, removeButtons[0]);
+
+  removeButtons[0].focus();
+  assert.equal(controller.removeTurn('turn-2'), true);
+  assert.equal(find(root, 'data-action', 'remove-turn').length, 0);
+  assert.equal(doc.activeElement, controller.elements.addButton);
+  assert.equal(controller.removeTurn('missing'), false);
+});

@@ -276,21 +276,25 @@
       renderTurns();
       message.textContent = 'Giliran ditambahkan.';
     });
-    listen(turnList, 'click', function (event) {
-      const target = event.target;
-      if (!target || typeof target.getAttribute !== 'function' ||
-          target.getAttribute('data-action') !== 'remove-turn') return;
-      const turnId = target.getAttribute('data-turn-id');
+    function removeTurnAndRestoreFocus(turnId) {
       const before = model.getState();
       const removedIndex = before ? before.turns.findIndex(turn => turn.id === turnId) : -1;
-      if (!model.removeTurn(turnId)) {
-        message.textContent = 'Penghapusan ditolak; giliran tidak dikenal.';
-        return;
-      }
+      if (!model.removeTurn(turnId)) return false;
       renderTurns();
       const focusIndex = Math.max(0, Math.min(removedIndex, removeButtons.length - 1));
       const focusTarget = removeButtons.length ? removeButtons[focusIndex] : addButton;
       if (focusTarget && typeof focusTarget.focus === 'function') focusTarget.focus();
+      return true;
+    }
+
+    listen(turnList, 'click', function (event) {
+      const target = event.target;
+      if (!target || typeof target.getAttribute !== 'function' ||
+          target.getAttribute('data-action') !== 'remove-turn') return;
+      if (!removeTurnAndRestoreFocus(target.getAttribute('data-turn-id'))) {
+        message.textContent = 'Penghapusan ditolak; giliran tidak dikenal.';
+        return;
+      }
       message.textContent = 'Giliran dihapus.';
     });
     listen(turnList, 'change', function (event) {
@@ -350,9 +354,8 @@
         return id;
       },
       removeTurn: function (id) {
-        if (destroyed || !model.removeTurn(id)) return false;
-        renderTurns();
-        return true;
+        if (destroyed) return false;
+        return removeTurnAndRestoreFocus(id);
       },
       setTurnCharacter: function (id, speakerId) {
         if (destroyed || !model.setTurnCharacter(id, speakerId)) return false;
