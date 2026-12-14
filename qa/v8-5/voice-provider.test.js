@@ -114,8 +114,8 @@ test('browser build does not overwrite an existing global with the same name', (
   assert.equal(sandbox.FramecraftVoiceProvider, existing);
 });
 
-test('module does not call network, media, speech, or storage capabilities', async () => {
-  const calls = { network: 0, media: 0, storage: 0 };
+test('module does not call network, capture, recording, peer, speech, worker, or storage capabilities', async () => {
+  const calls = { network: 0, media: 0, workers: 0, storage: 0 };
   const forbidden = group => function () {
     calls[group] += 1;
     throw new Error('forbidden capability invoked');
@@ -129,8 +129,21 @@ test('module does not call network, media, speech, or storage capabilities', asy
     Audio: forbidden('media'),
     AudioContext: forbidden('media'),
     webkitAudioContext: forbidden('media'),
+    MediaRecorder: forbidden('media'),
+    RTCPeerConnection: forbidden('network'),
     SpeechSynthesisUtterance: forbidden('media'),
     speechSynthesis: { speak: forbidden('media') },
+    Worker: forbidden('workers'),
+    SharedWorker: forbidden('workers'),
+    navigator: {
+      mediaDevices: {
+        getUserMedia: forbidden('media'),
+        getDisplayMedia: forbidden('media'),
+        enumerateDevices: forbidden('media')
+      },
+      sendBeacon: forbidden('network'),
+      serviceWorker: { register: forbidden('network') }
+    },
     localStorage: { setItem: forbidden('storage') },
     sessionStorage: { setItem: forbidden('storage') },
     indexedDB: { open: forbidden('storage') }
@@ -139,13 +152,13 @@ test('module does not call network, media, speech, or storage capabilities', asy
   vm.runInNewContext(source, sandbox);
   await sandbox.FramecraftVoiceProvider.synthesize({ text: 'test' });
 
-  assert.deepEqual(calls, { network: 0, media: 0, storage: 0 });
+  assert.deepEqual(calls, { network: 0, media: 0, workers: 0, storage: 0 });
 });
 
-test('source contains no network transport, browser audio activation, or credential surface', () => {
+test('source contains no network, capture, recording, peer, worker, browser audio, or credential surface', () => {
   assert.doesNotMatch(
     source,
-    /\b(?:fetch|XMLHttpRequest|WebSocket|WebTransport|EventSource|sendBeacon|AudioContext|webkitAudioContext|SpeechSynthesisUtterance|speechSynthesis|localStorage|sessionStorage|indexedDB)\b/
+    /\b(?:fetch|XMLHttpRequest|WebSocket|WebTransport|EventSource|sendBeacon|RTCPeerConnection|Worker|SharedWorker|MediaRecorder|getUserMedia|getDisplayMedia|serviceWorker|AudioContext|webkitAudioContext|SpeechSynthesisUtterance|speechSynthesis|localStorage|sessionStorage|indexedDB)\b/
   );
   assert.doesNotMatch(source, /\b(?:apiKey|api_key|authorization|bearer|token)\b/i);
 });
