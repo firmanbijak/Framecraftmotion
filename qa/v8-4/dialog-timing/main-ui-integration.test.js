@@ -59,16 +59,24 @@ test('timing calculation uses the existing V8-4 engine and returns subtitle cues
   assert.equal(result.providerConnected, false);
 });
 
-test('blank lines and over-limit turn counts fail closed without a partial schedule', () => {
+test('blank lines at every position and over-limit turns fail closed without a partial schedule', () => {
   const integrated = loadIntegratedUI();
-  const blank = integrated.ui.calculate('First line\n\nThird line', 150, 0, integrated.timing);
-  assert.equal(blank.ok, false);
-  assert.equal(blank.status, 'BLOCKED');
-  assert.equal(blank.code, 'EMPTY_DIALOGUE');
-  assert.equal(Object.hasOwn(blank, 'turns'), false);
+  for (const dialogue of [
+    'First line\\n\\nThird line',
+    '\\nFirst line',
+    'First line\\n',
+    '\\nFirst line\\n',
+    '   '
+  ]) {
+    const result = integrated.ui.calculate(dialogue, 150, 0, integrated.timing);
+    assert.equal(result.ok, false, JSON.stringify(dialogue));
+    assert.equal(result.status, 'BLOCKED', JSON.stringify(dialogue));
+    assert.equal(result.code, 'EMPTY_DIALOGUE', JSON.stringify(dialogue));
+    assert.equal(Object.hasOwn(result, 'turns'), false, JSON.stringify(dialogue));
+  }
 
   const tooMany = integrated.ui.calculate(
-    Array.from({ length: 101 }, (_, i) => 'Line ' + String(i + 1)).join('\n'),
+    Array.from({ length: 101 }, (_, i) => 'Line ' + String(i + 1)).join('\\n'),
     150,
     0,
     integrated.timing
