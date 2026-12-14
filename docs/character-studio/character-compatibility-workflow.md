@@ -335,3 +335,11 @@ NO NOSE = `REVIEW_REQUIRED` · fail-closed · paid/provider OFF · no merge.
 - Added positive forbidden-expression cases and benign controls for `Function.prototype.toString` and callback-based timers. The read-only production source is checked against the new guard.
 - M24 production remains v49; QA advances to v79 (**79 test declarations**); documentation advances to v66. Assembler v105 and distribution v95 remain unchanged because production source did not change.
 - This is static QA only. No runtime code-generation, timer, network, storage, upload, persistence, provider, backend, payment or paid capability is added.
+
+
+## QA v80 — unsafe HTML insertion and dynamic script-loading guard
+
+- Extended the static M24 source-policy denylist to reject active HTML insertion/parsing APIs (`insertAdjacentHTML`, `srcdoc`, `setHTMLUnsafe`, `parseHTMLUnsafe`, and `createContextualFragment`).
+- Added a focused guard against creating script elements and assigning remote script sources, with benign near-match controls and the existing safe status-panel element creation retained.
+- The source policy remains static QA; production M24 stays v49 and read-only. QA v80 retains **79 test declarations**; documentation advances to v67. Assembler v105 and distribution v95 are unchanged.
+- No script loading, HTML injection, runtime transport, upload, persistence, provider, backend, payment, or paid capability is added.
