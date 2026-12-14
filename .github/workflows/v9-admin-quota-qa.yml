@@ -1,0 +1,51 @@
+name: V9 Admin Quota Backend QA
+
+on:
+  pull_request:
+    branches: [develop]
+    paths:
+      - 'server/v9/**'
+      - 'qa/v9/**'
+      - 'docs/v9/**'
+      - '.github/workflows/v9-admin-quota-qa.yml'
+  push:
+    branches: [feature/v9-admin-quota]
+    paths:
+      - 'server/v9/**'
+      - 'qa/v9/**'
+      - 'docs/v9/**'
+      - '.github/workflows/v9-admin-quota-qa.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: v9-admin-quota-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quota:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout exact candidate commit
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Install PHP CLI and SQLite driver
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y php-cli php-sqlite3
+      - name: Check PHP syntax
+        run: |
+          php -l server/v9/quota-service.php
+          php -l server/v9/api.php
+          php -l qa/v9/admin-quota.test.php
+      - name: Run quota policy and transaction tests
+        run: php qa/v9/admin-quota.test.php
+      - name: Verify API defaults to disabled
+        run: FC_V9_ENABLED=0 php server/v9/api.php | grep -q '"code":"V9_DISABLED"'
