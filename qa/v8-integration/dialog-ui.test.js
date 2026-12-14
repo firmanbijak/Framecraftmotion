@@ -26,6 +26,11 @@ test('the V8-3 editor mount is inside the new main-UI page', () => {
   assert.ok(page.includes('tidak mengubah proyek'));
   assert.ok(page.includes('Belum ada penyimpanan proyek'));
 });
+test('main application script closes before the embedded V8-3 module', () => {
+  const appScriptStart = html.lastIndexOf('<script>', start);
+  const appScriptClose = html.lastIndexOf('</script>', start);
+  assert.ok(appScriptStart >= 0 && appScriptClose > appScriptStart, 'main application script must close before the V8-3 script');
+});
 test('main UI embeds the exact canonical V8-3 module', () => {
   assert.ok(embedded !== null, 'inline module marker and closing script should exist');
   assert.equal(embedded, canonical);
