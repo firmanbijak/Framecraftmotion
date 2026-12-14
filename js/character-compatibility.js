@@ -814,6 +814,22 @@
     return null;
   }
 
+
+  function isIsolatedModuleAdapter() {
+    try {
+      const moduleDescriptor = getOwnPropertyDescriptor(root, 'module');
+      if (!moduleDescriptor || !hasOwn(moduleDescriptor, 'value')) return false;
+      const moduleValue = moduleDescriptor.value;
+      if (!moduleValue || (typeof moduleValue !== 'object' && typeof moduleValue !== 'function')) {
+        return false;
+      }
+      const exportsDescriptor = getOwnPropertyDescriptor(moduleValue, 'exports');
+      return !!(exportsDescriptor && hasOwn(exportsDescriptor, 'value') && exportsDescriptor.value === api);
+    } catch (_) {
+      return false;
+    }
+  }
+
   // Window.document may be an inherited native Web IDL getter. Accept only
   // that native accessor shape; own/custom accessors are never evaluated.
   function safeNativeObjectProperty(target, name) {
@@ -1862,7 +1878,7 @@
 
   function getState() {
     return freeze({
-      version: 47,
+      version: 48,
       status: 'READ_ONLY_FAIL_CLOSED',
       compatibility: 'unknown',
       selection: selectionAvailability(),
@@ -1875,10 +1891,12 @@
 
   function mount(documentOverride) {
     try {
-      // An explicit override is reserved for isolated QA adapters. Production auto-mount
-      // always resolves the global document and admits native Web IDL methods only.
-      const allowTestAdapter = arguments.length > 0;
-      const doc = allowTestAdapter
+      // Explicit document overrides are accepted only by this exact isolated CommonJS
+      // module instance. A production caller cannot opt out of native DOM method checks.
+      const hasDocumentOverride = arguments.length > 0;
+      const allowTestAdapter = hasDocumentOverride && isIsolatedModuleAdapter();
+      if (hasDocumentOverride && !allowTestAdapter) return false;
+      const doc = hasDocumentOverride
         ? documentOverride
         : safeNativeObjectProperty(root, 'document');
       if (!doc || mounted) return false;
@@ -1929,7 +1947,7 @@
   }
 
   const api = freezeObject({
-    version: 47,
+    version: 48,
     status: 'READ_ONLY_FAIL_CLOSED',
     assess,
     assessProject,

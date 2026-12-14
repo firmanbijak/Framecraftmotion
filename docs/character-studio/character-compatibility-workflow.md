@@ -2,7 +2,7 @@
 
 ## Status
 
-**M24 v47 is a read-only, fail-closed assessment slice. Overall V7-5 remains HOLD / PARTIAL.** PR #82 remains OPEN / DRAFT / NOT MERGED. Its base is `feature/40-v7-4-character-library-chatgpt-draft` at `28fe29140d70c73ffe78ffc9ea4f418ce1c3bf1b`, which already includes current `develop` `5d06ce86e3e003d61c6497e30b42446351b23138`. Merge remains Firman's decision.
+**M24 v48 is a read-only, fail-closed assessment slice. Overall V7-5 remains HOLD / PARTIAL.** PR #82 remains OPEN / DRAFT / NOT MERGED. Its base is `feature/40-v7-4-character-library-chatgpt-draft` at `28fe29140d70c73ffe78ffc9ea4f418ce1c3bf1b`, which already includes current `develop` `5d06ce86e3e003d61c6497e30b42446351b23138`. Merge remains Firman's decision.
 
 ## Base synchronization
 
@@ -255,3 +255,11 @@ NO NOSE = `REVIEW_REQUIRED` · fail-closed · paid/provider OFF · no merge.
 - The automatic/global-document and DOMContentLoaded paths never use the explicit document override. The override remains available only as an isolated QA adapter so deterministic DOM behavior can be tested without treating mock functions as browser intrinsics.
 - QA v69 adds a production-path regression for same-name and Proxy-wrapped method replacements; existing panel behavior tests use the explicit adapter path.
 - Production M24 v47; QA v69 (**74 test declarations**); assembler v103; distribution v90.
+
+
+## M24 v48 — isolated QA-only document override
+
+- `mount(documentOverride)` now fails closed unless the own `module.exports` data descriptor is the exact M24 API instance created by this isolated CommonJS test module.
+- Missing module context or replaced `module.exports` rejects the override before any caller-supplied DOM method is invoked. Automatic production mounting continues to resolve the global document and require native Web IDL methods.
+- QA v70 adds missing-module, replaced-exports, and positive isolated-module adapter regressions; the suite contains 75 test declarations. M24 source: 82502 UTF-8 bytes.
+- M24 remains read-only / fail-closed; no selection, scene/batch mutation, adaptation, persistence, provider, backend, payment or paid capability is enabled.

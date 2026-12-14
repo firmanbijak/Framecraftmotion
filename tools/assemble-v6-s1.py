@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v103)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v104)."""
 import argparse
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
-# v103: require native Web IDL method admission for production M24 panel mounting.
+# v104: gate explicit DOM adapters to the isolated CommonJS QA module.
 # v102: append M24 Character Compatibility after the current V7-4 Character Library source.
 
 # v95: integrate M23 Character Library after the latest M22 preview fragment without replacing V7-3.
@@ -207,7 +207,7 @@ ORDER = (
     ("js/storage.js", 12095),
     ("js/character-preview.js", 72846),
     ("js/character-library.js", 61718),
-    ("js/character-compatibility.js", 81723),
+    ("js/character-compatibility.js", 82502),
     ("src/index.html", 130),
 )
 

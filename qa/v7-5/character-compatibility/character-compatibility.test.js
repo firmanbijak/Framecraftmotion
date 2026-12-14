@@ -1,6 +1,6 @@
 'use strict';
 
-// QA v69 — verify native DOM method admission in M24 v47.
+// QA v70 — verify isolated-module-only DOM adapters in M24 v48.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -15,6 +15,7 @@ const source = fs.readFileSync(path.join(root, 'js/character-compatibility.js'),
 
 function load(modelOverride = model, libraryOverride = null, prepareContext = null) {
   const context = {
+    module: { exports: {} },
     FramecraftCharacterDNA: modelOverride,
     STYLE_PROFILES: {
       'livingtoon-classic@2': {},
@@ -458,6 +459,39 @@ test('M24 status panel mounts without injecting markup', () => {
   assert.match(host.children[0].children[1].textContent, /^UNKNOWN \/ NOT CHECKED/);
 });
 
+
+
+test('M24 explicit document adapters are gated to the exact isolated CommonJS API instance', () => {
+  const makeDocument = calls => ({
+    querySelector() { calls.querySelector++; return { append() {} }; },
+    getElementById() { calls.getElementById++; return null; },
+    createElement() {
+      calls.createElement++;
+      return { setAttribute() {}, append() {}, textContent: '' };
+    }
+  });
+
+  const withoutModule = load();
+  const callsWithoutModule = { querySelector: 0, getElementById: 0, createElement: 0 };
+  const documentWithoutModule = makeDocument(callsWithoutModule);
+  delete withoutModule.context.module;
+  assert.equal(withoutModule.api.mount(documentWithoutModule), false);
+  assert.deepEqual(callsWithoutModule, { querySelector: 0, getElementById: 0, createElement: 0 });
+
+  const replacedExports = load();
+  const callsWithReplacedExports = { querySelector: 0, getElementById: 0, createElement: 0 };
+  const documentWithReplacedExports = makeDocument(callsWithReplacedExports);
+  replacedExports.context.module.exports = {};
+  assert.equal(replacedExports.api.mount(documentWithReplacedExports), false);
+  assert.deepEqual(callsWithReplacedExports, { querySelector: 0, getElementById: 0, createElement: 0 });
+
+  const isolated = load();
+  const callsForIsolated = { querySelector: 0, getElementById: 0, createElement: 0 };
+  const isolatedDocument = makeDocument(callsForIsolated);
+  assert.equal(isolated.api.mount(isolatedDocument), true);
+  assert.equal(callsForIsolated.querySelector, 1);
+  assert.ok(callsForIsolated.createElement > 0);
+});
 
 test('M24 does not invoke accessor-backed document or DOM methods during panel mounting', () => {
   let documentGetterCalls = 0;
