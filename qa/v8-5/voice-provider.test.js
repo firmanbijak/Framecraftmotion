@@ -96,6 +96,15 @@ test('browser build publishes a read-only global interface', () => {
   assert.equal(Object.isFrozen(browserProvider), true);
 });
 
+test('CommonJS build exports the interface without publishing a browser global', () => {
+  const sandbox = { module: { exports: {} } };
+  vm.runInNewContext(source, sandbox);
+
+  assert.equal(typeof sandbox.module.exports.getStatus, 'function');
+  assert.equal(sandbox.module.exports.getStatus().status, 'disabled');
+  assert.equal(Object.prototype.hasOwnProperty.call(sandbox, 'FramecraftVoiceProvider'), false);
+});
+
 test('browser build does not overwrite an existing global with the same name', () => {
   const existing = { owner: 'existing-module' };
   const sandbox = { FramecraftVoiceProvider: existing };
@@ -136,7 +145,7 @@ test('module does not call network, media, speech, or storage capabilities', asy
 test('source contains no network transport, browser audio activation, or credential surface', () => {
   assert.doesNotMatch(
     source,
-    /\b(?:fetch|XMLHttpRequest|WebSocket|WebTransport|EventSource|sendBeacon|AudioContext|webkitAudioContext|SpeechSynthesisUtterance|speechSynthesis|localStorage|sessionStorage|indexedDB)\b/
+    /\\b(?:fetch|XMLHttpRequest|WebSocket|WebTransport|EventSource|sendBeacon|AudioContext|webkitAudioContext|SpeechSynthesisUtterance|speechSynthesis|localStorage|sessionStorage|indexedDB)\\b/
   );
-  assert.doesNotMatch(source, /\b(?:apiKey|api_key|authorization|bearer|token)\b/i);
+  assert.doesNotMatch(source, /\\b(?:apiKey|api_key|authorization|bearer|token)\\b/i);
 });
