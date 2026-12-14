@@ -87,7 +87,10 @@ final class AuthMembership
             }
 
             // The quota owner supplies an idempotent regular-tier assignment using this same PDO transaction.
-            $ensureDefaultAssignment($this->db, $userId);
+            $assignmentResult = $ensureDefaultAssignment($this->db, $userId);
+            if ($assignmentResult === false) {
+                throw new RuntimeException('Default quota assignment failed.');
+            }
 
             if ($ownsTransaction) {
                 $this->db->commit();
