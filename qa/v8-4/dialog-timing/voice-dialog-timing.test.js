@@ -384,3 +384,13 @@ test('rejects accessor-backed input envelopes and array entries without invoking
   assert.equal(entryGetterCalls, 0);
   assert.equal(Object.prototype.hasOwnProperty.call(entryResult, 'turns'), false);
 });
+
+test('preserves tab, CR and LF whitespace inside dialogue and subtitle text', () => {
+  const text = 'Halo\t dunia\r\nsemua';
+  const result = api.calculate({ turns: [turn('line', 'speaker-a', text)] });
+
+  assert.equal(result.ok, true);
+  assert.equal(result.turns[0].wordCount, 3);
+  assert.equal(result.turns[0].text, text);
+  assert.equal(result.turns[0].subtitle.text, text);
+});
