@@ -65,13 +65,11 @@ Requires Python 3, Playwright 1.51.0, Chromium/Chrome, OpenSSL, and FFmpeg/FFpro
     .qa-venv/bin/playwright install --with-deps chromium
     python tests/rc66_compact_qa.py
 
-    sudo apt-get install --yes ffmpeg openssl unzip
-    python3 setup-native.py --qa-only
-    unzip -q framecraft-v5-native-qa-only.zip -d runtime
+    sudo apt-get install --yes ffmpeg openssl
     .qa-venv/bin/playwright install chrome
-    .qa-venv/bin/python tests/rc66_native_encoder_qa.py --engine webcodecs --format webm --browser chromium --root runtime --out evidence/v10-webm
+    .qa-venv/bin/python tests/rc66_native_encoder_qa.py --engine webcodecs --format webm --browser chromium --root . --source-tree --out evidence/v10-webm
 
-CI runs the export script across WebCodecs and explicit realtime modes for MP4 and WebM. The generated ZIP is internal QA only (distribution_approved=false), not a release artifact.
+CI runs the export script against the full checked-out source tree across WebCodecs and explicit realtime modes for MP4 and WebM. Source-tree mode serves the referenced js/ and v8/ modules and fails if a required app script returns HTTP 404. The separate setup-native.py --qa-only ZIP remains internal QA only (distribution_approved=false), not a release artifact; it is not used as a substitute for the full app tree.
 
 ## 4. Hosting acceptance still required
 

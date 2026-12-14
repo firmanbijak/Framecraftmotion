@@ -1,6 +1,6 @@
 # V9 — Admin quota assignment and quota ledger
 
-Status: quota service PR #101, auth/session PR #106, and persistence/auth/quota integration PR #110 are merged to develop (merge commit 4f6b3088e1c82110cce7d745a7775ea7150a4f33). Backend, paid API, provider and payment remain OFF. No deployment, migration, or activation.
+Status: quota service PR #101 and auth/session PR #106 are merged. Persistence/auth/quota integration is a separate draft follow-up. Backend, paid API, provider and payment remain OFF. No deployment, migration, or activation.
 
 ## Scope
 

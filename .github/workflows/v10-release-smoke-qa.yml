@@ -138,20 +138,19 @@ jobs:
           .qa-venv/bin/pip install playwright==1.51.0
           .qa-venv/bin/playwright install --with-deps chromium
           if [ "${{ matrix.browser }}" = chrome ]; then .qa-venv/bin/playwright install chrome; fi
-      - name: Build internal QA-only package (never a release artifact)
+      - name: Verify exact source-tree checkout
         run: |
           set -euo pipefail
-          mkdir -p evidence runtime
+          mkdir -p evidence
           test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha }}"
-          python3 setup-native.py --qa-only | tee evidence/native-package.json
-          unzip -q framecraft-v5-native-qa-only.zip -d runtime
       - name: Run actual browser output, cancel/retry and independent decoder checks
         run: |
           .qa-venv/bin/python tests/rc66_native_encoder_qa.py \
             --engine ${{ matrix.engine }} \
             --format ${{ matrix.format }} \
             --browser ${{ matrix.browser }} \
-            --root runtime \
+            --root . \
+            --source-tree \
             --out evidence/${{ matrix.engine }}-${{ matrix.format }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()

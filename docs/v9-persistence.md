@@ -1,6 +1,6 @@
 # V9 — Project, Style & Character Persistence
 
-**Status:** persistence/auth/quota integration merged by PR #110 to develop at 4f6b3088e1c82110cce7d745a7775ea7150a4f33; not deployed or activated. Backend, paid API, provider and payment remain OFF.
+**Status:** integration follow-up draft; not merged, not deployed, and not activated. Backend, paid API, provider and payment remain OFF.
 
 ## Scope
 
