@@ -178,7 +178,7 @@
     const voiceName = boundedText(voice.voiceName, LIMITS.voiceNameBytes, 'voiceName');
     const descriptiveLabel = /^voice:\s+(.+)$/i.exec(voiceName);
     const schemeCandidate = descriptiveLabel ? descriptiveLabel[1] : voiceName;
-    const hasUriScheme = /^[a-z][a-z0-9+.-]*:/i;
+    const hasUriScheme = /^[a-z][a-z0-9+.-]*:(?=\\S|$)/i;
     const embeddedUriScheme = /(?:^|[^a-z0-9+.-])[a-z][a-z0-9+.-]*:(?=\S|$)/i;
     if (hasUriScheme.test(schemeCandidate) || embeddedUriScheme.test(schemeCandidate) ||
         /[<>]/.test(voiceName)) {
