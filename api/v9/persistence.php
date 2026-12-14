@@ -93,6 +93,12 @@ if ($method === 'POST') {
     }
 }
 
+// Reject a missing session before opening the database; invalid tokens are checked by AuthMembership.
+$sessionToken = $_COOKIE['__Host-fc_session'] ?? '';
+if (!is_string($sessionToken) || $sessionToken === '') {
+    fc_v9_persistence_json(401, ['ok' => false, 'code' => 'UNAUTHENTICATED']);
+}
+
 $characterQuotaPath = $root . '/backend/v9/QuotaService.php';
 if ($method === 'POST' && $kind === 'character') {
     if (!is_file($characterQuotaPath) || !is_file($root . '/backend/v9/QuotaPolicy.php')) {
@@ -110,10 +116,6 @@ if ($method === 'POST' && $kind === 'character') {
 try {
     $pdo = V9Database::connect();
     $auth = new AuthMembership($pdo, $sessionSecret);
-    $sessionToken = $_COOKIE['__Host-fc_session'] ?? '';
-    if (!is_string($sessionToken) || $sessionToken === '') {
-        throw new AuthException('UNAUTHENTICATED', 401, 'A valid session is required.');
-    }
     $authenticated = $auth->authenticate($sessionToken);
     $principal = $authenticated['principal'] ?? null;
     $userId = is_array($principal) ? ($principal['user_id'] ?? null) : null;
