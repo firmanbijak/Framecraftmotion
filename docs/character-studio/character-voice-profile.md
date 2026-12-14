@@ -2,48 +2,43 @@
 
 ## Scope
 
-This module defines an isolated, local voice-profile contract keyed to one Character DNA ID. It is a data contract for the V8-1 dialogue layer to consume; it does not own dialogue UI, playback, timing, subtitles, provider adapters, or project persistence.
+A standalone, local data contract for one character's voice settings. The module validates and serializes profile data only. It does not own dialogue UI, playback, timing, subtitles, provider adapters, project persistence, or audio export.
 
-## Profile shape
-
-The exact version-1 record is:
+## Version 1 profile
 
     {
       "format": "framecraft.character-voice-profile",
       "schemaVersion": 1,
-      "characterId": "char_alice_1",
-      "voiceId": "system",
-      "rate": 1,
-      "pitch": 1,
-      "volume": 0.8
+      "character": {
+        "id": "char_alice_1",
+        "assetVersion": 2,
+        "namespace": "personal:alice"
+      },
+      "voice": {
+        "voiceName": "Indonesian Warm",
+        "speed": 1,
+        "pitch": 1,
+        "language": "id-ID"
+      }
     }
 
-- Default voice: system/browser default (voiceId = system).
-- Default rate and pitch: 1.
-- Default volume: 0.8.
-- Rate is limited to 0.5–2, pitch to 0.5–2, and volume to 0–1.
-- A selected voiceId is an inert local voice identifier, not a URL, path, provider name, API endpoint, or executable instruction. The caller must resolve it against the browser's available local voices; an unavailable voice must remain unavailable rather than silently switching voices.
+The character key uses the existing Character DNA identity dimensions: namespace, ID, and exact asset version. Each profile is bound to one character revision.
+
+## Validation rules
+
+- All envelope, identity, and voice fields are required. Missing fields, unknown fields, wrong types, empty strings, accessors, inherited records, unsafe keys, duplicate JSON keys, malformed JSON, and oversized input are rejected.
+- No default values are inserted. A caller must supply every voice setting explicitly.
+- voiceName: non-empty trimmed text, maximum 80 UTF-8 bytes; markup and URL-like values are rejected.
+- language: required language tag in the supported BCP-47 subset, such as id-ID, en-US, or zh-Hant-TW.
+- speed and pitch: finite numeric multipliers from 0.5 through 2 inclusive. No numeric-string coercion.
+- Character ID, namespace, and asset version are validated as bounded identifiers.
 
 ## API
 
-The browser bundle exposes FramecraftCharacterVoiceProfile. CommonJS tests can require js/character-voice-profile.js.
+FramecraftCharacterVoiceProfile exposes validate(input), parse(json), and serialize(input). The returned profile and nested records are immutable. The module does not select a fallback voice when a named voice is unavailable.
 
-- defaultFor(characterId) returns a safe immutable default record.
-- create(characterId, voiceId, rate, pitch, volume) validates primitive values and returns an immutable record.
-- parse(canonicalJson, expectedCharacterId?) accepts only canonical JSON with the exact version-1 fields; duplicate keys, unknown fields, non-canonical whitespace/order, invalid ranges, and character mismatch are rejected.
-- serialize(profile) accepts only a profile issued by this module.
-- assertForCharacter(profile, characterId) enforces the character binding.
-- toUtteranceOptions(profile, characterId) returns the validated voiceId/rate/pitch/volume values for the dialogue owner. It does not instantiate or speak an utterance.
+## Safety boundary
 
-## Boundaries
+No network calls, TTS or browser audio activation, provider SDK, backend, paid API, API key, upload, storage, or project mutation. This module is not wired into the renderer or distribution bundle; it is a standalone model contract for later integration. V8-1 dialogue integration and V8-5 provider work remain separate.
 
-- No network, provider, paid API, backend, API key, upload, or account service.
-- No browser storage or project mutation; persistence is not configured in V8-2.
-- No speech playback; V8-1 owns dialogue integration.
-- V8-3 editor, V8-4 timing/subtitle, and V8-5 provider shell are not modified.
-- Character DNA schema and the M20 parser are unchanged.
-- Voice-profile validity is not a visual character approval. NO NOSE remains REVIEW_REQUIRED; this module does not grant a visual or rig PASS.
-
-## Verification
-
-Run the dedicated V8-2 workflow. It checks module syntax, unit tests, canonical distribution assembly parity, inline script syntax, and commit whitespace.
+NO NOSE remains REVIEW_REQUIRED. Voice-profile validation is not visual character approval and does not grant a rig or visual PASS.

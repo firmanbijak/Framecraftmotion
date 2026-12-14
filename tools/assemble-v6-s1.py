@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v125)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v124)."""
 import argparse
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
-# v125: append the isolated V8-2 character voice-profile contract after V7 modules.
 # v124: integrate M24 v49 after M23 and before the M25 candidate extension.
 # v123: include the M23 Character Library before the M25 candidate extension.
 # v122: keep the M25 v76 candidate extension outside the merged M20-M22 core source order.
@@ -71,7 +70,6 @@ ROOT = Path(__file__).resolve().parents[1]
 # Each entry consumes the next N bytes from that source pack.
 # M25 is a candidate extension appended after the merged M20-M22 core packs.
 M25_SOURCE = ("js/character-portability.js", 53729)
-V8_2_SOURCE = ("js/character-voice-profile.js", 5733)
 
 ORDER = (
     ("src/index.html", 193),
@@ -184,7 +182,7 @@ def assemble(root):
     sources = {path: (root / path).read_bytes() for path, _ in ORDER}
     cursors = dict.fromkeys(sources, 0)
     result = bytearray()
-    # Keep the final 130-byte HTML closing fragment last; M25 and V8-2 append before it.
+    # Keep the final 130-byte HTML closing fragment last; M25 sits immediately before it.
     for path, length in ORDER[:-1]:
         start = cursors[path]
         end = start + length
@@ -198,11 +196,6 @@ def assemble(root):
     if len(m25_data) != m25_length:
         raise ValueError(f"Incomplete source pack: {m25_path}")
     result.extend(m25_data)
-    voice_path, voice_length = V8_2_SOURCE
-    voice_data = (root / voice_path).read_bytes()
-    if len(voice_data) != voice_length:
-        raise ValueError(f"Incomplete source pack: {voice_path}")
-    result.extend(voice_data)
     for path, length in ORDER[-1:]:
         start = cursors[path]
         end = start + length

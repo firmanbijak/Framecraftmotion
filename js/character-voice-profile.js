@@ -1,33 +1,38 @@
 (function (root, factory) {
-  const api = factory();
-  if (typeof module !== 'undefined' && module.exports) module.exports = api;
-  Object.defineProperty(root, 'FramecraftCharacterVoiceProfile', {
-    configurable: true,
-    enumerable: false,
-    writable: false,
-    value: api
-  });
-})(globalThis, function () {
   'use strict';
-
+  const api = factory();
+  if (typeof module === 'object' && module && module.exports) module.exports = api;
+  if (!root) return;
+  try {
+    if (!Object.getOwnPropertyDescriptor(root, 'FramecraftCharacterVoiceProfile')) {
+      Object.defineProperty(root, 'FramecraftCharacterVoiceProfile', {
+        value: api, enumerable: false, writable: false, configurable: false
+      });
+    }
+  } catch (_) {
+    // A failed browser-global publication never enables any voice capability.
+  }
+})(typeof globalThis === 'object' ? globalThis : null, function () {
+  'use strict';
   const FORMAT = 'framecraft.character-voice-profile';
   const SCHEMA_VERSION = 1;
+  const LIMITS = Object.freeze({
+    rawBytes: 2048, aggregateStringBytes: 512, voiceNameBytes: 80,
+    languageBytes: 35, namespaceBytes: 128,
+    speedMin: 0.5, speedMax: 2, pitchMin: 0.5, pitchMax: 2
+  });
+  const BAD_KEYS = new Set(['__proto__', 'prototype', 'constructor']);
   const CHARACTER_ID = /^[a-z0-9][a-z0-9_-]{0,63}$/;
-  const VOICE_ID = /^[\p{L}\p{N}][\p{L}\p{N} ._():-]{0,159}$/u;
-  const BAD_IDS = new Set(['__proto__', 'prototype', 'constructor']);
-  const PROFILE_KEYS = Object.freeze([
-    'format', 'schemaVersion', 'characterId', 'voiceId', 'rate', 'pitch', 'volume'
-  ]);
-  const issued = new WeakSet();
+  const NAMESPACE = /^[a-z0-9][a-z0-9._:-]{0,127}$/i;
+  const LANGUAGE = /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
 
-  function fail(message, code) {
+  function fail(message) {
     const error = new Error('Character voice profile: ' + message);
-    error.code = code || 'CHARACTER_VOICE_PROFILE_INVALID';
+    error.code = 'CHARACTER_VOICE_PROFILE_INVALID';
     throw error;
   }
-
   function utf8Bytes(value) {
-    if (typeof value !== 'string') fail('text value expected');
+    if (typeof value !== 'string') fail('string expected');
     let total = 0;
     for (const character of value) {
       const point = character.codePointAt(0);
@@ -36,139 +41,177 @@
     }
     return total;
   }
-
-  function normalizeCharacterId(value) {
-    if (typeof value !== 'string' || !CHARACTER_ID.test(value) || BAD_IDS.has(value)) {
-      fail('characterId is invalid');
+  function scanJSON(raw) {
+    if (typeof raw !== 'string' || raw.length > LIMITS.rawBytes || utf8Bytes(raw) > LIMITS.rawBytes) {
+      fail('raw input is missing, invalid, or exceeds the byte limit');
     }
-    return value;
-  }
-
-  function normalizeVoiceId(value) {
-    if (typeof value !== 'string' || !value || value !== value.trim() ||
-        utf8Bytes(value) > 160 || !VOICE_ID.test(value) || BAD_IDS.has(value) ||
-        /^(?:https?|javascript|data|file|blob):/i.test(value)) {
-      fail('voiceId must be a bounded local voice identifier, not a URL or path');
+    if (raw.charCodeAt(0) === 0xfeff) fail('UTF-8 BOM is not accepted');
+    const state = { index: 0, nodes: 0, stringBytes: 0 };
+    function whitespace() {
+      while (state.index < raw.length && /[ \r\n\t]/.test(raw[state.index])) state.index += 1;
     }
-    return value;
-  }
-
-  function normalizeNumber(value, minimum, maximum, label) {
-    if (typeof value !== 'number' || !Number.isFinite(value) ||
-        Object.is(value, -0) || value < minimum || value > maximum) {
-      fail(label + ' is outside its permitted range');
+    function stringToken() {
+      const start = state.index;
+      if (raw[state.index] !== '"') fail('malformed JSON string');
+      state.index += 1;
+      let closed = false;
+      while (state.index < raw.length) {
+        const character = raw[state.index++];
+        if (character === '"') { closed = true; break; }
+        if (character === '\\') {
+          if (state.index >= raw.length) fail('malformed JSON escape');
+          const escaped = raw[state.index++];
+          if (escaped === 'u') state.index += 4;
+          else if (!'"\\/bfnrt'.includes(escaped)) fail('malformed JSON escape');
+        } else if (character.charCodeAt(0) < 0x20) {
+          fail('control character in JSON string');
+        }
+      }
+      if (!closed) fail('unterminated JSON string');
+      let value;
+      try { value = JSON.parse(raw.slice(start, state.index)); }
+      catch (_) { fail('malformed JSON string'); }
+      state.stringBytes += utf8Bytes(value);
+      if (state.stringBytes > LIMITS.aggregateStringBytes) fail('aggregate string limit exceeded');
+      return value;
     }
-    return value;
-  }
-
-  function issue(profile) {
-    Object.freeze(profile);
-    issued.add(profile);
-    return profile;
-  }
-
-  function create(characterId, voiceId, rate, pitch, volume) {
-    if (arguments.length > 5) fail('too many profile values');
-    const id = normalizeCharacterId(characterId);
-    const selectedVoice = normalizeVoiceId(voiceId === undefined ? 'system' : voiceId);
-    const safeRate = normalizeNumber(rate === undefined ? 1 : rate, 0.5, 2, 'rate');
-    const safePitch = normalizeNumber(pitch === undefined ? 1 : pitch, 0.5, 2, 'pitch');
-    const safeVolume = normalizeNumber(volume === undefined ? 0.8 : volume, 0, 1, 'volume');
-
-    return issue({
-      format: FORMAT,
-      schemaVersion: SCHEMA_VERSION,
-      characterId: id,
-      voiceId: selectedVoice,
-      rate: safeRate,
-      pitch: safePitch,
-      volume: safeVolume
-    });
-  }
-
-  function defaultFor(characterId) {
-    return create(characterId);
-  }
-
-  function assertForCharacter(profile, expectedCharacterId) {
-    if (!profile || typeof profile !== 'object' || !issued.has(profile)) {
-      fail('only a profile issued by this module is accepted');
+    function value(depth) {
+      whitespace();
+      if (depth > 6 || ++state.nodes > 32) fail('JSON complexity limit exceeded');
+      const nextChar = raw[state.index];
+      if (nextChar === '{') {
+        state.index += 1;
+        whitespace();
+        const keys = new Set();
+        if (raw[state.index] === '}') { state.index += 1; return; }
+        for (;;) {
+          whitespace();
+          const key = stringToken();
+          if (BAD_KEYS.has(key) || keys.has(key)) fail('duplicate or unsafe object key');
+          keys.add(key);
+          whitespace();
+          if (raw[state.index++] !== ':') fail('expected object colon');
+          value(depth + 1);
+          whitespace();
+          const end = raw[state.index++];
+          if (end === '}') return;
+          if (end !== ',') fail('expected object comma');
+        }
+      }
+      if (nextChar === '[') {
+        state.index += 1;
+        whitespace();
+        let items = 0;
+        if (raw[state.index] === ']') { state.index += 1; return; }
+        for (;;) {
+          if (++items > 8) fail('JSON array limit exceeded');
+          value(depth + 1);
+          whitespace();
+          const end = raw[state.index++];
+          if (end === ']') return;
+          if (end !== ',') fail('expected array comma');
+        }
+      }
+      if (nextChar === '"') { stringToken(); return; }
+      for (const literal of ['true', 'false', 'null']) {
+        if (raw.startsWith(literal, state.index)) { state.index += literal.length; return; }
+      }
+      const number = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/.exec(raw.slice(state.index));
+      if (!number) fail('invalid JSON value');
+      state.index += number[0].length;
     }
-    const expected = normalizeCharacterId(expectedCharacterId);
-    if (profile.characterId !== expected) fail('profile belongs to a different character');
-    return profile;
+    value(1);
+    whitespace();
+    if (state.index !== raw.length) fail('trailing JSON content');
+    try { return JSON.parse(raw); }
+    catch (_) { fail('malformed JSON input'); }
   }
-
-  function serialize(profile) {
-    if (!profile || typeof profile !== 'object' || !issued.has(profile)) {
-      fail('only a profile issued by this module can be serialized');
-    }
-    return JSON.stringify(profile);
-  }
-
-  function parse(raw, expectedCharacterId) {
-    if (typeof raw !== 'string' || utf8Bytes(raw) > 512) {
-      fail('serialized profile must be at most 512 UTF-8 bytes');
-    }
-
-    let value;
+  function record(input, fields, label) {
     try {
-      value = JSON.parse(raw);
-    } catch (_) {
-      fail('serialized profile is not valid JSON');
+      if (!input || typeof input !== 'object' || Array.isArray(input)) fail(label + ' must be an object');
+      const prototype = Object.getPrototypeOf(input);
+      if (prototype !== Object.prototype && prototype !== null) fail(label + ' must be a plain object');
+      const keys = Reflect.ownKeys(input);
+      if (keys.length !== fields.length || keys.some(key => typeof key !== 'string' || !fields.includes(key))) {
+        fail(label + ' has missing or unknown fields');
+      }
+      const output = Object.create(null);
+      for (const key of fields) {
+        const descriptor = Object.getOwnPropertyDescriptor(input, key);
+        if (!descriptor || !descriptor.enumerable || !Object.hasOwn(descriptor, 'value')) {
+          fail(label + ' fields must be enumerable data properties');
+        }
+        output[key] = descriptor.value;
+      }
+      return output;
+    } catch (error) {
+      if (error && error.code === 'CHARACTER_VOICE_PROFILE_INVALID') throw error;
+      fail(label + ' cannot be inspected safely');
     }
-
-    if (!value || typeof value !== 'object' || Array.isArray(value)) {
-      fail('serialized profile must be an object');
-    }
-    const keys = Object.keys(value);
-    if (keys.length !== PROFILE_KEYS.length ||
-        keys.some((key, index) => key !== PROFILE_KEYS[index])) {
-      fail('profile fields or field order are not canonical');
-    }
-    if (value.format !== FORMAT || value.schemaVersion !== SCHEMA_VERSION) {
-      fail('unsupported profile format or schema version');
-    }
-
-    const profile = create(
-      value.characterId, value.voiceId, value.rate, value.pitch, value.volume
-    );
-    if (JSON.stringify(profile) !== raw) {
-      fail('serialized profile must use canonical JSON without duplicate or unknown fields');
-    }
-    if (expectedCharacterId !== undefined) {
-      assertForCharacter(profile, expectedCharacterId);
-    }
-    return profile;
   }
-
-  function toUtteranceOptions(profile, expectedCharacterId) {
-    const admitted = assertForCharacter(profile, expectedCharacterId);
-    return Object.freeze({
-      voiceId: admitted.voiceId,
-      rate: admitted.rate,
-      pitch: admitted.pitch,
-      volume: admitted.volume
+  function boundedText(value, maxBytes, label) {
+    if (typeof value !== 'string' || !value || value !== value.trim()) {
+      fail(label + ' must be a non-empty trimmed string');
+    }
+    const size = utf8Bytes(value);
+    if (size > maxBytes || /[\u0000-\u001f\u007f]/.test(value)) fail(label + ' is outside its allowed text format');
+    return value;
+  }
+  function normalizeCharacter(value) {
+    const character = record(value, ['id', 'assetVersion', 'namespace'], 'character identity');
+    if (typeof character.id !== 'string' || !CHARACTER_ID.test(character.id)) fail('character id is invalid');
+    if (!Number.isSafeInteger(character.assetVersion) || character.assetVersion < 1) {
+      fail('character assetVersion must be a positive safe integer');
+    }
+    const namespace = boundedText(character.namespace, LIMITS.namespaceBytes, 'character namespace');
+    if (!NAMESPACE.test(namespace) || /(?:https?:|javascript:|data:|file:|blob:)/i.test(namespace)) {
+      fail('character namespace must be an opaque identifier');
+    }
+    return { id: character.id, assetVersion: character.assetVersion, namespace };
+  }
+  function normalizeVoice(value) {
+    const voice = record(value, ['voiceName', 'speed', 'pitch', 'language'], 'voice settings');
+    const voiceName = boundedText(voice.voiceName, LIMITS.voiceNameBytes, 'voiceName');
+    if (/(?:https?:|javascript:|data:|file:|blob:|<[^>]*>)/i.test(voiceName)) {
+      fail('voiceName must be an inert name, not markup or a URL');
+    }
+    if (typeof voice.speed !== 'number' || !Number.isFinite(voice.speed) ||
+        voice.speed < LIMITS.speedMin || voice.speed > LIMITS.speedMax || Object.is(voice.speed, -0)) {
+      fail('speed must be a finite number from 0.5 through 2');
+    }
+    if (typeof voice.pitch !== 'number' || !Number.isFinite(voice.pitch) ||
+        voice.pitch < LIMITS.pitchMin || voice.pitch > LIMITS.pitchMax || Object.is(voice.pitch, -0)) {
+      fail('pitch must be a finite number from 0.5 through 2');
+    }
+    const language = boundedText(voice.language, LIMITS.languageBytes, 'language');
+    if (!LANGUAGE.test(language)) fail('language must use the supported BCP-47 language-tag format');
+    return { voiceName, speed: voice.speed, pitch: voice.pitch, language };
+  }
+  function deepFreeze(value) {
+    if (value && typeof value === 'object' && !Object.isFrozen(value)) {
+      for (const key of Object.keys(value)) deepFreeze(value[key]);
+      Object.freeze(value);
+    }
+    return value;
+  }
+  function validate(input) {
+    const candidate = typeof input === 'string' ? scanJSON(input) : input;
+    const envelope = record(candidate, ['format', 'schemaVersion', 'character', 'voice'], 'profile envelope');
+    if (envelope.format !== FORMAT || envelope.schemaVersion !== SCHEMA_VERSION) {
+      fail('unsupported format or schemaVersion');
+    }
+    return deepFreeze({
+      format: FORMAT, schemaVersion: SCHEMA_VERSION,
+      character: normalizeCharacter(envelope.character),
+      voice: normalizeVoice(envelope.voice)
     });
   }
-
-  return Object.freeze({
-    format: FORMAT,
-    schemaVersion: SCHEMA_VERSION,
-    defaults: Object.freeze({ voiceId: 'system', rate: 1, pitch: 1, volume: 0.8 }),
-    limits: Object.freeze({
-      characterIdBytes: 64,
-      voiceIdBytes: 160,
-      profileBytes: 512,
-      rate: Object.freeze({ min: 0.5, max: 2 }),
-      pitch: Object.freeze({ min: 0.5, max: 2 }),
-      volume: Object.freeze({ min: 0, max: 1 })
-    }),
-    create,
-    defaultFor,
-    assertForCharacter,
-    serialize,
-    parse,
-    toUtteranceOptions
-  });
+  function parse(raw) {
+    if (typeof raw !== 'string') fail('parse input must be a JSON string');
+    return validate(raw);
+  }
+  function serialize(input) {
+    return JSON.stringify(validate(input));
+  }
+  return Object.freeze({ format: FORMAT, schemaVersion: SCHEMA_VERSION, limits: LIMITS, validate, parse, serialize });
 });

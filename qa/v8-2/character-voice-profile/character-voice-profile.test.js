@@ -1,116 +1,200 @@
 'use strict';
 
+const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const test = require('node:test');
-const VoiceProfile = require('../../../js/character-voice-profile.js');
+const vm = require('node:vm');
 
-test('default profile is conservative, immutable and bound to one character', () => {
-  const profile = VoiceProfile.defaultFor('char_alice_1');
-  assert.deepEqual(profile, {
+const sourcePath = path.join(__dirname, '../../../js/character-voice-profile.js');
+const source = fs.readFileSync(sourcePath, 'utf8');
+const profileModel = require(sourcePath);
+
+function profile(characterId = 'char_alice_1', namespace = 'personal:alice') {
+  return {
     format: 'framecraft.character-voice-profile',
     schemaVersion: 1,
-    characterId: 'char_alice_1',
-    voiceId: 'system',
-    rate: 1,
-    pitch: 1,
-    volume: 0.8
-  });
-  assert.equal(Object.isFrozen(profile), true);
-  assert.equal(VoiceProfile.assertForCharacter(profile, 'char_alice_1'), profile);
+    character: { id: characterId, assetVersion: 2, namespace },
+    voice: { voiceName: 'Indonesian Warm', speed: 1, pitch: 1, language: 'id-ID' }
+  };
+}
+
+test('valid voice profiles remain isolated and pinned to each character identity', () => {
+  const alice = profile();
+  const bob = profile('char_bob_1', 'personal:bob');
+  bob.voice = { voiceName: 'English Clear', speed: 1.1, pitch: 0.9, language: 'en-US' };
+  const aliceResult = profileModel.validate(alice);
+  const bobResult = profileModel.validate(bob);
+  assert.equal(aliceResult.character.id, 'char_alice_1');
+  assert.equal(aliceResult.character.assetVersion, 2);
+  assert.equal(aliceResult.character.namespace, 'personal:alice');
+  assert.equal(aliceResult.voice.voiceName, 'Indonesian Warm');
+  assert.equal(aliceResult.voice.language, 'id-ID');
+  assert.equal(bobResult.character.id, 'char_bob_1');
+  assert.equal(bobResult.voice.voiceName, 'English Clear');
+  assert.equal(bobResult.voice.language, 'en-US');
+  assert.equal(aliceResult.voice.speed, 1);
+  assert.equal(bobResult.voice.speed, 1.1);
+  assert.notEqual(aliceResult.voice, bobResult.voice);
+  assert.equal(Object.isFrozen(aliceResult), true);
+  assert.equal(Object.isFrozen(aliceResult.character), true);
+  assert.equal(Object.isFrozen(aliceResult.voice), true);
+  assert.deepEqual(alice, profile());
 });
 
-test('a selected local voice and bounded speech settings are retained exactly', () => {
-  const profile = VoiceProfile.create(
-    'char_bob_2',
-    'Microsoft Zira Desktop - English (United States)',
-    1.2,
-    0.9,
-    0.65
-  );
-  assert.equal(profile.voiceId, 'Microsoft Zira Desktop - English (United States)');
-  assert.deepEqual(VoiceProfile.toUtteranceOptions(profile, 'char_bob_2'), {
-    voiceId: profile.voiceId,
-    rate: 1.2,
-    pitch: 0.9,
-    volume: 0.65
-  });
+test('parse and serialize preserve the complete explicit profile without defaults', () => {
+  const input = profile();
+  const parsed = profileModel.parse(JSON.stringify(input));
+  assert.equal(profileModel.serialize(parsed), JSON.stringify(parsed));
+  assert.deepEqual(profileModel.parse(profileModel.serialize(input)), parsed);
+  assert.equal(profileModel.format, 'framecraft.character-voice-profile');
+  assert.equal(profileModel.schemaVersion, 1);
+  assert.throws(() => profileModel.validate(undefined), /must be an object|missing|invalid/i);
+  assert.throws(() => profileModel.parse(undefined), /JSON string/);
 });
 
-test('canonical serialization round-trips and binds the expected character', () => {
-  const profile = VoiceProfile.create('char_alice_1', 'Google US English', 1.1, 1, 0.7);
-  const raw = VoiceProfile.serialize(profile);
-  const parsed = VoiceProfile.parse(raw, 'char_alice_1');
-  assert.deepEqual(parsed, profile);
-  assert.equal(VoiceProfile.serialize(parsed), raw);
-  assert.throws(() => VoiceProfile.parse(raw, 'char_bob_2'), /different character/);
-});
-
-test('invalid character and voice identifiers fail closed without coercion', () => {
-  for (const id of ['', '../alice', 'char alice', '__proto__', 'a'.repeat(65), 12, null]) {
-    assert.throws(() => VoiceProfile.defaultFor(id));
+test('missing required envelope, identity, or voice fields are rejected', () => {
+  const missingEnvelope = profile();
+  delete missingEnvelope.voice;
+  assert.throws(() => profileModel.validate(missingEnvelope), /missing or unknown fields/);
+  const missingIdentity = profile();
+  delete missingIdentity.character.assetVersion;
+  assert.throws(() => profileModel.validate(missingIdentity), /missing or unknown fields/);
+  const missingVoiceName = profile();
+  delete missingVoiceName.voice.voiceName;
+  assert.throws(() => profileModel.validate(missingVoiceName), /missing or unknown fields/);
+  for (const field of ['speed', 'pitch', 'language']) {
+    const missing = profile();
+    delete missing.voice[field];
+    assert.throws(() => profileModel.validate(missing), /missing or unknown fields/);
   }
-  for (const voice of [
-    '', ' https voice ', 'https://example.test/voice', 'javascript:alert(1)',
-    'data:audio/wav;base64,AA==', '../voice', '<script>', 'voice\\name',
-    'x'.repeat(161), 7, null
+});
+
+test('unknown fields are rejected at every schema level', () => {
+  const rootExtra = profile();
+  rootExtra.extra = true;
+  assert.throws(() => profileModel.validate(rootExtra), /missing or unknown fields/);
+  const characterExtra = profile();
+  characterExtra.character.owner = 'alice';
+  assert.throws(() => profileModel.validate(characterExtra), /missing or unknown fields/);
+  const voiceExtra = profile();
+  voiceExtra.voice.provider = 'unexpected';
+  assert.throws(() => profileModel.validate(voiceExtra), /missing or unknown fields/);
+});
+
+test('profile format and character identity types are strict', () => {
+  for (const [pathParts, value] of [
+    [['format'], 7], [['schemaVersion'], '1'], [['character'], null],
+    [['character', 'id'], 42], [['character', 'id'], 'Alice/1'],
+    [['character', 'assetVersion'], '2'], [['character', 'assetVersion'], 0],
+    [['character', 'assetVersion'], 1.5], [['character', 'namespace'], ''],
+    [['character', 'namespace'], 'https://example.test/owner']
   ]) {
-    assert.throws(() => VoiceProfile.create('char_alice_1', voice));
+    const input = profile();
+    let target = input;
+    for (const part of pathParts.slice(0, -1)) target = target[part];
+    target[pathParts[pathParts.length - 1]] = value;
+    assert.throws(() => profileModel.validate(input));
   }
 });
 
-test('rate, pitch and volume enforce finite conservative ranges', () => {
-  for (const rate of [0.49, 2.01, NaN, Infinity, -0, '1']) {
-    assert.throws(() => VoiceProfile.create('char_a', 'system', rate, 1, 0.8));
+test('voice name and language reject missing, empty, malformed, or unsafe values', () => {
+  for (const voiceName of ['', '   ', 12, null, '<b>voice</b>', 'https://voice.example/name', 'x'.repeat(81)]) {
+    const input = profile();
+    input.voice.voiceName = voiceName;
+    assert.throws(() => profileModel.validate(input));
   }
-  for (const pitch of [0.49, 2.01, NaN, Infinity, -0, '1']) {
-    assert.throws(() => VoiceProfile.create('char_a', 'system', 1, pitch, 0.8));
+  for (const language of ['', '   ', 'english', 'en_US', 'id-ID-', 'x', 12, null, 'a'.repeat(36)]) {
+    const input = profile();
+    input.voice.language = language;
+    assert.throws(() => profileModel.validate(input));
   }
-  for (const volume of [-0.01, 1.01, NaN, Infinity, -0, '0.8']) {
-    assert.throws(() => VoiceProfile.create('char_a', 'system', 1, 1, volume));
+  for (const language of ['id-ID', 'en-US', 'zh-Hant-TW', 'fil-PH']) {
+    const input = profile();
+    input.voice.language = language;
+    assert.equal(profileModel.validate(input).voice.language, language);
   }
-  assert.equal(VoiceProfile.create('char_a', 'system', 0.5, 0.5, 0).volume, 0);
-  assert.equal(VoiceProfile.create('char_a', 'system', 2, 2, 1).rate, 2);
 });
 
-test('parser rejects duplicate keys, whitespace variants and non-canonical schemas', () => {
-  const raw = VoiceProfile.serialize(VoiceProfile.create('char_a', 'system', 1.2, 1, 0.8));
-  assert.throws(() => VoiceProfile.parse(' ' + raw));
-  assert.throws(() => VoiceProfile.parse(raw.replace('"rate":1.2', '"rate":1.2,"rate":1.2')));
-  const extra = JSON.stringify({
-    format: 'framecraft.character-voice-profile',
-    schemaVersion: 1,
-    characterId: 'char_a',
-    voiceId: 'system',
-    rate: 1,
-    pitch: 1,
-    volume: 0.8,
-    provider: 'remote'
+test('speed and pitch require finite numeric values inside the inclusive safe range', () => {
+  for (const field of ['speed', 'pitch']) {
+    for (const value of [null, '1', NaN, Infinity, -Infinity, -1, 0, 0.49, 2.01, 3, -0]) {
+      const input = profile();
+      input.voice[field] = value;
+      assert.throws(() => profileModel.validate(input), new RegExp(field));
+    }
+    for (const value of [0.5, 1, 1.5, 2]) {
+      const input = profile();
+      input.voice[field] = value;
+      assert.equal(profileModel.validate(input).voice[field], value);
+    }
+  }
+});
+
+test('raw JSON rejects duplicate and unsafe keys, malformed input, BOM, and oversized payloads', () => {
+  const valid = JSON.stringify(profile());
+  assert.throws(() => profileModel.parse(valid.replace('"schemaVersion":1', '"schemaVersion":1,"schemaVersion":1')), /duplicate or unsafe/);
+  assert.throws(() => profileModel.parse(valid.replace('"voiceName":"Indonesian Warm"', '"voiceName":"Indonesian Warm","provider":"x"')), /missing or unknown/);
+  assert.throws(() => profileModel.parse('{"__proto__":{},"format":"framecraft.character-voice-profile"}'), /duplicate or unsafe/);
+  assert.throws(() => profileModel.parse('{broken'), /malformed|invalid|expected/i);
+  assert.throws(() => profileModel.parse('\uFEFF' + valid), /BOM/);
+  assert.throws(() => profileModel.parse(' '.repeat(profileModel.limits.rawBytes + 1)), /byte limit/);
+});
+
+test('direct object validation rejects accessors, inherited objects, symbols, and hidden fields without invoking getters', () => {
+  let getterCalls = 0;
+  const accessor = profile();
+  Object.defineProperty(accessor.voice, 'speed', {
+    enumerable: true,
+    get() { getterCalls += 1; return 1; }
   });
-  assert.throws(() => VoiceProfile.parse(extra));
-  assert.throws(() => VoiceProfile.parse('{}'));
-  assert.throws(() => VoiceProfile.parse('null'));
-  assert.throws(() => VoiceProfile.parse('x'.repeat(513)));
+  assert.throws(() => profileModel.validate(accessor), /data properties/);
+  assert.equal(getterCalls, 0);
+  const inherited = Object.assign(Object.create({ inherited: true }), profile());
+  assert.throws(() => profileModel.validate(inherited), /plain object/);
+  const symbolExtended = profile();
+  symbolExtended[Symbol('extra')] = true;
+  assert.throws(() => profileModel.validate(symbolExtended), /missing or unknown/);
+  const hidden = profile();
+  Object.defineProperty(hidden.voice, 'hidden', { value: true, enumerable: false });
+  assert.throws(() => profileModel.validate(hidden), /missing or unknown/);
 });
 
-test('foreign mutable objects cannot cross the issued-profile boundary', () => {
-  const profile = VoiceProfile.defaultFor('char_a');
-  const foreign = { ...profile };
-  assert.throws(() => VoiceProfile.serialize(foreign));
-  assert.throws(() => VoiceProfile.assertForCharacter(foreign, 'char_a'));
-  assert.throws(() => VoiceProfile.toUtteranceOptions(foreign, 'char_a'));
-  assert.throws(() => VoiceProfile.assertForCharacter(profile, 'char_b'));
+test('browser global is read-only, does not overwrite an existing global, and remains inert', () => {
+  const calls = { network: 0, media: 0, storage: 0 };
+  const blocked = group => function () {
+    calls[group] += 1;
+    throw new Error('forbidden capability invoked');
+  };
+  const sandbox = {
+    fetch: blocked('network'), XMLHttpRequest: blocked('network'),
+    WebSocket: blocked('network'), WebTransport: blocked('network'),
+    EventSource: blocked('network'), Audio: blocked('media'),
+    AudioContext: blocked('media'), SpeechSynthesisUtterance: blocked('media'),
+    speechSynthesis: { speak: blocked('media') },
+    localStorage: { setItem: blocked('storage') },
+    sessionStorage: { setItem: blocked('storage') },
+    indexedDB: { open: blocked('storage') }
+  };
+  vm.runInNewContext(source, sandbox);
+  const browserModel = sandbox.FramecraftCharacterVoiceProfile;
+  assert.equal(typeof browserModel.validate, 'function');
+  assert.equal(browserModel.validate(JSON.stringify(profile())).voice.voiceName, 'Indonesian Warm');
+  const descriptor = Object.getOwnPropertyDescriptor(sandbox, 'FramecraftCharacterVoiceProfile');
+  assert.equal(descriptor.writable, false);
+  assert.equal(descriptor.configurable, false);
+  assert.equal(descriptor.enumerable, false);
+  assert.deepEqual(calls, { network: 0, media: 0, storage: 0 });
+  const existing = { owner: 'existing-module' };
+  const secondSandbox = { FramecraftCharacterVoiceProfile: existing };
+  vm.runInNewContext(source, secondSandbox);
+  assert.equal(secondSandbox.FramecraftCharacterVoiceProfile, existing);
 });
 
-test('module stays local and does not implement playback, persistence or provider calls', () => {
-  const source = fs.readFileSync(
-    path.join(__dirname, '../../../js/character-voice-profile.js'),
-    'utf8'
-  );
+test('source has no network, browser audio/TTS, storage, or credential activation surface', () => {
   assert.doesNotMatch(
     source,
-    /\b(?:fetch|XMLHttpRequest|WebSocket|localStorage|sessionStorage|indexedDB|apiKey|api_key)\b/i
+    /\b(?:fetch|XMLHttpRequest|WebSocket|WebTransport|EventSource|sendBeacon|AudioContext|SpeechSynthesisUtterance|speechSynthesis|localStorage|sessionStorage|indexedDB)\b/
   );
-  assert.doesNotMatch(source, /speechSynthesis|SpeechSynthesisUtterance|\.speak\s*\(/i);
+  assert.doesNotMatch(source, /\b(?:apiKey|api_key|authorization|bearer|token|secret)\b/i);
 });

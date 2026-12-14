@@ -3,21 +3,23 @@ name: V8-2 Character Voice Profile QA
 on:
   pull_request:
     branches: [develop]
-  push:
-    branches:
-      - feature/40-v8-2-character-voice-profile
+    paths:
+      - 'js/character-voice-profile.js'
+      - 'qa/v8-2/character-voice-profile/**'
+      - 'docs/character-studio/character-voice-profile.md'
+      - '.github/workflows/v8-2-character-voice-profile.yml'
 
 permissions:
   contents: read
 
 concurrency:
-  group: v8-2-character-voice-profile-${{ github.event.pull_request.number || github.ref }}
+  group: v8-2-character-voice-profile-\${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 jobs:
   character-voice-profile:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
       contents: read
     defaults:
@@ -25,35 +27,30 @@ jobs:
         shell: bash
     steps:
       - name: Checkout exact candidate commit
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: \${{ github.event.pull_request.head.sha }}
           persist-credentials: false
           fetch-depth: 0
       - name: Set up Node
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
-          node-version: '20.19.0'
-      - name: Check V8-2 module syntax
-        run: node --check js/character-voice-profile.js
-      - name: Run V8-2 voice-profile tests
-        run: node --test qa/v8-2/character-voice-profile/character-voice-profile.test.js
-      - name: Assemble canonical distribution
-        run: python3 tools/assemble-v6-s1.py --output /tmp/framecraft-v8-2-dist.html
-      - name: Verify distribution parity
-        run: cmp /tmp/framecraft-v8-2-dist.html dist/index.html
-      - name: Check assembled inline script syntax
+          node-version: '22'
+      - name: Check V8-2 module and test syntax
         run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          import re
-
-          html = Path('/tmp/framecraft-v8-2-dist.html').read_text(encoding='utf-8')
-          scripts = re.findall(r'<script(?:\s[^>]*)?>(.*?)</script>', html, flags=re.IGNORECASE | re.DOTALL)
-          if len(scripts) != 1:
-              raise SystemExit(f'expected exactly one inline script, found {len(scripts)}')
-          Path('/tmp/framecraft-v8-2-inline.js').write_text(scripts[0], encoding='utf-8')
-          PY
-          node --check /tmp/framecraft-v8-2-inline.js
+          node --check js/character-voice-profile.js
+          node --check qa/v8-2/character-voice-profile/character-voice-profile.test.js
+      - name: Run focused V8-2 tests
+        run: node --test qa/v8-2/character-voice-profile/character-voice-profile.test.js
+      - name: Run existing V7 character regression suite
+        run: |
+          node --test \
+            qa/v7-1/character-dna/character-model.test.js \
+            qa/v7-2/character-studio/character-studio.test.js \
+            qa/v7-3/character-preview/character-preview.test.js \
+            qa/v7-4/character-library/character-library.test.js \
+            qa/v7-5/character-compatibility/character-compatibility.test.js \
+            qa/v7-6/character-portability/character-portability.test.js \
+            qa/v7-7/integration-preflight.test.js
       - name: Check commit whitespace
-        run: git diff --check HEAD^ HEAD
+        run: git diff --check "\${{ github.event.pull_request.base.sha }}...HEAD"
