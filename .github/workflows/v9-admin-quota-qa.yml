@@ -6,6 +6,8 @@ on:
     paths:
       - 'backend/v9/**'
       - 'server/v9/provider-config.php'
+      - 'server/v9/Database.php'
+      - 'server/v9/AuthMembership.php'
       - 'docs/quota/v9-admin-quota.md'
       - '.github/workflows/v9-admin-quota-qa.yml'
 
@@ -48,6 +50,14 @@ jobs:
           grep -Fq 'FRAMECRAFT_V9_BACKEND_ENABLED' backend/v9/tests/quota_policy_test.php
           grep -Fq 'FRAMECRAFT_V9_BACKEND_ENABLED' docs/quota/v9-admin-quota.md
           grep -Fq 'server/v9/provider-config.php' backend/v9/admin-quota.php
+          grep -Fq 'V9Database::connect()' backend/v9/admin-quota.php
+          grep -Fq 'AuthMembership::authenticate' backend/v9/admin-quota.php
+          grep -Fq 'verifyCsrf' backend/v9/admin-quota.php
+          grep -Fq "session_name('PHPSESSID')" backend/v9/admin-quota.php
+          if grep -Fq 'new PDO(' backend/v9/admin-quota.php; then
+            echo "::error::Admin quota must use the shared V9Database factory."
+            exit 1
+          fi
       - name: Run quota and admin boundary tests
         run: php backend/v9/tests/quota_policy_test.php
       - name: Check patch whitespace
