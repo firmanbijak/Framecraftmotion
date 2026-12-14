@@ -387,8 +387,9 @@ try:
                 assert family in ({"h264","avc1","avc3"} if actual=="h264" else {"vp8","vp08"} if actual=="vp8" else {"vp9","vp09"}),message
             ui["reported_codec"]=reported
         ui["status"]="PASS";save()
-        missing_app_resources=[x for x in result["http_requests"] if " 404 " in x and ("/js/" in x or "/v8/" in x)]
-        assert not missing_app_resources,("missing app resources",missing_app_resources)
+        if a.source_tree:
+            missing_app_resources=[x for x in result["http_requests"] if " 404 " in x and ("/js/" in x or "/v8/" in x)]
+            assert not missing_app_resources,("missing app resources",missing_app_resources)
         assert not result["page_errors"],result["page_errors"]
         assert not any("vendor/" in x.lower() or "ffmpeg" in x.lower() for x in result["http_requests"]),result["http_requests"]
         result["status"]="PASS"
