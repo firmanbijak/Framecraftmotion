@@ -193,13 +193,16 @@ check(!str_contains($api, "'sessionToken' =>"), 'Raw session token must never be
 check(!str_contains($api, 'new PDO'), 'Auth API must not create a parallel PDO connection.');
 check(!str_contains($api, 'session_start(') && !str_contains($api, '$_SESSION'), 'Auth API must not create or depend on native PHP sessions.');
 check(str_contains($api, 'V9QuotaService::ensureDefaultAssignment'), 'Registration must invoke #101 default assignment helper.');
+$routeAssignmentPosition = strpos($api, '$route = substr($path, strlen(\'/api/v9\'));');
 $quotaGuardPosition = strpos($api, 'if (!is_file($quotaServicePath) || !is_file($quotaPolicyPath))');
 $quotaRequirePosition = strpos($api, 'require_once $quotaServicePath;');
 $quotaCallbackPosition = strpos($api, 'V9QuotaService::ensureDefaultAssignment');
 check(
-    is_int($quotaGuardPosition) && is_int($quotaRequirePosition) && is_int($quotaCallbackPosition) &&
-    $gatePosition < $quotaGuardPosition && $quotaGuardPosition < $quotaRequirePosition &&
-    $quotaRequirePosition < $databasePosition && $databasePosition < $quotaCallbackPosition,
+    is_int($routeAssignmentPosition) && is_int($quotaGuardPosition) &&
+    is_int($quotaRequirePosition) && is_int($quotaCallbackPosition) &&
+    $gatePosition < $routeAssignmentPosition && $routeAssignmentPosition < $quotaGuardPosition &&
+    $quotaGuardPosition < $quotaRequirePosition && $quotaRequirePosition < $databasePosition &&
+    $databasePosition < $quotaCallbackPosition,
     'Quota dependency must fail closed before PDO, then run only inside registration.'
 );
 $callbackDefinitionPosition = strpos($authSource, 'callable $afterAccountCreated');
