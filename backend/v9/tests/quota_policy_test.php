@@ -80,12 +80,12 @@ foreach ([
     ['user_id' => '42', 'role' => 'admin'],
     ['role' => 'admin'],
     [],
-] as $session) {
+] as $principal) {
     try {
-        V9QuotaService::requireAdmin($session);
-        v9_check(false, 'non-admin or incomplete session is rejected');
+        V9QuotaService::requireAdmin($principal);
+        v9_check(false, 'non-admin or incomplete principal is rejected');
     } catch (DomainException $error) {
-        v9_check($error->getMessage() === 'ADMIN_REQUIRED', 'non-admin or incomplete session fails closed');
+        v9_check($error->getMessage() === 'ADMIN_REQUIRED', 'non-admin or incomplete principal fails closed');
     }
 }
 
