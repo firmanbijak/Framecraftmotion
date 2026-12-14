@@ -288,3 +288,18 @@ test('V83-24 speaker labels reject additional invisible format controls', () => 
     assert.equal(model.getState().speakers[0].name, 'Karakter 1');
   }
 });
+
+
+test('V83-25 speaker labels reject controls and BOM before trimming', () => {
+  const model = Editor.createModel();
+  const rejected = [
+    '\nNara', 'Nara\n', '\rNara', 'Nara\r', '\tNara', 'Nara\t',
+    '\uFEFFNara', 'Nara\uFEFF'
+  ];
+  for (const value of rejected) {
+    assert.equal(model.setSpeakerName(0, value), false, JSON.stringify(value));
+    assert.equal(model.getState().speakers[0].name, 'Karakter 1');
+  }
+  assert.equal(model.setSpeakerName(0, '  Nara  '), true);
+  assert.equal(model.getState().speakers[0].name, 'Nara');
+});
