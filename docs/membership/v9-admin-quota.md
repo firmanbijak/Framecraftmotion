@@ -26,7 +26,7 @@ Character and style quotas are separate buckets. A custom character consumes one
 
 ## Admin mutation boundary
 
-backend/v9/admin-quota.php accepts only a same-origin HTTPS POST with JSON containing exactly user_id (integer) and plan_key (regular, creator, or pro). It requires:
+backend/v9/admin-quota.php accepts only an HTTPS POST with JSON containing exactly user_id (integer) and plan_key (regular, creator, or pro). It is disabled by default: the server process must explicitly set `FC_V9_BACKEND_ENABLED=1`; a missing or different value returns `BACKEND_DISABLED` before session or database access. It also requires:
 
 - a server-authenticated PHP session with integer user_id and role === admin;
 - a non-empty session CSRF token matched with X-CSRF-Token;
@@ -49,7 +49,7 @@ No user credential table, API key, payment, checkout, webhook, billing, marketpl
 - No login, registration, session issuance, account provisioning, password reset, or admin dashboard.
 - No payment provider, checkout, webhook, billing, paid API, or transaction.
 - No cloud project sync, asset upload, marketplace, deployment, or live database migration.
-- Backend activation remains OFF. This is a server-side code candidate, not a production-ready V9 launch.
+- `FC_V9_BACKEND_ENABLED` remains unset, so the endpoint stays OFF by default. Do not set the flag or deploy this candidate without separate Founder approval. This is a server-side code candidate, not a production-ready V9 launch.
 
 ## Verification boundary
 
