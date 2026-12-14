@@ -63,6 +63,267 @@ final class PersistenceStore
         return $decoded;
     }
 
+    private static function assertShape(\stdClass $value, array $expected): void
+    {
+        $actual = array_keys(get_object_vars($value));
+        sort($actual, SORT_STRING);
+        sort($expected, SORT_STRING);
+        if ($actual !== $expected) {
+            throw new InvalidArgumentException('INVALID_NESTED_SHAPE');
+        }
+    }
+
+    private static function assertText(mixed $value, int $maxBytes, bool $allowEmpty = false): string
+    {
+        if (
+            !is_string($value) ||
+            strlen($value) > $maxBytes ||
+            (!$allowEmpty && trim($value) === '') ||
+            preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', $value)
+        ) {
+            throw new InvalidArgumentException('INVALID_TEXT');
+        }
+        return $value;
+    }
+
+    private static function assertDescriptor(mixed $value, int $maxBytes, bool $allowEmpty = false): string
+    {
+        $text = self::assertText($value, $maxBytes, $allowEmpty);
+        if (preg_match('/(?:https?:|javascript:|data:|file:|blob:|\\\\|\\/\\/|<\\/?[a-z][^>]*>|(?:^|\\s)on[a-z]+\\s*=)/i', $text)) {
+            throw new InvalidArgumentException('NON_INERT_DESCRIPTOR');
+        }
+        return $text;
+    }
+
+    private static function assertOpaque(mixed $value): string
+    {
+        $text = self::assertText($value, 16384);
+        if (!preg_match('/\\A[a-z0-9][a-z0-9._:-]*\\z/iD', $text)) {
+            throw new InvalidArgumentException('INVALID_OPAQUE_REFERENCE');
+        }
+        return $text;
+    }
+
+    private static function assertInertToken(mixed $value, bool $allowArticulated = false): string
+    {
+        $text = self::assertDescriptor($value, 16384);
+        if ($allowArticulated && $text === '2d articulated') {
+            return $text;
+        }
+        if (
+            !preg_match('/\\A[a-z0-9][a-z0-9_-]*\\z/iD', $text) ||
+            preg_match('/\\A(?:on[a-z]+|eval|script|javascript|function|import|require|callback|fetch|url)\\z/i', $text)
+        ) {
+            throw new InvalidArgumentException('INVALID_INERT_TOKEN');
+        }
+        return $text;
+    }
+
+    private static function assertNoNose(string $value): void
+    {
+        if (preg_match('/(?:nose|nostril|nasal|snout|muzzle|beak|hidung|moncong)/iu', $value)) {
+            throw new InvalidArgumentException('NO_NOSE_REVIEW_REQUIRED');
+        }
+    }
+
+    private static function assertVocabulary(mixed $value, array $allowed, int $maxBytes = 16384, bool $allowEmpty = false): void
+    {
+        $text = self::assertDescriptor($value, $maxBytes, $allowEmpty);
+        self::assertNoNose($text);
+        if (!in_array($text, $allowed, true)) {
+            throw new InvalidArgumentException('UNSUPPORTED_CHARACTER_DESCRIPTOR');
+        }
+    }
+
+    private static function validateCharacter(\stdClass $value): void
+    {
+        if (!in_array($value->sourceClass ?? null, ['official', 'personal', 'owned_marketplace'], true)) {
+            throw new InvalidArgumentException('INVALID_CHARACTER_SOURCE_CLASS');
+        }
+        self::assertDescriptor($value->name ?? null, 120);
+        self::assertOpaque($value->owner ?? null);
+        self::assertOpaque($value->namespace ?? null);
+        if (!is_int($value->assetVersion ?? null) || $value->assetVersion < 1) {
+            throw new InvalidArgumentException('INVALID_CHARACTER_VERSION');
+        }
+
+        if (!$value->license instanceof \stdClass) {
+            throw new InvalidArgumentException('INVALID_CHARACTER_LICENSE');
+        }
+        self::assertShape($value->license, ['id', 'version', 'reference']);
+        self::assertOpaque($value->license->id ?? null);
+        self::assertOpaque($value->license->version ?? null);
+        self::assertOpaque($value->license->reference ?? null);
+
+        if (!$value->dna instanceof \stdClass) {
+            throw new InvalidArgumentException('INVALID_CHARACTER_DNA');
+        }
+        self::assertShape($value->dna, [
+            'silhouette', 'proportions', 'anatomy', 'face', 'clothingAccessories',
+            'palette', 'personality', 'actingStyle', 'poses', 'expressions', 'references',
+        ]);
+        self::assertVocabulary($value->dna->silhouette ?? null, [
+            'Rounded head, compact torso, tapered limbs', 'Round', 'Angular', 'Compact',
+        ]);
+        self::assertVocabulary($value->dna->personality ?? null, [
+            'Curious and thoughtful', 'Friendly', 'Reserved',
+        ]);
+        self::assertVocabulary($value->dna->actingStyle ?? null, [
+            'Eye-led gestures with deliberate holds', 'Calm', 'Energetic',
+        ]);
+
+        $proportions = $value->dna->proportions ?? null;
+        if (!$proportions instanceof \stdClass) {
+            throw new InvalidArgumentException('INVALID_CHARACTER_PROPORTIONS');
+        }
+        self::assertShape($proportions, ['headToBody', 'torsoToLegs', 'shoulderToHip', 'armToTorso']);
+        foreach (get_object_vars($proportions) as $number) {
+            if ((!is_int($number) && !is_float($number)) || !is_finite((float) $number) || $number <= 0) {
+                throw new InvalidArgumentException('INVALID_CHARACTER_PROPORTION');
+            }
+        }
+
+        $anatomy = $value->dna->anatomy ?? null;
+        if (!$anatomy instanceof \stdClass) {
+            throw new InvalidArgumentException('INVALID_CHARACTER_ANATOMY');
+        }
+        self::assertShape($anatomy, ['hands', 'fingers', 'wrists']);
+        self::assertVocabulary($anatomy->hands ?? null, ['Hands with clear palm structure', 'Open hands']);
+        self::assertVocabulary($anatomy->fingers ?? null, ['Five fingers per hand', 'Four fingers per hand']);
+        self::assertVocabulary($anatomy->wrists ?? null, ['Continuous narrow wrists', 'Rounded wrists']);
+
+        $face = $value->dna->face ?? null;
+        if (!$face instanceof \stdClass) {
+            throw new InvalidArgumentException('INVALID_CHARACTER_FACE');
+        }
+        self::assertShape($face, ['eyes', 'eyebrows', 'mouth', 'expressionNotes']);
+        self::assertVocabulary($face->eyes ?? null, ['Large expressive eyes', 'Round eyes', 'Oval eyes']);
+        self::assertVocabulary($face->eyebrows ?? null, ['Soft curved brows', 'Straight brows']);
+        self::assertVocabulary($face->mouth ?? null, ['Small expressive mouth', 'Curved mouth']);
+        self::assertVocabulary($face->expressionNotes ?? null, ['', 'No additional facial protrusion', 'Eyes and mouth only'], 16384, true);
+
+        $clothing = $value->dna->clothingAccessories ?? null;
+        if (!is_array($clothing) || count($clothing) > 128) {
+            throw new InvalidArgumentException('INVALID_CHARACTER_CLOTHING');
+        }
+        foreach ($clothing as $item) {
+            self::assertVocabulary($item, ['Blue jacket', 'Simple boots', 'Shirt', 'Hat', 'Shoes']);
+        }
+
+        $palette = $value->dna->palette ?? null;
+        if (!is_array($palette) || count($palette) < 1 || count($palette) > 128) {
+            throw new InvalidArgumentException('INVALID_CHARACTER_PALETTE');
+        }
+        foreach ($palette as $color) {
+            if (!is_string($color) || !preg_match('/\\A#[0-9a-fA-F]{6}\\z/D', $color)) {
+                throw new InvalidArgumentException('INVALID_CHARACTER_COLOR');
+            }
+        }
+
+        $poses = $value->dna->poses ?? null;
+        if (!is_array($poses) || count($poses) > 128) {
+            throw new InvalidArgumentException('INVALID_CHARACTER_POSES');
+        }
+        foreach ($poses as $pose) {
+            self::assertVocabulary($pose, ['Neutral standing', 'Three-quarter turn', 'Walking', 'Sitting']);
+        }
+
+        $expressions = $value->dna->expressions ?? null;
+        if (!is_array($expressions) || count($expressions) > 128) {
+            throw new InvalidArgumentException('INVALID_CHARACTER_EXPRESSIONS');
+        }
+        $seenExpressions = [];
+        foreach ($expressions as $expression) {
+            self::assertVocabulary($expression, ['Calm', 'Surprised', 'Happy', 'Sad', 'Angry', 'Neutral', 'Excited']);
+            $seenExpressions[$expression] = true;
+        }
+        if (count($seenExpressions) < 2) {
+            throw new InvalidArgumentException('INSUFFICIENT_CHARACTER_EXPRESSIONS');
+        }
+
+        $references = $value->dna->references ?? null;
+        if (!is_array($references) || count($references) > 128) {
+            throw new InvalidArgumentException('INVALID_CHARACTER_REFERENCES');
+        }
+        foreach ($references as $reference) {
+            if (!$reference instanceof \stdClass) {
+                throw new InvalidArgumentException('INVALID_CHARACTER_REFERENCE');
+            }
+            self::assertShape($reference, ['kind', 'id', 'mimeType', 'sha256']);
+            self::assertInertToken($reference->kind ?? null);
+            if (!is_string($reference->id ?? null) || !preg_match('/\\A[a-z0-9][a-z0-9_-]{0,63}\\z/D', $reference->id)) {
+                throw new InvalidArgumentException('INVALID_CHARACTER_REFERENCE_ID');
+            }
+            if (!is_string($reference->mimeType ?? null) || !preg_match('/\\A(?:image\\/(?:jpeg|png|webp)|video\\/(?:mp4|webm))\\z/iD', $reference->mimeType)) {
+                throw new InvalidArgumentException('INVALID_CHARACTER_REFERENCE_MIME');
+            }
+            if (!is_string($reference->sha256 ?? null) || !preg_match('/\\A[a-f0-9]{64}\\z/D', $reference->sha256)) {
+                throw new InvalidArgumentException('INVALID_CHARACTER_REFERENCE_HASH');
+            }
+        }
+
+        $rig = $value->rig ?? null;
+        if (!$rig instanceof \stdClass) {
+            throw new InvalidArgumentException('INVALID_CHARACTER_RIG');
+        }
+        self::assertShape($rig, ['id', 'version', 'type', 'contractVersion', 'parameters']);
+        if (!is_string($rig->id ?? null) || !preg_match('/\\A[a-z0-9][a-z0-9_-]{0,63}\\z/D', $rig->id)) {
+            throw new InvalidArgumentException('INVALID_RIG_ID');
+        }
+        if (!is_int($rig->version ?? null) || $rig->version < 1) {
+            throw new InvalidArgumentException('INVALID_RIG_VERSION');
+        }
+        self::assertInertToken($rig->type ?? null, true);
+        if (($rig->contractVersion ?? null) !== '2d-rig/1') {
+            self::assertInertToken($rig->contractVersion ?? null);
+        }
+        if (!$rig->parameters instanceof \stdClass || count(get_object_vars($rig->parameters)) > 128) {
+            throw new InvalidArgumentException('INVALID_RIG_PARAMETERS');
+        }
+        foreach (get_object_vars($rig->parameters) as $key => $item) {
+            self::assertNoNose((string) $key);
+            if ($key === 'arm_bend') {
+                if ((!is_int($item) && !is_float($item)) || !is_finite((float) $item) || $item < 0 || $item > 1) {
+                    throw new InvalidArgumentException('INVALID_RIG_PARAMETER');
+                }
+            } elseif ($key === 'hand_mode') {
+                if (!in_array($item, ['five-finger', 'four-finger'], true)) {
+                    throw new InvalidArgumentException('INVALID_RIG_PARAMETER');
+                }
+            } else {
+                throw new InvalidArgumentException('UNSUPPORTED_RIG_PARAMETER');
+            }
+        }
+
+        $dependencies = $value->dependencies ?? null;
+        if (!is_array($dependencies) || count($dependencies) > 128) {
+            throw new InvalidArgumentException('INVALID_CHARACTER_DEPENDENCIES');
+        }
+        $seenDependencies = [];
+        foreach ($dependencies as $dependency) {
+            if (!$dependency instanceof \stdClass) {
+                throw new InvalidArgumentException('INVALID_CHARACTER_DEPENDENCY');
+            }
+            self::assertShape($dependency, ['id', 'version', 'kind', 'namespace']);
+            if (!is_string($dependency->id ?? null) || !preg_match('/\\A[a-z0-9][a-z0-9_-]{0,63}\\z/D', $dependency->id)) {
+                throw new InvalidArgumentException('INVALID_DEPENDENCY_ID');
+            }
+            if (!is_int($dependency->version ?? null) || $dependency->version < 1) {
+                throw new InvalidArgumentException('INVALID_DEPENDENCY_VERSION');
+            }
+            self::assertInertToken($dependency->kind ?? null);
+            $dependencyNamespace = self::assertOpaque($dependency->namespace ?? null);
+            $key = $dependencyNamespace . '|' . $dependency->id . '|' . $dependency->version;
+            if (
+                isset($seenDependencies[$key]) ||
+                ($dependency->id === $value->id && $dependency->version === $value->assetVersion && $dependencyNamespace === $value->namespace)
+            ) {
+                throw new InvalidArgumentException('INVALID_DEPENDENCY_GRAPH_EDGE');
+            }
+            $seenDependencies[$key] = true;
+        }
+    }
+
     /** @return array{status:string,decoded:\stdClass} */
     public static function validateRaw(string $kind, string $raw): array
     {
@@ -108,22 +369,35 @@ final class PersistenceStore
                         throw new InvalidArgumentException('INVALID_PROJECT_SHARED_SOURCES');
                     }
                 }
+                foreach ($decoded->sharedSources as $source) {
+                    if (!is_string($source) || !preg_match('/<\/body\s*>\s*<\/html\s*>$/i', $source)) {
+                        throw new InvalidArgumentException('INVALID_PROJECT_SHARED_SOURCES');
+                    }
+                }
                 foreach ($decoded->scenes as $scene) {
+                    if (!property_exists($scene, 'sharedCode')) {
+                        continue;
+                    }
+                    if (!$scene->sharedCode instanceof \stdClass) {
+                        throw new InvalidArgumentException('INVALID_PROJECT_SHARED_REFERENCE');
+                    }
+                    self::assertShape($scene->sharedCode, ['index', 'scene']);
                     if (
-                        property_exists($scene, 'sharedCode') &&
-                        (!$scene->sharedCode instanceof \stdClass ||
-                            !is_int($scene->sharedCode->index ?? null) ||
-                            $scene->sharedCode->index < 0 ||
-                            $scene->sharedCode->index >= count($decoded->sharedSources) ||
-                            !is_int($scene->sharedCode->scene ?? null) ||
-                            $scene->sharedCode->scene < 1 ||
-                            $scene->sharedCode->scene > 200 ||
-                            $scene->code !== '')
+                        !is_int($scene->sharedCode->index ?? null) ||
+                        $scene->sharedCode->index < 0 ||
+                        $scene->sharedCode->index >= count($decoded->sharedSources) ||
+                        !is_int($scene->sharedCode->scene ?? null) ||
+                        $scene->sharedCode->scene < 1 ||
+                        $scene->sharedCode->scene > 200 ||
+                        $scene->code !== ''
                     ) {
                         throw new InvalidArgumentException('INVALID_PROJECT_SHARED_REFERENCE');
                     }
                 }
-            } elseif (property_exists($decoded, 'sharedSources')) {
+            } elseif (
+                property_exists($decoded, 'sharedSources') ||
+                array_filter($decoded->scenes, static fn ($scene) => $scene instanceof \stdClass && property_exists($scene, 'sharedCode'))
+            ) {
                 throw new InvalidArgumentException('INVALID_PROJECT_SHARED_SOURCES');
             }
 
@@ -166,7 +440,10 @@ final class PersistenceStore
                 throw new InvalidArgumentException('INVALID_STYLE_ENVELOPE');
             }
 
-            return ['status' => 'REVIEW_REQUIRED', 'decoded' => $decoded];
+            // SS1's production pattern registry is currently empty/unverified.
+            // Never accept a guessed pattern or persist a style that the canonical
+            // Style Studio validator would reject without that registry.
+            throw new InvalidArgumentException('STYLE_PATTERN_REGISTRY_UNAVAILABLE');
         }
 
         $limits = [
@@ -184,20 +461,13 @@ final class PersistenceStore
             ($decoded->format ?? null) !== 'framecraft.character' ||
             ($decoded->schemaVersion ?? null) !== 1 ||
             !is_string($decoded->id ?? null) ||
-            !preg_match('/\A[a-z0-9][a-z0-9_-]{0,63}\z/D', $decoded->id) ||
-            !is_int($decoded->assetVersion ?? null) ||
-            $decoded->assetVersion < 1 ||
-            !is_string($decoded->owner ?? null) ||
-            !is_string($decoded->namespace ?? null) ||
-            !is_object($decoded->license ?? null) ||
-            !is_object($decoded->dna ?? null) ||
-            !is_object($decoded->rig ?? null) ||
-            !is_array($decoded->dependencies ?? null)
+            !preg_match('/\A[a-z0-9][a-z0-9_-]{0,63}\z/D', $decoded->id)
         ) {
             throw new InvalidArgumentException('INVALID_CHARACTER_ENVELOPE');
         }
 
-        // Owner/namespace claims in raw JSON are not authorization.
+        self::validateCharacter($decoded);
+        // Owner/namespace claims remain inert metadata, never authorization.
         return ['status' => 'REVIEW_REQUIRED', 'decoded' => $decoded];
     }
 
