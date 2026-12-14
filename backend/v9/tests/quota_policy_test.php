@@ -137,7 +137,8 @@ v9_check(strpos($endpointSource, 'session_regenerate_id') === false &&
     strpos($endpointSource, 'AuthMembership::register') === false &&
     strpos($endpointSource, 'AuthMembership::logout') === false,
     'quota endpoint does not issue, rotate, destroy, or own auth sessions');
-v9_check(strpos($endpointSource, 'AuthMembership::authenticate') !== false &&
+v9_check(strpos($endpointSource, 'new AuthMembership(') !== false &&
+    strpos($endpointSource, '->authenticate(') !== false &&
     strpos($endpointSource, 'verifyCsrf') !== false &&
     strpos($endpointSource, 'FC_SESSION_SECRET') !== false,
     'quota endpoint validates the server-issued auth session and CSRF through #106');
