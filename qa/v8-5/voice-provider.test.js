@@ -125,14 +125,19 @@ test('browser build does not overwrite an existing global with the same name', (
 
 test('browser build does not shadow an inherited global with the same name', () => {
   const existing = { owner: 'inherited-module' };
-  const prototype = { FramecraftVoiceProvider: existing };
-  const sandbox = Object.create(prototype);
+  const sandbox = { existing };
 
-  vm.runInNewContext(source, sandbox);
+  vm.runInNewContext(
+    `Object.setPrototypeOf(globalThis, { FramecraftVoiceProvider: existing });\\n${source}`,
+    sandbox
+  );
 
-  assert.equal(sandbox.FramecraftVoiceProvider, existing);
+  assert.equal(vm.runInNewContext('FramecraftVoiceProvider', sandbox), existing);
   assert.equal(
-    Object.prototype.hasOwnProperty.call(sandbox, 'FramecraftVoiceProvider'),
+    vm.runInNewContext(
+      "Object.prototype.hasOwnProperty.call(globalThis, 'FramecraftVoiceProvider')",
+      sandbox
+    ),
     false
   );
 });
