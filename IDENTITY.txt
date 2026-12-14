@@ -7,16 +7,17 @@ css/host.css — v2
 js/runtime-sources.js — v1
 js/style-media.js — v8
 src/legacy.js — v9
-tools/assemble-v6-s1.py — v124
+tools/assemble-v6-s1.py — v125
 js/core.js — v1
 js/character-model.js — v3
+js/dialogue-model.js — v1
 js/character-studio.js — v55
 js/character-preview.js — v45
 js/character-library.js — v47
 js/character-compatibility.js — v49
 js/character-portability.js — v71
 js/muxer.js — v1
-js/project-model.js — v7
+js/project-model.js — v8
 js/project-flow.js — v3
 js/scenes.js — v1
 js/wizard.js — v1
@@ -31,7 +32,7 @@ js/storage.js — v7
 js/narration.js — v1
 js/demos.js — v1
 js/environment.js — v1
-dist/index.html — v111
+dist/index.html — v112
 docs/style-studio/ss1-policy.md — v3
 docs/character-studio/character-dna-schema.md — v3
 docs/character-studio/character-studio-workflow.md — v70
@@ -54,3 +55,6 @@ tests/rc66_compact_qa.py — v2
 qa/ss1/qa.html — v3
 qa/ss1/candidate.html — v7
 qa/ss1/README.md — v3
+docs/character-studio/v8-1-dialogue-foundation.md — v1
+qa/v8-1/dialogue-model/dialogue-model.test.js — v1
+.github/workflows/v8-1-dialogue-foundation.yml — v1

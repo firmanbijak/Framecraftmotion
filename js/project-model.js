@@ -1,4 +1,4 @@
-/* V7-1 M02 v7 project reference bridge START */
+/* V8-1 M02 v8 project dialogue bridge START */
 // Detached candidates may receive scalar edits. Record each original node before
 // returning it. Never inspect a replacement object (it could be a revoked Proxy).
 const localProjects=new WeakSet(),candidateGraphs=new WeakMap();
@@ -49,6 +49,12 @@ return projectDNA.normalizeProjectContract(JSON.stringify({
 characterRefs:input.characterRefs,characterStylePairs:input.characterStylePairs
 }));
 }
+function dialogueContract(project,contract,scenes){
+if(!contract)throw Error('Dialog ditolak: Character DNA references belum dipin.');
+const model=globalThis.FramecraftDialogueModel;
+if(!model||typeof model.normalizeProjectDialogue!=='function')throw Error('Model dialog tidak tersedia; proyek dipertahankan.');
+return model.normalizeProjectDialogue(JSON.stringify(project.dialogue),JSON.stringify(contract.characterRefs),JSON.stringify(scenes.map(s=>({id:s.id,duration:s.duration}))));
+}
 function normalize(raw){
 const input=decodeProjectRaw(raw);
 const normalized=normalizeDecodedProject(input);
@@ -59,8 +65,10 @@ return registerCandidate(normalized);
 function packForStorage(input){
 requireLocalProject(input);
 const contract=characterContract(input);
+const hasDialogue=Object.hasOwn(input,'dialogue');
+const dialogue=hasDialogue?dialogueContract(input,contract,input.scenes):null;
 const packed=compactLocalProject(input);
-if(contract)return {...packed,characterRefs:contract.characterRefs,characterStylePairs:contract.characterStylePairs};
+if(contract||hasDialogue)return {...packed,...(contract?{characterRefs:contract.characterRefs,characterStylePairs:contract.characterStylePairs}:{}),...(hasDialogue?{dialogue}:{})};
 return packed;
 }
 // autosave serializes directly. A materialized backup must never alias a live scene.
@@ -70,7 +78,7 @@ function serializeProject(input){
  return raw;
 }
 function packLocalProject(input){return JSON.parse(serializeProject(input));}
-/* V7-1 M02 v7 project reference bridge END */
+/* V8-1 M02 v8 project dialogue bridge END */
 function makeScene(n=1){return {id:uid(),role:'',startState:'',endState:'',camera:'',name:'Scene '+String(n).padStart(2,'0'),duration:6,tempo:'Normal / balanced',transition:'Hard cut',engine:engines[0],description:'',narration:'',motion:'',prompt:'',code:''};}
 function blank(){const p={version:4,storyMode:'off',storyText:'',storyBible:{},storyboardImported:false,batchSize:3,name:'Untitled animation',contentType:'Short film / storytelling',palette:'Auto / sesuai gaya',customPalette:'',ratio:'16:9',style:'Cinematic',global:'',scenes:[makeScene(1)]};localProjects.add(p);return p;}
 function normalizeLegacy(p){if(!p||!Array.isArray(p.scenes)||!p.scenes.length)throw Error('JSON tidak memiliki scene yang valid.');if(p.scenes.length>200)throw Error('Maksimal 200 scene.');return {version:4,storyMode:['off','story','scene'].includes(p.storyMode)?p.storyMode:'off',storyText:str(p.storyText),storyBible:normalizeBible(p.storyBible),storyboardImported:!!p.storyboardImported,batchSize:clamp(Math.round(Number(p.batchSize)||3),1,10),name:str(p.name,'Untitled animation'),contentType:pick('contentType',p.contentType),palette:pick('palette',p.palette),customPalette:str(p.customPalette),ratio:ratios.includes(p.ratio)?p.ratio:'16:9',style:styles.includes(p.style)?p.style:styles[0],global:str(p.global),scenes:p.scenes.map((s,i)=>({id:typeof s?.id==='string'?s.id:uid(),role:str(s?.role),startState:str(s?.startState),endState:str(s?.endState),camera:str(s?.camera),name:str(s?.name,'Scene '+(i+1)),duration:clamp(Number(s?.duration)||6,1,120),tempo:pick('tempo',s?.tempo),transition:pick('transition',s?.transition),engine:engines.includes(s?.engine)?s.engine:engines[0],description:str(s?.description),narration:str(s?.narration),motion:str(s?.motion),prompt:str(s?.prompt),code:str(s?.code)}))};}
@@ -166,7 +174,7 @@ function unpackLocalProject(p){
  });
  const {sharedSources,sharedStorageVersion,...rest}=p;return {...rest,scenes};
 }
-function normalizeDecodedProject(p){if(p?.sharedStorageVersion!==undefined&&p.sharedStorageVersion!==1)throw Error('Versi penyimpanan proyek belum didukung.');if(p?.sharedStorageVersion!==1)validateExpandedProject(p);p=unpackLocalProject(p);let q=normalizeLegacy(p);let c=p.creative;if(c&&typeof c==='object'&&!Array.isArray(c)){if(Array.isArray(c.ideas)&&c.ideas.some(x=>!x||typeof x!=='object'||Array.isArray(x)||(x.verificationNotes!==undefined&&x.verificationNotes!==null&&!Array.isArray(x.verificationNotes))))throw Error('Struktur ide pada proyek tidak valid.');q.creative={...creativeDefaults(),...c,qualityEnabled:c.qualityEnabled===true,visualQuality:pick('visualQuality',c.visualQuality),animationEnergy:pick('animationEnergy',c.animationEnergy),custom:c.custom&&typeof c.custom==='object'?c.custom:{},ideas:Array.isArray(c.ideas)?c.ideas.slice(0,10):[],effective:c.effective&&typeof c.effective==='object'?c.effective:{}};}else q.creative=legacyCreative(q);if(q.creative.styleProfile!==undefined&&!validStyleProfile(q.creative.styleProfile))throw Error("Versi template gaya tidak tersedia. Gunakan versi aplikasi yang kompatibel.");q.scenes.forEach((s,i)=>{for(let k of ['attentionRole','focalPoint','beatPurpose','screenText','visualChange','openLoop','payoffRef'])s[k]=str(p.scenes[i]?.[k]);if(typeof p.scenes[i]?.codeStamp==='string')s.codeStamp=p.scenes[i].codeStamp;});return q;}
+function normalizeDecodedProject(p){if(p?.sharedStorageVersion!==undefined&&p.sharedStorageVersion!==1)throw Error('Versi penyimpanan proyek belum didukung.');if(p?.sharedStorageVersion!==1)validateExpandedProject(p);p=unpackLocalProject(p);let q=normalizeLegacy(p);let c=p.creative;if(c&&typeof c==='object'&&!Array.isArray(c)){if(Array.isArray(c.ideas)&&c.ideas.some(x=>!x||typeof x!=='object'||Array.isArray(x)||(x.verificationNotes!==undefined&&x.verificationNotes!==null&&!Array.isArray(x.verificationNotes))))throw Error('Struktur ide pada proyek tidak valid.');q.creative={...creativeDefaults(),...c,qualityEnabled:c.qualityEnabled===true,visualQuality:pick('visualQuality',c.visualQuality),animationEnergy:pick('animationEnergy',c.animationEnergy),custom:c.custom&&typeof c.custom==='object'?c.custom:{},ideas:Array.isArray(c.ideas)?c.ideas.slice(0,10):[],effective:c.effective&&typeof c.effective==='object'?c.effective:{}};}else q.creative=legacyCreative(q);if(q.creative.styleProfile!==undefined&&!validStyleProfile(q.creative.styleProfile))throw Error("Versi template gaya tidak tersedia. Gunakan versi aplikasi yang kompatibel.");if(Object.hasOwn(p,"dialogue"))q.dialogue=dialogueContract(p,characterContract(p),q.scenes);q.scenes.forEach((s,i)=>{for(let k of ['attentionRole','focalPoint','beatPurpose','screenText','visualChange','openLoop','payoffRef'])s[k]=str(p.scenes[i]?.[k]);if(typeof p.scenes[i]?.codeStamp==='string')s.codeStamp=p.scenes[i].codeStamp;});return q;}
 function sameProjectValue(a,b){if(a===b)return true;if(!a||!b||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b))return false;const ka=Object.keys(a),kb=Object.keys(b);return ka.length===kb.length&&ka.every(k=>Object.hasOwn(b,k)&&sameProjectValue(a[k],b[k]));}
 function projectValuePreserved(a,b){if(a===b)return true;if(!a||!b||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b))return false;if(Array.isArray(a)&&a.length!==b.length)return false;return Object.keys(a).every(k=>Object.hasOwn(b,k)&&projectValuePreserved(a[k],b[k]));}
 // Conservative proof for persisted source, not just equality after a lossy normalization.
