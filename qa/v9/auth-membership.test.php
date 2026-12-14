@@ -336,4 +336,30 @@ check(str_contains($api, "'REMOTE_ADDR'") && !str_contains($api, 'HTTP_X_FORWARD
 check(str_contains($api, "header('Retry-After: '"), 'API must emit Retry-After for 429 rate-limit responses.');
 check(str_contains($authSource, "'RATE_LIMITED'"), 'Rate-limit responses must use a generic code.');
 
+
+$persistenceApi = file_get_contents($root . '/api/v9/persistence.php');
+check(is_string($persistenceApi), 'Persistence API source must be readable for the HTTPS activation guard.');
+
+$httpsGuard = 'in_array(strtolower((string) $_SERVER[\'HTTPS\']), [\'on\', \'1\'], true)';
+check(
+    str_contains($api, $httpsGuard) && str_contains($api, 'HTTPS_REQUIRED'),
+    'Auth API must fail closed unless the server explicitly reports HTTPS on/1.'
+);
+check(
+    str_contains($persistenceApi, $httpsGuard) && str_contains($persistenceApi, 'HTTPS_REQUIRED'),
+    'Persistence API must fail closed unless the server explicitly reports HTTPS on/1.'
+);
+
+$httpsOriginGuard = "strtolower((string) (\$originParts['scheme'] ?? '')) !== 'https'";
+check(
+    str_contains($api, $httpsOriginGuard) && str_contains($persistenceApi, $httpsOriginGuard),
+    'Both auth and persistence APIs must reject a configured application origin that is not HTTPS.'
+);
+
+$exactOriginGuard = 'hash_equals($appOrigin, $origin)';
+check(
+    str_contains($api, $exactOriginGuard) && str_contains($persistenceApi, $exactOriginGuard),
+    'Both APIs must compare a supplied request Origin exactly with the server-only FC_APP_ORIGIN value.'
+);
+
 echo "V9 auth/membership tests passed.\n";
