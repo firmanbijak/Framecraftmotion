@@ -10,6 +10,7 @@ A standalone, local data contract for one character's voice settings. The module
       "format": "framecraft.character-voice-profile",
       "schemaVersion": 1,
       "characterRef": {
+        "namespace": "personal:alice",
         "id": "char_alice_1",
         "assetVersion": 2
       },
@@ -21,7 +22,7 @@ A standalone, local data contract for one character's voice settings. The module
       }
     }
 
-The character key uses the same ID + exact assetVersion reference as the V8-1 dialogue contract. Each profile is bound to one pinned character revision.
+The character key preserves the canonical Character DNA namespace + ID + exact assetVersion. Each profile is bound to one pinned character revision; a namespace, ID, or version mismatch is rejected.
 
 ## Validation rules
 
@@ -30,11 +31,11 @@ The character key uses the same ID + exact assetVersion reference as the V8-1 di
 - voiceName: single-line, non-empty trimmed text, maximum 80 UTF-8 bytes; C0/C1 controls, Unicode line separators, markup, and URI-like values are rejected.
 - language: required language tag in the supported BCP-47 subset: a 2–3 letter language, optionally followed by a 4-letter script and optionally a 2-letter or 3-digit region (for example id-ID, en-US, zh-Hant-TW, or es-419). Other subtag forms are rejected.
 - speed and pitch: finite numeric multipliers from 0.5 through 2 inclusive. No numeric-string coercion.
-- Character ID and asset version are validated as bounded identifiers.
+- Character namespace is a bounded opaque identifier (for example `personal:alice`, `official`, or `marketplace:publisher_a`); URL/path-like or malformed namespaces are rejected. Character ID and asset version are validated as bounded identifiers.
 
 ## API
 
-FramecraftCharacterVoiceProfile exposes validate(input), validateForCharacter(input, expectedCharacterRef), parse(json), and serialize(input). `validateForCharacter` accepts a profile only when both the Character DNA ID and exact `assetVersion` match the requested character revision; it never falls back to another revision. The expected reference must be a plain record with exactly `id` and `assetVersion`; accessor-backed, inherited, or extended references are rejected. This is a local identity-match guard, not a trusted Character DNA authority check: callers must still rely on V8-1's trusted resolver, and unavailable authority keeps runtime use blocked. The returned profile and nested records are immutable. The module does not select a fallback voice when a named voice is unavailable.
+FramecraftCharacterVoiceProfile exposes validate(input), validateForCharacter(input, expectedCharacterRef), parse(json), and serialize(input). `validateForCharacter` accepts a profile only when the Character DNA namespace, ID, and exact `assetVersion` all match the requested character revision; it never falls back to another namespace or revision. The expected reference must be a plain record with exactly `namespace`, `id`, and `assetVersion`; accessor-backed, inherited, or extended references are rejected. This is a local identity-match guard, not a trusted Character DNA authority check: callers must still rely on V8-1's trusted resolver, and unavailable authority keeps runtime use blocked. The returned profile and nested records are immutable. The module does not select a fallback voice when a named voice is unavailable.
 
 ## Safety boundary
 
