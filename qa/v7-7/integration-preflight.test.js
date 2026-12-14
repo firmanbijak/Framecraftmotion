@@ -1355,4 +1355,7 @@ test('post-merge verifier pins the exact merged develop tree and runs local test
   assert.ok(verifier.includes("execute('node', ['--test', 'qa/v7-7/integration-preflight.test.js']"));
   assert.ok(verifier.includes('tools/assemble-v6-s1.py'));
   assert.ok(verifier.includes('dist/index.html'));
+  assert.ok(verifier.includes('const EXPECTED_BUNDLED_QA = Object.freeze({'));
+  assert.ok(verifier.includes('assert.equal(bundled.status, 1'));
+  assert.ok(verifier.includes('EXPECTED_BUNDLED_QA.failures'));
 });

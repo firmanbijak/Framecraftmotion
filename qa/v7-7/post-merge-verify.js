@@ -10,6 +10,16 @@ const { spawnSync } = require('node:child_process');
 const TARGET_SHA = 'a43d85394724caff13e02abba876bae240118fa8';
 const TARGET_TREE_SHA = '736196c3b7eae8a89b254bdcecb8fc268271205e';
 
+const EXPECTED_BUNDLED_QA = Object.freeze({
+  tests: 47,
+  passed: 45,
+  failed: 2,
+  failures: Object.freeze([
+    'merged M21 panel exposes the immutable candidate handoff consumed by M22',
+    'module API probe recognizes merged M20-M22 contracts and leaves M24 unspecified'
+  ])
+});
+
 function execute(command, args, options = {}) {
   const result = spawnSync(command, args, {
     cwd: options.cwd,
@@ -74,11 +84,28 @@ function main() {
     const bundledTests = Number(summary[1]);
     const bundledPassed = Number(summary[2]);
     const bundledFailed = Number(summary[3]);
-    const bundledFailures = [...bundled.output.matchAll(/^not ok \d+ - (.+)$/gm)].map(match => match[1]);
+    const bundledFailures = [...bundled.output.matchAll(/^not ok \d+ - (.+)$/gm)]
+      .map(match => match[1])
+      .sort();
+    assert.equal(bundled.status, 1, 'the pinned historical baseline must exit with its two documented stale assertions');
+    assert.deepEqual(
+      { tests: bundledTests, passed: bundledPassed, failed: bundledFailed },
+      {
+        tests: EXPECTED_BUNDLED_QA.tests,
+        passed: EXPECTED_BUNDLED_QA.passed,
+        failed: EXPECTED_BUNDLED_QA.failed
+      },
+      'the historical merge-tree QA totals must match the reviewed baseline'
+    );
+    assert.deepEqual(
+      bundledFailures,
+      EXPECTED_BUNDLED_QA.failures,
+      'only the two reviewed historical M21 assertions may fail'
+    );
     process.stdout.write(
       '[INFO] merge-commit bundled QA: ' + bundledPassed + '/' + bundledTests +
-      ' passed; ' + bundledFailed + ' failed' +
-      (bundledFailures.length ? ' [' + bundledFailures.join('; ') + ']' : '') + '\n'
+      ' passed; ' + bundledFailed + ' documented stale M21 assertions' +
+      ' [' + bundledFailures.join('; ') + ']\n'
     );
 
     for (const file of [
