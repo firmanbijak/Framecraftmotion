@@ -181,7 +181,9 @@
     const hasUriScheme = /^[a-z][a-z0-9+.-]*:(?=\S|$)/i;
     const hasReservedUriScheme = /^(?:https?|javascript|data|file|blob|ftp|mailto):/i;
     const embeddedUriScheme = /(?:^|[^a-z0-9+.-])[a-z][a-z0-9+.-]*:(?=\S|$)/i;
-        hasReservedUriScheme.test(schemeCandidate) || embeddedUriScheme.test(schemeCandidate) ||
+    if (hasUriScheme.test(schemeCandidate) ||
+        hasReservedUriScheme.test(schemeCandidate) ||
+        embeddedUriScheme.test(schemeCandidate) ||
         /[<>]/.test(voiceName)) {
       fail('voiceName must be an inert name, not markup or a URL');
     }
