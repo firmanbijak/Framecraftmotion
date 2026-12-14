@@ -17,11 +17,11 @@ This is the small shared server-side PDO connection entrypoint for V9. It does n
 
 - No database provisioning, schema application, migration execution, deployment, or live database operation.
 - No credentials, signing keys, or database settings in browser code.
-- No auth/session issuance, membership, admin/quota, project/style/character persistence, or user-facing UI.
+- The factory itself does not own auth/session issuance, membership, admin/quota policy, project/style/character persistence, or user-facing UI.
 - No provider, paid API, checkout, billing, or payment. Paid/provider/backend activation remains OFF.
 - NO NOSE remains `REVIEW_REQUIRED`.
-- PRs #101, #103, #106 and #107 remain separate and are not modified by this change. #106 still has its own `FC_DB_*` auth contract; cross-PR session and configuration alignment is not claimed here.
-- The factory is a shared foundation only; existing endpoint branches are not silently rewritten to consume it.
+- PRs #101, #103, #106 and #107 have since been merged as shared V9 foundations. The persistence integration follow-up explicitly consumes this factory; it does not copy the PDO configuration or change the factory's ownership.
+- `api/v9/persistence.php` uses `V9Database::connect()` and passes that same PDO connection to AuthMembership, quota reservation and PersistenceStore. Backend activation remains OFF.
 
 ## Verification boundary
 

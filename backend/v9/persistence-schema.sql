@@ -13,5 +13,8 @@ CREATE TABLE IF NOT EXISTS fc_v9_persistence_records (
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
     UNIQUE KEY uq_fc_v9_user_kind_record (user_id, kind, record_id),
-    KEY ix_fc_v9_user_kind_updated (user_id, kind, updated_at)
+    KEY ix_fc_v9_user_kind_updated (user_id, kind, updated_at),
+    CONSTRAINT fk_fc_v9_persistence_user
+        FOREIGN KEY (user_id) REFERENCES fc_v9_users (id)
+        ON DELETE RESTRICT ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

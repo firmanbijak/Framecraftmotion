@@ -1,6 +1,6 @@
 # V9 — server-only authentication and free membership
 
-Status: draft implementation, not deployed and not production-certified.
+Status: auth/session foundation merged; backend remains OFF, and integration consumers remain subject to separate review.
 
 ## Included in this slice
 
@@ -18,7 +18,7 @@ Status: draft implementation, not deployed and not production-certified.
 - The API uses V9Database::connect() from PR #108 and the canonical server environment names FC_V9_DB_DSN, FC_V9_DB_USER, and FC_V9_DB_PASSWORD.
 - Missing shared config/factory, missing activation constant, or a false backend flag returns BACKEND_DISABLED. PR #103 currently hard-codes the backend flag false; paid API and provider flags also remain hard OFF.
 - The auth signing secret (FC_SESSION_SECRET, at least 32 random bytes) and exact HTTPS app origin (FC_APP_ORIGIN) are read only by PHP from the server environment.
-- The shared security shell #103 and database factory #108 are separate unmerged dependencies. Until they are available on the integration base and the backend is explicitly approved, this API remains disabled.
+- The shared security shell #103 and database factory #108 are merged dependencies. The backend flag remains hard OFF, so this API continues to return disabled until separate explicit activation approval.
 
 ## Explicitly not included
 
@@ -26,9 +26,9 @@ No payment provider, billing, paid plans, paid entitlement grants, upgrade endpo
 
 ## Integration contract with sibling drafts
 
-- The current #101 draft source consumes the __Host-fc_session cookie through AuthMembership::authenticate(), passes the database-derived principal to V9QuotaService::requireAdmin(), validates writes with AuthMembership::verifyCsrf(), and uses V9Database::connect(). Its source-level auth/session consumer is aligned; the branch remains separate and unmerged, so combined integration on develop is not yet verified.
+- The merged #101 admin quota endpoint consumes the __Host-fc_session cookie through AuthMembership::authenticate(), passes the database-derived principal to V9QuotaService::requireAdmin(), validates writes with AuthMembership::verifyCsrf(), and uses V9Database::connect().
 - #101 is the sole owner of admin authorization endpoints and quota policy/assignment/reservation/slot operations. It consumes the database-derived principal and CSRF/session contract from #106. During registration, #106 calls #101's ensureDefaultAssignment() helper through a callback inside the same account-creation transaction; a missing helper/schema or callback error aborts registration and rolls back the account.
-- #107 must consume the same server-only principal and shared V9Database factory; its current PHP-session/local-PDO contract is not yet aligned. This PR does not modify #107.
+- The persistence integration follow-up consumes the same server-only principal and shared V9Database factory. Character create reserves quota in the same PDO transaction as persistence; character update verifies the existing owner slot without double reservation.
 - Existing databases need a separately reviewed manual schema update to add fc_v9_users.role; CREATE TABLE IF NOT EXISTS does not alter an existing table.
 
 ## Routes
@@ -45,4 +45,4 @@ The browser must never receive database credentials, FC_SESSION_SECRET, or the i
 
 Source and focused tests only. No live MySQL, schema migration, database provisioning, secret setup, hosting configuration, deployment, payment, or provider activation was performed. The API requires HTTPS and an exact same-origin Origin header for state-changing requests; it does not enable CORS.
 
-Direct HTTP access to server/v9 is owned by the shared security foundation PR #103 through server/v9/.htaccess. Keep #106 unmerged and undeployed until #103/#108 dependencies and the #101/#107 consumers are aligned and reviewed. GitHub Pages is static hosting and cannot execute this PHP API.
+Direct HTTP access to server/v9 is owned by the shared security foundation PR #103 through server/v9/.htaccess. Auth, security and database foundations are merged; the persistence integration and independent exact-HEAD reviews remain required. Keep the backend hard OFF until all gates and any separately approved manual schema work are complete. GitHub Pages is static hosting and cannot execute this PHP API.

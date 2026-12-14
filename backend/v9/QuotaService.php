@@ -154,8 +154,9 @@ final class V9QuotaService
 
         try {
             // Lock the quota assignment row so concurrent creates for one account serialize.
+            $lockSuffix = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
             $assignment = $pdo->prepare(
-                'SELECT plan_key FROM fc_v9_quota_assignments WHERE user_id = :user_id FOR UPDATE'
+                'SELECT plan_key FROM fc_v9_quota_assignments WHERE user_id = :user_id' . $lockSuffix
             );
             $assignment->execute(['user_id' => $userId]);
             $planKey = $assignment->fetchColumn();
@@ -200,6 +201,43 @@ final class V9QuotaService
         } catch (Throwable $error) {
             // The caller owns the asset transaction and must roll it back on failure.
             throw $error;
+        }
+    }
+
+    /**
+     * Verify that an existing character update still owns its active quota slot.
+     * This never reserves a second slot and must run inside the persistence transaction.
+     */
+    public static function requireCustomAssetSlot(
+        PDO $pdo,
+        int $userId,
+        string $category,
+        string $assetId
+    ): void {
+        if (
+            $userId < 1 ||
+            !in_array($category, ['character', 'style'], true) ||
+            !preg_match('/\A[A-Za-z0-9][A-Za-z0-9._:-]{0,127}\z/D', $assetId)
+        ) {
+            throw new InvalidArgumentException('INVALID_ASSET_SLOT');
+        }
+        if (!$pdo->inTransaction()) {
+            throw new LogicException('QUOTA_RESERVATION_TRANSACTION_REQUIRED');
+        }
+
+        $lockSuffix = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+        $query = $pdo->prepare(
+            "SELECT asset_id FROM fc_v9_asset_slots
+             WHERE user_id = :user_id AND category = :category
+               AND asset_id = :asset_id AND status = 'active'" . $lockSuffix
+        );
+        $query->execute([
+            'user_id' => $userId,
+            'category' => $category,
+            'asset_id' => $assetId,
+        ]);
+        if ($query->fetchColumn() === false) {
+            throw new DomainException('QUOTA_SLOT_NOT_FOUND');
         }
     }
 

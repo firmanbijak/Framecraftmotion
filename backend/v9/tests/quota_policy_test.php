@@ -179,8 +179,10 @@ v9_check(
 );
 v9_check(
     is_string($docsSource) &&
-    strpos($docsSource, 'The current #106 HEAD does not call this helper') === false,
-    'quota documentation no longer records the superseded callback gap'
+    strpos($docsSource, 'reserveCustomAssetSlot()') !== false &&
+    strpos($docsSource, 'same PDO transaction') !== false &&
+    strpos($docsSource, 'Character updates do not reserve a second slot') !== false,
+    'quota documentation records persistence reservation and update ownership'
 );
 foreach ([$endpointSource, $workflowSource, $docsSource] as $source) {
     v9_check(is_string($source) && strpos($source, $legacyFlag) === false,

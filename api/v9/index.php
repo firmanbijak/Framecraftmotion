@@ -100,8 +100,8 @@ function v9SessionCookie(): string
 }
 
 try {
-    $isHttps = isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== '' &&
-        strtolower((string) $_SERVER['HTTPS']) !== 'off';
+    $isHttps = isset($_SERVER['HTTPS']) &&
+        in_array(strtolower((string) $_SERVER['HTTPS']), ['on', '1'], true);
     if (!$isHttps) {
         v9Respond(503, ['ok' => false, 'code' => 'HTTPS_REQUIRED']);
     }
