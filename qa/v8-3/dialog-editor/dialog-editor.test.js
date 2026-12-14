@@ -239,3 +239,31 @@ test('V83-22 destroy scrubs retained DOM references to names and dialogue', () =
   assert.equal(turnList.children.length, 0);
   assert.equal(root.children.length, 0);
 });
+
+test('V83-23 speaker labels reject unsafe text and enforce the 80-byte limit', () => {
+  const model = Editor.createModel();
+  const rejected = [
+    '', '   ', 'x'.repeat(81), 'é'.repeat(41),
+    'bad\nname', 'bad\u0085name', 'bad\u2028name', 'bad\u2029name',
+    '<b>name</b>', 'https://example.test', 'ftp://example.test',
+    'mailto:user@example.test', 'javascript:alert(1)', '\uD800'
+  ];
+  for (const value of rejected) {
+    assert.equal(model.setSpeakerName(0, value), false, JSON.stringify(value));
+    assert.equal(model.getState().speakers[0].name, 'Karakter 1');
+  }
+
+  assert.equal(model.setSpeakerName(0, 'é'.repeat(40)), true);
+  assert.equal(model.getState().speakers[0].name, 'é'.repeat(40));
+  assert.equal(model.setSpeakerName(0, 'Voice: Warm'), true);
+  assert.equal(model.setSpeakerName(0, 'Karakter 2'), false);
+
+  const { root, controller } = mount();
+  assert.equal(controller.elements.speakerInputs[0].maxLength, 80);
+  const input = controller.elements.speakerInputs[0];
+  input.value = 'https://example.test';
+  input.dispatch('change');
+  assert.equal(input.value, 'Karakter 1');
+  assert.equal(controller.getState().speakers[0].name, 'Karakter 1');
+  assert.equal(root.children.length, 1);
+});

@@ -19,7 +19,19 @@
   const SPEAKER_IDS = Object.freeze(['speaker-1', 'speaker-2']);
   const MAX_TURNS = 500;
   const MAX_LINE_TEXT = 2000;
+  const MAX_SPEAKER_NAME_BYTES = 80;
   const INITIAL_NAMES = Object.freeze(['Karakter 1', 'Karakter 2']);
+
+
+  function utf8ByteLength(value) {
+    let bytes = 0;
+    for (const character of value) {
+      const point = character.codePointAt(0);
+      if (point >= 0xd800 && point <= 0xdfff) return Infinity;
+      bytes += point <= 0x7f ? 1 : point <= 0x7ff ? 2 : point <= 0xffff ? 3 : 4;
+    }
+    return bytes;
+  }
 
   function createModel() {
     let names = [INITIAL_NAMES[0], INITIAL_NAMES[1]];
@@ -54,7 +66,10 @@
     function setSpeakerName(index, value) {
       if (disposed || (index !== 0 && index !== 1) || typeof value !== 'string') return false;
       const next = value.trim();
-      if (!next || next.toLowerCase() === names[1 - index].toLowerCase()) return false;
+      if (!next || utf8ByteLength(next) > MAX_SPEAKER_NAME_BYTES ||
+          /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(next) ||
+          /(?:^[a-z][a-z0-9+.-]*:(?:\/\/|[^\s])|<[^>]*>)/i.test(next) ||
+          next.toLowerCase() === names[1 - index].toLowerCase()) return false;
       names[index] = next;
       return true;
     }
@@ -148,6 +163,7 @@
       const caption = element('span', '', 'Nama karakter ' + (index + 1));
       const input = element('input', 'fc-dialog-speaker-name');
       input.type = 'text';
+      input.maxLength = MAX_SPEAKER_NAME_BYTES;
       input.value = INITIAL_NAMES[index];
       input.setAttribute('aria-label', 'Nama karakter ' + (index + 1));
       input.setAttribute('autocomplete', 'off');
@@ -253,7 +269,7 @@
       const previous = model.getState().speakers[0].name;
       if (!model.setSpeakerName(0, speakerInputs[0].value)) {
         speakerInputs[0].value = previous;
-        message.textContent = 'Nama karakter harus terisi dan berbeda dari karakter kedua.';
+        message.textContent = 'Nama karakter harus 1–80 byte, berbeda, dan berupa teks biasa.';
         return;
       }
       speakerInputs[0].value = model.getState().speakers[0].name;
@@ -264,7 +280,7 @@
       const previous = model.getState().speakers[1].name;
       if (!model.setSpeakerName(1, speakerInputs[1].value)) {
         speakerInputs[1].value = previous;
-        message.textContent = 'Nama karakter harus terisi dan berbeda dari karakter pertama.';
+        message.textContent = 'Nama karakter harus 1–80 byte, berbeda, dan berupa teks biasa.';
         return;
       }
       speakerInputs[1].value = model.getState().speakers[1].name;
