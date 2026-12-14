@@ -11,6 +11,7 @@ Status: isolated data-model slice; draft review only.
 - Turns alternate independently within each scene; each scene may start with either participant, and each speaker must be one of the two participants.
 - The complete dialogue structure and turn order are validated before any trusted Character DNA lookup begins.
 - The authority object itself is not inspected until that structural validation succeeds.
+- Authority checks stop immediately when either pinned reference is unavailable or mismatched; later participants are not queried after a denial.
 - A trusted read-only authority object must expose its resolver function as an own data property (not inherited or accessor-based), and the resolver must confirm exact ID and version. Each lookup receives a fresh frozen `{id, assetVersion}` request. Its result must expose own data fields for status, ID, and asset version; inherited, accessor-based, missing, unavailable, throwing, or mismatched authority/results return BLOCKED (DIALOGUE_AUTHORITY_UNAVAILABLE). No local substitute or silent version upgrade.
 - Validation returns a detached, deeply frozen value and does not mutate input.
 
