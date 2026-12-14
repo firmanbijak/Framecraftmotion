@@ -1,6 +1,6 @@
 'use strict';
 
-/* M26 v1.0.2 — deterministic, text-only dialogue timing and subtitle cues. */
+/* M26 v1.0.3 — deterministic, text-only dialogue timing and subtitle cues. */
 var FramecraftV8DialogTiming = (function () {
   'use strict';
 
@@ -147,7 +147,8 @@ var FramecraftV8DialogTiming = (function () {
 
         var dialogueText = rawText.trim();
         var subtitleText = rawSubtitleText.trim();
-        if (!dialogueText || !subtitleText) return blocked('EMPTY_SUBTITLE');
+        if (!dialogueText) return blocked('EMPTY_DIALOGUE');
+        if (!subtitleText) return blocked('EMPTY_SUBTITLE');
 
         var wordCount = dialogueText.split(/\s+/u).length;
         if (wordCount < 1 || wordCount > MAX_WORDS_PER_TURN) return blocked('LIMIT_EXCEEDED');
@@ -205,7 +206,7 @@ var FramecraftV8DialogTiming = (function () {
   }
 
   return Object.freeze({
-    version: '1.0.2',
+    version: '1.0.3',
     calculate: calculate
   });
 }());
