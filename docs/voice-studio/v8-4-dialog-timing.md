@@ -29,7 +29,7 @@ The latest Founder instruction identifies this work as V8-4. An earlier V8 prepa
 - Optional `subtitleText` overrides only the displayed cue copy; timing and word count continue to use `text`. If omitted, the trimmed `text` is used for the cue.
 - Optional per-turn `rateWpm` overrides the top-level rate.
 - Unknown fields, accessors, symbol properties, sparse arrays, non-plain turn records, invalid bounds, duplicate IDs, and unreadable input fail closed. Enumerable own data values are snapshotted once before calculation; no partial schedule is returned.
-- Text is trimmed at the edges for the subtitle; internal whitespace and line breaks are retained. Control characters and malformed UTF-16 surrogate sequences are rejected; valid supplementary Unicode characters are retained.
+- Text is trimmed at the edges for the subtitle; internal whitespace is retained. Tabs, LF and CR are allowed inside dialogue text. Other C0 controls, DEL/C1 controls and malformed UTF-16 surrogate sequences are rejected; valid supplementary Unicode characters are retained.
 
 ## Calculation
 
