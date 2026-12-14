@@ -1,5 +1,5 @@
 'use strict';
-// M25 QA v94: reject pre-initialization Object.defineProperty substitution.
+// M25 QA v95: use a literal branch assertion for the post-merge push trigger.
 // M25 QA v93: exercise the full bounded inherited-crypto prototype walk.
 // M25 QA v92: reject inherited numeric Array.prototype setters during internal report construction.
 // M25 QA v91: enforce workflow triggers for every upstream M20-M22 runtime and test input.
@@ -3109,8 +3109,8 @@ test('reruns M25 QA when any upstream M20-M22 runtime or QA input changes', () =
   const permissionsStart = workflow.indexOf('\npermissions:\n', pushStart);
   assert.notEqual(pushStart, -1, 'push trigger is missing');
   assert.notEqual(permissionsStart, -1, 'push trigger section boundary is missing');
-  assert.match(workflow.slice(pushStart, permissionsStart),
-    /- feature\\/40-v7-6-post-merge-hardening/,
+  assert.ok(workflow.slice(pushStart, permissionsStart)
+    .includes('- feature/40-v7-6-post-merge-hardening'),
     'post-merge hardening branch pushes must run the M25 QA workflow');
 
   for (const [eventName, configuredPaths] of Object.entries(eventPaths)) {

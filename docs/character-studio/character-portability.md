@@ -713,6 +713,12 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 
 - M25 now admits the captured `Object.defineProperty` only when its captured native source, name and arity match the built-in. A pre-initialization replacement disables inspection and import preflight; the replacement is never invoked for internal error or array construction.
 - `status()` retains a safe inspection-only diagnostic using array-literal own elements when integrity primitives are unavailable. Other internal array writes fail closed if the definition primitive is not trusted.
-- QA v94 rejects a pre-initialization `Object.defineProperty` replacement without invoking it, verifies the safe diagnostic fallback and confirms lifecycle denial fails closed.
+- QA v95 rejects a pre-initialization `Object.defineProperty` replacement without invoking it, verifies the safe diagnostic fallback and confirms lifecycle denial fails closed.
 - The push workflow includes `feature/40-v7-6-post-merge-hardening`, so direct pushes to this follow-up branch also run the exact M25 QA workflow.
 - No owner/license/entitlement authority, export/import commit, dependency resolution, persistence, upload, backend, provider or payment capability is enabled. NO NOSE remains `REVIEW_REQUIRED`; paid/add-on/provider/backend/payment remain OFF.
+
+
+## QA v95 — workflow branch assertion syntax
+
+- Replaced the escaped regular-expression branch check with a literal string inclusion assertion. The test still requires the V7-6 push trigger to include `feature/40-v7-6-post-merge-hardening`.
+- This is a test-harness syntax correction only; M25 v78 runtime and the fail-closed policy are unchanged.
