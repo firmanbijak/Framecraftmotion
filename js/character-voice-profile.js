@@ -21,8 +21,8 @@
     languageBytes: 35, speedMin: 0.5, speedMax: 2, pitchMin: 0.5, pitchMax: 2
   });
   const BAD_KEYS = new Set(['__proto__', 'prototype', 'constructor']);
-  const CHARACTER_ID = /^[a-z0-9][a-z0-9_-]{0,63}(?![\\s\\S])/;
-  const LANGUAGE = /^[A-Za-z]{2,3}(?:-[A-Za-z]{4})?(?:-(?:[A-Za-z]{2}|[0-9]{3}))?(?![\\s\\S])/;
+  const CHARACTER_ID = /^[a-z0-9][a-z0-9_-]{0,63}(?![\s\S])/;
+  const LANGUAGE = /^[A-Za-z]{2,3}(?:-[A-Za-z]{4})?(?:-(?:[A-Za-z]{2}|[0-9]{3}))?(?![\s\S])/;
 
   function fail(message) {
     const error = new Error('Character voice profile: ' + message);
