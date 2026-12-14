@@ -6,9 +6,13 @@ on:
     paths:
       - 'index.html'
       - 'js/dialog-editor.js'
+      - 'js/voice-dialog-timing.js'
+      - 'js/dialog-timing-ui.js'
       - 'v8/dialog-editor.html'
       - 'qa/v8-3/dialog-editor/**'
+      - 'qa/v8-4/dialog-timing/**'
       - 'docs/voice-dialog/v8-3-dialog-editor.md'
+      - 'docs/voice-studio/v8-4-main-ui-integration.md'
       - '.github/workflows/v8-3-dialog-editor-qa.yml'
   push:
     branches: [feature/40-v8-3-dialog-editor, feature/40-v8-3-main-ui-integration]
@@ -44,7 +48,15 @@ jobs:
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '20.19.0'
-      - name: Check editor syntax
-        run: node --check js/dialog-editor.js
-      - name: Run focused dialog editor tests
-        run: node --test qa/v8-3/dialog-editor/dialog-editor.test.js qa/v8-3/dialog-editor/main-ui-integration.test.js
+      - name: Check editor and timing syntax
+        run: |
+          node --check js/dialog-editor.js
+          node --check js/voice-dialog-timing.js
+          node --check js/dialog-timing-ui.js
+      - name: Run focused dialog and timing tests
+        run: |
+          node --test \
+            qa/v8-3/dialog-editor/dialog-editor.test.js \
+            qa/v8-3/dialog-editor/main-ui-integration.test.js \
+            qa/v8-4/dialog-timing/voice-dialog-timing.test.js \
+            qa/v8-4/dialog-timing/main-ui-integration.test.js

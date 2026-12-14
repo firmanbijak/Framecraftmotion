@@ -179,6 +179,18 @@ input:focus,textarea:focus,select:focus{outline:2px solid var(--focus);outline-o
 .fc-dialog-integration .fc-dialog-add:focus-visible,.fc-dialog-integration .fc-dialog-remove:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 @media(max-width:560px){.fc-dialog-integration .fc-dialog-speakers{grid-template-columns:1fr}}
 </style>
+<style id="v8-4-dialog-timing-ui">
+.fc-dialog-timing{display:grid;gap:10px;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+.fc-dialog-timing h3{margin:0;color:var(--text);font-size:16px}
+.fc-dialog-timing .fc-v84-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.fc-dialog-timing .fc-v84-field{display:grid;gap:6px;color:var(--muted);font-size:12px}
+.fc-dialog-timing input{width:100%;min-width:0;min-height:42px;padding:9px 10px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--text);font:inherit}
+.fc-dialog-timing .fc-v84-results{display:grid;gap:9px;padding-left:22px}
+.fc-dialog-timing .fc-v84-results li{padding:10px;border:1px solid var(--line);border-radius:9px;background:var(--surface);overflow-wrap:anywhere}
+.fc-dialog-timing .fc-v84-results p{margin:5px 0 0;color:var(--muted);font-size:12px}
+@media(max-width:560px){.fc-dialog-timing .fc-v84-options{grid-template-columns:1fr}}
+</style>
+
 </head>
 <body>
 <header class="top"><div class="brand"><div class="mark">F</div><div><h1>Framecraft Studio <span class="pill">V5 RC.6.6</span></h1><div class="muted">STORY TO ANIMATION</div></div></div><div class="actions"><span class="muted" id="saveState">Penyimpanan lokal</span><details class="project-menu"><summary>Proyek ▾</summary><div class="menu-body"><button id="lanternDemoBtn">Muat demo Lentera Terakhir</button><button id="demoBtn">Muat demo animasi Saturnus</button><button id="newBtn">Proyek baru</button><button id="importBtn">Impor proyek JSON</button><button id="exportBtn">Backup proyek JSON</button><button id="testStoryboard">Demo storyboard 10 scene</button><input accept=".json,application/json" hidden="" id="importFile" type="file"/></div></details></div></header>
@@ -1261,4 +1273,6 @@ if(restoredAtStartup&&!storageLocked()&&checkStorageRaw()&&meaningfulProject(pro
 
 </script>
 <script src="js/dialog-editor.js" defer></script>
+<script src="js/voice-dialog-timing.js" defer></script>
+<script src="js/dialog-timing-ui.js" defer></script>
 </body></html>
