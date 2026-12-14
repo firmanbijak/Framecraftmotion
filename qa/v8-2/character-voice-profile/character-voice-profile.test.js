@@ -69,6 +69,10 @@ test('validateForCharacter accepts only the exact character namespace, ID and as
     /requested character revision/
   );
   assert.throws(() => profileModel.validateForCharacter(input, null));
+  assert.throws(
+    () => profileModel.validateForCharacter(input, { id: 'char_alice_1', assetVersion: 2 }),
+    /missing or unknown fields/
+  );
   assert.throws(() => profileModel.validateForCharacter(input, { namespace: 'personal:alice', id: 'char_alice_1', assetVersion: '2' }));
 });
 
@@ -211,6 +215,11 @@ test('speed and pitch require finite numeric values inside the inclusive safe ra
 test('raw JSON rejects duplicate and unsafe keys, malformed input, BOM, and oversized payloads', () => {
   const valid = JSON.stringify(profile());
   assert.throws(() => profileModel.parse(valid.replace('"schemaVersion":1', '"schemaVersion":1,"schemaVersion":1')), /duplicate or unsafe/);
+  const nestedDuplicate = valid.replace(
+    '"voiceName":"Indonesian Warm"',
+    '"voiceName":"Indonesian Warm","voice\\u004eame":"Other"'
+  );
+  assert.throws(() => profileModel.parse(nestedDuplicate), /duplicate or unsafe/);
   assert.throws(() => profileModel.parse(valid.replace('"voiceName":"Indonesian Warm"', '"voiceName":"Indonesian Warm","provider":"x"')), /missing or unknown/);
   assert.throws(() => profileModel.parse('{"__proto__":{},"format":"framecraft.character-voice-profile"}'), /duplicate or unsafe/);
   assert.throws(() => profileModel.parse('{broken'), /malformed|invalid|expected/i);
