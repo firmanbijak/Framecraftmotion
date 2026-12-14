@@ -13,7 +13,7 @@ const model = require(path.join(root, 'js/character-model.js'));
 const librarySource = fs.readFileSync(path.join(root, 'js/character-library.js'), 'utf8');
 const source = fs.readFileSync(path.join(root, 'js/character-compatibility.js'), 'utf8');
 const FORBIDDEN_UPLOAD_DEPENDENCY = /ScansUpload(?:Transport|BatchRunner)/;
-const FORBIDDEN_REMOTE_OR_PERSISTENCE = /\b(?:innerHTML|outerHTML)\b|\bdocument\.write\b|\b(?:fetch|XMLHttpRequest|WebSocket|sendBeacon|localStorage|sessionStorage|indexedDB|eval)\b|new\s+Function\b/;
+const FORBIDDEN_REMOTE_OR_PERSISTENCE = /\b(?:innerHTML|outerHTML)\b|\bdocument\.(?:write|cookie)\b|\b(?:fetch|XMLHttpRequest|WebSocket|WebTransport|EventSource|RTCPeerConnection|sendBeacon|localStorage|sessionStorage|indexedDB|caches|CacheStorage|cookieStore|openDatabase|eval)\b|\bnavigator\s*\.\s*(?:storage|serviceWorker)\b|\bimport\s*\(/;
 
 function load(modelOverride = model, libraryOverride = null, prepareContext = null) {
   const context = {
@@ -449,6 +449,37 @@ test('M24 UI stays read-only and excludes upload, remote and persistence capabil
   assert.match(source, /textContent/);
   assert.doesNotMatch(source, FORBIDDEN_UPLOAD_DEPENDENCY);
   assert.doesNotMatch(source, FORBIDDEN_REMOTE_OR_PERSISTENCE);
+});
+
+test('M24 source policy rejects additional browser transports and durable storage APIs', () => {
+  const forbidden = [
+    'new EventSource("/events")',
+    'new WebTransport("https://example.invalid")',
+    'new RTCPeerConnection()',
+    'caches.open("framecraft")',
+    'CacheStorage',
+    'cookieStore.set("session", "x")',
+    'document.cookie = "session=x"',
+    'openDatabase("framecraft")',
+    'navigator.storage.persist()',
+    'navigator.serviceWorker.register("/worker.js")',
+    'import("/remote-module.js")'
+  ];
+  for (const expression of forbidden) {
+    assert.equal(FORBIDDEN_REMOTE_OR_PERSISTENCE.test(expression), true, expression);
+  }
+
+  const allowed = [
+    'safeEventSourceMetadata',
+    'safeCacheStorageMetadata',
+    'navigator.storageInfo',
+    'document.cookiesEnabled',
+    'safeCookieStoreMetadata',
+    'importMapMetadata'
+  ];
+  for (const expression of allowed) {
+    assert.equal(FORBIDDEN_REMOTE_OR_PERSISTENCE.test(expression), false, expression);
+  }
 });
 
 test('M24 status panel mounts without injecting markup', () => {

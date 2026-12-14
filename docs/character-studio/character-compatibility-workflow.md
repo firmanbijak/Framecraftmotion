@@ -306,3 +306,10 @@ NO NOSE = `REVIEW_REQUIRED` · fail-closed · paid/provider OFF · no merge.
 - Expanded the static upload deny pattern from exact identifier matching to family matching. `ScansUploadTransportAdapter`, versioned batch-runner variants and prefixed wrappers can no longer bypass the M24 source-policy guard.
 - Added positive regressions for adapter, versioned and prefixed variants, plus a benign near-match that remains allowed. The M24 runtime is unchanged.
 - M24 production remains v49; QA v75 (**77 test declarations**); documentation v62. Assembler v105 and distribution v95 remain unchanged. Upload, backend, network and persistence capabilities remain excluded from M24.
+
+
+## QA v76 — browser transport and durable-storage denylist
+
+- Expanded the M24 source-policy denylist to cover EventSource, WebTransport, WebRTC peer connections, CacheStorage, cookieStore, document.cookie, WebSQL openDatabase, navigator storage/service-worker access, and dynamic import.
+- Added positive denylist and benign near-match regressions. These checks remain static source guards; they do not create runtime transport or storage adapters.
+- M24 production remains v49; QA v76 (**78 test declarations**); documentation v63. Assembler v105 and distribution v95 remain unchanged because production source did not change. Upload, backend, network, cross-context communication, persistence, provider and paid capabilities remain OFF.
