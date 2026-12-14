@@ -41,5 +41,6 @@ jobs:
           test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha }}"
           node --check v8/voice-provider.js
           node --check qa/v8-5/voice-provider.test.js
-          node --test qa/v8-5/voice-provider.test.js
+          node --check qa/v8-5/voice-provider-ui.test.js
+          node --test qa/v8-5/*.test.js
           git diff --check "${{ github.event.pull_request.base.sha }}...HEAD"
