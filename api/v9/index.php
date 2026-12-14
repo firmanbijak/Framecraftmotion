@@ -97,7 +97,10 @@ function v9EnsureDefaultQuotaAssignment(PDO $pdo, int $userId): void
     if (!class_exists('V9QuotaService') || !method_exists('V9QuotaService', 'ensureDefaultAssignment')) {
         throw new AuthException('BACKEND_DISABLED', 503, 'Default quota assignment contract is unavailable.');
     }
-    V9QuotaService::ensureDefaultAssignment($pdo, $userId);
+    $assignmentResult = V9QuotaService::ensureDefaultAssignment($pdo, $userId);
+    if ($assignmentResult === false) {
+        throw new AuthException('BACKEND_DISABLED', 503, 'Default quota assignment was not confirmed.');
+    }
 }
 
 function v9RequireMethod(string $actual, string $expected): void
