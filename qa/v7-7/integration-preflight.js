@@ -330,8 +330,8 @@ function hasTokenSequenceAtDepth(tokens, values, depth) {
   return false;
 }
 
-function hasCapturedFreezeValueHelper(tokens) {
-  // M22's freezeValue wrapper is trusted only when its full captured Object.freeze call chain is exact.
+function hasCapturedM22FreezeValueHelper(tokens) {
+  // M22's freezeValue wrapper is trusted only when its captured Object.freeze call chain is exact.
   const declarations = [
     ['const', 'NativeObject', '=', 'Object', ';'],
     ['const', 'NativeReflect', '=', 'Reflect', ';'],
@@ -343,6 +343,35 @@ function hasCapturedFreezeValueHelper(tokens) {
       'return', 'invoke', '(', 'objectFreezeMethod', ',', 'NativeObject', ',', '[', 'value', ']', ')', ';', '}']
   ];
   return declarations.every(sequence => hasTokenSequenceAtDepth(tokens, sequence, 1));
+}
+
+function hasCapturedM21FreezeValueHelper(tokens) {
+  // M21 v55 captures Object.freeze from an own data descriptor and validates native provenance.
+  const declarations = [
+    ['function', 'nativeFunctionMatches', '(', 'candidate', ',', 'expectedName', ',', 'expectedLength', ')', '{'],
+    ['const', 'nameDescriptor', '=', 'ownDescriptor', '(', 'candidate', ',', 'name', ')', ';'],
+    ['const', 'lengthDescriptor', '=', 'ownDescriptor', '(', 'candidate', ',', 'length', ')', ';'],
+    ['return', 'nameDescriptor', '.', 'value', '=', '=', '=', 'expectedName', '&&',
+      'lengthDescriptor', '.', 'value', '=', '=', '=', 'expectedLength', '&&',
+      'intrinsicFunctionSource', '(', 'candidate', ')', '=', '=', '=', 'function ', '+',
+      'expectedName', '+', '() { [native code] }', ';'],
+    ['const', 'objectConstructorTrusted', '=', 'nativeFunctionMatches', '(', 'Object', ',', 'Object', ',', '1', ')', ';'],
+    ['if', '(', 'objectConstructorTrusted', ')', '{'],
+    ['let', 'intrinsicObjectFreeze', '=', 'null', ';'],
+    ['const', 'freezeDescriptor', '=', 'ownDescriptor', '(', 'Object', ',', 'freeze', ')', ';'],
+    ['nativeFunctionMatches', '(', 'freezeDescriptor', '.', 'value', ',', 'freeze', ',', '1', ')'],
+    ['intrinsicObjectFreeze', '=', 'freezeDescriptor', '.', 'value', ';'],
+    ['function', 'freezeValue', '(', 'value', ')', '{'],
+    ['return', 'intrinsicObjectFreeze', '(', 'value', ')', ';']
+  ];
+  const depths = [1, 2, 2, 2, 1, 1, 1, 2, 2, 3, 1, 2];
+  return declarations.every((sequence, index) =>
+    hasTokenSequenceAtDepth(tokens, sequence, depths[index])
+  );
+}
+
+function hasCapturedFreezeValueHelper(tokens) {
+  return hasCapturedM22FreezeValueHelper(tokens) || hasCapturedM21FreezeValueHelper(tokens);
 }
 
 function findFrozenApiObject(tokens, binding) {
