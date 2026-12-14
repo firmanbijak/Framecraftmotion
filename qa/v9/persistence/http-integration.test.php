@@ -219,6 +219,7 @@ $repositoryRoot = dirname(__DIR__, 3);
 $tempRoot = sys_get_temp_dir() . '/framecraft-v9-http-' . bin2hex(random_bytes(8));
 foreach ([
     $tempRoot . '/api/v9',
+    $tempRoot . '/backend/v9',
     $tempRoot . '/server/v9/persistence',
 ] as $directory) {
     if (!mkdir($directory, 0700, true) && !is_dir($directory)) {
@@ -228,6 +229,9 @@ foreach ([
 
 foreach ([
     [$repositoryRoot . '/api/v9/persistence.php', $tempRoot . '/api/v9/persistence.php'],
+    [$repositoryRoot . '/api/v9/index.php', $tempRoot . '/api/v9/index.php'],
+    [$repositoryRoot . '/backend/v9/QuotaPolicy.php', $tempRoot . '/backend/v9/QuotaPolicy.php'],
+    [$repositoryRoot . '/backend/v9/QuotaService.php', $tempRoot . '/backend/v9/QuotaService.php'],
     [$repositoryRoot . '/server/v9/Database.php', $tempRoot . '/server/v9/Database.php'],
     [$repositoryRoot . '/server/v9/AuthMembership.php', $tempRoot . '/server/v9/AuthMembership.php'],
     [$repositoryRoot . '/server/v9/persistence/PersistenceStore.php', $tempRoot . '/server/v9/persistence/PersistenceStore.php'],
@@ -263,14 +267,24 @@ if (!is_string($path)) {
     return true;
 }
 $root = realpath(__DIR__);
-$target = realpath(__DIR__ . $path);
+$targetPath = $path;
+if (
+    $root !== false &&
+    ($path === '/api/v9' || (str_starts_with($path, '/api/v9/') && !is_file(__DIR__ . $path)))
+) {
+    $targetPath = '/api/v9/index.php';
+}
+$target = realpath(__DIR__ . $targetPath);
 if ($root === false || $target === false || !str_starts_with($target, $root . DIRECTORY_SEPARATOR) || !is_file($target)) {
     return false;
 }
-if (getenv('FC_TEST_HTTPS') === '1') {
+$testHttps = $_SERVER['HTTP_X_TEST_HTTPS'] ?? getenv('FC_TEST_HTTPS');
+if (!is_string($testHttps) || $testHttps === '__UNSET__') {
+    unset($_SERVER['HTTPS']);
+} elseif ($testHttps === '1') {
     $_SERVER['HTTPS'] = 'on';
 } else {
-    unset($_SERVER['HTTPS']);
+    $_SERVER['HTTPS'] = $testHttps;
 }
 $_SERVER['SCRIPT_FILENAME'] = $target;
 require $target;
@@ -323,6 +337,20 @@ try {
     $cookie = 'Cookie: __Host-fc_session=' . $sessionToken;
     $csrf = 'X-CSRF-Token: ' . $csrfToken;
     $originHeader = 'Origin: ' . $origin;
+
+    foreach (['on', '1'] as $acceptedHttpsValue) {
+        http_expect(
+            http_request(
+                'http://127.0.0.1:' . $httpsPort . '/api/v9/me',
+                ['X-Test-HTTPS: ' . $acceptedHttpsValue],
+                '',
+                'GET'
+            ),
+            401,
+            'UNAUTHENTICATED',
+            'auth entrypoint accepts HTTPS=' . $acceptedHttpsValue
+        );
+    }
 
     $negativeRequests = [
         ['missing session cookie', [$contentType, $originHeader, $csrf], 401, 'UNAUTHENTICATED'],
@@ -419,6 +447,32 @@ try {
         !preg_match('/127\\.0\\.0\\.1|do-not-expose-db-password|SQLSTATE|PDOException|FC_V9_DB_DSN/i', (string) ($dbFailure[2] ?? '')),
         'database connection failure does not expose DSN, credentials, or exception details'
     );
+
+    // Exercise the shared auth register entrypoint under actual HTTP requests.
+    // A closed DB port makes a false HTTPS acceptance observable as
+    // BACKEND_UNAVAILABLE instead of the required HTTPS_REQUIRED response.
+    $authRegisterUrl = 'http://127.0.0.1:' . $failurePort . '/api/v9/register';
+    $authRegisterBody = json_encode([
+        'email' => 'https-' . bin2hex(random_bytes(6)) . '@example.test',
+        'password' => 'Strong-Passphrase-42',
+    ], JSON_THROW_ON_ERROR);
+    foreach ([
+        ['unset', '__UNSET__'],
+        ['off', 'off'],
+        ['zero', '0'],
+        ['false', 'false'],
+    ] as [$label, $httpsValue]) {
+        http_expect(
+            http_request(
+                $authRegisterUrl,
+                [$contentType, 'Origin: ' . $failureOrigin, 'X-Test-HTTPS: ' . $httpsValue],
+                $authRegisterBody
+            ),
+            503,
+            'HTTPS_REQUIRED',
+            'auth entrypoint rejects HTTPS=' . $label
+        );
+    }
 
     $disablePdo = new PDO($dsn, $user, $password, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
     $disablePdo->prepare("UPDATE fc_v9_users SET account_status = 'disabled' WHERE id = :user_id")->execute(['user_id' => $userId]);
