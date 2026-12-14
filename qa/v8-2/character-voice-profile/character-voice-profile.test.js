@@ -295,6 +295,25 @@ test('raw JSON rejects duplicate and unsafe keys, malformed input, BOM, and over
   assert.throws(() => profileModel.parse(' '.repeat(profileModel.limits.rawBytes + 1)), /byte limit/);
 });
 
+test('raw JSON complexity and aggregate string budgets fail closed', () => {
+  const valid = JSON.stringify(profile());
+  const deep = valid.replace(
+    '"voice":{',
+    '"ignored":{"a":{"b":{"c":{"d":{"e":{"f":0}}}}}},"voice":{'
+  );
+  assert.throws(() => profileModel.parse(deep), /complexity limit/);
+  const wide = valid.replace(
+    '"voice":{',
+    '"ignored":[0,1,2,3,4,5,6,7,8],"voice":{'
+  );
+  assert.throws(() => profileModel.parse(wide), /array limit/);
+  const longStrings = valid.replace(
+    '"voice":{',
+    `"ignored":"${'x'.repeat(513)}","voice":{`
+  );
+  assert.throws(() => profileModel.parse(longStrings), /aggregate string limit/);
+});
+
 test('direct object validation rejects accessors, inherited objects, symbols, and hidden fields without invoking getters', () => {
   let getterCalls = 0;
   const accessor = profile();
