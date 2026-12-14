@@ -217,3 +217,25 @@ test('V83-21 editor enforces V8-1 turn and dialogue text resource bounds', () =>
   const firstArea = find(root, 'data-role', 'dialogue')[0];
   assert.equal(firstArea.maxLength, 2000);
 });
+
+test('V83-22 destroy scrubs retained DOM references to names and dialogue', () => {
+  const { root, controller } = mount();
+  assert.equal(controller.setSpeakerName(0, 'Nara'), true);
+  assert.equal(controller.setTurnText('turn-1', 'private dialogue'), true);
+
+  const speakerInput = controller.elements.speakerInputs[0];
+  const turnList = controller.elements.turnList;
+  const select = find(root, 'data-turn-id', 'turn-1').find(n => n.getAttribute('data-role') === 'speaker');
+  const option = select.children[0];
+  const area = find(root, 'data-turn-id', 'turn-1').find(n => n.getAttribute('data-role') === 'dialogue');
+  assert.equal(option.textContent, 'Nara');
+  assert.equal(area.value, 'private dialogue');
+
+  controller.destroy();
+
+  assert.equal(speakerInput.value, '');
+  assert.equal(option.textContent, '');
+  assert.equal(area.value, '');
+  assert.equal(turnList.children.length, 0);
+  assert.equal(root.children.length, 0);
+});

@@ -16,7 +16,7 @@ The standalone page is `v8/dialog-editor.html`; its model and UI are in `js/dial
 
 - **M20: DENY_ALL.** Speaker IDs are temporary local labels, not Character DNA asset IDs. No asset lookup, authorization, import, or use occurs.
 - **NO NOSE: REVIEW_REQUIRED.** No visual or rig inspection is performed; no approval is implied.
-- Dialogue and names exist only in page memory and are cleared on destroy/reload. No persistence, project write, upload, clipboard, network, provider, backend, payment, or paid API path exists.
+- Dialogue and names exist only in page memory and are cleared on destroy/reload. `destroy()` also scrubs field values and text from retained, detached UI nodes. No persistence, project write, upload, clipboard, network, provider, backend, payment, or paid API path exists.
 - Input is rendered as inert text; no HTML parsing or dynamic code execution is used. The page CSP denies connections and external resources.
 - Invalid IDs, invalid names, unavailable mount prerequisites, and post-destroy operations fail closed.
 
@@ -27,4 +27,4 @@ node --check js/dialog-editor.js
 node --test qa/v8-3/dialog-editor/dialog-editor.test.js
 ```
 
-The scoped suite covers the two-character model, add/remove, per-turn speaker selection, dialogue text, UI wiring, keyboard focus after turn removal, invalid input, teardown, and static no-network/no-storage constraints. Removing a turn through either the UI or controller returns focus to the next available turn control, or to the add action when the list becomes empty. It is not independent acceptance, visual/rig review, full V8 integration, or release certification.
+The scoped suite covers the two-character model, add/remove, per-turn speaker selection, dialogue text, UI wiring, keyboard focus after turn removal, invalid input, teardown including scrubbing retained DOM references, and static no-network/no-storage constraints. Removing a turn through either the UI or controller returns focus to the next available turn control, or to the add action when the list becomes empty. It is not independent acceptance, visual/rig review, full V8 integration, or release certification.

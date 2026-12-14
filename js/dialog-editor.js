@@ -344,6 +344,18 @@
       listeners.length = 0;
       speakerSelects.length = 0;
       removeButtons.length = 0;
+
+      function clearRetainedNode(node) {
+        const children = node && node.children ? Array.from(node.children) : [];
+        for (let index = 0; index < children.length; index++) {
+          clearRetainedNode(children[index]);
+        }
+        if (node && typeof node.value === 'string') node.value = '';
+        if (node && typeof node.textContent === 'string') node.textContent = '';
+      }
+      clearRetainedNode(shell);
+      if (turnList && typeof turnList.replaceChildren === 'function') turnList.replaceChildren();
+
       model.dispose();
       rootElement.replaceChildren();
     }
