@@ -239,4 +239,10 @@ check(
     'Both auth and persistence APIs must reject a configured application origin that is not HTTPS.'
 );
 
+$exactOriginGuard = 'hash_equals($appOrigin, $origin)';
+check(
+    str_contains($api, $exactOriginGuard) && str_contains($persistenceApi, $exactOriginGuard),
+    'Both APIs must compare a supplied request Origin exactly with the server-only FC_APP_ORIGIN value.'
+);
+
 echo "V9 auth/membership tests passed.\n";
