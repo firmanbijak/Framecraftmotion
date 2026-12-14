@@ -22,6 +22,7 @@
   const MAX_SPEAKER_NAME_BYTES = 80;
   const INITIAL_NAMES = Object.freeze(['Karakter 1', 'Karakter 2']);
   const INVALID_SPEAKER_TEXT = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\u034f]/u;
+  const mountedRoots = new WeakMap();
 
 
   function utf8ByteLength(value) {
@@ -127,6 +128,9 @@
         !doc || typeof doc.createElement !== 'function') {
       throw new Error('Dialog editor mount unavailable; no UI was changed.');
     }
+
+    const previousDestroy = mountedRoots.get(rootElement);
+    if (previousDestroy) previousDestroy();
 
     const model = createModel();
     const listeners = [];
@@ -415,10 +419,11 @@
       if (turnList && typeof turnList.replaceChildren === 'function') turnList.replaceChildren();
 
       model.dispose();
+      if (mountedRoots.get(rootElement) === destroy) mountedRoots.delete(rootElement);
       rootElement.replaceChildren();
     }
 
-    return Object.freeze({
+    const controller = Object.freeze({
       getState: function () { return destroyed ? null : model.getState(); },
       addTurn: function () {
         if (destroyed) return null;
@@ -455,6 +460,8 @@
         message
       })
     });
+    mountedRoots.set(rootElement, destroy);
+    return controller;
   }
 
   return Object.freeze({ createModel, mount });

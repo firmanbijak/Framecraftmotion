@@ -539,3 +539,29 @@ test('V83-37 live announcements are limited to status actions, not editor rerend
   assert.equal(controller.getState().turns[0].text, 'Halo');
   assert.match(status.textContent, /Teks dialog tidak valid; perubahan ditolak/);
 });
+
+test('V83-38 remounting the same root destroys and scrubs the previous editor', () => {
+  const root = new Node('main');
+  const first = Editor.mount(root, doc);
+  assert.equal(first.setSpeakerName(0, 'Nara'), true);
+  assert.equal(first.setTurnText('turn-1', 'Private dialogue'), true);
+
+  const retainedInput = first.elements.speakerInputs[0];
+  const retainedArea = find(root, 'data-turn-id', 'turn-1')
+    .find(node => node.getAttribute('data-role') === 'dialogue');
+  assert.equal(retainedInput.value, 'Nara');
+  assert.equal(retainedArea.value, 'Private dialogue');
+
+  const second = Editor.mount(root, doc);
+
+  assert.equal(first.getState(), null);
+  assert.equal(first.addTurn(), null);
+  assert.equal(first.setSpeakerName(0, 'Late name'), false);
+  assert.equal(retainedInput.value, '');
+  assert.equal(retainedArea.value, '');
+  assert.equal(second.getState().speakers[0].name, 'Karakter 1');
+  assert.equal(second.getState().turns[0].text, '');
+  assert.equal(root.children.length, 1);
+
+  second.destroy();
+});
