@@ -1,6 +1,6 @@
 # V9 — Admin quota assignment and quota ledger
 
-Status: OPEN / DRAFT / NOT MERGED. Backend, paid API, and provider remain OFF. No deployment, migration, or activation.
+Status: Integrated in develop (quota service PR #101 and auth/session PR #106 are merged). Backend, paid API, and provider remain OFF. No deployment, migration, or activation.
 
 ## Scope
 
@@ -42,12 +42,14 @@ Status: OPEN / DRAFT / NOT MERGED. Backend, paid API, and provider remain OFF. N
 - State-changing requests require HTTPS, exact same-origin matching against FC_APP_ORIGIN, and a CSRF header accepted by AuthMembership::verifyCsrf(token, header).
 - This endpoint does not call auth registration, login, logout, session rotation, or cookie-setting functions. It does not use native PHP sessions or create a parallel cookie.
 - The admin mutation requires the authenticated principal's exact role to be admin. Normal Free users with role=user are denied. #101 never grants or changes roles; any admin role must already be provisioned by a trusted server-side operation. No client input or Free membership is treated as admin.
-- The live #106 branch has been independently verified against the canonical opaque-cookie, server-only principal, shared backend-gate, and shared database-factory contract. This PR consumes that interface only and does not modify #106.
+- PR #106 is merged into develop. The admin quota endpoint consumes its canonical opaque-cookie, server-only principal, shared backend-gate, and shared database-factory contract. Quota code does not issue sessions or modify auth state.
 
 ## Default Free quota assignment
 
 - #101 provides V9QuotaService::ensureDefaultAssignment(PDO, userId) as a quota-only helper. It requires the caller's transaction, inserts the regular tier only when no assignment exists, validates an existing tier, and never overwrites an admin-assigned Creator/Pro tier.
-- The current #106 HEAD does not call this helper and does not write quota-assignment rows. This PR does not add registration, membership, or auth integration. Until a separately approved integration invokes the helper, a new account has no quota assignment and quota-dependent operations fail closed.
+- The merged #106 registration route invokes `V9QuotaService::ensureDefaultAssignment($transaction, $userId)` through an account-created callback, using the same PDO transaction and server-generated user ID. Before opening the database, the route checks that the quota service and policy files exist and that the helper is callable; missing dependencies fail closed with `BACKEND_DISABLED`.
+- `AuthMembership::register()` runs the callback after inserting the new user and before commit. If quota assignment throws, the account-creation transaction rolls back, so an account cannot be committed without its default assignment.
+- The auth-membership test exercises the real `V9QuotaService` helper through this callback. The quota policy test separately verifies transaction ownership, idempotency, and preservation of existing admin-assigned tiers.
 - The default helper's tier is Reguler 5 characters + 5 styles. This is a capacity limit only, not a paid entitlement.
 
 ## Admin quota endpoint
@@ -81,4 +83,4 @@ backend/v9/schema.sql is manual-only and creates only:
 
 Apply the #106 user/session schema first, then this quota schema. No migration is executed. No user, credential, session, membership, payment, checkout, webhook, billing, marketplace, or payout table is created by this PR. No database provisioning, live MySQL concurrency acceptance, deployment, payment, provider call, or paid API is claimed.
 
-NO NOSE remains REVIEW_REQUIRED. Keep this PR OPEN / DRAFT / NOT MERGED; merge remains Firman's decision. PRs #85/#86/#87 remain parked and untouched.
+NO NOSE remains REVIEW_REQUIRED. PR #101 is merged into develop; this document records the integrated quota contract. Backend, paid API, and provider remain OFF. No deployment, migration, provisioning, or activation is authorized. PRs #85–#88 remain parked and untouched.

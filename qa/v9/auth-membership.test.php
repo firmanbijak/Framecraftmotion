@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../../server/v9/AuthMembership.php';
+require_once __DIR__ . '/../../backend/v9/QuotaService.php';
 
 use Framecraft\V9\AuthException;
 use Framecraft\V9\AuthMembership;
@@ -64,11 +65,7 @@ $service = new AuthMembership(
 
 $assignDefaultQuota = static function (PDO $transaction, int $userId): void {
     check($transaction->inTransaction(), 'Quota assignment must share the account-creation transaction.');
-    $assignment = $transaction->prepare(
-        "INSERT INTO fc_v9_quota_assignments (user_id, plan_key)
-         VALUES (:user_id, 'regular')"
-    );
-    $assignment->execute(['user_id' => $userId]);
+    V9QuotaService::ensureDefaultAssignment($transaction, $userId);
 };
 
 $registered = $service->register(
@@ -97,20 +94,26 @@ expectCode(
 expectCode('INVALID_INPUT', static fn () => $service->register('not-an-email', 'Strong-Passphrase-42', $assignDefaultQuota));
 expectCode('INVALID_INPUT', static fn () => $service->register('short@example.com', 'short', $assignDefaultQuota));
 
+$pdo->exec(
+    "CREATE TRIGGER reject_quota_assignment
+     BEFORE INSERT ON fc_v9_quota_assignments
+     BEGIN
+         SELECT RAISE(ABORT, 'QUOTA_ASSIGNMENT_FAILED');
+     END"
+);
 $callbackFailed = false;
 try {
     $service->register(
         'rollback@example.com',
         'Strong-Passphrase-43',
-        static function (PDO $transaction, int $userId): void {
-            check($transaction->inTransaction(), 'Quota callback must run before account commit.');
-            throw new RuntimeException('QUOTA_ASSIGNMENT_FAILED');
-        }
+        $assignDefaultQuota
     );
-} catch (RuntimeException $error) {
-    $callbackFailed = $error->getMessage() === 'QUOTA_ASSIGNMENT_FAILED';
+} catch (PDOException $error) {
+    $callbackFailed = str_contains($error->getMessage(), 'QUOTA_ASSIGNMENT_FAILED');
+} finally {
+    $pdo->exec('DROP TRIGGER reject_quota_assignment');
 }
-check($callbackFailed, 'Quota callback failure must abort registration.');
+check($callbackFailed, 'Real default quota helper failure must abort registration.');
 check(
     (int) $pdo->query("SELECT COUNT(*) FROM fc_v9_users WHERE email = 'rollback@example.com'")->fetchColumn() === 0,
     'Failed quota assignment must roll back the new account.'
