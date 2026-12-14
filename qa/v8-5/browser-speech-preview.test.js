@@ -79,7 +79,7 @@ class MockDocument {
 
     this.sceneNarration = this.createElement('textarea');
     this.sceneNarration.id = 'sceneNarration';
-    this.sceneNarration.value = options.sceneNarration ?? 'Ini tes suara preview Framecraft menggunakan suara bawaan browser.';
+    this.sceneNarration.value = options.sceneNarration ?? 'Framecraft preview audio test';
     this.register(this.sceneNarration);
 
     this.storyMode = this.createElement('select');
@@ -170,8 +170,11 @@ test('play uses current scene narration and reports start/end events', () => {
 
   assert.equal(synthesis.utterances.length, 1);
   const utterance = synthesis.utterances[0];
-  assert.equal(utterance.text, 'Ini tes suara preview Framecraft menggunakan suara bawaan browser.');
+  assert.equal(utterance.text, 'Framecraft preview audio test');
   assert.equal(utterance.lang, 'id-ID');
+  assert.equal(utterance.rate, 1);
+  assert.equal(utterance.pitch, 1);
+  assert.equal(utterance.volume, 1);
 
   utterance.onstart();
   assert.equal(document.getElementById('fcBrowserSpeechStatus').textContent, 'Sedang berbicara · suara browser');
