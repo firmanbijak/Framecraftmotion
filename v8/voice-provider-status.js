@@ -95,6 +95,7 @@
     typeof Utterance === 'function');
   var muted = false;
   var playbackToken = 0;
+  var activeUtterance = null;
 
   function setStatus(message, state) {
     status.textContent = message;
@@ -105,6 +106,60 @@
     muteButton.textContent = muted ? 'Unmute' : 'Mute';
     muteButton.setAttribute('aria-pressed', muted ? 'true' : 'false');
     muteButton.setAttribute('aria-label', muted ? 'Aktifkan suara preview' : 'Mute suara preview');
+  }
+
+  function cancelActiveSpeech() {
+    playbackToken += 1;
+    activeUtterance = null;
+    try { synthesis.cancel(); } catch (_) {}
+    return playbackToken;
+  }
+
+  function hasContextMarker(node, attribute) {
+    if (!node || typeof node.getAttribute !== 'function') return false;
+    try {
+      var value = node.getAttribute(attribute);
+      return value !== null && value !== undefined;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function isDialogOrCharacterTarget(target) {
+    var node = target;
+    while (node && node !== document) {
+      var id = '';
+      var name = '';
+      try {
+        id = String(node.id || '').toLowerCase();
+        name = String(node.name || '').toLowerCase();
+      } catch (_) {}
+
+      if (id === 'scenenarration' || id === 'storymode' || id === 'storytext' ||
+          id === 'dialoguejsoninput' || id.indexOf('dialog') !== -1 ||
+          id.indexOf('character') !== -1 || name.indexOf('dialog') !== -1 ||
+          name.indexOf('character') !== -1 ||
+          hasContextMarker(node, 'data-dialogue-id') ||
+          hasContextMarker(node, 'data-character-id') ||
+          hasContextMarker(node, 'data-character-ref') ||
+          hasContextMarker(node, 'data-speaker-character-id')) {
+        return true;
+      }
+      node = node.parentNode;
+    }
+    return false;
+  }
+
+  function onDialogOrCharacterChange(event) {
+    if (!activeUtterance || !event || !isDialogOrCharacterTarget(event.target)) return;
+    cancelActiveSpeech();
+    setStatus('Preview dihentikan · dialog/karakter berubah', 'ready');
+  }
+
+  if (typeof document.addEventListener === 'function') {
+    document.addEventListener('input', onDialogOrCharacterChange);
+    document.addEventListener('change', onDialogOrCharacterChange);
+    document.addEventListener('click', onDialogOrCharacterChange);
   }
 
   function narrationText() {
@@ -150,15 +205,14 @@
       return;
     }
 
+    var token = cancelActiveSpeech();
     var text = narrationText();
     if (!text) {
       setStatus('Isi narasi scene atau cerita dahulu', 'empty');
       return;
     }
 
-    var token = ++playbackToken;
     try {
-      synthesis.cancel();
       var utterance = new Utterance(text);
       utterance.lang = pageLanguage();
       utterance.rate = 1;
@@ -199,26 +253,32 @@
       utterance.voice = selectedVoice;
 
       utterance.onstart = function () {
-        if (token === playbackToken && !muted) {
+        if (token === playbackToken && !muted && activeUtterance === utterance) {
           setStatus('Sedang berbicara · suara lokal', 'speaking');
         }
       };
       utterance.onend = function () {
-        if (token === playbackToken) {
+        if (token === playbackToken && activeUtterance === utterance) {
+          activeUtterance = null;
           setStatus(muted ? 'Mute aktif' : 'Selesai · suara lokal', muted ? 'muted' : 'ready');
         }
       };
       utterance.onerror = function (event) {
-        if (token === playbackToken && !muted) {
+        if (token === playbackToken && !muted && activeUtterance === utterance) {
+          activeUtterance = null;
           var reason = event && event.error ? String(event.error) : 'tidak diketahui';
           setStatus('Preview gagal · ' + reason, 'error');
         }
       };
 
+      activeUtterance = utterance;
       setStatus('Memulai preview · suara lokal', 'speaking');
       synthesis.speak(utterance);
     } catch (_) {
-      setStatus('Preview gagal · speechSynthesis tidak tersedia', 'error');
+      if (token === playbackToken) {
+        activeUtterance = null;
+        setStatus('Preview gagal · speechSynthesis tidak tersedia', 'error');
+      }
     }
   });
 
@@ -226,8 +286,7 @@
     muted = !muted;
     syncMuteButton();
     if (muted) {
-      playbackToken += 1;
-      try { synthesis.cancel(); } catch (_) {}
+      cancelActiveSpeech();
       setStatus('Mute aktif · suara dihentikan', 'muted');
     } else {
       setStatus('Preview: cek suara lokal saat diputar', 'ready');
