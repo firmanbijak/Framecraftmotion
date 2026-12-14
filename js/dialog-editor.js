@@ -243,7 +243,7 @@
       }
     }
 
-    listen(speakerInputs[0], 'input', function () {
+    listen(speakerInputs[0], 'change', function () {
       const previous = model.getState().speakers[0].name;
       if (!model.setSpeakerName(0, speakerInputs[0].value)) {
         speakerInputs[0].value = previous;
@@ -253,7 +253,7 @@
       updateSpeakerLabels();
       message.textContent = 'Nama karakter diperbarui.';
     });
-    listen(speakerInputs[1], 'input', function () {
+    listen(speakerInputs[1], 'change', function () {
       const previous = model.getState().speakers[1].name;
       if (!model.setSpeakerName(1, speakerInputs[1].value)) {
         speakerInputs[1].value = previous;

@@ -97,3 +97,22 @@ test('V83-13 page and source deny remote, paid, storage and dynamic-code paths',
   assert.match(PAGE, /connect-src 'none'/); assert.match(PAGE, /form-action 'none'/);
   assert.match(PAGE, /\.\.\/js\/dialog-editor\.js/);
 });
+
+test('V83-14 speaker names allow normal replacement and validate on change', () => {
+  const { root, controller } = mount();
+  const input = controller.elements.speakerInputs[0];
+  input.value = '';
+  input.dispatch('input');
+  assert.equal(input.value, '');
+  assert.equal(controller.getState().speakers[0].name, 'Karakter 1');
+  input.value = 'Nara';
+  input.dispatch('input');
+  assert.equal(controller.getState().speakers[0].name, 'Karakter 1');
+  input.dispatch('change');
+  assert.equal(controller.getState().speakers[0].name, 'Nara');
+  assert.ok(find(root, 'data-role', 'speaker').every(n => n.children[0].textContent === 'Nara'));
+  input.value = ' ';
+  input.dispatch('change');
+  assert.equal(input.value, 'Nara');
+  assert.equal(controller.getState().speakers[0].name, 'Nara');
+});
