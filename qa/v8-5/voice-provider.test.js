@@ -149,3 +149,10 @@ test('source contains no network transport, browser audio activation, or credent
   );
   assert.doesNotMatch(source, /\b(?:apiKey|api_key|authorization|bearer|token)\b/i);
 });
+
+test('application entrypoints do not load or expose the disabled provider shell', () => {
+  for (const entrypoint of ['../../index.html', '../../dist/index.html']) {
+    const html = fs.readFileSync(path.join(__dirname, entrypoint), 'utf8');
+    assert.doesNotMatch(html, /voice-provider\.js|FramecraftVoiceProvider/i, entrypoint);
+  }
+});
