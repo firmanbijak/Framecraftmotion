@@ -134,6 +134,19 @@ test('rejects invalid subtitle text overrides atomically', () => {
   }
 });
 
+test('accepts the inclusive 4,000-code-unit dialogue and subtitle limits', () => {
+  const dialogueText = 'd'.repeat(4000);
+  const subtitleText = 'c'.repeat(4000);
+  const result = api.calculate({
+    turns: [turn('max-text', 'speaker-a', dialogueText, { subtitleText })]
+  });
+
+  assert.equal(result.ok, true);
+  assert.equal(result.turns[0].text.length, 4000);
+  assert.equal(result.turns[0].subtitle.text, subtitleText);
+  assert.equal(result.turns[0].subtitle.text.length, 4000);
+});
+
 test('reports blank dialogue and blank subtitle separately', () => {
   const blankDialogue = api.calculate({
     turns: [turn('line', 'speaker-a', '   ', { subtitleText: 'Caption' })]

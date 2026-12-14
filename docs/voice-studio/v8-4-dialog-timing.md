@@ -50,7 +50,7 @@ For each turn:
 
 - 60–300 words/minute; default 150.
 - 0–5,000 ms inter-turn gap; default 0.
-- 1–100 turns; 1–4,000 UTF-16 code units of text per turn.
+- 1–100 turns; dialogue text and any supplied `subtitleText` each allow 1–4,000 UTF-16 code units per turn.
 - At most 1,000 whitespace tokens per turn.
 - Timeline including gaps cannot exceed 3,600,000 ms.
 - Invalid/unreadable input returns `{ ok: false, status: 'BLOCKED', code }` with no `turns` property.
