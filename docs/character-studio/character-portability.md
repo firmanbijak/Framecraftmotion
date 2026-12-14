@@ -1,16 +1,16 @@
 # V7-6 M25 Character Portability — bounded implementation slice
 
-Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v76 initializes pinned Node Web Crypto signatures before provider admission and reports the current merged M21/M22 baseline accurately; QA v90 guards the initialization order; lifecycle writes remain disabled).
+Status: **MERGED TO DEVELOP / INSPECTION-ONLY; FULL PRODUCT ACCEPTANCE BLOCKED** (PR #80 merged at `c1dec055e7fbb7878a3dea69e0cc2de6d034090f`; this post-merge increment adds M25 v77 array-setter hardening; lifecycle writes remain disabled).
 
 ## Baseline and implementation
 
 - Repository: \`firmanbijak/Framecraftmotion\`
-- Base \`develop\`: \`a43d85394724caff13e02abba876bae240118fa8\`
-- Branch: \`feature/40-v7-6-character-portability\`
+- Base \`develop\`: \`c1dec055e7fbb7878a3dea69e0cc2de6d034090f\`
+- Branch: \`feature/40-v7-6-post-merge-hardening\`
 - New module: \`js/character-portability.js\` (M25)
 - Scope: canonical package inspection and integrity verification, with fail-closed import/export/lifecycle gates.
-- Synchronized develop baseline: `a43d85394724caff13e02abba876bae240118fa8` (2026-12-14); latest M21 Character Studio v55 and M22 Character Preview v45 source packs are retained.
-- Canonical assembler v122 places M25 v76 after the latest M22 preview source pack; the distribution is rebuilt from the synchronized develop inputs plus the exact M25 source.
+- Synchronized develop baseline: `c1dec055e7fbb7878a3dea69e0cc2de6d034090f` (2026-12-14); latest M21 Character Studio v55 and M22 Character Preview v45 source packs are retained.
+- Canonical assembler v123 places M25 v77 after the latest M22 preview source pack; the distribution is rebuilt from the synchronized develop inputs plus the exact M25 source.
 - No stale M21/M22 source from the previous V7-6 branch snapshot is carried forward.
 
 M25 defines the versioned envelope \`framecraft.character-package\` v1. The envelope contains canonical M20 DNA JSON, a dependency manifest that must exactly match the canonical M20 dependency list, and SHA-256 integrity metadata over the canonical package payload. The inspector rejects unknown fields, non-canonical envelopes, unsupported package versions, malformed DNA, mismatched dependency manifests, and corrupt digests.
@@ -692,3 +692,11 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - The M25 regression workflow now watches the M20 runtime source and the M20, M21 and M22 QA suites for both pull-request and branch-push events.
 - A regression test inspects both workflow path filters and fails if any upstream runtime or QA input is omitted.
 - This prevents an upstream-only change from silently bypassing the M25 compatibility/regression matrix. The test remains a CI-trigger guard; it does not grant authority or enable product writes.
+
+
+## M25 v77 — inherited numeric array-setter hardening
+
+- Internal blocker lists and the bounded global-prototype walk previously appended entries with indexed assignment. A host that installed an inherited numeric setter on `Array.prototype` could intercept those writes during status, import-preflight, export-denial or lifecycle-blocker construction.
+- M25 now creates each internal array slot through the captured `Object.defineProperty` intrinsic, defining an own data property without dispatching inherited numeric setters. Failure to define the property remains fail-closed.
+- QA v92 installs throwing numeric setters on the isolated realm's `Array.prototype` before module initialization, then exercises status, import preflight, export denial and lifecycle denials. Every result remains blocked/no-write and the setter invocation count must remain zero.
+- This is an internal report-construction hardening only. It grants no owner/license authority and does not enable export, import commit, dependency resolution, persistence or lifecycle writes. Paid/provider/backend/payment remain OFF.

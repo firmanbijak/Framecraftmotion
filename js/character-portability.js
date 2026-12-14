@@ -274,6 +274,20 @@
     });
     throw error;
   }
+  // M25 v77: define internal array slots as own data properties so inherited numeric
+  // Array.prototype setters cannot intercept blocker or prototype-walk construction.
+  function defineArrayElement(array, index, value) {
+    if (typeof OBJECT_DEFINE_PROPERTY !== 'function') {
+      fail('OBJECT_INTRINSICS_UNAVAILABLE', 'Native own-property definition is unavailable.');
+    }
+    try {
+      OBJECT_DEFINE_PROPERTY(array, index, {
+        configurable: true, enumerable: true, writable: true, value
+      });
+    } catch (_) {
+      fail('OBJECT_INTRINSICS_UNAVAILABLE', 'Native own-property definition is unavailable.');
+    }
+  }
   function stringCodeUnitAt(value, index) {
     if (typeof STRING_CHAR_CODE_AT !== 'function' || typeof REFLECT_APPLY !== 'function') {
       fail('STRING_INTRINSICS_UNAVAILABLE', 'Native string code-unit access is unavailable.');
@@ -579,7 +593,7 @@
           if (visited[index] === prototype) { seen = true; break; }
         }
         if (seen) return null;
-        visited[visited.length] = prototype;
+        defineArrayElement(visited, visited.length, prototype);
         const descriptor = ownDescriptor(prototype, 'crypto');
         if (descriptor) {
           if (hasOwn(descriptor, 'value')) return descriptor.value;
@@ -813,20 +827,20 @@
   function blocker(code, module, reason) { return freezeObject({ code, module, reason }); }
   function immutableBlockers(items) {
     const copy = [];
-    for (let index = 0; index < items.length; index += 1) copy[index] = items[index];
+    for (let index = 0; index < items.length; index += 1) defineArrayElement(copy, index, items[index]);
     return freezeObject(copy);
   }
   function importBlockers(authorization) {
     const blockers = [];
     if (!authorization.allowed) {
-      blockers[blockers.length] = blocker('M20_AUTHORITY_UNAVAILABLE', 'M20', authorization.reason);
+      defineArrayElement(blockers, blockers.length, blocker('M20_AUTHORITY_UNAVAILABLE', 'M20', authorization.reason));
     }
-    blockers[blockers.length] = blocker('M23_LIBRARY_UNAVAILABLE', 'M23',
-      'The authoritative Character Library, owner scope and license-action policy are not present on this base.');
-    blockers[blockers.length] = blocker('M24_COMPATIBILITY_UNAVAILABLE', 'M24',
-      'The canonical project/scene/batch compatibility resolver is not present on this base.');
-    blockers[blockers.length] = blocker('M03_CHARACTER_TRANSACTION_UNAVAILABLE', 'M03',
-      'No verified Character Library staging and rollback transaction contract is available.');
+    defineArrayElement(blockers, blockers.length, blocker('M23_LIBRARY_UNAVAILABLE', 'M23',
+      'The authoritative Character Library, owner scope and license-action policy are not present on this base.'));
+    defineArrayElement(blockers, blockers.length, blocker('M24_COMPATIBILITY_UNAVAILABLE', 'M24',
+      'The canonical project/scene/batch compatibility resolver is not present on this base.'));
+    defineArrayElement(blockers, blockers.length, blocker('M03_CHARACTER_TRANSACTION_UNAVAILABLE', 'M03',
+      'No verified Character Library staging and rollback transaction contract is available.'));
     return blockers;
   }
   async function preflightImport(raw) {
@@ -857,10 +871,10 @@
       const authorization = authorizationDecision(asset, 'read');
       const blockers = [];
       if (!authorization.allowed) {
-        blockers[blockers.length] = blocker('M20_AUTHORITY_UNAVAILABLE', 'M20', authorization.reason);
+        defineArrayElement(blockers, blockers.length, blocker('M20_AUTHORITY_UNAVAILABLE', 'M20', authorization.reason));
       }
-      blockers[blockers.length] = blocker('M23_EXPORT_POLICY_UNAVAILABLE', 'M23',
-        'The Library export and license-distribution policy is not present on this base.');
+      defineArrayElement(blockers, blockers.length, blocker('M23_EXPORT_POLICY_UNAVAILABLE', 'M23',
+        'The Library export and license-distribution policy is not present on this base.'));
       return freezeObject({
         status: 'BLOCKED', code: 'EXPORT_AUTHORITY_UNAVAILABLE',
         summary: assetSummary(asset, canonicalData), blockers: immutableBlockers(blockers), package: null, writesPerformed: false
@@ -874,7 +888,7 @@
     const blockers = [];
     for (let index = 0; index < codes.length; index += 1) {
       const item = codes[index];
-      blockers[index] = blocker(item[0], item[1], item[2]);
+      defineArrayElement(blockers, index, blocker(item[0], item[1], item[2]));
     }
     return freezeObject({
       status: 'BLOCKED', code: 'LIFECYCLE_AUTHORITY_UNAVAILABLE', operation,
@@ -933,13 +947,13 @@
     const inspectionAvailable = INSPECTION_AVAILABLE && webCryptoProviderIntact();
     const blockers = [];
     if (!inspectionAvailable) {
-      blockers[blockers.length] = blocker('INTEGRITY_UNAVAILABLE', 'M25',
-        'Required native UTF-8 encoding, Web Crypto SHA-256 or digest-decoding primitives are unavailable.');
+      defineArrayElement(blockers, blockers.length, blocker('INTEGRITY_UNAVAILABLE', 'M25',
+        'Required native UTF-8 encoding, Web Crypto SHA-256 or digest-decoding primitives are unavailable.'));
     }
-    blockers[blockers.length] = blocker('M20_AUTHORITY_UNAVAILABLE', 'M20', m20AuthorityReason);
-    blockers[blockers.length] = blocker('M23_NOT_IN_BASE', 'M23', 'Character Library owner/license/availability authority is not merged into develop.');
-    blockers[blockers.length] = blocker('M24_NOT_IN_BASE', 'M24', 'Character compatibility resolver is not merged into develop.');
-    blockers[blockers.length] = blocker('M03_CHARACTER_TRANSACTION_UNAVAILABLE', 'M03', 'No Character Library transaction and rollback contract is available.');
+    defineArrayElement(blockers, blockers.length, blocker('M20_AUTHORITY_UNAVAILABLE', 'M20', m20AuthorityReason));
+    defineArrayElement(blockers, blockers.length, blocker('M23_NOT_IN_BASE', 'M23', 'Character Library owner/license/availability authority is not merged into develop.'));
+    defineArrayElement(blockers, blockers.length, blocker('M24_NOT_IN_BASE', 'M24', 'Character compatibility resolver is not merged into develop.'));
+    defineArrayElement(blockers, blockers.length, blocker('M03_CHARACTER_TRANSACTION_UNAVAILABLE', 'M03', 'No Character Library transaction and rollback contract is available.'));
     return freezeObject({
       status: 'INSPECTION_ONLY', packageFormat: PACKAGE_FORMAT, packageVersion: PACKAGE_VERSION,
       capabilities: freezeObject({

@@ -1,4 +1,5 @@
 'use strict';
+// M25 QA v92: reject inherited numeric Array.prototype setters during internal report construction.
 // M25 QA v91: enforce workflow triggers for every upstream M20-M22 runtime and test input.
 // M25 QA v90: assert pinned Node Web Crypto signature constants precede provider capture.
 // M25 QA v88: reject Node Web Crypto getter/digest source-fragment lookalikes before invocation.
@@ -2435,6 +2436,56 @@ test('avoids mutable Array.prototype methods in schema, NO NOSE, authority and b
   assert.deepEqual(dispatch, { some: 0, includes: 0, slice: 0, map: 0, push: 0, join: 0 });
 });
 
+
+
+test('defines internal array entries without invoking inherited numeric Array.prototype setters', async () => {
+  const sandbox = vm.createContext({
+    module: { exports: {} },
+    TextEncoder: globalThis.TextEncoder,
+    Uint8Array: globalThis.Uint8Array,
+    ArrayBuffer: globalThis.ArrayBuffer,
+    crypto: globalThis.crypto,
+    Crypto: globalThis.Crypto,
+    SubtleCrypto: globalThis.SubtleCrypto,
+    FramecraftCharacterDNA: Object.freeze({
+      ...dna,
+      noNoseStatus: isolatedNoNoseStatus,
+      authorize: isolatedAuthorize
+    })
+  });
+  const NativeArray = vm.runInContext('Array', sandbox);
+  let setterCalls = 0;
+  for (const index of [0, 1, 2, 3, 4]) {
+    Object.defineProperty(NativeArray.prototype, String(index), {
+      configurable: true,
+      set() {
+        setterCalls += 1;
+        throw new Error('inherited numeric Array.prototype setter must not run');
+      }
+    });
+  }
+
+  vm.runInContext(portabilitySource, sandbox, { filename: 'js/character-portability.js' });
+  const api = sandbox.module.exports;
+  const status = api.status();
+  const preflight = await api.preflightImport(validPackage());
+  const exported = api.exportPackage(dna.serialize(JSON.stringify(sampleAsset())));
+  const lifecycle = [
+    api.revise(), api.duplicate(), api.archive(), api.restore(), api.commitImport()
+  ];
+
+  assert.equal(status.status, 'INSPECTION_ONLY');
+  assert.ok(status.blockers.length >= 4);
+  assert.equal(preflight.status, 'BLOCKED');
+  assert.equal(preflight.blockers.length, 4);
+  assert.equal(preflight.writesPerformed, false);
+  assert.equal(exported.status, 'BLOCKED');
+  assert.equal(exported.writesPerformed, false);
+  assert.deepEqual(lifecycle.map(result => result.status), [
+    'BLOCKED', 'BLOCKED', 'BLOCKED', 'BLOCKED', 'BLOCKED'
+  ]);
+  assert.equal(setterCalls, 0);
+});
 
 test('pins RegExp validation and String code-point reads against post-init poisoning', async () => {
   const sandbox = vm.createContext({
