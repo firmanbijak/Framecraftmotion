@@ -280,7 +280,8 @@ test('V83-24 speaker labels reject additional invisible format controls', () => 
   const model = Editor.createModel();
   const rejected = [
     'bad\u180ename', 'bad\u200cname', 'bad\u200dname',
-    'bad\u206aname', 'bad\u206fname',
+    'bad\u206aname', 'bad\u206fname', 'bad\u2061name',
+    'bad\u{E0001}name',
     'bad\ufff9name', 'bad\ufffaname', 'bad\ufffbname'
   ];
   for (const value of rejected) {
