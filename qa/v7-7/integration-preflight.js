@@ -345,9 +345,44 @@ function hasCapturedFreezeValueHelper(tokens) {
   return declarations.every(sequence => hasTokenSequenceAtDepth(tokens, sequence, 1));
 }
 
+function hasTokenSequenceAnywhere(tokens, values) {
+  for (let index = 0; index <= tokens.length - values.length; index += 1) {
+    if (values.every((value, offset) => tokens[index + offset]?.value === value)) return true;
+  }
+  return false;
+}
+
+function hasCapturedM21FreezeValueHelper(tokens) {
+  // M21 captures and validates Object.getOwnPropertyDescriptor and Object.freeze
+  // before using the latter through freezeValue; require the complete chain.
+  return hasTokenSequenceAtDepth(tokens,
+      ['let', 'intrinsicGetOwnPropertyDescriptor', '=', 'null', ';'], 1) &&
+    hasTokenSequenceAnywhere(tokens,
+      ['intrinsicGetOwnPropertyDescriptor', '=', 'Object', '.', 'getOwnPropertyDescriptor', ';']) &&
+    hasTokenSequenceAtDepth(tokens,
+      ['function', 'ownDescriptor', '(', 'target', ',', 'key', ')', '{'], 1) &&
+    hasTokenSequenceAtDepth(tokens,
+      ['return', 'intrinsicGetOwnPropertyDescriptor', '(', 'target', ',', 'key', ')', ';'], 2) &&
+    hasTokenSequenceAnywhere(tokens,
+      ['nativeFunctionMatches', '(', 'intrinsicGetOwnPropertyDescriptor', ',', 'getOwnPropertyDescriptor', ',', '2', ')']) &&
+    hasTokenSequenceAtDepth(tokens,
+      ['const', 'objectConstructorTrusted', '=', 'nativeFunctionMatches', '(', 'Object', ',', 'Object', ',', '1', ')', ';'], 1) &&
+    hasTokenSequenceAnywhere(tokens,
+      ['const', 'freezeDescriptor', '=', 'ownDescriptor', '(', 'Object', ',', 'freeze', ')', ';']) &&
+    hasTokenSequenceAnywhere(tokens,
+      ['nativeFunctionMatches', '(', 'freezeDescriptor', '.', 'value', ',', 'freeze', ',', '1', ')']) &&
+    hasTokenSequenceAnywhere(tokens,
+      ['intrinsicObjectFreeze', '=', 'freezeDescriptor', '.', 'value', ';']) &&
+    hasTokenSequenceAtDepth(tokens,
+      ['function', 'freezeValue', '(', 'value', ')', '{'], 1) &&
+    hasTokenSequenceAtDepth(tokens,
+      ['return', 'intrinsicObjectFreeze', '(', 'value', ')', ';'], 2);
+}
+
 function findFrozenApiObject(tokens, binding) {
   if (!binding) return null;
-  const supportsFreezeValue = hasCapturedFreezeValueHelper(tokens);
+  const supportsFreezeValue = hasCapturedFreezeValueHelper(tokens) ||
+    hasCapturedM21FreezeValueHelper(tokens);
   const frozenObjectOpen = index => {
     if (
       tokens[index]?.value === 'Object' &&
