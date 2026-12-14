@@ -31,8 +31,8 @@ The DB credentials are never returned to the browser. No API key is used or embe
 
 - The server generates rec_<32 hex> record IDs. Client cannot submit user_id, owner_id, status, plan, or reviewStatus.
 - JSON object keys are checked for duplicates and prototype-sensitive names. Input size, depth, node, string, array, object-member, kind and envelope limits are checked before storage.
-- Project envelope is restricted to version 4 and 1–200 scenes; unsupported project storage versions are rejected.
-- Project scenes and compact references receive bounded structural checks. Style v1 and Character DNA v1 root/nested shapes, enums and size limits are checked; the empty/unapproved style-pattern registry is not treated as authority. This is not full trusted asset approval. Their server status is always REVIEW_REQUIRED; owner/namespace claims inside character JSON are inert and do not authorize access.
+- Project envelope is restricted to version 4 and 1–200 structurally valid scenes; duration/code fields and compact-storage references are checked, and unsupported project storage versions are rejected.
+- Style and character root envelopes are bounded and checked, but this is not full trusted asset approval. Their server status is always REVIEW_REQUIRED; owner/namespace claims inside character JSON are inert and do not authorize access.
 - No trusted style pattern registry, character visual/rig approval, or NO NOSE pass is asserted. No renderer, library activation, quota slot, or entitlement is granted.
 - Raw JSON is stored and returned as JSON data only; this API never evaluates project code, style code, or character data.
 - Invalid updates fail before commit; the prior record remains intact. Cross-owner reads/updates return not found.
@@ -53,4 +53,4 @@ No user/account creation, membership or plan assignment, quota reservation, down
 
 ## Verification
 
-The focused PHP test uses an in-memory SQLite table to exercise owner scoping, create/read/update, invalid project/style/character update atomicity, duplicate/prototype-key rejection, nested schema and version checks, envelope limits and immutable review status. This is not evidence of live MySQL concurrency, cPanel configuration, authentication integration, or deployment.
+The focused PHP test uses an in-memory SQLite table to exercise owner scoping, create/read/update, invalid-update atomicity, duplicate/prototype-key rejection, envelope limits and immutable review status. This is not evidence of live MySQL concurrency, cPanel configuration, authentication integration, or deployment.

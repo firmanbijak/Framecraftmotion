@@ -86,6 +86,47 @@ final class PersistenceStore
                 throw new InvalidArgumentException('INVALID_PROJECT_ENVELOPE');
             }
 
+            foreach ($decoded->scenes as $scene) {
+                $duration = $scene instanceof \stdClass ? ($scene->duration ?? null) : null;
+                if (
+                    !$scene instanceof \stdClass ||
+                    !is_string($scene->id ?? null) || trim($scene->id) === '' ||
+                    !is_string($scene->name ?? null) || trim($scene->name) === '' ||
+                    (!is_int($duration) && !is_float($duration)) ||
+                    !is_finite((float) $duration) || $duration < 1 || $duration > 120 ||
+                    !is_string($scene->code ?? null)
+                ) {
+                    throw new InvalidArgumentException('INVALID_PROJECT_SCENE');
+                }
+            }
+            if (($decoded->sharedStorageVersion ?? null) === 1) {
+                if (!is_array($decoded->sharedSources ?? null) || count($decoded->sharedSources) < 1 || count($decoded->sharedSources) > 200) {
+                    throw new InvalidArgumentException('INVALID_PROJECT_SHARED_SOURCES');
+                }
+                foreach ($decoded->sharedSources as $source) {
+                    if (!is_string($source)) {
+                        throw new InvalidArgumentException('INVALID_PROJECT_SHARED_SOURCES');
+                    }
+                }
+                foreach ($decoded->scenes as $scene) {
+                    if (
+                        property_exists($scene, 'sharedCode') &&
+                        (!$scene->sharedCode instanceof \stdClass ||
+                            !is_int($scene->sharedCode->index ?? null) ||
+                            $scene->sharedCode->index < 0 ||
+                            $scene->sharedCode->index >= count($decoded->sharedSources) ||
+                            !is_int($scene->sharedCode->scene ?? null) ||
+                            $scene->sharedCode->scene < 1 ||
+                            $scene->sharedCode->scene > 200 ||
+                            $scene->code !== '')
+                    ) {
+                        throw new InvalidArgumentException('INVALID_PROJECT_SHARED_REFERENCE');
+                    }
+                }
+            } elseif (property_exists($decoded, 'sharedSources')) {
+                throw new InvalidArgumentException('INVALID_PROJECT_SHARED_SOURCES');
+            }
+
             foreach (['status', 'reviewStatus', 'owner_id', 'user_id', 'plan'] as $reserved) {
                 if (property_exists($decoded, $reserved)) {
                     throw new InvalidArgumentException('RESERVED_PROJECT_FIELD');
@@ -96,59 +137,6 @@ final class PersistenceStore
                 $decoded->sharedStorageVersion !== 1
             ) {
                 throw new InvalidArgumentException('UNSUPPORTED_PROJECT_STORAGE_VERSION');
-            }
-
-
-            foreach ($decoded->scenes as $scene) {
-                if (!$scene instanceof \stdClass) {
-                    throw new InvalidArgumentException('INVALID_PROJECT_SCENE');
-                }
-                self::assertBoundedString($scene->id ?? null, 64);
-                self::assertBoundedString($scene->name ?? null, 120);
-                $duration = $scene->duration ?? null;
-                if (
-                    (!is_int($duration) && !is_float($duration)) ||
-                    !is_finite((float) $duration) ||
-                    $duration < 1 || $duration > 120 ||
-                    !is_string($scene->code ?? null)
-                ) {
-                    throw new InvalidArgumentException('INVALID_PROJECT_SCENE');
-                }
-                if (property_exists($scene, 'sharedCode')) {
-                    $shared = $scene->sharedCode;
-                    if (
-                        !$shared instanceof \stdClass ||
-                        !is_int($shared->index ?? null) || $shared->index < 0 ||
-                        !is_int($shared->scene ?? null) || $shared->scene < 1 || $shared->scene > 200 ||
-                        $scene->code !== ''
-                    ) {
-                        throw new InvalidArgumentException('INVALID_PROJECT_SHARED_REFERENCE');
-                    }
-                }
-            }
-            if (($decoded->sharedStorageVersion ?? null) === 1) {
-                if (
-                    !is_array($decoded->sharedSources ?? null) ||
-                    count($decoded->sharedSources) < 1 ||
-                    count($decoded->sharedSources) > 200
-                ) {
-                    throw new InvalidArgumentException('INVALID_PROJECT_SHARED_SOURCES');
-                }
-                foreach ($decoded->sharedSources as $source) {
-                    if (!is_string($source) || strlen($source) > 20 * 1024 * 1024) {
-                        throw new InvalidArgumentException('INVALID_PROJECT_SHARED_SOURCES');
-                    }
-                }
-                foreach ($decoded->scenes as $scene) {
-                    if (
-                        property_exists($scene, 'sharedCode') &&
-                        $scene->sharedCode->index >= count($decoded->sharedSources)
-                    ) {
-                        throw new InvalidArgumentException('INVALID_PROJECT_SHARED_REFERENCE');
-                    }
-                }
-            } elseif (property_exists($decoded, 'sharedSources')) {
-                throw new InvalidArgumentException('INVALID_PROJECT_SHARED_SOURCES');
             }
 
             return ['status' => 'DRAFT', 'decoded' => $decoded];
@@ -176,100 +164,6 @@ final class PersistenceStore
                 ($decoded->completionMarker ?? null) !== '=== AKHIR PERINTAH ==='
             ) {
                 throw new InvalidArgumentException('INVALID_STYLE_ENVELOPE');
-            }
-
-
-            self::assertBoundedString($decoded->name ?? null, 120);
-            if (count(preg_split('/\s+/u', trim($decoded->name))) > 3) {
-                throw new InvalidArgumentException('INVALID_STYLE_NAME');
-            }
-            self::assertEnumValue($decoded->sourceMode ?? null, ['manual', 'photo', 'video']);
-            self::assertBoundedString($decoded->prompt ?? null, 16384);
-            self::assertEnumValue($decoded->look ?? null, ['2d', '3d']);
-            self::assertEnumValue($decoded->finish ?? null, ['scribble', 'clean', 'glossy', 'glow']);
-            self::assertEnumValue($decoded->pace ?? null, ['energik', 'santai']);
-            self::assertBoundedString($decoded->mascot ?? null, 4096, true);
-
-            if (!is_array($decoded->colors) || count($decoded->colors) !== 3) {
-                throw new InvalidArgumentException('INVALID_STYLE_COLORS');
-            }
-            foreach ($decoded->colors as $color) {
-                self::assertHexColor($color);
-            }
-
-            $background = self::assertObjectShape($decoded->background, ['paper', 'dusk', 'night']);
-            foreach (['paper', 'dusk', 'night'] as $themeName) {
-                $theme = self::assertObjectShape($background->{$themeName}, ['top', 'bottom', 'pattern']);
-                self::assertHexColor($theme->top);
-                self::assertHexColor($theme->bottom);
-                self::assertBoundedString($theme->pattern, 64);
-            }
-
-            if (!is_array($decoded->tags) || count($decoded->tags) > 20) {
-                throw new InvalidArgumentException('INVALID_STYLE_TAGS');
-            }
-            $seenTags = [];
-            foreach ($decoded->tags as $tag) {
-                self::assertBoundedString($tag, 80);
-                if (in_array($tag, $seenTags, true)) {
-                    throw new InvalidArgumentException('DUPLICATE_STYLE_TAG');
-                }
-                $seenTags[] = $tag;
-            }
-
-            if (!is_array($decoded->demo) || count($decoded->demo) !== 4) {
-                throw new InvalidArgumentException('INVALID_STYLE_DEMOS');
-            }
-            $demoThemes = [];
-            $totalCodeBytes = 0;
-            foreach ($decoded->demo as $demo) {
-                if (!$demo instanceof \stdClass) {
-                    throw new InvalidArgumentException('INVALID_STYLE_DEMO');
-                }
-                $demoFields = property_exists($demo, 'sfx')
-                    ? ['text', 'emphasis', 'theme', 'visual', 'duration', 'code', 'sfx']
-                    : ['text', 'emphasis', 'theme', 'visual', 'duration', 'code'];
-                self::assertExactFields($demo, $demoFields);
-                self::assertBoundedString($demo->text ?? null, 240);
-                $wordCount = count(preg_split('/\s+/u', trim($demo->text)));
-                if ($wordCount < 3 || $wordCount > 9) {
-                    throw new InvalidArgumentException('INVALID_STYLE_DEMO_TEXT');
-                }
-                self::assertBoundedString($demo->emphasis ?? null, 80);
-                if (count(preg_split('/\s+/u', trim($demo->emphasis))) !== 1) {
-                    throw new InvalidArgumentException('INVALID_STYLE_DEMO_EMPHASIS');
-                }
-                self::assertEnumValue($demo->theme ?? null, ['paper', 'dusk', 'night']);
-                $demoThemes[$demo->theme] = true;
-                self::assertBoundedString($demo->visual ?? null, 4096, true);
-                if (
-                    (!is_int($demo->duration ?? null) && !is_float($demo->duration ?? null)) ||
-                    (float) $demo->duration !== 3.0
-                ) {
-                    throw new InvalidArgumentException('INVALID_STYLE_DEMO_DURATION');
-                }
-                self::assertBoundedString($demo->code ?? null, 65536);
-                $totalCodeBytes += strlen($demo->code);
-                if (property_exists($demo, 'sfx') && (!is_array($demo->sfx) || count($demo->sfx) !== 0)) {
-                    throw new InvalidArgumentException('UNREGISTERED_STYLE_SFX');
-                }
-            }
-            if (count($demoThemes) < 2 || $totalCodeBytes > 262144) {
-                throw new InvalidArgumentException('INVALID_STYLE_DEMO_SET');
-            }
-
-            $metadata = self::assertObjectShape($decoded->metadata, ['createdAt', 'updatedAt']);
-            foreach ([$metadata->createdAt, $metadata->updatedAt] as $timestamp) {
-                if (
-                    !is_string($timestamp) ||
-                    !preg_match('/\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z\z/D', $timestamp) ||
-                    strtotime($timestamp) === false
-                ) {
-                    throw new InvalidArgumentException('INVALID_STYLE_TIMESTAMP');
-                }
-            }
-            if ($metadata->updatedAt < $metadata->createdAt) {
-                throw new InvalidArgumentException('INVALID_STYLE_TIMESTAMP_ORDER');
             }
 
             return ['status' => 'REVIEW_REQUIRED', 'decoded' => $decoded];
@@ -301,109 +195,6 @@ final class PersistenceStore
             !is_array($decoded->dependencies ?? null)
         ) {
             throw new InvalidArgumentException('INVALID_CHARACTER_ENVELOPE');
-        }
-
-
-        self::assertBoundedString($decoded->name ?? null, 120);
-        self::assertEnumValue($decoded->sourceClass ?? null, ['official', 'personal', 'owned_marketplace']);
-        self::assertOpaqueReference($decoded->owner ?? null);
-        self::assertOpaqueReference($decoded->namespace ?? null);
-
-        $license = self::assertObjectShape($decoded->license, ['id', 'version', 'reference']);
-        foreach ([$license->id, $license->version, $license->reference] as $value) {
-            self::assertOpaqueReference($value);
-        }
-
-        $dna = self::assertObjectShape($decoded->dna, [
-            'silhouette', 'proportions', 'anatomy', 'face', 'clothingAccessories',
-            'palette', 'personality', 'actingStyle', 'poses', 'expressions', 'references',
-        ]);
-        self::assertBoundedString($dna->silhouette, 4096);
-        self::assertBoundedString($dna->personality, 4096);
-        self::assertBoundedString($dna->actingStyle, 4096);
-
-        $proportions = self::assertObjectShape($dna->proportions, [
-            'headToBody', 'torsoToLegs', 'shoulderToHip', 'armToTorso',
-        ]);
-        foreach (get_object_vars($proportions) as $number) {
-            if ((!is_int($number) && !is_float($number)) || !is_finite((float) $number) || $number <= 0) {
-                throw new InvalidArgumentException('INVALID_CHARACTER_PROPORTIONS');
-            }
-        }
-        $anatomy = self::assertObjectShape($dna->anatomy, ['hands', 'fingers', 'wrists']);
-        foreach (get_object_vars($anatomy) as $value) {
-            self::assertBoundedString($value, 4096);
-        }
-        $face = self::assertObjectShape($dna->face, ['eyes', 'eyebrows', 'mouth', 'expressionNotes']);
-        self::assertBoundedString($face->eyes, 4096);
-        self::assertBoundedString($face->eyebrows, 4096);
-        self::assertBoundedString($face->mouth, 4096);
-        self::assertBoundedString($face->expressionNotes, 4096, true);
-
-        self::assertStringList($dna->clothingAccessories, 128, 4096, true);
-        if (!is_array($dna->palette) || count($dna->palette) < 1 || count($dna->palette) > 128) {
-            throw new InvalidArgumentException('INVALID_CHARACTER_PALETTE');
-        }
-        foreach ($dna->palette as $color) {
-            self::assertHexColor($color);
-        }
-        self::assertStringList($dna->poses, 128, 4096, true);
-        self::assertStringList($dna->expressions, 128, 4096);
-        if (count(array_unique($dna->expressions)) < 2) {
-            throw new InvalidArgumentException('INVALID_CHARACTER_EXPRESSIONS');
-        }
-        if (!is_array($dna->references) || count($dna->references) > 128) {
-            throw new InvalidArgumentException('INVALID_CHARACTER_REFERENCES');
-        }
-        foreach ($dna->references as $reference) {
-            $reference = self::assertObjectShape($reference, ['kind', 'id', 'mimeType', 'sha256']);
-            self::assertOpaqueReference($reference->kind);
-            self::assertBoundedString($reference->id, 64);
-            if (
-                !is_string($reference->mimeType) ||
-                !preg_match('/\A(?:image\/(?:jpeg|png|webp)|video\/(?:mp4|webm))\z/i', $reference->mimeType) ||
-                !is_string($reference->sha256) ||
-                !preg_match('/\A[a-f0-9]{64}\z/i', $reference->sha256)
-            ) {
-                throw new InvalidArgumentException('INVALID_CHARACTER_REFERENCE');
-            }
-        }
-
-        $rig = self::assertObjectShape($decoded->rig, ['id', 'version', 'type', 'contractVersion', 'parameters']);
-        foreach ([$rig->id, $rig->version, $rig->type, $rig->contractVersion] as $value) {
-            self::assertOpaqueReference($value);
-        }
-        if (!$rig->parameters instanceof \stdClass || count(get_object_vars($rig->parameters)) > 128) {
-            throw new InvalidArgumentException('INVALID_CHARACTER_RIG_PARAMETERS');
-        }
-        foreach (get_object_vars($rig->parameters) as $key => $value) {
-            if ($key === 'hand_mode' && in_array($value, ['five-finger', 'four-finger'], true)) {
-                continue;
-            }
-            if (
-                $key === 'arm_bend' &&
-                (is_int($value) || is_float($value)) &&
-                is_finite((float) $value) && $value >= 0 && $value <= 1
-            ) {
-                continue;
-            }
-            throw new InvalidArgumentException('INVALID_CHARACTER_RIG_PARAMETER');
-        }
-
-        if (!is_array($decoded->dependencies) || count($decoded->dependencies) > 128) {
-            throw new InvalidArgumentException('INVALID_CHARACTER_DEPENDENCIES');
-        }
-        $dependencyKeys = [];
-        foreach ($decoded->dependencies as $dependency) {
-            $dependency = self::assertObjectShape($dependency, ['id', 'version', 'kind', 'namespace']);
-            foreach ([$dependency->id, $dependency->version, $dependency->kind, $dependency->namespace] as $value) {
-                self::assertOpaqueReference($value);
-            }
-            $key = $dependency->namespace . '|' . $dependency->id . '|' . $dependency->version;
-            if (in_array($key, $dependencyKeys, true)) {
-                throw new InvalidArgumentException('DUPLICATE_CHARACTER_DEPENDENCY');
-            }
-            $dependencyKeys[] = $key;
         }
 
         // Owner/namespace claims in raw JSON are not authorization.
@@ -532,63 +323,6 @@ final class PersistenceStore
     {
         if (!preg_match('/\Arec_[a-f0-9]{32}\z/D', $recordId)) {
             throw new InvalidArgumentException('INVALID_RECORD_ID');
-        }
-    }
-
-
-    private static function assertObjectShape(mixed $value, array $expected): \stdClass
-    {
-        if (!$value instanceof \stdClass) {
-            throw new InvalidArgumentException('JSON_OBJECT_REQUIRED');
-        }
-        self::assertExactFields($value, $expected);
-        return $value;
-    }
-
-    private static function assertBoundedString(mixed $value, int $maxBytes, bool $allowEmpty = false): void
-    {
-        if (
-            !is_string($value) ||
-            strlen($value) > $maxBytes ||
-            (!$allowEmpty && trim($value) === '')
-        ) {
-            throw new InvalidArgumentException('INVALID_STRING_FIELD');
-        }
-    }
-
-    private static function assertStringList(mixed $value, int $maxItems, int $maxBytes, bool $allowEmpty = false): void
-    {
-        if (!is_array($value) || count($value) > $maxItems) {
-            throw new InvalidArgumentException('INVALID_STRING_LIST');
-        }
-        foreach ($value as $item) {
-            self::assertBoundedString($item, $maxBytes, $allowEmpty);
-        }
-    }
-
-    private static function assertEnumValue(mixed $value, array $allowed): void
-    {
-        if (!is_string($value) || !in_array($value, $allowed, true)) {
-            throw new InvalidArgumentException('INVALID_ENUM_VALUE');
-        }
-    }
-
-    private static function assertHexColor(mixed $value): void
-    {
-        if (!is_string($value) || !preg_match('/\A#[a-f0-9]{6}\z/i', $value)) {
-            throw new InvalidArgumentException('INVALID_HEX_COLOR');
-        }
-    }
-
-    private static function assertOpaqueReference(mixed $value): void
-    {
-        if (
-            !is_string($value) ||
-            strlen($value) > 256 ||
-            !preg_match('/\A[a-z0-9][a-z0-9._:-]*\z/i', $value) ||
-            preg_match('/(?:https?:|javascript:|data:|file:|blob:|\\\\|\/\/)/i', $value)
-        ) {
-            throw new InvalidArgumentException('INVALID_OPAQUE_REFERENCE');
         }
     }
 
