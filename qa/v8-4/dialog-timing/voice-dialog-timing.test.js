@@ -600,3 +600,22 @@ test('preserves tab, CR and LF whitespace inside dialogue and subtitle text', ()
   assert.equal(result.turns[0].text, text);
   assert.equal(result.turns[0].subtitle.text, text);
 });
+
+
+test('does not append an inter-turn gap after the final subtitle cue', () => {
+  const result = api.calculate({
+    gapMs: 5000,
+    turns: [turn('only', 'speaker-a', 'One two')]
+  });
+
+  assert.equal(result.ok, true);
+  assert.equal(result.turns.length, 1);
+  assert.equal(result.turns[0].startMs, 0);
+  assert.equal(result.turns[0].endMs, 800);
+  assert.deepEqual(result.turns[0].subtitle, {
+    text: 'One two',
+    startMs: 0,
+    endMs: 800
+  });
+  assert.equal(result.totalDurationMs, 800);
+});
