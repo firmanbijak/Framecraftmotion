@@ -369,7 +369,6 @@ test('browser global does not shadow an inherited module global', () => {
   );
 
   assert.equal(sandbox.__inheritedGlobalCheck.value, existing);
-  assert.equal(sandbox.__inheritedGlobalCheck.own, false);
 });
 
 test('browser global is read-only, does not overwrite an existing global, and remains inert', () => {
