@@ -11,7 +11,7 @@ Status: V8-3 editor is integrated into the root main-UI candidate in a separate 
 - Starts with one turn per character; new turns alternate speakers.
 - Resource bounds match V8-1: at most 500 turns and 2,000 characters per dialogue turn; at the turn limit the add action is visibly disabled with a clear notice, and over-limit updates are rejected without changing state.
 
-The standalone page remains `v8/dialog-editor.html`; its model and UI are in `js/dialog-editor.js`. The root main UI reuses that same editor module in the Scene & batch page. V8-4 timing is layered on the existing editor DOM by `js/dialog-timing-ui.js` and the canonical `js/voice-dialog-timing.js` model.
+The standalone page remains `v8/dialog-editor.html`; its model and UI are in `js/dialog-editor.js`. The root main UI reuses that same editor module in the Scene & batch page.
 
 ## Safety boundary
 
@@ -34,6 +34,5 @@ The scoped suite covers the two-character model, add/remove, per-turn speaker se
 
 - The root application entry `index.html` mounts the existing editor in the **Scene & batch** workflow under `#fc-dialog-editor` and loads `js/dialog-editor.js` once with `defer`.
 - The integration reuses the existing V8-3 module; it does not duplicate editor logic or change the standalone `v8/dialog-editor.html` test page.
-- This is an isolated local editor/timing surface only. Dialogue and estimates remain in page memory and are not connected to scene/project state, localStorage, IndexedDB, upload, network, provider, backend, payment or paid APIs.
-- V8-4 timing uses bounded word-count/WPM estimates and emits one subtitle cue per turn using the dialogue text. It does not measure or generate audio; changing dialogue/settings invalidates the previous result.
+- This is a local editor surface only. Dialogue and speaker names remain in page memory and are not connected to scene/project state, localStorage, IndexedDB, upload, network, provider, backend, payment or paid APIs.
 - `dist/index.html` and the V6 assembler are intentionally unchanged in this scoped root-UI integration. This PR is not a full V6 distribution rebuild, independent acceptance, NO NOSE visual/rig review, or release certification.
