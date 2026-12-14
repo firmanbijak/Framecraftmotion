@@ -1,0 +1,239 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const source = fs.readFileSync(
+  path.join(__dirname, '../../v8/voice-provider-status.js'),
+  'utf8'
+);
+const entrypoints = [
+  { path: '../../index.html', script: 'v8/voice-provider-status.js' },
+  { path: '../../dist/index.html', script: '../v8/voice-provider-status.js' }
+];
+
+class MockElement {
+  constructor(document, tagName) {
+    this.document = document;
+    this.tagName = tagName;
+    this.children = [];
+    this.attributes = {};
+    this.listeners = {};
+    this.textContent = '';
+    this.value = '';
+    this.hidden = false;
+    this.disabled = false;
+    this.parentNode = null;
+    this.nextSibling = null;
+  }
+  appendChild(child) {
+    child.parentNode = this;
+    this.children.push(child);
+    this.document.register(child);
+    return child;
+  }
+  insertBefore(child, before) {
+    child.parentNode = this;
+    const index = before ? this.children.indexOf(before) : -1;
+    if (index < 0) this.children.push(child);
+    else this.children.splice(index, 0, child);
+    this.document.register(child);
+    return child;
+  }
+  setAttribute(name, value) {
+    this.attributes[name] = String(value);
+  }
+  getAttribute(name) {
+    return this.attributes[name] ?? null;
+  }
+  addEventListener(name, callback) {
+    (this.listeners[name] ||= []).push(callback);
+  }
+  click() {
+    if (this.disabled) return;
+    for (const callback of this.listeners.click || []) callback({ target: this });
+  }
+}
+
+class MockDocument {
+  constructor(options = {}) {
+    this.elements = new Map();
+    this.documentElement = { lang: 'id' };
+    this.head = new MockElement(this, 'head');
+    this.headerActions = new MockElement(this, 'div');
+    this.headerActions.className = 'actions';
+
+    this.providerStatus = this.createElement('span');
+    this.providerStatus.id = 'voiceProviderStatus';
+    this.providerStatus.parentNode = this.headerActions;
+    this.headerActions.children.push(this.providerStatus);
+    this.register(this.providerStatus);
+
+    this.sceneWrap = this.createElement('div');
+    this.sceneWrap.id = 'sceneStoryWrap';
+    this.sceneWrap.hidden = options.sceneHidden ?? false;
+    this.register(this.sceneWrap);
+
+    this.sceneNarration = this.createElement('textarea');
+    this.sceneNarration.id = 'sceneNarration';
+    this.sceneNarration.value = options.sceneNarration ?? 'Ini tes suara preview Framecraft menggunakan suara bawaan browser.';
+    this.register(this.sceneNarration);
+
+    this.storyMode = this.createElement('select');
+    this.storyMode.id = 'storyMode';
+    this.storyMode.value = options.storyMode ?? 'scene';
+    this.register(this.storyMode);
+
+    this.autoStory = this.createElement('div');
+    this.autoStory.id = 'autoStory';
+    this.autoStory.textContent = options.autoStory ?? '';
+    this.register(this.autoStory);
+
+    this.storyText = this.createElement('textarea');
+    this.storyText.id = 'storyText';
+    this.storyText.value = options.storyText ?? '';
+    this.register(this.storyText);
+  }
+  createElement(tagName) {
+    return new MockElement(this, tagName);
+  }
+  register(element) {
+    if (element.id) this.elements.set(element.id, element);
+    for (const child of element.children || []) this.register(child);
+  }
+  getElementById(id) {
+    return this.elements.get(id) || null;
+  }
+}
+
+function render(options = {}) {
+  const document = new MockDocument(options);
+  const synthesis = options.noSynthesis ? undefined : {
+    utterances: [],
+    cancelCalls: 0,
+    speak(utterance) { this.utterances.push(utterance); },
+    cancel() { this.cancelCalls += 1; },
+    getVoices() { return [{ name: 'Indonesian test voice', lang: 'id-ID' }]; }
+  };
+  function SpeechSynthesisUtterance(text) {
+    this.text = text;
+    this.lang = '';
+  }
+  const provider = {
+    getStatus() {
+      return {
+        status: 'disabled',
+        connection: 'not_connected',
+        enabled: false,
+        connected: false,
+        available: false
+      };
+    },
+    synthesize() {
+      throw new Error('Browser preview must not call provider synthesize.');
+    }
+  };
+  const window = {
+    document,
+    FramecraftVoiceProvider: provider,
+    speechSynthesis: synthesis,
+    SpeechSynthesisUtterance
+  };
+  vm.runInNewContext(source, { window });
+  return { document, synthesis, window };
+}
+
+test('root and distribution entrypoints both load the browser voice UI binding', () => {
+  for (const entrypoint of entrypoints) {
+    const html = fs.readFileSync(path.join(__dirname, entrypoint.path), 'utf8');
+    assert.ok(html.includes('<script src="' + entrypoint.script + '"></script>'), entrypoint.path);
+    assert.equal((html.match(/id="voiceProviderStatus"/g) || []).length, 1, entrypoint.path);
+  }
+});
+
+test('browser preview controls appear while paid/provider status remains disabled', () => {
+  const { document } = render();
+  assert.equal(document.providerStatus.textContent, 'Suara: disabled · not_connected');
+  assert.equal(document.providerStatus.getAttribute('data-state'), 'disabled');
+  assert.ok(document.getElementById('fcBrowserSpeechControls'));
+  assert.equal(document.getElementById('fcBrowserSpeechPlay').disabled, false);
+  assert.equal(document.getElementById('fcBrowserSpeechMute').textContent, 'Mute');
+  assert.equal(document.getElementById('fcBrowserSpeechStatus').textContent, 'Preview: suara browser siap');
+});
+
+test('play uses current scene narration and reports start/end events', () => {
+  const { document, synthesis } = render();
+  document.getElementById('fcBrowserSpeechPlay').click();
+
+  assert.equal(synthesis.utterances.length, 1);
+  const utterance = synthesis.utterances[0];
+  assert.equal(utterance.text, 'Ini tes suara preview Framecraft menggunakan suara bawaan browser.');
+  assert.equal(utterance.lang, 'id-ID');
+
+  utterance.onstart();
+  assert.equal(document.getElementById('fcBrowserSpeechStatus').textContent, 'Sedang berbicara · suara browser');
+  utterance.onend();
+  assert.equal(document.getElementById('fcBrowserSpeechStatus').textContent, 'Selesai · suara browser');
+});
+
+test('mute cancels current playback and prevents a new utterance until unmuted', () => {
+  const { document, synthesis } = render();
+  const play = document.getElementById('fcBrowserSpeechPlay');
+  const mute = document.getElementById('fcBrowserSpeechMute');
+
+  play.click();
+  assert.equal(synthesis.utterances.length, 1);
+  mute.click();
+  assert.equal(synthesis.cancelCalls, 2);
+  assert.equal(mute.textContent, 'Unmute');
+  assert.equal(mute.getAttribute('aria-pressed'), 'true');
+  assert.equal(document.getElementById('fcBrowserSpeechStatus').textContent, 'Mute aktif · suara dihentikan');
+
+  play.click();
+  assert.equal(synthesis.utterances.length, 1);
+  mute.click();
+  assert.equal(mute.textContent, 'Mute');
+  assert.equal(mute.getAttribute('aria-pressed'), 'false');
+  play.click();
+  assert.equal(synthesis.utterances.length, 2);
+});
+
+test('story mode uses the selected scene excerpt, then the full story when needed', () => {
+  const { document, synthesis } = render({
+    sceneHidden: true,
+    sceneNarration: '',
+    storyMode: 'story',
+    autoStory: 'Potongan cerita untuk scene aktif.',
+    storyText: 'Naskah cerita lengkap.'
+  });
+  document.getElementById('fcBrowserSpeechPlay').click();
+  assert.equal(synthesis.utterances[0].text, 'Potongan cerita untuk scene aktif.');
+
+  const fallback = render({
+    sceneHidden: true,
+    sceneNarration: '',
+    storyMode: 'story',
+    autoStory: '',
+    storyText: 'Naskah cerita lengkap.'
+  });
+  fallback.document.getElementById('fcBrowserSpeechPlay').click();
+  assert.equal(fallback.synthesis.utterances[0].text, 'Naskah cerita lengkap.');
+});
+
+test('empty narration does not produce audio', () => {
+  const { document, synthesis } = render({ sceneNarration: '' });
+  document.getElementById('fcBrowserSpeechPlay').click();
+  assert.equal(synthesis.utterances.length, 0);
+  assert.equal(document.getElementById('fcBrowserSpeechStatus').textContent, 'Isi narasi scene atau cerita dahulu');
+});
+
+test('missing browser speech API disables controls and does not enable the provider', () => {
+  const { document } = render({ noSynthesis: true });
+  assert.equal(document.getElementById('fcBrowserSpeechPlay').disabled, true);
+  assert.equal(document.getElementById('fcBrowserSpeechMute').disabled, true);
+  assert.equal(document.getElementById('fcBrowserSpeechStatus').textContent, 'Browser tidak mendukung speechSynthesis');
+  assert.equal(document.providerStatus.textContent, 'Suara: disabled · not_connected');
+});
