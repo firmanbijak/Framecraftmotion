@@ -5,6 +5,8 @@ on:
     branches: [develop]
     paths:
       - 'v8/voice-provider.js'
+      - 'index.html'
+      - 'dist/index.html'
       - 'qa/v8-5/**'
       - 'docs/voice-provider.md'
       - '.github/workflows/v8-5-voice-provider.yml'
