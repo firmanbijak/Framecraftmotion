@@ -87,22 +87,6 @@ function v9RequireExactKeys(array $data, array $allowed): void
     }
 }
 
-function v9EnsureDefaultQuotaAssignment(PDO $pdo, int $userId): void
-{
-    $quotaServicePath = dirname(__DIR__, 2) . '/backend/v9/QuotaService.php';
-    if (!is_file($quotaServicePath)) {
-        throw new AuthException('BACKEND_DISABLED', 503, 'Default quota assignment service is unavailable.');
-    }
-    require_once $quotaServicePath;
-    if (!class_exists('V9QuotaService') || !method_exists('V9QuotaService', 'ensureDefaultAssignment')) {
-        throw new AuthException('BACKEND_DISABLED', 503, 'Default quota assignment contract is unavailable.');
-    }
-    $assignmentResult = V9QuotaService::ensureDefaultAssignment($pdo, $userId);
-    if ($assignmentResult === false) {
-        throw new AuthException('BACKEND_DISABLED', 503, 'Default quota assignment was not confirmed.');
-    }
-}
-
 function v9RequireMethod(string $actual, string $expected): void
 {
     if ($actual !== $expected) {
@@ -182,13 +166,7 @@ try {
         if (!is_string($body['email']) || !is_string($body['password'])) {
             throw new AuthException('INVALID_INPUT', 400, 'Email and password must be strings.');
         }
-        $result = $service->register(
-            $body['email'],
-            $body['password'],
-            static function (PDO $db, int $userId): void {
-                v9EnsureDefaultQuotaAssignment($db, $userId);
-            }
-        );
+        $result = $service->register($body['email'], $body['password']);
         v9Respond(201, ['ok' => true, 'user' => $result['user'], 'membership' => $result['membership']]);
     }
 
