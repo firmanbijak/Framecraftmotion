@@ -1,5 +1,5 @@
 (function(root,factory){'use strict';const api=factory();if(typeof module==='object'&&module&&module.exports)module.exports=api;if(root&&!Object.getOwnPropertyDescriptor(root,'FramecraftDialogue'))Object.defineProperty(root,'FramecraftDialogue',{value:api,enumerable:false,writable:false,configurable:false});})(typeof globalThis==='object'?globalThis:null,function(){'use strict';
-const FORMAT='framecraft.dialogue',SCHEMA_VERSION=1,ID=/^[a-z0-9][a-z0-9_-]{0,63}$/,MAX_RAW=65536,MAX_LINES=500,MAX_LINE_TEXT=2000;
+const FORMAT='framecraft.dialogue',SCHEMA_VERSION=1,ID=/^[a-z0-9][a-z0-9_-]{0,63}(?![\s\S])/,MAX_RAW=65536,MAX_LINES=500,MAX_LINE_TEXT=2000;
 function reject(code,message){const e=new Error(message);e.code=code;throw e;}
 function exactKeys(v,keys,label){if(!v||typeof v!=='object'||Array.isArray(v))reject('DIALOGUE_INVALID',label+' must be an object');const a=Object.keys(v).sort(),b=keys.slice().sort();if(a.length!==b.length||a.some((k,i)=>k!==b[i]))reject('DIALOGUE_INVALID',label+' has missing or unknown fields');}
 function assertUniqueObjectKeys(raw){const stack=[];for(let i=0;i<raw.length;){const c=raw[i];if(c==='"'){const start=i++;while(i<raw.length){if(raw[i]==='\\'){i+=2;continue;}if(raw[i]==='"'){i++;break;}i++;}const frame=stack[stack.length-1];if(frame&&frame.object&&frame.expectKey){const key=JSON.parse(raw.slice(start,i));if(frame.keys.has(key))reject('DIALOGUE_INVALID','Dialogue JSON contains a duplicate object key');frame.keys.add(key);frame.expectKey=false;}continue;}if(c==='{'){stack.push({object:true,keys:new Set(),expectKey:true});i++;continue;}if(c==='['){stack.push({object:false});i++;continue;}if(c===','){const frame=stack[stack.length-1];if(frame&&frame.object)frame.expectKey=true;i++;continue;}if(c==='}'||c===']'){stack.pop();i++;continue;}i++;}}
@@ -11,7 +11,7 @@ let input;try{input=JSON.parse(raw);}catch(_){reject('DIALOGUE_INVALID','Dialogu
 assertUniqueObjectKeys(raw);
 exactKeys(input,['format','schemaVersion','language','participants','lines'],'dialogue');
 if(input.format!==FORMAT||input.schemaVersion!==SCHEMA_VERSION)reject('DIALOGUE_INVALID','Unsupported dialogue format or schema version');
-if(typeof input.language!=='string'||!/^[a-z]{2,3}(?:-[A-Z]{2})?$/.test(input.language))reject('DIALOGUE_INVALID','Dialogue language is invalid');
+if(typeof input.language!=='string'||!/^[a-z]{2,3}(?:-[A-Z]{2})?(?![\s\S])/.test(input.language))reject('DIALOGUE_INVALID','Dialogue language is invalid');
 if(!Array.isArray(input.participants)||input.participants.length!==2)reject('DIALOGUE_INVALID','Exactly two participants are required');
 if(!Array.isArray(input.lines)||input.lines.length<1||input.lines.length>MAX_LINES)reject('DIALOGUE_INVALID','Dialogue line count is invalid');
 let resolveCharacterRef;try{resolveCharacterRef=authority&&authority.resolveCharacterRef;}catch(_){reject('DIALOGUE_AUTHORITY_UNAVAILABLE','Character authority resolver could not be read');}if(typeof resolveCharacterRef!=='function')reject('DIALOGUE_AUTHORITY_UNAVAILABLE','Trusted Character DNA resolver is unavailable');
