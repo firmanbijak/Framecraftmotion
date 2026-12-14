@@ -253,6 +253,7 @@
         message.textContent = 'Nama karakter harus terisi dan berbeda dari karakter kedua.';
         return;
       }
+      speakerInputs[0].value = model.getState().speakers[0].name;
       updateSpeakerLabels();
       message.textContent = 'Nama karakter diperbarui.';
     });
@@ -263,6 +264,7 @@
         message.textContent = 'Nama karakter harus terisi dan berbeda dari karakter pertama.';
         return;
       }
+      speakerInputs[1].value = model.getState().speakers[1].name;
       updateSpeakerLabels();
       message.textContent = 'Nama karakter diperbarui.';
     });

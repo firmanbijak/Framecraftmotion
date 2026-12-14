@@ -160,3 +160,20 @@ test('V83-17 M20, NO NOSE and storage policy remain fail-closed', () => {
   assert.match(controller.elements.policyStatus.textContent, /M20: DENY_ALL/);
   assert.match(controller.elements.policyStatus.textContent, /NO NOSE: REVIEW_REQUIRED/);
 });
+
+test('V83-18 accepted speaker-name edits trim the visible field and selector labels', () => {
+  const { root, controller } = mount();
+  const first = controller.elements.speakerInputs[0];
+  first.value = '  Nara  ';
+  first.dispatch('change');
+  assert.equal(first.value, 'Nara');
+  assert.equal(controller.getState().speakers[0].name, 'Nara');
+  assert.ok(find(root, 'data-role', 'speaker').every(n => n.children[0].textContent === 'Nara'));
+
+  const second = controller.elements.speakerInputs[1];
+  second.value = '  Bima  ';
+  second.dispatch('change');
+  assert.equal(second.value, 'Bima');
+  assert.equal(controller.getState().speakers[1].name, 'Bima');
+  assert.ok(find(root, 'data-role', 'speaker').every(n => n.children[1].textContent === 'Bima'));
+});
