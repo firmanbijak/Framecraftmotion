@@ -195,7 +195,7 @@ test('V83-19 controller removal restores focus to the next turn or add action', 
 
 test('V83-20 browser assets contain no API credentials or external resource wiring', () => {
   const browserAssets = SOURCE + '\n' + PAGE;
-  assert.doesNotMatch(browserAssets, /\\b(?:authorization|bearer|api[_-]?key|client[_-]?secret|access[_-]?token)\\b/i);
-  assert.doesNotMatch(PAGE, /\\b(?:src|href)\\s*=\\s*["']https?:\\/\\//i);
+  assert.doesNotMatch(browserAssets, /\b(?:authorization|bearer|api[_-]?key|client[_-]?secret|access[_-]?token)\b/i);
+  assert.doesNotMatch(PAGE, /\b(?:src|href)\s*=\s*["']https?:\/\//i);
   assert.match(PAGE, /default-src 'none'/);
 });
