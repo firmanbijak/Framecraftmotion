@@ -9,6 +9,7 @@ p.add_argument("--format",choices=["mp4","webm"],required=True)
 p.add_argument("--root",default="runtime")
 p.add_argument("--out",default="evidence")
 p.add_argument("--browser",choices=["chromium","chrome"],default="chromium")
+p.add_argument("--source-tree",action="store_true",help="serve the full checked-out app tree instead of the three-file QA-only archive")
 a=p.parse_args()
 root=pathlib.Path(a.root).resolve()
 out=pathlib.Path(a.out).resolve()
@@ -72,8 +73,14 @@ try:
     expected=subprocess.check_output(["git","show",result["tested_sha"]+":index.html"])
     assert result["source_sha256"]==hashlib.sha256(expected).hexdigest(),"source differs from tested checkout"
     assert not (root/"vendor").exists()
-    result["package_files"]=sorted(str(f.relative_to(root)) for f in root.rglob("*") if f.is_file())
-    assert result["package_files"]==["QA-ONLY-NOT-FOR-DISTRIBUTION.txt","QA-PACKAGE-MANIFEST.json","index.html"]
+    if a.source_tree:
+        assert (root/"js").is_dir() and (root/"v8").is_dir(), "source-tree mode requires the app JS modules"
+        result["package_mode"]="source_tree"
+        result["source_tree_file_count"]=sum(1 for f in root.rglob("*") if f.is_file())
+    else:
+        result["package_files"]=sorted(str(f.relative_to(root)) for f in root.rglob("*") if f.is_file())
+        assert result["package_files"]==["QA-ONLY-NOT-FOR-DISTRIBUTION.txt","QA-PACKAGE-MANIFEST.json","index.html"]
+        result["package_mode"]="qa_only_package"
     subprocess.run(["openssl","req","-x509","-newkey","rsa:2048","-nodes","-days","1","-subj","/CN=localhost","-addext","subjectAltName=DNS:localhost,IP:127.0.0.1","-keyout",str(out/"qa-key.pem"),"-out",str(out/"qa-cert.pem")],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     server=http.server.ThreadingHTTPServer(("127.0.0.1",0),functools.partial(Handler,directory=str(root)))
     ctx=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER);ctx.load_cert_chain(out/"qa-cert.pem",out/"qa-key.pem")
@@ -380,6 +387,9 @@ try:
                 assert family in ({"h264","avc1","avc3"} if actual=="h264" else {"vp8","vp08"} if actual=="vp8" else {"vp9","vp09"}),message
             ui["reported_codec"]=reported
         ui["status"]="PASS";save()
+        if a.source_tree:
+            missing_app_resources=[x for x in result["http_requests"] if " 404 " in x and ("/js/" in x or "/v8/" in x)]
+            assert not missing_app_resources,("missing app resources",missing_app_resources)
         assert not result["page_errors"],result["page_errors"]
         assert not any("vendor/" in x.lower() or "ffmpeg" in x.lower() for x in result["http_requests"]),result["http_requests"]
         result["status"]="PASS"
