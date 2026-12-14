@@ -178,7 +178,6 @@
     const listHeading = element('h3', 'fc-dialog-section-title', 'Daftar giliran bicara');
     const turnList = element('ol', 'fc-dialog-turn-list');
     turnList.setAttribute('aria-label', 'Daftar giliran bicara');
-    turnList.setAttribute('aria-live', 'polite');
     const addButton = element('button', 'fc-dialog-add', 'Tambah giliran');
     addButton.type = 'button';
     const message = element('p', 'fc-dialog-message', 'Siap. Edit dua giliran awal atau tambahkan giliran baru.');
@@ -387,7 +386,6 @@
         message.textContent = 'Teks dialog tidak valid; perubahan ditolak.';
         return;
       }
-      message.textContent = 'Teks dialog diperbarui.';
     });
 
     try {

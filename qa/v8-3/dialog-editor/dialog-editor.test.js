@@ -515,3 +515,26 @@ test('V83-36 add action disables at the turn limit and explains how to continue'
   assert.equal(controller.getState().turns.length, 500);
   assert.equal(controller.elements.addButton.disabled, true);
 });
+
+
+test('V83-37 live announcements are reserved for actions and validation, not every typed character', () => {
+  const { root, controller } = mount();
+  const turnList = find(root, 'aria-label', 'Daftar giliran bicara')[0];
+  const status = controller.elements.message;
+  const initialStatus = status.textContent;
+  const dialogue = find(root, 'data-turn-id', 'turn-1')
+    .find(node => node.getAttribute('data-role') === 'dialogue');
+
+  assert.equal(turnList.getAttribute('aria-live'), null);
+  assert.equal(status.getAttribute('aria-live'), 'polite');
+
+  dialogue.value = 'Halo';
+  dialogue.dispatch('input');
+  assert.equal(controller.getState().turns[0].text, 'Halo');
+  assert.equal(status.textContent, initialStatus);
+
+  dialogue.value = 'x'.repeat(2001);
+  dialogue.dispatch('input');
+  assert.equal(controller.getState().turns[0].text, 'Halo');
+  assert.match(status.textContent, /Teks dialog tidak valid; perubahan ditolak/);
+});
