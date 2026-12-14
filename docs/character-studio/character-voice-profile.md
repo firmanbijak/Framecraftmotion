@@ -31,7 +31,7 @@ The character key preserves the canonical Character DNA namespace + ID + exact a
 - voiceName: single-line, non-empty trimmed text, maximum 80 UTF-8 bytes; C0/C1 controls, Unicode line separators, bidirectional override/mark/isolate controls, markup, and URI-like values are rejected.
 - language: required language tag in the supported BCP-47 subset: a 2–3 letter language, optionally followed by a 4-letter script and optionally a 2-letter or 3-digit region (for example id-ID, en-US, zh-Hant-TW, or es-419). Other subtag forms are rejected.
 - speed and pitch: finite numeric multipliers from 0.5 through 2 inclusive. No numeric-string coercion.
-- Character namespace is a bounded opaque identifier (for example `personal:alice`, `official`, or `marketplace:publisher_a`); URL/path-like or malformed namespaces are rejected. Character ID and asset version are validated as bounded identifiers.
+- Character namespace is a bounded opaque identifier (for example `personal:alice`, `official`, or `marketplace:publisher_a`); URL/path-like namespaces and reserved URI schemes including HTTP(S), FTP, mailto, JavaScript, data, file, and blob are rejected. Character ID and asset version are validated as bounded identifiers.
 
 ## API
 
