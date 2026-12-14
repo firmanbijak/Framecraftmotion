@@ -7,10 +7,10 @@ css/host.css — v2
 js/runtime-sources.js — v1
 js/style-media.js — v8
 src/legacy.js — v9
-tools/assemble-v6-s1.py — v95
+tools/assemble-v6-s1.py — v103
 js/core.js — v1
 js/character-model.js — v3
-js/character-studio.js — v9
+js/character-studio.js — v55
 js/character-preview.js — v45
 js/character-library.js — v47
 js/muxer.js — v1
@@ -29,19 +29,19 @@ js/storage.js — v7
 js/narration.js — v1
 js/demos.js — v1
 js/environment.js — v1
-dist/index.html — v86
+dist/index.html — v94
 docs/style-studio/ss1-policy.md — v3
 docs/character-studio/character-dna-schema.md — v3
-docs/character-studio/character-studio-workflow.md — v8
+docs/character-studio/character-studio-workflow.md — v70
 docs/character-studio/character-preview-workflow.md — v48
 qa/v7-1/character-dna/character-model.test.js — v5
-qa/v7-2/character-studio/character-studio.test.js — v13
+qa/v7-2/character-studio/character-studio.test.js — v76
 qa/v7-3/character-preview/character-preview.test.js — v54
 qa/v7-4/character-library/character-library.test.js — v2
 tests/rc66_compact_guard.js — v2
 tests/rc66_compact_qa.py — v2
 
-.github/workflows/v7-2-character-studio-qa.yml — v2
+.github/workflows/v7-2-character-studio-qa.yml — v3
 
 qa/ss1/qa.html — v3
 qa/ss1/candidate.html — v7
