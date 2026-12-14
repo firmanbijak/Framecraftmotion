@@ -246,7 +246,7 @@ test('returns immutable result, turn list and subtitle cues', () => {
 });
 
 test('module contains no provider, network, audio, browser or persistence hooks', () => {
-  const forbidden = /\b(?:fetch|XMLHttpRequest|WebSocket|WebTransport|EventSource|AudioContext|OfflineAudioContext|speechSynthesis|MediaRecorder|localStorage|sessionStorage|indexedDB|eval|Function|setTimeout|setInterval|document|window)\b/;
+  const forbidden = /\b(?:fetch|XMLHttpRequest|WebSocket|WebTransport|EventSource|AudioContext|OfflineAudioContext|speechSynthesis|MediaRecorder|localStorage|sessionStorage|indexedDB|eval|Function|setTimeout|setInterval|document|window|apiKey|api_key|authorization|bearer|endpoint|providerUrl)\b|https?:\/\//i;
   assert.equal(forbidden.test(source), false);
 });
 
@@ -346,4 +346,40 @@ test('rejects a later invalid turn without exposing a partial schedule', () => {
   assert.equal(result.status, 'BLOCKED');
   assert.equal(result.code, 'EMPTY_SUBTITLE');
   assert.equal(Object.prototype.hasOwnProperty.call(result, 'turns'), false);
+});
+
+
+test('rejects accessor-backed input envelopes and array entries without invoking getters', () => {
+  let envelopeGetterCalls = 0;
+  const accessorInput = {};
+  Object.defineProperty(accessorInput, 'turns', {
+    enumerable: true,
+    get() {
+      envelopeGetterCalls += 1;
+      return [turn('line', 'speaker-a', 'Must not be read')];
+    }
+  });
+
+  const envelopeResult = api.calculate(accessorInput);
+  assert.equal(envelopeResult.status, 'BLOCKED');
+  assert.equal(envelopeResult.code, 'INVALID_INPUT');
+  assert.equal(envelopeGetterCalls, 0);
+  assert.equal(Object.prototype.hasOwnProperty.call(envelopeResult, 'turns'), false);
+
+  let entryGetterCalls = 0;
+  const accessorTurns = [];
+  Object.defineProperty(accessorTurns, '0', {
+    enumerable: true,
+    configurable: true,
+    get() {
+      entryGetterCalls += 1;
+      return turn('line', 'speaker-a', 'Must not be read');
+    }
+  });
+
+  const entryResult = api.calculate({ turns: accessorTurns });
+  assert.equal(entryResult.status, 'BLOCKED');
+  assert.equal(entryResult.code, 'INVALID_TURNS');
+  assert.equal(entryGetterCalls, 0);
+  assert.equal(Object.prototype.hasOwnProperty.call(entryResult, 'turns'), false);
 });
