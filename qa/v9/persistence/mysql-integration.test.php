@@ -220,6 +220,9 @@ for ($i = 1; $i <= 2; $i++) {
                 PDO::ATTR_EMULATE_PREPARES => false,
             ]);
             $workerStore = new PersistenceStore($workerPdo, $raceOwnerId);
+            if (fwrite($pair[1], 'R') !== 1) {
+                throw new RuntimeException('Concurrency worker could not report readiness.');
+            }
             if (fread($pair[1], 1) !== 'G') {
                 throw new RuntimeException('Concurrency barrier was not released.');
             }
@@ -249,6 +252,13 @@ for ($i = 1; $i <= 2; $i++) {
     $workers[] = ['pid' => $pid, 'socket' => $pair[0]];
 }
 
+// Wait until both independent MySQL connections are ready before releasing
+// either worker, so the final-slot attempts genuinely overlap.
+foreach ($workers as $worker) {
+    if (fread($worker['socket'], 1) !== 'R') {
+        throw new RuntimeException('A MySQL concurrency worker did not become ready.');
+    }
+}
 foreach ($workers as $worker) {
     if (fwrite($worker['socket'], 'G') !== 1) {
         throw new RuntimeException('Unable to release a MySQL concurrency worker.');
