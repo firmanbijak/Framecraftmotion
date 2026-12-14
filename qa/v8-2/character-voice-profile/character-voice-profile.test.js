@@ -176,6 +176,14 @@ test('profile format and character identity types are strict', () => {
 });
 
 
+test('opaque namespace identifiers are not rejected for reserved-scheme substrings', () => {
+  for (const namespace of ['metadata:alice', 'myjavascript:alice', 'myhttps:owner']) {
+    const candidate = profile();
+    candidate.characterRef.namespace = namespace;
+    assert.equal(profileModel.validate(candidate).characterRef.namespace, namespace);
+  }
+});
+
 test('character identity accepts canonical size and revision boundaries but rejects overflow', () => {
   const maximum = profile('c'.repeat(64), 'n'.repeat(128));
   maximum.characterRef.assetVersion = Number.MAX_SAFE_INTEGER;
@@ -196,7 +204,7 @@ test('character identity accepts canonical size and revision boundaries but reje
 });
 
 test('voice name and language reject missing, empty, malformed, or unsafe values', () => {
-  for (const voiceName of ['', '   ', 12, null, '<b>voice</b>', 'https://voice.example/name', 'ftp://voice.example/name', 'mailto:voice@example.com', 'http:', 'javascript: alert(1)', 'data: text/plain', 'file: /tmp/voice', 'Voice: https://voice.example/name', 'Voice: javascript: alert(1)', 'Voice: http:', 'voice\u2028name', 'voice\u2029name', 'voice\u0085name', 'voice\u009fname', 'voice\u061cname', 'voice\u200ename', 'voice\u200fname', 'voice\u202ename', 'voice\u202dname', 'voice\u2066name', 'voice\u2069name', 'é'.repeat(41), 'x'.repeat(81)]) {
+  for (const voiceName of ['', '   ', 12, null, '<b>voice</b>', 'https://voice.example/name', 'ftp://voice.example/name', 'mailto:voice@example.com', 'http:', 'javascript: alert(1)', 'data: text/plain', 'file: /tmp/voice', 'Voice: https://voice.example/name', 'Voice: javascript: alert(1)', 'Voice: http:', 'Voice: Warm https://voice.example/name', 'Voice: Warm ftp://voice.example/name', 'voice\u2028name', 'voice\u2029name', 'voice\u0085name', 'voice\u009fname', 'voice\u061cname', 'voice\u200ename', 'voice\u200fname', 'voice\u202ename', 'voice\u202dname', 'voice\u2066name', 'voice\u2069name', 'é'.repeat(41), 'x'.repeat(81)]) {
     const input = profile();
     input.voice.voiceName = voiceName;
     assert.throws(() => profileModel.validate(input));
@@ -266,6 +274,26 @@ test('direct object validation rejects accessors, inherited objects, symbols, an
   const hidden = profile();
   Object.defineProperty(hidden.voice, 'hidden', { value: true, enumerable: false });
   assert.throws(() => profileModel.validate(hidden), /missing or unknown/);
+});
+
+test('hostile proxy inspection failures are normalized without reading thrown accessors', () => {
+  let getterCalls = 0;
+  const thrown = {};
+  Object.defineProperty(thrown, 'code', {
+    get() {
+      getterCalls += 1;
+      throw new Error('unexpected thrown-object getter');
+    }
+  });
+  const hostile = new Proxy(profile(), {
+    getPrototypeOf() { throw thrown; }
+  });
+  assert.throws(() => profileModel.validate(hostile), /cannot be inspected safely/);
+
+  const revoked = Proxy.revocable(profile(), {});
+  revoked.revoke();
+  assert.throws(() => profileModel.validate(revoked.proxy), /cannot be inspected safely/);
+  assert.equal(getterCalls, 0);
 });
 
 test('browser global is read-only, does not overwrite an existing global, and remains inert', () => {
