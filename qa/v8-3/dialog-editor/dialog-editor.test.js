@@ -1,0 +1,99 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const Editor = require('../../../js/dialog-editor.js');
+const ROOT = path.resolve(__dirname, '../../..');
+const SOURCE = fs.readFileSync(path.join(ROOT, 'js/dialog-editor.js'), 'utf8');
+const PAGE = fs.readFileSync(path.join(ROOT, 'v8/dialog-editor.html'), 'utf8');
+
+class Node {
+  constructor(tag) { this.tagName = tag; this.children = []; this.attrs = {}; this.events = {}; this.parentNode = null; this.value = ''; this.textContent = ''; }
+  appendChild(child) { child.parentNode = this; this.children.push(child); return child; }
+  replaceChildren(...children) { this.children.forEach(child => { child.parentNode = null; }); this.children = []; children.forEach(child => this.appendChild(child)); }
+  setAttribute(key, value) { this.attrs[key] = String(value); }
+  getAttribute(key) { return Object.prototype.hasOwnProperty.call(this.attrs, key) ? this.attrs[key] : null; }
+  addEventListener(type, fn) { (this.events[type] ||= []).push(fn); }
+  removeEventListener(type, fn) { this.events[type] = (this.events[type] || []).filter(x => x !== fn); }
+  dispatch(type) { const event = { target: this }; for (let n = this; n; n = n.parentNode) for (const fn of (n.events[type] || []).slice()) fn(event); }
+}
+const doc = { createElement: tag => new Node(tag) };
+function all(root) { return [root, ...root.children.flatMap(all)]; }
+function find(root, attr, value) { return all(root).filter(n => n.getAttribute(attr) === value); }
+function mount() { const root = new Node('main'); const controller = Editor.mount(root, doc); return { root, controller }; }
+
+test('V83-01 two fixed local speakers and two initial turns', () => {
+  const s = Editor.createModel().getState();
+  assert.equal(s.speakers.length, 2); assert.equal(s.turns.length, 2);
+  assert.deepEqual(s.turns.map(t => t.speakerId), ['speaker-1', 'speaker-2']);
+});
+test('V83-02 mounted UI shows two name fields and selectors', () => {
+  const { root, controller } = mount();
+  assert.equal(controller.elements.speakerInputs.length, 2);
+  assert.equal(find(root, 'data-role', 'speaker').length, 2);
+  assert.equal(find(root, 'data-role', 'dialogue').length, 2);
+});
+test('V83-03 add appends a turn and alternates speaker', () => {
+  const m = Editor.createModel(); const id = m.addTurn();
+  assert.equal(id, 'turn-3'); assert.equal(m.getState().turns[2].speakerId, 'speaker-1');
+});
+test('V83-04 remove deletes only selected turn and permits empty list', () => {
+  const m = Editor.createModel();
+  assert.equal(m.removeTurn('turn-1'), true); assert.equal(m.removeTurn('turn-2'), true);
+  assert.deepEqual(m.getState().turns, []); assert.equal(m.removeTurn('turn-2'), false);
+});
+test('V83-05 each turn can select either allowed character', () => {
+  const m = Editor.createModel();
+  assert.equal(m.setTurnCharacter('turn-1', 'speaker-2'), true);
+  assert.equal(m.setTurnCharacter('turn-2', 'speaker-1'), true);
+  assert.equal(m.setTurnCharacter('turn-1', 'speaker-3'), false);
+});
+test('V83-06 dialogue remains inert plain text', () => {
+  const m = Editor.createModel(); const raw = '<img src=x onerror=alert(1)>';
+  assert.equal(m.setTurnText('turn-1', raw), true); assert.equal(m.getState().turns[0].text, raw);
+  assert.equal(m.setTurnText('turn-1', {}), false);
+});
+test('V83-07 blank and duplicate speaker names are rejected', () => {
+  const m = Editor.createModel();
+  assert.equal(m.setSpeakerName(0, ' '), false); assert.equal(m.setSpeakerName(0, 'karakter 2'), false);
+  assert.equal(m.setSpeakerName(0, 'Nara'), true);
+});
+test('V83-08 UI add, select, edit and remove work', () => {
+  const { root, controller } = mount(); controller.elements.addButton.dispatch('click');
+  const turn = controller.getState().turns[2];
+  const select = find(root, 'data-turn-id', turn.id).find(n => n.getAttribute('data-role') === 'speaker');
+  const area = find(root, 'data-turn-id', turn.id).find(n => n.getAttribute('data-role') === 'dialogue');
+  select.value = 'speaker-2'; select.dispatch('change'); area.value = 'Halo'; area.dispatch('input');
+  assert.equal(controller.getState().turns[2].speakerId, 'speaker-2');
+  assert.equal(controller.getState().turns[2].text, 'Halo');
+  find(root, 'data-turn-id', turn.id).find(n => n.getAttribute('data-action') === 'remove-turn').dispatch('click');
+  assert.equal(controller.getState().turns.length, 2);
+});
+test('V83-09 speaker label changes update selector options', () => {
+  const { root, controller } = mount(); controller.setSpeakerName(0, 'Nara');
+  assert.ok(find(root, 'data-role', 'speaker').every(n => n.children[0].textContent === 'Nara'));
+});
+test('V83-10 empty state offers a working add action', () => {
+  const { root, controller } = mount(); controller.removeTurn('turn-1'); controller.removeTurn('turn-2');
+  assert.equal(find(root, 'data-empty', 'true').length, 1);
+  controller.elements.addButton.dispatch('click'); assert.equal(controller.getState().turns.length, 1);
+});
+test('V83-11 invalid IDs, characters and mount prerequisites fail closed', () => {
+  const m = Editor.createModel();
+  assert.equal(m.setTurnCharacter('missing', 'speaker-1'), false);
+  assert.equal(m.setTurnText('missing', 'x'), false); assert.equal(m.removeTurn('missing'), false);
+  const untouched = { children: [], replaceChildren() { this.children = []; } };
+  assert.throws(() => Editor.mount(untouched, {}), /mount unavailable/); assert.deepEqual(untouched.children, []);
+});
+test('V83-12 destroy clears state and blocks subsequent operations', () => {
+  const { root, controller } = mount(); controller.destroy(); controller.destroy();
+  assert.deepEqual(root.children, []); assert.equal(controller.getState(), null);
+  assert.equal(controller.addTurn(), null); assert.equal(controller.setTurnText('turn-1', 'late'), false);
+});
+test('V83-13 page and source deny remote, paid, storage and dynamic-code paths', () => {
+  assert.doesNotMatch(SOURCE, /\b(?:fetch|XMLHttpRequest|WebSocket|EventSource|localStorage|sessionStorage|indexedDB|eval|Function)\b/);
+  assert.doesNotMatch(SOURCE, /\.innerHTML\b|\.outerHTML\b|insertAdjacentHTML/);
+  assert.match(PAGE, /connect-src 'none'/); assert.match(PAGE, /form-action 'none'/);
+  assert.match(PAGE, /\.\.\/js\/dialog-editor\.js/);
+});

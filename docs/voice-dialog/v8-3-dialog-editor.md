@@ -1,0 +1,29 @@
+# V8-3 — Simple Dialog Editor
+
+Status: isolated draft candidate; not merged or released.
+
+## Scope
+
+- Two editable character labels and an ordered list of dialogue turns.
+- Add and remove turns; each turn can select either character.
+- Plain-text dialogue field per turn.
+- Starts with one turn per character; new turns alternate speakers.
+
+The standalone page is `v8/dialog-editor.html`; its model and UI are in `js/dialog-editor.js`. It does not edit the main application shell, V6 assembler, or `dist/index.html`.
+
+## Safety boundary
+
+- **M20: DENY_ALL.** Speaker IDs are temporary local labels, not Character DNA asset IDs. No asset lookup, authorization, import, or use occurs.
+- **NO NOSE: REVIEW_REQUIRED.** No visual or rig inspection is performed; no approval is implied.
+- Dialogue and names exist only in page memory and are cleared on destroy/reload. No persistence, project write, upload, clipboard, network, provider, backend, payment, or paid API path exists.
+- Input is rendered as inert text; no HTML parsing or dynamic code execution is used. The page CSP denies connections and external resources.
+- Invalid IDs, invalid names, unavailable mount prerequisites, and post-destroy operations fail closed.
+
+## Focused verification
+
+```sh
+node --check js/dialog-editor.js
+node --test qa/v8-3/dialog-editor/dialog-editor.test.js
+```
+
+The scoped suite covers the two-character model, add/remove, per-turn speaker selection, dialogue text, UI wiring, invalid input, teardown, and static no-network/no-storage constraints. It is not independent acceptance, visual/rig review, full V8 integration, or release certification.
