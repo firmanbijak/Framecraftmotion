@@ -147,7 +147,7 @@ final class PersistenceStore
         self::assertDescriptor($value->name ?? null, 120);
         self::assertOpaque($value->owner ?? null);
         self::assertOpaque($value->namespace ?? null);
-        if (!is_int($value->assetVersion ?? null) || $value->assetVersion < 1) {
+        if (!is_int($value->assetVersion ?? null) || $value->assetVersion < 1 || $value->assetVersion > 9007199254740991) {
             throw new InvalidArgumentException('INVALID_CHARACTER_VERSION');
         }
 
@@ -465,7 +465,8 @@ final class PersistenceStore
             ($decoded->format ?? null) !== 'framecraft.character' ||
             ($decoded->schemaVersion ?? null) !== 1 ||
             !is_string($decoded->id ?? null) ||
-            !preg_match('/\A[a-z0-9][a-z0-9_-]{0,63}\z/D', $decoded->id)
+            !preg_match('/\A[a-z0-9][a-z0-9_-]{0,63}\z/D', $decoded->id) ||
+            in_array($decoded->id, ['prototype', 'constructor'], true)
         ) {
             throw new InvalidArgumentException('INVALID_CHARACTER_ENVELOPE');
         }
