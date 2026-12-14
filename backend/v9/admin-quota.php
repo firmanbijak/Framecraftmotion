@@ -16,16 +16,26 @@ function v9_admin_json(int $status, array $payload): void
 
 function v9_backend_is_enabled(): bool
 {
-    return getenv('FC_V9_BACKEND_ENABLED') === '1';
+    return defined('FRAMECRAFT_V9_BACKEND_ENABLED') &&
+        FRAMECRAFT_V9_BACKEND_ENABLED === true;
 }
 
 if (PHP_SAPI !== 'cli') {
-    if (!isset($_SERVER['HTTPS']) || strtolower((string) $_SERVER['HTTPS']) !== 'on') {
-        v9_admin_json(403, ['ok' => false, 'code' => 'HTTPS_REQUIRED']);
+    $securityConfig = dirname(__DIR__, 2) . '/server/v9/provider-config.php';
+    if (!is_file($securityConfig)) {
+        v9_admin_json(503, ['ok' => false, 'code' => 'BACKEND_DISABLED']);
     }
+    if (!defined('FRAMECRAFT_V9_SERVER_BOOTSTRAP')) {
+        define('FRAMECRAFT_V9_SERVER_BOOTSTRAP', true);
+    }
+    require_once $securityConfig;
 
     if (!v9_backend_is_enabled()) {
         v9_admin_json(503, ['ok' => false, 'code' => 'BACKEND_DISABLED']);
+    }
+
+    if (!isset($_SERVER['HTTPS']) || strtolower((string) $_SERVER['HTTPS']) !== 'on') {
+        v9_admin_json(403, ['ok' => false, 'code' => 'HTTPS_REQUIRED']);
     }
 
     // Authentication/session lifecycle belongs to the upstream auth layer, not V9 quota.

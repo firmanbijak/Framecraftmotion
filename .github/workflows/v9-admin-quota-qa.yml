@@ -5,6 +5,7 @@ on:
     branches: [develop]
     paths:
       - 'backend/v9/**'
+      - 'server/v9/provider-config.php'
       - 'docs/quota/v9-admin-quota.md'
       - '.github/workflows/v9-admin-quota-qa.yml'
 
@@ -34,6 +35,19 @@ jobs:
         run: |
           set -euo pipefail
           find backend/v9 -type f -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: Check shared backend activation flag
+        run: |
+          set -euo pipefail
+          legacy_flag='FC_V9_BACKEND_'
+          legacy_flag="${legacy_flag}ENABLED"
+          if grep -R -n --fixed-strings "$legacy_flag" backend/v9 docs/quota .github/workflows/v9-admin-quota-qa.yml; then
+            echo "::error::Legacy backend activation flag remains in PR #101 scope."
+            exit 1
+          fi
+          grep -Fq 'FRAMECRAFT_V9_BACKEND_ENABLED' backend/v9/admin-quota.php
+          grep -Fq 'FRAMECRAFT_V9_BACKEND_ENABLED' backend/v9/tests/quota_policy_test.php
+          grep -Fq 'FRAMECRAFT_V9_BACKEND_ENABLED' docs/quota/v9-admin-quota.md
+          grep -Fq 'server/v9/provider-config.php' backend/v9/admin-quota.php
       - name: Run quota and admin boundary tests
         run: php backend/v9/tests/quota_policy_test.php
       - name: Check patch whitespace

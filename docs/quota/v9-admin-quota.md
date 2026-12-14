@@ -29,7 +29,7 @@ Status: scoped draft only; backend OFF; not deployed, activated, or released.
 
 `backend/v9/admin-quota.php` accepts only an HTTPS POST with JSON containing exactly `user_id` (positive integer) and `plan_key` (`regular`, `creator`, or `pro`). It requires:
 
-- server process flag `FC_V9_BACKEND_ENABLED=1`;
+- shared server bootstrap `server/v9/provider-config.php` must be present and must define `FRAMECRAFT_V9_BACKEND_ENABLED === true`; a missing config or false/undefined flag denies the request before session or database access;
 - a pre-existing trusted server-side admin session (`user_id`, `role=admin`);
 - a non-empty session CSRF token matching `X-CSRF-Token`;
 - server-only `FC_V9_DB_DSN`, `FC_V9_DB_USER`, and `FC_V9_DB_PASSWORD`.
@@ -55,7 +55,7 @@ Apply `backend/v9/schema.sql` manually only after the account-ID and admin-sessi
 
 It does not create users, credentials, sessions, membership status, payment, checkout, webhook, billing, marketplace, or payout tables. DB credentials are read only by PHP from server environment variables and must never be copied into browser code.
 
-`FC_V9_BACKEND_ENABLED` remains unset; the endpoint returns `BACKEND_DISABLED` before session or database access. No deployment, migration, payment, provider call, or paid API is performed.
+`FRAMECRAFT_V9_BACKEND_ENABLED` remains `false` in the shared server config owned by PR #103. If that config is missing or the constant is not exactly `true`, the endpoint returns `BACKEND_DISABLED` before session or database access. No deployment, migration, payment, provider call, or paid API is performed.
 
 ## Verification boundary
 

@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../QuotaPolicy.php';
 require_once __DIR__ . '/../QuotaService.php';
+
+define('FRAMECRAFT_V9_BACKEND_ENABLED', false);
 require_once __DIR__ . '/../admin-quota.php';
 
 $checks = 0;
@@ -27,13 +29,11 @@ function v9_expect_invalid(callable $callback, string $message): void
     v9_check(false, $message);
 }
 
-putenv('FC_V9_BACKEND_ENABLED');
-v9_check(!v9_backend_is_enabled(), 'backend defaults OFF when its server activation flag is missing');
-putenv('FC_V9_BACKEND_ENABLED=0');
-v9_check(!v9_backend_is_enabled(), 'backend remains OFF unless activation flag is exactly 1');
-putenv('FC_V9_BACKEND_ENABLED=1');
-v9_check(v9_backend_is_enabled(), 'backend activation requires the explicit server-side flag');
-putenv('FC_V9_BACKEND_ENABLED');
+v9_check(
+    defined('FRAMECRAFT_V9_BACKEND_ENABLED') && FRAMECRAFT_V9_BACKEND_ENABLED === false,
+    'shared server backend flag defaults OFF'
+);
+v9_check(!v9_backend_is_enabled(), 'quota endpoint remains disabled unless the shared server flag is exactly true');
 
 $expected = [
     'regular' => ['Reguler', 5],
@@ -92,6 +92,32 @@ foreach ([
 $serviceSource = file_get_contents(__DIR__ . '/../QuotaService.php');
 $endpointSource = file_get_contents(__DIR__ . '/../admin-quota.php');
 $schemaSource = file_get_contents(__DIR__ . '/../schema.sql');
+$repositoryRoot = dirname(__DIR__, 3);
+$workflowSource = file_get_contents($repositoryRoot . '/.github/workflows/v9-admin-quota-qa.yml');
+$docsSource = file_get_contents($repositoryRoot . '/docs/quota/v9-admin-quota.md');
+$legacyFlag = 'FC_V9_BACKEND_' . 'ENABLED';
+
+v9_check(
+    is_string($endpointSource) &&
+    strpos($endpointSource, 'FRAMECRAFT_V9_BACKEND_ENABLED') !== false &&
+    strpos($endpointSource, 'server/v9/provider-config.php') !== false,
+    'admin endpoint uses the shared server-side backend flag'
+);
+v9_check(
+    is_string($workflowSource) &&
+    strpos($workflowSource, 'FRAMECRAFT_V9_BACKEND_ENABLED') !== false &&
+    strpos($workflowSource, 'server/v9/provider-config.php') !== false,
+    'QA workflow checks the shared server-side backend flag'
+);
+v9_check(
+    is_string($docsSource) &&
+    strpos($docsSource, 'FRAMECRAFT_V9_BACKEND_ENABLED') !== false,
+    'quota documentation uses the shared server-side backend flag'
+);
+foreach ([$endpointSource, $workflowSource, $docsSource] as $source) {
+    v9_check(is_string($source) && strpos($source, $legacyFlag) === false,
+        'legacy backend activation flag is absent from endpoint, workflow, and documentation');
+}
 
 v9_check(is_string($serviceSource) && strpos($serviceSource, 'FOR UPDATE') !== false,
     'quota writes lock the quota assignment row');
