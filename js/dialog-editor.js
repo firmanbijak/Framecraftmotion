@@ -67,7 +67,7 @@
       if (disposed || (index !== 0 && index !== 1) || typeof value !== 'string') return false;
       const next = value.trim();
       if (!next || utf8ByteLength(next) > MAX_SPEAKER_NAME_BYTES ||
-          /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(next) ||
+          /[\u0000-\u001f\u007f-\u009f\u00ad\u034f\u061c\u200b\u200e\u200f\u2028\u2029\u202a-\u202e\u2060-\u2069\ufeff]/.test(next) ||
           /(?:^[a-z][a-z0-9+.-]*:(?:\/\/|[^\s])|<[^>]*>)/i.test(next) ||
           next.toLowerCase() === names[1 - index].toLowerCase()) return false;
       names[index] = next;

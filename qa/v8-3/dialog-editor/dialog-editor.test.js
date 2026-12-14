@@ -245,6 +245,8 @@ test('V83-23 speaker labels reject unsafe text and enforce the 80-byte limit', (
   const rejected = [
     '', '   ', 'x'.repeat(81), 'é'.repeat(41),
     'bad\nname', 'bad\u0085name', 'bad\u2028name', 'bad\u2029name',
+    'bad\u00adname', 'bad\u034fname', 'bad\u061cname', 'bad\u200bname',
+    'bad\u200ename', 'bad\u200fname', 'bad\u202ename', 'bad\u2066name', 'bad\ufeffname',
     '<b>name</b>', 'https://example.test', 'ftp://example.test',
     'mailto:user@example.test', 'javascript:alert(1)', '\uD800'
   ];
