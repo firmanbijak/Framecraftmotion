@@ -34,16 +34,16 @@ docs/style-studio/ss1-policy.md — v3
 docs/character-studio/character-dna-schema.md — v3
 docs/character-studio/character-studio-workflow.md — v70
 docs/character-studio/character-preview-workflow.md — v48
-docs/character-studio/character-portability.md — v89
+docs/character-studio/character-portability.md — v90
 qa/v7-1/character-dna/character-model.test.js — v5
 qa/v7-2/character-studio/character-studio.test.js — v76
 qa/v7-3/character-preview/character-preview.test.js — v54
-qa/v7-6/character-portability/character-portability.test.js — v90
+qa/v7-6/character-portability/character-portability.test.js — v91
 tests/rc66_compact_guard.js — v2
 tests/rc66_compact_qa.py — v2
 
 .github/workflows/v7-2-character-studio-qa.yml — v3
-.github/workflows/v7-6-character-portability-qa.yml — v5
+.github/workflows/v7-6-character-portability-qa.yml — v6
 
 qa/ss1/qa.html — v3
 qa/ss1/candidate.html — v7
