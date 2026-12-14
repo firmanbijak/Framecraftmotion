@@ -94,7 +94,7 @@ if (PHP_SAPI !== 'cli') {
     $dbPassword = getenv('FC_V9_DB_PASSWORD');
     if (!is_string($dsn) || $dsn === '' ||
         !is_string($dbUser) || $dbUser === '' ||
-        !is_string($dbPassword)) {
+        !is_string($dbPassword) || $dbPassword === '') {
         v9_admin_json(503, ['ok' => false, 'code' => 'BACKEND_NOT_CONFIGURED']);
     }
 

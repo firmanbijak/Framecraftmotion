@@ -93,7 +93,8 @@ v9_check(strpos($serviceSource, 'INSERT INTO fc_v9_asset_slots') !== false,
 v9_check(is_string($endpointSource) && strpos($endpointSource, 'hash_equals') !== false,
     'admin mutation checks a session-bound CSRF token');
 v9_check(strpos($endpointSource, 'HTTPS_REQUIRED') !== false &&
-    strpos($endpointSource, "['role']") !== false, 'admin endpoint requires HTTPS and admin session');
+    strpos($endpointSource, 'V9QuotaService::requireAdmin($_SESSION)') !== false &&
+    strpos($serviceSource, "['role']") !== false, 'admin endpoint requires HTTPS and admin session');
 v9_check(strpos($endpointSource, 'FC_V9_DB_DSN') !== false &&
     strpos($endpointSource, 'FC_V9_DB_PASSWORD') !== false, 'database credentials are read from server environment');
 v9_check(strpos($endpointSource, 'Access-Control-Allow-Origin') === false,
