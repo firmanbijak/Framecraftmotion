@@ -108,10 +108,14 @@ test('trims subtitle edges but preserves internal text and does not mutate input
   assert.equal(JSON.stringify(input), before);
 });
 
-test('allows subtitle copy to differ from dialogue text without changing timing', () => {
+test('allows subtitle copy to differ from dialogue without shifting following cue timing', () => {
   const result = api.calculate({
     rateWpm: 120,
-    turns: [turn('line', 'speaker-a', '  Spoken words here  ', { subtitleText: '  Caption copy  ' })]
+    gapMs: 100,
+    turns: [
+      turn('line', 'speaker-a', '  Spoken words here  ', { subtitleText: '  Caption copy  ' }),
+      turn('next', 'speaker-b', 'Next line')
+    ]
   });
 
   assert.equal(result.ok, true);
@@ -121,6 +125,12 @@ test('allows subtitle copy to differ from dialogue text without changing timing'
   assert.deepEqual(result.turns[0].subtitle, {
     text: 'Caption copy', startMs: 0, endMs: 1500
   });
+  assert.equal(result.turns[1].startMs, 1600);
+  assert.equal(result.turns[1].endMs, 2100);
+  assert.deepEqual(result.turns[1].subtitle, {
+    text: 'Next line', startMs: 1600, endMs: 2100
+  });
+  assert.equal(result.totalDurationMs, 2100);
 });
 
 test('rejects invalid subtitle text overrides atomically', () => {
