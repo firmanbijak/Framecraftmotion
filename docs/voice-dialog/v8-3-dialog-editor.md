@@ -11,7 +11,7 @@ Status: isolated draft candidate; not merged or released.
 - Starts with one turn per character; new turns alternate speakers.
 - Resource bounds match V8-1: at most 500 turns and 2,000 characters per dialogue turn; at the turn limit the add action is visibly disabled with a clear notice, and over-limit updates are rejected without changing state.
 
-The standalone page is `v8/dialog-editor.html`; its model and UI are in `js/dialog-editor.js`. It does not edit the main application shell, V6 assembler, or `dist/index.html`.
+The standalone page remains `v8/dialog-editor.html`; the canonical model/UI source remains `js/dialog-editor.js`. The main application UI (`index.html`) now exposes a seventh wizard step and embeds the exact same module source inline so the standalone export remains self-contained. The editor is memory-only and does not write to project storage. This integration does not alter the V6 assembler or `dist/index.html`.
 
 ## Safety boundary
 
