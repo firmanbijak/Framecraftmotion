@@ -4,7 +4,10 @@
   if (typeof module === 'object' && module && module.exports) module.exports = api;
   if (!root) return;
   try {
-    if (!Object.getOwnPropertyDescriptor(root, 'FramecraftCharacterVoiceProfile')) {
+    if (
+      !Object.getOwnPropertyDescriptor(root, 'FramecraftCharacterVoiceProfile') &&
+      !('FramecraftCharacterVoiceProfile' in root)
+    ) {
       Object.defineProperty(root, 'FramecraftCharacterVoiceProfile', {
         value: api, enumerable: false, writable: false, configurable: false
       });
