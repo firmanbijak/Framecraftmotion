@@ -166,7 +166,7 @@
   function normalizeVoice(value) {
     const voice = record(value, ['voiceName', 'speed', 'pitch', 'language'], 'voice settings');
     const voiceName = boundedText(voice.voiceName, LIMITS.voiceNameBytes, 'voiceName');
-    if (/(?:https?:|javascript:|data:|file:|blob:|<[^>]*>)/i.test(voiceName)) {
+    if (/(?:^[a-z][a-z0-9+.-]*:(?:\/\/|[^\s])|<[^>]*>)/i.test(voiceName)) {
       fail('voiceName must be an inert name, not markup or a URL');
     }
     if (typeof voice.speed !== 'number' || !Number.isFinite(voice.speed) ||
