@@ -84,7 +84,7 @@ $pdo->exec("CREATE TABLE fc_v9_users (id INTEGER PRIMARY KEY AUTOINCREMENT, emai
 $pdo->exec('CREATE TABLE fc_v9_sessions (token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL, expires_at INTEGER NOT NULL, created_at INTEGER NOT NULL, FOREIGN KEY (user_id) REFERENCES fc_v9_users(id) ON DELETE CASCADE)');
 $pdo->exec("CREATE TABLE fc_v9_quota_assignments (user_id INTEGER PRIMARY KEY, plan_key TEXT NOT NULL, FOREIGN KEY (user_id) REFERENCES fc_v9_users(id) ON DELETE RESTRICT)");
 $pdo->exec("CREATE TABLE fc_v9_asset_slots (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, category TEXT NOT NULL, asset_id TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'active', UNIQUE (user_id, category, asset_id), FOREIGN KEY (user_id) REFERENCES fc_v9_quota_assignments(user_id) ON DELETE RESTRICT)");
-$pdo->exec("CREATE TABLE fc_v9_persistence_records (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, kind TEXT NOT NULL, record_id TEXT NOT NULL, status TEXT NOT NULL, raw_json TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE (user_id, kind, record_id), FOREIGN KEY (user_id) REFERENCES fc_v9_users(id) ON DELETE RESTRICT)");
+$pdo->exec("CREATE TABLE fc_v9_persistence_records (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, kind TEXT NOT NULL, record_id TEXT NOT NULL, status TEXT NOT NULL, raw_json TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE (user_id, kind, record_id), FOREIGN KEY (user_id) REFERENCES fc_v9_users(id) ON DELETE RESTRICT ON UPDATE RESTRICT)");
 
 $now = 1700000000;
 $auth = new AuthMembership($pdo, str_repeat('s', 32), static function () use (&$now): int { return $now; }, 3600);
@@ -98,6 +98,19 @@ $regularPrincipal = $auth->authenticate($regularToken)['principal'];
 integrationCheck($regularPrincipal['user_id'] === $regularId, 'Authenticated principal supplies the persistence owner id.');
 integrationCheck($auth->verifyCsrf($regularToken, $regularCsrf), 'AuthMembership accepts the valid session CSRF token.');
 integrationCheck(!$auth->verifyCsrf($regularToken, str_repeat('0', 64)), 'AuthMembership rejects an invalid session CSRF token.');
+
+$recordsBeforeInvalidAuth = (int) $pdo->query("SELECT COUNT(*) FROM fc_v9_persistence_records")->fetchColumn();
+$invalidSessionRejected = false;
+try {
+    $auth->authenticate(str_repeat('z', 64));
+} catch (AuthException $error) {
+    $invalidSessionRejected = $error->errorCode === 'UNAUTHENTICATED' && $error->httpStatus === 401;
+}
+integrationCheck($invalidSessionRejected, 'An invalid opaque session is rejected as unauthenticated.');
+integrationCheck(
+    (int) $pdo->query("SELECT COUNT(*) FROM fc_v9_persistence_records")->fetchColumn() === $recordsBeforeInvalidAuth,
+    'Failed authentication cannot create a persistence record.'
+);
 
 $handler = integrationQuotaHandler();
 $regularStore = new PersistenceStore($pdo, $regularPrincipal['user_id']);
@@ -199,6 +212,39 @@ integrationCheck($orphanRejected, 'Persistence user foreign key rejects orphan r
 $foreignKeys = $pdo->query('PRAGMA foreign_key_list(fc_v9_persistence_records)')->fetchAll(PDO::FETCH_ASSOC);
 integrationCheck(count(array_filter($foreignKeys, static fn (array $row): bool => ($row['table'] ?? '') === 'fc_v9_users' && ($row['from'] ?? '') === 'user_id' && ($row['to'] ?? '') === 'id')) === 1, 'SQLite integration schema includes the persistence user foreign key.');
 
+$persistenceUserFk = array_values(array_filter(
+    $foreignKeys,
+    static fn (array $row): bool => ($row['table'] ?? '') === 'fc_v9_users' && ($row['from'] ?? '') === 'user_id' && ($row['to'] ?? '') === 'id'
+))[0] ?? null;
+integrationCheck(
+    is_array($persistenceUserFk) &&
+    strtoupper((string) ($persistenceUserFk['on_delete'] ?? '')) === 'RESTRICT' &&
+    strtoupper((string) ($persistenceUserFk['on_update'] ?? '')) === 'RESTRICT',
+    'Persistence user foreign key uses explicit ON DELETE RESTRICT and ON UPDATE RESTRICT.'
+);
+
+$fkOwner = integrationRegister($auth, 'fk-owner@example.com');
+$fkOwnerId = (int) $fkOwner['user']['id'];
+$pdo->prepare(
+    "INSERT INTO fc_v9_persistence_records (user_id, kind, record_id, status, raw_json)
+     VALUES (:user_id, 'project', 'rec_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'DRAFT', '{}')"
+)->execute(['user_id' => $fkOwnerId]);
+$pdo->prepare('DELETE FROM fc_v9_quota_assignments WHERE user_id = :user_id')->execute(['user_id' => $fkOwnerId]);
+$deleteRestricted = false;
+try {
+    $pdo->prepare('DELETE FROM fc_v9_users WHERE id = :user_id')->execute(['user_id' => $fkOwnerId]);
+} catch (PDOException) {
+    $deleteRestricted = true;
+}
+integrationCheck($deleteRestricted, 'A persistence record prevents deletion of its owning user.');
+$updateRestricted = false;
+try {
+    $pdo->prepare('UPDATE fc_v9_users SET id = id + 1000 WHERE id = :user_id')->execute(['user_id' => $fkOwnerId]);
+} catch (PDOException) {
+    $updateRestricted = true;
+}
+integrationCheck($updateRestricted, 'A persistence record prevents changing its owning user ID.');
+
 $root = dirname(__DIR__, 3);
 $api = file_get_contents($root . '/api/v9/persistence.php');
 $schema = file_get_contents($root . '/backend/v9/persistence-schema.sql');
@@ -208,6 +254,13 @@ integrationCheck(str_contains($api, '$auth->verifyCsrf($sessionToken, $requestTo
 integrationCheck(str_contains($api, 'HTTP_ORIGIN') && str_contains($api, 'hash_equals($appOrigin, $origin)'), 'Persistence API enforces exact configured Origin.');
 integrationCheck(!str_contains($api, 'new PDO(') && !str_contains($api, 'session_start(') && !str_contains($api, "\$_SESSION"), 'Persistence API has no private PDO or native PHP session path.');
 integrationCheck(str_contains($api, 'V9QuotaService::reserveCustomAssetSlot'), 'Persistence API wires the shared quota reservation primitive.');
+
+$cookieGuardPosition = strpos($api, "fc_v9_persistence_json(401, ['ok' => false, 'code' => 'UNAUTHENTICATED'])");
+$databaseConnectPosition = strpos($api, 'V9Database::connect()');
+integrationCheck(
+    is_int($cookieGuardPosition) && is_int($databaseConnectPosition) && $cookieGuardPosition < $databaseConnectPosition,
+    'A missing __Host-fc_session is rejected before opening the database.'
+);
 integrationCheck(str_contains($schema, 'REFERENCES fc_v9_users (id)') && str_contains($schema, 'ON DELETE RESTRICT ON UPDATE RESTRICT'), 'MySQL persistence schema declares the explicit user foreign key policy.');
 
 echo 'V9 persistence/auth/quota integration: ' . $GLOBALS['assertions'] . " assertions passed. SQLite only; MySQL row-lock concurrency is not covered.\n";
