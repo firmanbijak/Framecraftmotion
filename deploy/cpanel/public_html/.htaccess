@@ -1,0 +1,50 @@
+# Framecraft static-only cPanel package.
+# Install as public_html/.htaccess after the domain document root is confirmed.
+
+Options -Indexes
+DirectoryIndex index.html
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+
+  # Keep AutoSSL/ACME challenge paths reachable; deny other dot-paths.
+  RewriteRule "(^|/)\.(?!well-known(?:/|$))" - [F,L]
+
+  # Defense in depth if repository-only folders are accidentally copied.
+  RewriteRule ^(?:api|backend|server|qa|tests|reports|docs|src|tools|\.github|\.git|node_modules|vendor)(?:/|$) - [F,L,NC]
+</IfModule>
+
+# Block secrets, source/config artifacts, backups and repository documentation.
+<FilesMatch "(?i)(^\.|.*\.(?:env|ini|log|sql|bak|old|orig|example|md|ya?ml|toml|sh|pem|key|crt))$">
+  <IfModule mod_authz_core.c>
+    Require all denied
+  </IfModule>
+  <IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+  </IfModule>
+</FilesMatch>
+
+# This package is static-only; no PHP endpoint is part of the upload allowlist.
+<FilesMatch "(?i)\.php$">
+  <IfModule mod_authz_core.c>
+    Require all denied
+  </IfModule>
+  <IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+  </IfModule>
+</FilesMatch>
+
+<IfModule mod_headers.c>
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set Referrer-Policy "strict-origin-when-cross-origin"
+  Header always set X-Frame-Options "DENY"
+  Header always set Permissions-Policy "camera=(), microphone=(), geolocation=()"
+</IfModule>
+
+# After AutoSSL confirms a valid certificate, uncomment to force HTTPS:
+# <IfModule mod_rewrite.c>
+#   RewriteCond %{HTTPS} !=on
+#   RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+# </IfModule>
