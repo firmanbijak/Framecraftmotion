@@ -125,7 +125,7 @@ test('module API probe recognizes merged M20-M22 contracts and leaves M24 unspec
     assert.equal(api.find(item => item.id === id).contractStatus, 'MERGED_BASELINE', id);
   }
   assert.equal(api.find(item => item.id === 'M21').binding, 'COMMONJS_MODULE_EXPORT');
-  assert.equal(api.find(item => item.id === 'M21').freezeStrategy, 'CAPTURED_FREEZE_HELPER');
+  assert.equal(api.find(item => item.id === 'M21').freezeStrategy, 'CAPTURED_M21_FREEZE_HELPER');
   assert.equal(api.find(item => item.id === 'M22').binding, 'UMD_GLOBAL');
   assert.equal(api.find(item => item.id === 'M22').freezeStrategy, 'CAPTURED_FREEZE_HELPER');
   for (const id of ['M23', 'M25']) {
@@ -213,10 +213,14 @@ test('merged M21 panel exposes the immutable candidate handoff consumed by M22',
   assert.match(shell, /id=["']characterStudioMount["']/);
   assert.match(studio, /getPreviewCandidate:\s*session\.getPreviewCandidate/);
   assert.match(studio, /const PANEL_HOST_PROPERTY = ['"]FramecraftCharacterStudioPanel['"]/);
-  assert.match(studio, /function publishPanel\(host, panel\)/);
-  assert.match(studio, /intrinsicObjectDefineProperty\(host, PANEL_HOST_PROPERTY, newDescriptor\)/);
+  assert.match(studio, /function publishPanel\(host,\s*panel\)/);
+  assert.match(studio, /const newDescriptor = createObject\(null\)/);
   assert.match(studio, /newDescriptor\.value = panel/);
-  assert.match(studio, /publishPanel\(host, panel\)/);
+  assert.match(studio, /intrinsicObjectDefineProperty\(host,\s*PANEL_HOST_PROPERTY,\s*newDescriptor\)/);
+  assert.match(studio, /const published = ownDescriptor\(host,\s*PANEL_HOST_PROPERTY\)/);
+  assert.match(studio, /descriptorHasValue\(published\)\s*&&\s*published\.value === panel/);
+  assert.match(studio, /publishPanel\(host,\s*panel\)/);
+  assert.doesNotMatch(studio, /FramecraftCharacterStudioPanel\s*=\s*panel/);
   assert.match(preview, /FramecraftCharacterStudioPanel/);
   assert.match(preview, /getPreviewCandidate/);
   assert.match(preview, /assetJSON/);
@@ -288,6 +292,71 @@ test('static API probe accepts M22 captured Object.freeze helper but rejects an 
     const rejected = preflight.inspectModuleApis(root).find(item => item.id === 'M22');
     assert.equal(rejected.status, 'API_EXPORT_NOT_FOUND');
     assert.equal(rejected.binding, 'UMD_GLOBAL');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('static API probe accepts M21 captured native freeze and rejects lookalikes', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'framecraft-v7-7-m21-freeze-helper-'));
+  const file = path.join(root, 'js/character-studio.js');
+  try {
+    fs.mkdirSync(path.join(root, 'js'), { recursive: true });
+    fs.writeFileSync(file, [
+      '(function (root, factory) {',
+      '  const api = factory(root);',
+      "  if (typeof module !== 'undefined' && module.exports) module.exports = api;",
+      '})(globalThis, function (root) {',
+      '  function nativeFunctionMatches(candidate, expectedName, expectedLength) {',
+      '    try {',
+      "      if (!intrinsicFunctionSource || typeof candidate !== 'function') return false;",
+      "      const nameDescriptor = ownDescriptor(candidate, 'name');",
+      "      const lengthDescriptor = ownDescriptor(candidate, 'length');",
+      '      if (!descriptorHasValue(nameDescriptor) || !descriptorHasValue(lengthDescriptor)) return false;',
+      '      return nameDescriptor.value === expectedName &&',
+      '        lengthDescriptor.value === expectedLength &&',
+      "        intrinsicFunctionSource(candidate) === 'function ' + expectedName + '() { [native code] }';",
+      '    } catch (_) { return false; }',
+      '  }',
+      "  const objectConstructorTrusted = nativeFunctionMatches(Object, 'Object', 1);",
+      '  let intrinsicObjectFreeze = null;',
+      '  try {',
+      '    if (objectConstructorTrusted) {',
+      "      const freezeDescriptor = ownDescriptor(Object, 'freeze');",
+      "      if (freezeDescriptor && descriptorHasValue(freezeDescriptor) && nativeFunctionMatches(freezeDescriptor.value, 'freeze', 1)) {",
+      '        intrinsicObjectFreeze = freezeDescriptor.value;',
+      '      }',
+      '    }',
+      '  } catch (_) { intrinsicObjectFreeze = null; }',
+      '  function freezeValue(value) {',
+      "    if (typeof intrinsicObjectFreeze !== 'function') throw new Error('unavailable');",
+      '    return intrinsicObjectFreeze(value);',
+      '  }',
+      '  return freezeValue({ buildPrompt, createSession, mount });',
+      '});'
+    ].join(String.fromCharCode(10)));
+
+    const accepted = preflight.inspectModuleApis(root).find(item => item.id === 'M21');
+    assert.equal(accepted.status, 'API_SURFACE_PRESENT');
+    assert.equal(accepted.binding, 'COMMONJS_MODULE_EXPORT');
+    assert.equal(accepted.freezeStrategy, 'CAPTURED_M21_FREEZE_HELPER');
+
+    fs.writeFileSync(file, [
+      '(function (root, factory) {',
+      '  const api = factory(root);',
+      "  if (typeof module !== 'undefined' && module.exports) module.exports = api;",
+      '})(globalThis, function (root) {',
+      '  function nativeFunctionMatches() { return true; }',
+      "  const objectConstructorTrusted = nativeFunctionMatches(Object, 'Object', 1);",
+      '  let intrinsicObjectFreeze = Object.freeze;',
+      '  function freezeValue(value) { return intrinsicObjectFreeze(value); }',
+      '  return freezeValue({ buildPrompt, createSession, mount });',
+      '});'
+    ].join(String.fromCharCode(10)));
+
+    const rejected = preflight.inspectModuleApis(root).find(item => item.id === 'M21');
+    assert.equal(rejected.status, 'API_EXPORT_NOT_FOUND');
+    assert.equal(rejected.binding, 'COMMONJS_MODULE_EXPORT');
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
