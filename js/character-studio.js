@@ -1158,6 +1158,93 @@
     saveButton.setAttribute('aria-disabled', 'true');
     actions.append(retryButton, cancelButton, saveButton);
 
+    let voiceProfileModuleAvailable = false;
+    let voiceResolverAvailable = false;
+    try {
+      const profileDescriptor = ownDescriptor(host, 'FramecraftCharacterVoiceProfile');
+      const profileApi = descriptorHasValue(profileDescriptor) ? profileDescriptor.value : null;
+      const validateDescriptor = profileApi && ownDescriptor(profileApi, 'validateForCharacter');
+      const serializeDescriptor = profileApi && ownDescriptor(profileApi, 'serialize');
+      voiceProfileModuleAvailable = descriptorHasValue(validateDescriptor) &&
+        typeof validateDescriptor.value === 'function' &&
+        descriptorHasValue(serializeDescriptor) &&
+        typeof serializeDescriptor.value === 'function';
+    } catch (_) {
+      voiceProfileModuleAvailable = false;
+    }
+    try {
+      const resolverDescriptor = ownDescriptor(activeModel, 'resolveCharacterRef');
+      voiceResolverAvailable = descriptorHasValue(resolverDescriptor) &&
+        typeof resolverDescriptor.value === 'function';
+    } catch (_) {
+      voiceResolverAvailable = false;
+    }
+
+    const voiceProfilePanel = make('section', 'subcard fc-voice-profile');
+    voiceProfilePanel.setAttribute('aria-labelledby', 'fcVoiceProfileTitle');
+    voiceProfilePanel.setAttribute('data-state', 'disabled');
+    voiceProfilePanel.setAttribute('aria-disabled', 'true');
+    const voiceProfileHeading = make('div', 'head');
+    const voiceProfileTitle = make('h3', '', 'Profil suara per karakter · V8-2');
+    voiceProfileTitle.id = 'fcVoiceProfileTitle';
+    const voiceProfileBadge = make('span', 'pill', 'NONAKTIF');
+    voiceProfileHeading.append(voiceProfileTitle, voiceProfileBadge);
+    const voiceProfileIntro = make('p', 'intro',
+      'Pengaturan suara terikat pada identitas dan versi karakter yang terverifikasi. Tidak ada profil default atau fallback suara.');
+    const voiceCharacterInput = make('input');
+    voiceCharacterInput.type = 'text';
+    voiceCharacterInput.disabled = true;
+    voiceCharacterInput.placeholder = 'Menunggu karakter tepercaya';
+    const voiceNameInput = make('input');
+    voiceNameInput.type = 'text';
+    voiceNameInput.disabled = true;
+    voiceNameInput.placeholder = 'Belum tersedia';
+    const voiceSpeedInput = make('input');
+    voiceSpeedInput.type = 'number';
+    voiceSpeedInput.min = '0.5';
+    voiceSpeedInput.max = '2';
+    voiceSpeedInput.step = '0.1';
+    voiceSpeedInput.disabled = true;
+    const voicePitchInput = make('input');
+    voicePitchInput.type = 'number';
+    voicePitchInput.min = '0.5';
+    voicePitchInput.max = '2';
+    voicePitchInput.step = '0.1';
+    voicePitchInput.disabled = true;
+    const voiceLanguageInput = make('input');
+    voiceLanguageInput.type = 'text';
+    voiceLanguageInput.disabled = true;
+    const voiceApplyButton = button('Terapkan profil suara', 'small');
+    voiceApplyButton.disabled = true;
+    voiceApplyButton.setAttribute('aria-disabled', 'true');
+    const voiceProfileStatus = make('p', 'statusline');
+    voiceProfileStatus.setAttribute('role', 'status');
+    voiceProfileStatus.setAttribute('aria-live', 'polite');
+    if (!voiceProfileModuleAvailable) {
+      voiceProfileStatus.textContent =
+        'NONAKTIF — modul V8-2 tidak tersedia. Profil tidak dibuat atau diterapkan.';
+    } else if (!voiceResolverAvailable) {
+      voiceProfileStatus.textContent =
+        'NONAKTIF — trusted Character DNA resolver belum tersedia. Tidak ada karakter terverifikasi; profil tidak dibuat atau diterapkan.';
+    } else {
+      voiceProfileStatus.textContent =
+        'NONAKTIF — resolver tersedia, tetapi konteks karakter terpilih yang tepercaya belum tersedia. Profil tidak diterapkan.';
+    }
+    const voiceProfileSafety = make('p', 'note',
+      'Tidak ada fallback ke layanan suara. Provider, backend, payment, dan fitur berbayar tetap OFF. NO NOSE: REVIEW_REQUIRED.');
+    voiceProfilePanel.append(
+      voiceProfileHeading,
+      voiceProfileIntro,
+      labelledField('Karakter terverifikasi', 'fcVoiceCharacter', voiceCharacterInput),
+      labelledField('Nama profil suara', 'fcVoiceName', voiceNameInput),
+      labelledField('Kecepatan (0.5–2)', 'fcVoiceSpeed', voiceSpeedInput),
+      labelledField('Pitch (0.5–2)', 'fcVoicePitch', voicePitchInput),
+      labelledField('Bahasa (BCP-47)', 'fcVoiceLanguage', voiceLanguageInput),
+      voiceApplyButton,
+      voiceProfileStatus,
+      voiceProfileSafety
+    );
+
     rootElement.append(
       heading,
       intro,
@@ -1173,6 +1260,7 @@
       authorityNote,
       metadataNote,
       actions,
+      voiceProfilePanel,
       status,
       copyStatus
     );
@@ -1882,7 +1970,10 @@
     const elements = freezeValue({
       nameInput, descriptionInput, generateButton, promptInput, copyButton,
       responseInput, validateButton, summary, status, copyStatus,
-      retryButton, cancelButton, saveButton
+      retryButton, cancelButton, saveButton,
+      voiceProfilePanel, voiceProfileBadge, voiceCharacterInput, voiceNameInput,
+      voiceSpeedInput, voicePitchInput, voiceLanguageInput, voiceApplyButton,
+      voiceProfileStatus, voiceProfileModuleAvailable, voiceResolverAvailable
     });
     let panel;
     panel = freezeValue({
@@ -1904,13 +1995,14 @@
         descriptionGuard.disposeAdmission();
         responseGuard.disposeAdmission();
         listeners.length = 0;
-        const controlsToClear = [nameInput, descriptionInput, promptInput, responseInput];
+        const controlsToClear = [nameInput, descriptionInput, promptInput, responseInput, voiceCharacterInput, voiceNameInput, voiceSpeedInput, voicePitchInput, voiceLanguageInput];
         for (let controlIndex = 0; controlIndex < controlsToClear.length; controlIndex++) {
           controlsToClear[controlIndex].value = '';
         }
         summary.replaceChildren();
         status.textContent = '';
         copyStatus.textContent = '';
+        voiceProfileStatus.textContent = '';
         uiMessage = '';
         admissionNotice = '';
         inputValid = false;

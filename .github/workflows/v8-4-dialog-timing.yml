@@ -3,12 +3,14 @@ on:
   pull_request:
     branches: [develop]
     paths:
+      - 'index.html'
       - 'js/voice-dialog-timing.js'
+      - 'js/voice-dialog-timing-ui.js'
       - 'qa/v8-4/dialog-timing/**'
       - 'docs/voice-studio/v8-4-dialog-timing.md'
       - '.github/workflows/v8-4-dialog-timing.yml'
   push:
-    branches: [feature/40-v8-4-dialog-timing]
+    branches: [feature/40-v8-4-dialog-timing, feature/40-v8-4-main-ui-integration]
     paths:
       - 'js/voice-dialog-timing.js'
       - 'qa/v8-4/dialog-timing/**'
@@ -44,9 +46,11 @@ jobs:
       - name: Syntax checks
         run: |
           node --check js/voice-dialog-timing.js
+          node --check js/voice-dialog-timing-ui.js
           node --check qa/v8-4/dialog-timing/voice-dialog-timing.test.js
+          node --check qa/v8-4/dialog-timing/main-ui-integration.test.js
       - name: V8-4 focused tests
-        run: node --test qa/v8-4/dialog-timing/voice-dialog-timing.test.js
+        run: node --test qa/v8-4/dialog-timing/voice-dialog-timing.test.js qa/v8-4/dialog-timing/main-ui-integration.test.js
       - name: Whitespace validation
         run: |
           base="$(git merge-base HEAD origin/develop)"
