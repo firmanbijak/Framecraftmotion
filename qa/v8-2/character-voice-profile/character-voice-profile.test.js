@@ -105,12 +105,12 @@ test('voice name and language reject missing, empty, malformed, or unsafe values
     input.voice.voiceName = voiceName;
     assert.throws(() => profileModel.validate(input));
   }
-  for (const language of ['', '   ', 'english', 'en_US', 'id-ID-', 'x', 12, null, 'a'.repeat(36)]) {
+  for (const language of ['', '   ', 'english', 'en_US', 'id-ID-', 'x', 12, null, 'a'.repeat(36), 'en-12', 'en-abc', 'en-1234', 'en-US-extra', 'zh-Hant-12', 'id-ID-USA']) {
     const input = profile();
     input.voice.language = language;
     assert.throws(() => profileModel.validate(input));
   }
-  for (const language of ['id-ID', 'en-US', 'zh-Hant-TW', 'fil-PH']) {
+  for (const language of ['id-ID', 'en-US', 'zh-Hant-TW', 'fil-PH', 'fr-FR', 'es-419', 'zh-Hant', 'de']) {
     const input = profile();
     input.voice.language = language;
     assert.equal(profileModel.validate(input).voice.language, language);

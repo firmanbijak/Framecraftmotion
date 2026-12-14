@@ -22,7 +22,7 @@
   });
   const BAD_KEYS = new Set(['__proto__', 'prototype', 'constructor']);
   const CHARACTER_ID = /^[a-z0-9][a-z0-9_-]{0,63}$/;
-  const LANGUAGE = /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
+  const LANGUAGE = /^[A-Za-z]{2,3}(?:-[A-Za-z]{4})?(?:-(?:[A-Za-z]{2}|[0-9]{3}))?$/;
 
   function fail(message) {
     const error = new Error('Character voice profile: ' + message);

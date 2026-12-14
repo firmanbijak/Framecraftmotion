@@ -28,7 +28,7 @@ The character key uses the same ID + exact assetVersion reference as the V8-1 di
 - All envelope, identity, and voice fields are required. Missing fields, unknown fields, wrong types, empty strings, accessors, inherited records, unsafe keys, duplicate JSON keys, malformed JSON, and oversized input are rejected.
 - No default values are inserted. A caller must supply every voice setting explicitly.
 - voiceName: non-empty trimmed text, maximum 80 UTF-8 bytes; markup and URL-like values are rejected.
-- language: required language tag in the supported BCP-47 subset, such as id-ID, en-US, or zh-Hant-TW.
+- language: required language tag in the supported BCP-47 subset: a 2–3 letter language, optionally followed by a 4-letter script and optionally a 2-letter or 3-digit region (for example id-ID, en-US, zh-Hant-TW, or es-419). Other subtag forms are rejected.
 - speed and pitch: finite numeric multipliers from 0.5 through 2 inclusive. No numeric-string coercion.
 - Character ID and asset version are validated as bounded identifiers.
 
