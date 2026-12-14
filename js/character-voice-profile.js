@@ -18,12 +18,10 @@
   const SCHEMA_VERSION = 1;
   const LIMITS = Object.freeze({
     rawBytes: 2048, aggregateStringBytes: 512, voiceNameBytes: 80,
-    languageBytes: 35, namespaceBytes: 128,
-    speedMin: 0.5, speedMax: 2, pitchMin: 0.5, pitchMax: 2
+    languageBytes: 35, speedMin: 0.5, speedMax: 2, pitchMin: 0.5, pitchMax: 2
   });
   const BAD_KEYS = new Set(['__proto__', 'prototype', 'constructor']);
   const CHARACTER_ID = /^[a-z0-9][a-z0-9_-]{0,63}$/;
-  const NAMESPACE = /^[a-z0-9][a-z0-9._:-]{0,127}$/i;
   const LANGUAGE = /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
 
   function fail(message) {
@@ -157,17 +155,13 @@
     if (size > maxBytes || /[\u0000-\u001f\u007f]/.test(value)) fail(label + ' is outside its allowed text format');
     return value;
   }
-  function normalizeCharacter(value) {
-    const character = record(value, ['id', 'assetVersion', 'namespace'], 'character identity');
-    if (typeof character.id !== 'string' || !CHARACTER_ID.test(character.id)) fail('character id is invalid');
-    if (!Number.isSafeInteger(character.assetVersion) || character.assetVersion < 1) {
+  function normalizeCharacterRef(value) {
+    const characterRef = record(value, ['id', 'assetVersion'], 'characterRef');
+    if (typeof characterRef.id !== 'string' || !CHARACTER_ID.test(characterRef.id)) fail('character id is invalid');
+    if (!Number.isSafeInteger(characterRef.assetVersion) || characterRef.assetVersion < 1) {
       fail('character assetVersion must be a positive safe integer');
     }
-    const namespace = boundedText(character.namespace, LIMITS.namespaceBytes, 'character namespace');
-    if (!NAMESPACE.test(namespace) || /(?:https?:|javascript:|data:|file:|blob:)/i.test(namespace)) {
-      fail('character namespace must be an opaque identifier');
-    }
-    return { id: character.id, assetVersion: character.assetVersion, namespace };
+    return { id: characterRef.id, assetVersion: characterRef.assetVersion };
   }
   function normalizeVoice(value) {
     const voice = record(value, ['voiceName', 'speed', 'pitch', 'language'], 'voice settings');
@@ -196,22 +190,14 @@
   }
   function validate(input) {
     const candidate = typeof input === 'string' ? scanJSON(input) : input;
-    const envelope = record(candidate, ['format', 'schemaVersion', 'character', 'voice'], 'profile envelope');
+    const envelope = record(candidate, ['format', 'schemaVersion', 'characterRef', 'voice'], 'profile envelope');
     if (envelope.format !== FORMAT || envelope.schemaVersion !== SCHEMA_VERSION) {
       fail('unsupported format or schemaVersion');
     }
     return deepFreeze({
       format: FORMAT, schemaVersion: SCHEMA_VERSION,
-      character: normalizeCharacter(envelope.character),
+      characterRef: normalizeCharacterRef(envelope.characterRef),
       voice: normalizeVoice(envelope.voice)
-    });
-  }
-  function createDefault(character, voiceName, language) {
-    return validate({
-      format: FORMAT,
-      schemaVersion: SCHEMA_VERSION,
-      character,
-      voice: { voiceName, speed: 1, pitch: 1, language }
     });
   }
   function parse(raw) {
@@ -221,5 +207,5 @@
   function serialize(input) {
     return JSON.stringify(validate(input));
   }
-  return Object.freeze({ format: FORMAT, schemaVersion: SCHEMA_VERSION, limits: LIMITS, validate, createDefault, parse, serialize });
+  return Object.freeze({ format: FORMAT, schemaVersion: SCHEMA_VERSION, limits: LIMITS, validate, parse, serialize });
 });

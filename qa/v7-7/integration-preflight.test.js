@@ -576,7 +576,7 @@ test('a present upstream module cannot pass registration before Scans remaps its
 test('dependency and classic-script order stays NOT MAPPED while observed assembler order is informational', () => {
   assert.equal(report.dependencyOrder.status, 'NOT_MAPPED');
   assert.match(report.dependencyOrder.source, /Scans post-merge/);
-  assert.deepEqual(report.dependencyOrder.observedAssemblerOrder.map(item => item.id), ['M20', 'M21', 'M22', 'M23', 'M24']);
+  assert.deepEqual(report.dependencyOrder.observedAssemblerOrder.map(item => item.id), ['M20', 'M21', 'M22', 'M23']);
   assert.ok(report.blockers.some(item => item.includes('dependency/classic-script order map')));
 });
 

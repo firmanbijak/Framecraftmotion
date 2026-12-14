@@ -10,34 +10,33 @@ const sourcePath = path.join(__dirname, '../../../js/character-voice-profile.js'
 const source = fs.readFileSync(sourcePath, 'utf8');
 const profileModel = require(sourcePath);
 
-function profile(characterId = 'char_alice_1', namespace = 'personal:alice') {
+function profile(characterId = 'char_alice_1') {
   return {
     format: 'framecraft.character-voice-profile',
     schemaVersion: 1,
-    character: { id: characterId, assetVersion: 2, namespace },
+    characterRef: { id: characterId, assetVersion: 2 },
     voice: { voiceName: 'Indonesian Warm', speed: 1, pitch: 1, language: 'id-ID' }
   };
 }
 
 test('valid voice profiles remain isolated and pinned to each character identity', () => {
   const alice = profile();
-  const bob = profile('char_bob_1', 'personal:bob');
+  const bob = profile('char_bob_1');
   bob.voice = { voiceName: 'English Clear', speed: 1.1, pitch: 0.9, language: 'en-US' };
   const aliceResult = profileModel.validate(alice);
   const bobResult = profileModel.validate(bob);
-  assert.equal(aliceResult.character.id, 'char_alice_1');
-  assert.equal(aliceResult.character.assetVersion, 2);
-  assert.equal(aliceResult.character.namespace, 'personal:alice');
+  assert.equal(aliceResult.characterRef.id, 'char_alice_1');
+  assert.equal(aliceResult.characterRef.assetVersion, 2);
   assert.equal(aliceResult.voice.voiceName, 'Indonesian Warm');
   assert.equal(aliceResult.voice.language, 'id-ID');
-  assert.equal(bobResult.character.id, 'char_bob_1');
+  assert.equal(bobResult.characterRef.id, 'char_bob_1');
   assert.equal(bobResult.voice.voiceName, 'English Clear');
   assert.equal(bobResult.voice.language, 'en-US');
   assert.equal(aliceResult.voice.speed, 1);
   assert.equal(bobResult.voice.speed, 1.1);
   assert.notEqual(aliceResult.voice, bobResult.voice);
   assert.equal(Object.isFrozen(aliceResult), true);
-  assert.equal(Object.isFrozen(aliceResult.character), true);
+  assert.equal(Object.isFrozen(aliceResult.characterRef), true);
   assert.equal(Object.isFrozen(aliceResult.voice), true);
   assert.deepEqual(alice, profile());
 });
@@ -53,25 +52,15 @@ test('parse and serialize preserve the complete explicit profile without default
   assert.throws(() => profileModel.parse(undefined), /JSON string/);
 });
 
-test('explicit default factory supplies neutral speed and pitch but requires voice, language and character', () => {
-  const character = { id: 'char_default_1', assetVersion: 3, namespace: 'personal:default' };
-  const created = profileModel.createDefault(character, 'System Default', 'id-ID');
-  assert.deepEqual(created.voice, {
-    voiceName: 'System Default', speed: 1, pitch: 1, language: 'id-ID'
-  });
-  assert.equal(created.character.id, 'char_default_1');
-  assert.equal(Object.isFrozen(created), true);
-  assert.throws(() => profileModel.createDefault(character, undefined, 'id-ID'));
-  assert.throws(() => profileModel.createDefault(character, 'System Default', undefined));
-  assert.throws(() => profileModel.createDefault(undefined, 'System Default', 'id-ID'));
-});
-
 test('missing required envelope, identity, or voice fields are rejected', () => {
   const missingEnvelope = profile();
   delete missingEnvelope.voice;
   assert.throws(() => profileModel.validate(missingEnvelope), /missing or unknown fields/);
+  const missingCharacterRef = profile();
+  delete missingCharacterRef.characterRef;
+  assert.throws(() => profileModel.validate(missingCharacterRef), /missing or unknown fields/);
   const missingIdentity = profile();
-  delete missingIdentity.character.assetVersion;
+  delete missingIdentity.characterRef.assetVersion;
   assert.throws(() => profileModel.validate(missingIdentity), /missing or unknown fields/);
   const missingVoiceName = profile();
   delete missingVoiceName.voice.voiceName;
@@ -88,7 +77,7 @@ test('unknown fields are rejected at every schema level', () => {
   rootExtra.extra = true;
   assert.throws(() => profileModel.validate(rootExtra), /missing or unknown fields/);
   const characterExtra = profile();
-  characterExtra.character.owner = 'alice';
+  characterExtra.characterRef.owner = 'alice';
   assert.throws(() => profileModel.validate(characterExtra), /missing or unknown fields/);
   const voiceExtra = profile();
   voiceExtra.voice.provider = 'unexpected';
@@ -97,11 +86,10 @@ test('unknown fields are rejected at every schema level', () => {
 
 test('profile format and character identity types are strict', () => {
   for (const [pathParts, value] of [
-    [['format'], 7], [['schemaVersion'], '1'], [['character'], null],
-    [['character', 'id'], 42], [['character', 'id'], 'Alice/1'],
-    [['character', 'assetVersion'], '2'], [['character', 'assetVersion'], 0],
-    [['character', 'assetVersion'], 1.5], [['character', 'namespace'], ''],
-    [['character', 'namespace'], 'https://example.test/owner']
+    [['format'], 7], [['schemaVersion'], '1'], [['characterRef'], null],
+    [['characterRef', 'id'], 42], [['characterRef', 'id'], 'Alice/1'],
+    [['characterRef', 'assetVersion'], '2'], [['characterRef', 'assetVersion'], 0],
+    [['characterRef', 'assetVersion'], 1.5]
   ]) {
     const input = profile();
     let target = input;
