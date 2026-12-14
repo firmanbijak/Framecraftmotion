@@ -175,6 +175,26 @@ test('profile format and character identity types are strict', () => {
   }
 });
 
+
+test('character identity accepts canonical size and revision boundaries but rejects overflow', () => {
+  const maximum = profile('c'.repeat(64), 'n'.repeat(128));
+  maximum.characterRef.assetVersion = Number.MAX_SAFE_INTEGER;
+  const accepted = profileModel.validate(maximum);
+  assert.equal(accepted.characterRef.id.length, 64);
+  assert.equal(accepted.characterRef.namespace.length, 128);
+  assert.equal(accepted.characterRef.assetVersion, Number.MAX_SAFE_INTEGER);
+
+  for (const [field, value] of [
+    ['id', 'c'.repeat(65)],
+    ['namespace', 'n'.repeat(129)],
+    ['assetVersion', Number.MAX_SAFE_INTEGER + 1]
+  ]) {
+    const invalid = profile();
+    invalid.characterRef[field] = value;
+    assert.throws(() => profileModel.validate(invalid));
+  }
+});
+
 test('voice name and language reject missing, empty, malformed, or unsafe values', () => {
   for (const voiceName of ['', '   ', 12, null, '<b>voice</b>', 'https://voice.example/name', 'ftp://voice.example/name', 'mailto:voice@example.com', 'http:', 'javascript: alert(1)', 'data: text/plain', 'file: /tmp/voice', 'Voice: https://voice.example/name', 'Voice: javascript: alert(1)', 'Voice: http:', 'voice\u2028name', 'voice\u2029name', 'voice\u0085name', 'voice\u009fname', 'é'.repeat(41), 'x'.repeat(81)]) {
     const input = profile();
