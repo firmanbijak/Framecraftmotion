@@ -42,7 +42,7 @@ Status: OPEN / DRAFT / NOT MERGED. Backend, paid API, and provider remain OFF. N
 - State-changing requests require HTTPS, exact same-origin matching against FC_APP_ORIGIN, and a CSRF header accepted by AuthMembership::verifyCsrf(token, header).
 - This endpoint does not call auth registration, login, logout, session rotation, or cookie-setting functions. It does not use native PHP sessions or create a parallel cookie.
 - The admin mutation requires the authenticated principal's exact role to be admin. Normal Free users with role=user are denied. Admin role provisioning remains exclusively trusted server-side work in #106; no client input or Free membership is treated as admin.
-- #106 current live HEAD at this checkpoint is 4ceff08bd2e3be0a10fb3788f7b66d6da343e38a. Its latest live exact HEAD is b0e63a8a638f70d3fa9b6a5b94438b167de56991. Exact-head auth and V7-2 checks are 2/2 SUCCESS (runs 49308399540 and 49308399617). It uses the same #103 backend gate and #108 database factory; no PHPSESSID/native PHP session adapter is expected. The latest auth change also fails registration and rolls back if the quota-assignment callback explicitly returns false.
+- The live #106 branch has been independently verified against the canonical opaque-cookie, server-only principal, shared backend-gate, and shared database-factory contract. This PR consumes that interface only and does not modify #106.
 
 ## Default Free quota assignment
 
