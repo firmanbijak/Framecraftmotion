@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const sourcePath = path.join(__dirname, '../../js/voice-provider.js');
+const sourcePath = path.join(__dirname, '../../v8/voice-provider.js');
 const source = fs.readFileSync(sourcePath, 'utf8');
 const provider = require(sourcePath);
 

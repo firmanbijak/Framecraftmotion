@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [develop]
     paths:
-      - 'js/voice-provider.js'
+      - 'v8/voice-provider.js'
       - 'qa/v8-5/**'
       - 'docs/voice-provider.md'
       - '.github/workflows/v8-5-voice-provider.yml'
@@ -37,7 +37,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha }}"
-          node --check js/voice-provider.js
+          node --check v8/voice-provider.js
           node --check qa/v8-5/voice-provider.test.js
           node --test qa/v8-5/voice-provider.test.js
           git diff --check "${{ github.event.pull_request.base.sha }}...HEAD"
