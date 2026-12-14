@@ -32,7 +32,7 @@ jobs:
       - name: Install PHP CLI
         run: |
           sudo apt-get update
-          sudo apt-get install --yes php-cli
+          sudo apt-get install --yes php-cli php-sqlite3
       - name: Check PHP syntax
         run: |
           set -euo pipefail
@@ -53,8 +53,14 @@ jobs:
           grep -Fq 'V9Database::connect()' backend/v9/admin-quota.php
           grep -Fq 'new AuthMembership(' backend/v9/admin-quota.php
           grep -Fq -- '->authenticate(' backend/v9/admin-quota.php
+          grep -Fq "['principal']" backend/v9/admin-quota.php
+          grep -Fq '__Host-fc_session' backend/v9/admin-quota.php
           grep -Fq 'verifyCsrf' backend/v9/admin-quota.php
-          grep -Fq "session_name('PHPSESSID')" backend/v9/admin-quota.php
+          grep -Fq 'ensureDefaultAssignment' backend/v9/QuotaService.php
+          if grep -E -n 'PHPSESSID|\\$_SESSION|session_start|setcookie\\(' backend/v9/admin-quota.php; then
+            echo "::error::Quota endpoint must consume #106's opaque token, not own PHP sessions."
+            exit 1
+          fi
           if grep -Fq 'new PDO(' backend/v9/admin-quota.php; then
             echo "::error::Admin quota must use the shared V9Database factory."
             exit 1
