@@ -174,7 +174,7 @@ test('profile format and character identity types are strict', () => {
 });
 
 test('voice name and language reject missing, empty, malformed, or unsafe values', () => {
-  for (const voiceName of ['', '   ', 12, null, '<b>voice</b>', 'https://voice.example/name', 'ftp://voice.example/name', 'mailto:voice@example.com', 'http:', 'voice\u2028name', 'voice\u2029name', 'voice\u0085name', 'voice\u009fname', 'é'.repeat(41), 'x'.repeat(81)]) {
+  for (const voiceName of ['', '   ', 12, null, '<b>voice</b>', 'https://voice.example/name', 'ftp://voice.example/name', 'mailto:voice@example.com', 'http:', 'javascript: alert(1)', 'data: text/plain', 'file: /tmp/voice', 'voice\u2028name', 'voice\u2029name', 'voice\u0085name', 'voice\u009fname', 'é'.repeat(41), 'x'.repeat(81)]) {
     const input = profile();
     input.voice.voiceName = voiceName;
     assert.throws(() => profileModel.validate(input));
