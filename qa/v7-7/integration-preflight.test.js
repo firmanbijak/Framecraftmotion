@@ -125,6 +125,7 @@ test('module API probe recognizes merged M20-M22 contracts and leaves M24 unspec
     assert.equal(api.find(item => item.id === id).contractStatus, 'MERGED_BASELINE', id);
   }
   assert.equal(api.find(item => item.id === 'M21').binding, 'COMMONJS_MODULE_EXPORT');
+  assert.equal(api.find(item => item.id === 'M21').freezeStrategy, 'CAPTURED_FREEZE_HELPER');
   assert.equal(api.find(item => item.id === 'M22').binding, 'UMD_GLOBAL');
   assert.equal(api.find(item => item.id === 'M22').freezeStrategy, 'CAPTURED_FREEZE_HELPER');
   for (const id of ['M23', 'M25']) {
@@ -211,7 +212,11 @@ test('merged M21 panel exposes the immutable candidate handoff consumed by M22',
   const shell = fs.readFileSync(path.join(preflight.ROOT, 'src/index.html'), 'utf8');
   assert.match(shell, /id=["']characterStudioMount["']/);
   assert.match(studio, /getPreviewCandidate:\s*session\.getPreviewCandidate/);
-  assert.match(studio, /FramecraftCharacterStudioPanel\s*=\s*panel/);
+  assert.match(studio, /const PANEL_HOST_PROPERTY = ['"]FramecraftCharacterStudioPanel['"]/);
+  assert.match(studio, /function publishPanel\(host, panel\)/);
+  assert.match(studio, /intrinsicObjectDefineProperty\(host, PANEL_HOST_PROPERTY, newDescriptor\)/);
+  assert.match(studio, /newDescriptor\.value = panel/);
+  assert.match(studio, /publishPanel\(host, panel\)/);
   assert.match(preview, /FramecraftCharacterStudioPanel/);
   assert.match(preview, /getPreviewCandidate/);
   assert.match(preview, /assetJSON/);
@@ -502,7 +507,7 @@ test('a present upstream module cannot pass registration before Scans remaps its
 test('dependency and classic-script order stays NOT MAPPED while observed assembler order is informational', () => {
   assert.equal(report.dependencyOrder.status, 'NOT_MAPPED');
   assert.match(report.dependencyOrder.source, /Scans post-merge/);
-  assert.deepEqual(report.dependencyOrder.observedAssemblerOrder.map(item => item.id), ['M20', 'M21', 'M22']);
+  assert.deepEqual(report.dependencyOrder.observedAssemblerOrder.map(item => item.id), ['M20', 'M21', 'M22', 'M23']);
   assert.ok(report.blockers.some(item => item.includes('dependency/classic-script order map')));
 });
 
