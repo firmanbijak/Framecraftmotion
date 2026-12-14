@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 
+use Framecraft\V9\AuthException;
 use Framecraft\V9\AuthMembership;
 use Framecraft\V9\Persistence\PersistenceStore;
 
