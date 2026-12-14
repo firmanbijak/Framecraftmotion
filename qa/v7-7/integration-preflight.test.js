@@ -506,7 +506,7 @@ test('dependency and classic-script order stays NOT MAPPED while observed assemb
   assert.ok(report.blockers.some(item => item.includes('dependency/classic-script order map')));
 });
 
-test('M20 probe rejects accessor, Proxy and cyclic values anywhere in the candidate tree before policy calls', () => {
+test('M20 probe rejects unsafe candidate-tree shapes before policy calls', () => {
   const fixtures = [
     {
       name: 'root accessor',
@@ -533,10 +533,105 @@ test('M20 probe rejects accessor, Proxy and cyclic values anywhere in the candid
       ]
     },
     {
+      name: 'symbol key',
+      setup: [
+        'const candidate = { dna: {} };',
+        "candidate.dna[Symbol('hidden')] = 'unsafe';"
+      ]
+    },
+    {
+      name: 'symbol value',
+      setup: [
+        'const candidate = { dna: {} };',
+        "candidate.dna.marker = Symbol('unsafe');"
+      ]
+    },
+    {
+      name: 'custom prototype',
+      setup: [
+        'const candidate = { dna: {} };',
+        'Object.setPrototypeOf(candidate.dna, { inherited: true });'
+      ]
+    },
+    {
+      name: 'Date instance',
+      setup: [
+        'const candidate = { dna: { date: new Date(0) } };'
+      ]
+    },
+    {
+      name: 'non-enumerable data property',
+      setup: [
+        'const candidate = { dna: {} };',
+        "Object.defineProperty(candidate.dna, 'hidden', { value: true, enumerable: false });"
+      ]
+    },
+    {
+      name: 'sparse array',
+      setup: [
+        'const candidate = { dna: {} };',
+        'candidate.dna.references = new Array(1);'
+      ]
+    },
+    {
+      name: 'extended array',
+      setup: [
+        'const candidate = { dna: {} };',
+        "candidate.dna.references = [1]; candidate.dna.references.extra = 'unsafe';"
+      ]
+    },
+    {
+      name: 'oversized array',
+      setup: [
+        'const candidate = { dna: {} };',
+        'candidate.dna.references = new Array(10001);'
+      ]
+    },
+    {
+      name: 'non-finite numbers',
+      setup: [
+        'const candidate = { dna: { nan: Number.NaN, infinity: Number.POSITIVE_INFINITY } };'
+      ]
+    },
+    {
+      name: 'function value',
+      setup: [
+        'const candidate = { dna: { transform() {} } };'
+      ]
+    },
+    {
+      name: 'bigint value',
+      setup: [
+        'const candidate = { dna: { amount: 1n } };'
+      ]
+    },
+    {
       name: 'cycle',
       setup: [
         'const candidate = { dna: {} };',
         'candidate.dna.self = candidate.dna;'
+      ]
+    },
+    {
+      name: 'repeated reference',
+      setup: [
+        "const shared = { label: 'shared' };",
+        'const candidate = { dna: { first: shared, second: shared } };'
+      ]
+    },
+    {
+      name: 'excessive depth',
+      setup: [
+        'const candidate = { dna: {} };',
+        'let cursor = candidate.dna;',
+        'for (let depth = 0; depth < 66; depth += 1) { cursor.next = {}; cursor = cursor.next; }'
+      ]
+    },
+    {
+      name: 'excessive property count',
+      setup: [
+        'const candidate = { dna: {} };',
+        "for (let index = 0; index < 10001; index += 1) candidate.dna['property' + index] = index;"
       ]
     }
   ];
@@ -569,6 +664,35 @@ test('M20 probe rejects accessor, Proxy and cyclic values anywhere in the candid
   }
 });
 
+test('M20 probe accepts null-prototype data while preserving deny-only policy', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'framecraft-v7-7-m20-null-prototype-'));
+  try {
+    fs.mkdirSync(path.join(root, 'js'), { recursive: true });
+    const source = [
+      "'use strict';",
+      'const candidate = Object.create(null);',
+      'candidate.dna = Object.create(null);',
+      "candidate.dna.label = 'plain data';",
+      'module.exports = {',
+      '  parse() {}, validate() { return candidate; }, serialize() {},',
+      "  authorize() { return { allowed: false, status: 'authority-unavailable', reason: 'authority withheld' }; },",
+      '  createProjectReference() {}, normalizeProjectContract() {},',
+      '  validateProjectContract() {}, resolveProjectReference() {},',
+      "  noNoseStatus() { return { status: 'REVIEW_REQUIRED', reason: 'visual review remains required' }; },",
+      "  compatibility: 'unavailable', limitsStatus: 'PROPOSED_NOT_RATIFIED'",
+      '};',
+      ''
+    ].join('\n');
+    fs.writeFileSync(path.join(root, 'js/character-model.js'), source);
+    const result = preflight.inspectM20(root);
+    assert.equal(result.status, 'AVAILABLE');
+    assert.equal(result.noNoseStatus, 'REVIEW_REQUIRED');
+    assert.equal(result.noNoseStatusOk, true);
+    assert.equal(result.authorityStatus, 'DENIED');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
 test('M20 NO NOSE probe reads the real method result and detects policy drift', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'framecraft-v7-7-m20-drift-'));
   try {

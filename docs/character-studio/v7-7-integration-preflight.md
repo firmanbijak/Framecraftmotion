@@ -77,3 +77,10 @@ This is a fail-closed API-boundary check for the checked-in M20 baseline, not a 
 Before calling the checked-in M20 NO NOSE or authorization methods, the preflight now validates the complete in-memory candidate as an acyclic plain-data tree. It rejects accessor properties, symbol keys, Proxy values (including nested values), non-plain prototypes, sparse or extended arrays, non-finite numbers, cycles, and excessive depth/property counts without invoking candidate getters or Proxy traps. Unsafe candidate output stops the probe as `PROBE_FAILED`; it cannot be treated as an authority or NO NOSE result.
 
 This is a bounded descriptor-only guard around the M20 probe input. It does not sandbox module initialization, grant read/use authority, or change the `REVIEW_REQUIRED` NO NOSE state.
+
+
+## M20 candidate-tree regression matrix
+
+The focused adversarial suite exercises root and nested accessors, nested Proxies, symbol keys and values, custom prototypes and Date instances, non-enumerable properties, sparse/extended/oversized arrays, non-finite numbers, functions, BigInts, cycles, repeated references, and depth/property-budget exhaustion. A positive regression confirms null-prototype plain-data records remain accepted while NO NOSE stays REVIEW_REQUIRED and every guarded authority decision remains denied.
+
+These are harness-boundary regressions only. They do not sandbox module initialization or change product authority.
