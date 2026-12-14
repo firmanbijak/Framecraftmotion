@@ -24,7 +24,7 @@ test('the V8-3 editor mount is inside the new main-UI page', () => {
   assert.ok(page.length > 0, 'V8-3 page should be present in the wizard');
   assert.ok(page.includes('id="fc-dialog-editor"'));
   assert.ok(page.includes('tidak mengubah proyek'));
-  assert.ok(page.includes('tidak disimpan ke proyek'));
+  assert.ok(page.includes('Belum ada penyimpanan proyek'));
 });
 test('main UI embeds the exact canonical V8-3 module', () => {
   assert.ok(embedded !== null, 'inline module marker and closing script should exist');
