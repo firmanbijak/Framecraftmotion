@@ -316,6 +316,44 @@ test('clicking a dialogue or character switch control also stops active speech',
   assert.equal(document.getElementById('fcBrowserSpeechStatus').textContent, 'Preview dihentikan · dialog/karakter berubah');
 });
 
+test('scene picker changes stop active speech and ignore stale utterance callbacks', () => {
+  for (const id of ['scenePick4', 'scenePick5']) {
+    const { document, synthesis } = render();
+    document.getElementById('fcBrowserSpeechPlay').click();
+    const staleUtterance = synthesis.utterances[0];
+    staleUtterance.onstart();
+
+    const picker = document.createElement('select');
+    picker.id = id;
+    document.dispatch('change', picker);
+
+    assert.equal(synthesis.cancelCalls, 2, id);
+    assert.equal(synthesis.pending.length, 0, id);
+    const stoppedStatus = document.getElementById('fcBrowserSpeechStatus').textContent;
+    assert.equal(stoppedStatus, 'Preview dihentikan · scene berubah', id);
+    staleUtterance.onend();
+    assert.equal(document.getElementById('fcBrowserSpeechStatus').textContent, stoppedStatus, id);
+  }
+});
+
+test('scene-list, timeline, and previous/next controls stop active speech', () => {
+  for (const targetType of ['scene', 'clip', 'direction']) {
+    const { document, synthesis } = render();
+    document.getElementById('fcBrowserSpeechPlay').click();
+    const button = document.createElement('button');
+    if (targetType === 'direction') button.setAttribute('data-scene-dir', '1');
+    else button.className = targetType;
+    document.dispatch('click', button);
+
+    assert.equal(synthesis.pending.length, 0, targetType);
+    assert.equal(
+      document.getElementById('fcBrowserSpeechStatus').textContent,
+      'Preview dihentikan · scene berubah',
+      targetType
+    );
+  }
+});
+
 test('story mode uses the selected scene excerpt, then the full story when needed', () => {
   const { document, synthesis } = render({
     sceneHidden: true,

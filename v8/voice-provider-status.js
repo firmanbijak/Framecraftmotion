@@ -125,14 +125,16 @@
     }
   }
 
-  function isDialogOrCharacterTarget(target) {
+  function speechContextChangeReason(target) {
     var node = target;
     while (node && node !== document) {
       var id = '';
       var name = '';
+      var className = '';
       try {
         id = String(node.id || '').toLowerCase();
         name = String(node.name || '').toLowerCase();
+        className = String(node.className || '').toLowerCase();
       } catch (_) {}
 
       if (id === 'scenenarration' || id === 'storymode' || id === 'storytext' ||
@@ -143,23 +145,36 @@
           hasContextMarker(node, 'data-character-id') ||
           hasContextMarker(node, 'data-character-ref') ||
           hasContextMarker(node, 'data-speaker-character-id')) {
-        return true;
+        return 'dialog';
+      }
+
+      var classes = className.split(/\s+/);
+      if (id === 'scenepick4' || id === 'scenepick5' ||
+          classes.indexOf('scene') !== -1 || classes.indexOf('clip') !== -1 ||
+          hasContextMarker(node, 'data-scene-dir') ||
+          hasContextMarker(node, 'data-scene-id') ||
+          hasContextMarker(node, 'data-scene-index')) {
+        return 'scene';
       }
       node = node.parentNode;
     }
-    return false;
+    return '';
   }
 
-  function onDialogOrCharacterChange(event) {
-    if (!activeUtterance || !event || !isDialogOrCharacterTarget(event.target)) return;
+  function onSpeechContextChange(event) {
+    if (!activeUtterance || !event) return;
+    var reason = speechContextChangeReason(event.target);
+    if (!reason) return;
     cancelActiveSpeech();
-    setStatus('Preview dihentikan · dialog/karakter berubah', 'ready');
+    setStatus(reason === 'scene'
+      ? 'Preview dihentikan · scene berubah'
+      : 'Preview dihentikan · dialog/karakter berubah', 'ready');
   }
 
   if (typeof document.addEventListener === 'function') {
-    document.addEventListener('input', onDialogOrCharacterChange);
-    document.addEventListener('change', onDialogOrCharacterChange);
-    document.addEventListener('click', onDialogOrCharacterChange);
+    document.addEventListener('input', onSpeechContextChange);
+    document.addEventListener('change', onSpeechContextChange);
+    document.addEventListener('click', onSpeechContextChange);
   }
 
   function narrationText() {
