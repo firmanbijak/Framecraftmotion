@@ -39,6 +39,10 @@ jobs:
           php -l qa/v9/auth-membership.test.php
       - name: Run auth and membership tests
         run: php qa/v9/auth-membership.test.php
+      - name: Rebuild and verify canonical static bundle
+        run: |
+          python3 tools/assemble-v6-s1.py
+          git diff --exit-code -- dist/index.html
       - name: Verify login UI bundle
         run: |
           node --check js/auth-ui.js

@@ -5,6 +5,8 @@
 
   const AUTH_UI_MARKER = 'FC_V10_AUTH_UI';
   const API_ROOT = '/api/v9';
+  const secureOrigin = window.isSecureContext === true && window.location.protocol === 'https:';
+  const httpsRequiredMessage = 'Login hanya tersedia melalui HTTPS. Masuk dan daftar dinonaktifkan.';
   const headerActions = document.querySelector('header.top .actions');
 
   if (!headerActions || document.getElementById('fcAuthDialog')) return;
@@ -172,6 +174,10 @@
 
   async function refreshSession() {
     if (busy) return;
+    if (!secureOrigin) {
+      disableAccount(httpsRequiredMessage);
+      return;
+    }
     setBusy(true);
     setStatus('Memeriksa status akun…', 'info');
     try {
@@ -226,6 +232,10 @@
 
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
+    if (!secureOrigin) {
+      disableAccount(httpsRequiredMessage);
+      return;
+    }
     if (!apiReady || busy || !form.reportValidity()) return;
 
     const email = emailInput.value.trim();

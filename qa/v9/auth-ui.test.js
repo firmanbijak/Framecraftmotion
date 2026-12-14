@@ -11,6 +11,16 @@ assert.ok(assembler.includes('AUTH_UI_SOURCE'), 'Assembler must include the logi
 assert.ok(bundle.includes(ui.trim()), 'Generated static bundle must contain the exact login UI source.');
 assert.ok(bundle.includes('FC_V10_AUTH_UI'), 'Generated bundle must identify the login UI module.');
 assert.ok(ui.includes("const API_ROOT = '/api/v9';"), 'Only the same-origin V9 API is allowed.');
+assert.ok(ui.includes("window.isSecureContext === true && window.location.protocol === 'https:'"), 'Credentials require an HTTPS secure context.');
+const refreshStart = ui.indexOf('async function refreshSession()');
+const refreshHttpsGuard = ui.indexOf('if (!secureOrigin)', refreshStart);
+const meRequest = ui.indexOf("fetch(API_ROOT + '/me'", refreshStart);
+assert.ok(refreshHttpsGuard > refreshStart && refreshHttpsGuard < meRequest, 'HTTP must be rejected before session API access.');
+const submitStart = ui.indexOf("form.addEventListener('submit'");
+const submitHttpsGuard = ui.indexOf('if (!secureOrigin)', submitStart);
+const credentialRequest = ui.indexOf('fetch(API_ROOT + route', submitStart);
+assert.ok(submitHttpsGuard > submitStart && submitHttpsGuard < credentialRequest, 'HTTP must be rejected before sending credentials.');
+assert.ok(ui.includes('Login hanya tersedia melalui HTTPS.'), 'Insecure origins must show a clear HTTPS requirement.');
 assert.ok(ui.includes("credentials: 'same-origin'"), 'API calls must use same-origin credentials.');
 assert.ok(ui.includes("'X-CSRF-Token'"), 'Logout must send the CSRF header.');
 assert.ok(ui.includes("'BACKEND_DISABLED'"), 'Backend-disabled response must be handled.');
