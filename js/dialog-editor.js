@@ -336,8 +336,12 @@
       renderTurns();
       message.textContent = 'Giliran ditambahkan.';
     });
-    function removeTurnAndRestoreFocus(turnId) {
-      const restoreFocus = isWithinTurnList(doc.activeElement);
+    function removeTurnAndRestoreFocus(turnId, forceFocus) {
+      const activeElement = doc.activeElement;
+      const restoreFocus = forceFocus === true ||
+        (isWithinTurnList(activeElement) &&
+          typeof activeElement.getAttribute === 'function' &&
+          activeElement.getAttribute('data-turn-id') === turnId);
       const before = model.getState();
       const removedIndex = before ? before.turns.findIndex(turn => turn.id === turnId) : -1;
       if (!model.removeTurn(turnId)) return false;
@@ -354,7 +358,7 @@
       const target = event.target;
       if (!target || typeof target.getAttribute !== 'function' ||
           target.getAttribute('data-action') !== 'remove-turn') return;
-      if (!removeTurnAndRestoreFocus(target.getAttribute('data-turn-id'))) {
+      if (!removeTurnAndRestoreFocus(target.getAttribute('data-turn-id'), true)) {
         message.textContent = 'Penghapusan ditolak; giliran tidak dikenal.';
         return;
       }

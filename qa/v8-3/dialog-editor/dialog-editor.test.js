@@ -479,3 +479,20 @@ test('V83-34 controller removal does not steal focus from another editor mount',
   assert.equal(first.controller.getState().turns.length, 1);
   assert.equal(doc.activeElement, otherArea);
 });
+
+
+test('V83-35 controller removal preserves focus on a different turn in the same editor', () => {
+  const { root, controller } = mount();
+  const retainedTurnId = 'turn-2';
+  const activeArea = find(root, 'data-turn-id', retainedTurnId)
+    .find(node => node.getAttribute('data-role') === 'dialogue');
+  activeArea.focus();
+
+  assert.equal(controller.removeTurn('turn-1'), true);
+  const refreshedArea = find(root, 'data-turn-id', retainedTurnId)
+    .find(node => node.getAttribute('data-role') === 'dialogue');
+  assert.notEqual(refreshedArea, activeArea);
+  assert.equal(doc.activeElement, refreshedArea);
+  assert.equal(refreshedArea.value, '');
+  assert.equal(controller.getState().turns[0].id, retainedTurnId);
+});
