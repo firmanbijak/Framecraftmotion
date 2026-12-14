@@ -7,6 +7,7 @@ Status: isolated data-model slice; draft review only.
 - Each line has a stable line ID, scene ID, contiguous per-scene order, speaker ID, and canonical text.
 - Both pinned participants must speak at least once across the complete dialogue; this requirement is global, not per-scene.
 - Malformed JSON, duplicate object keys (including escaped-equivalent keys), and unknown fields are rejected.
+- Prototype-manipulation keys such as `__proto__`, `constructor`, and `prototype` are rejected as unknown fields at root and nested schema levels.
 - Identifiers and language tags are matched against the full input; trailing line terminators are rejected.
 - Resource bounds: raw JSON up to 65,536 JavaScript characters, up to 500 lines, and up to 2,000 characters per line.
 - Turns alternate independently within each scene; each scene may start with either participant, and each speaker must be one of the two participants.
