@@ -1,76 +1,63 @@
-# V9 — Server-only authentication session, membership and quota foundation
+# V9 — Admin quota assignment and quota ledger
 
-Status: scoped draft foundation only; not deployed, activated, or released.
+Status: scoped draft only; backend OFF; not deployed, activated, or released.
 
-## Current plan limits for this task
+## Scope
 
-| Plan | Character slots | Style slots |
-|---|---:|---:|
-| Reguler | 5 | 5 |
-| Creator | 15 | 15 |
-| Pro | 30 | 30 |
+- Admin-only assignment of a quota tier to an existing user ID.
+- Independent custom-character and custom-style quota buckets:
 
-Character and style quotas are independent buckets. They do not count AI calls, retries, official assets, or marketplace entitlements. The Reguler row is the non-paid baseline membership; no payment or paid entitlement is implemented.
+  | Tier | Character slots | Style slots |
+  |---|---:|---:|
+  | Reguler | 5 | 5 |
+  | Creator | 15 | 15 |
+  | Pro | 30 | 30 |
 
-## Authenticated membership status
+- Quota policy, admin assignment, and transactional slot reserve/archive only.
+- These tier limits are quota policy, not payment or paid-entitlement grants. Paid features remain OFF.
 
-`backend/v9/membership-status.php` provides a read-only HTTPS GET status endpoint. It:
+## Explicit boundary — auth and membership are elsewhere
 
-- requires the server process activation flag `FC_V9_BACKEND_ENABLED=1`; missing or any other value returns `BACKEND_DISABLED` before session or database access;
-- consumes only a positive integer `user_id` from an existing trusted server-side PHP session via `V9QuotaService::requireAuthenticatedUser`;
-- never accepts an identity from query parameters, request bodies, or headers;
-- reads the existing membership and separate character/style usage snapshot from MySQL;
-- returns `status=active`, plan, limits, usage, remaining slots and `can_create` only when a membership row exists;
-- returns `AUTH_REQUIRED` for a missing/invalid session and `MEMBERSHIP_NOT_FOUND` when the authenticated user has no membership row;
-- uses secure, HTTP-only, SameSite=Strict session cookies, `Cache-Control: no-store`, and no CORS.
+- This PR does not create users, register/login accounts, verify passwords, issue sessions, manage account membership, or expose a membership-status endpoint.
+- PR #106 owns authentication/session issuance and the free-account membership slice.
+- The admin endpoint here only consumes an already trusted server-side PHP admin session containing a positive integer `user_id`, `role=admin`, and a CSRF token. It does not authenticate or issue that session.
+- The current #106 opaque `__Host-fc_session` token is not yet adapted to this endpoint's native PHP `$_SESSION` contract. Integration is NOT TESTED; do not activate this endpoint until that contract is separately reviewed.
+- No user ID supplied by the quota request is treated as the caller's identity. It is only the target account for an admin assignment.
 
-This endpoint is read-only. It does not create accounts or membership rows, change plans, reserve slots, or mutate assets.
+## Admin quota endpoint
 
-## Authentication boundary
+`backend/v9/admin-quota.php` accepts only an HTTPS POST with JSON containing exactly `user_id` (positive integer) and `plan_key` (`regular`, `creator`, or `pro`). It requires:
 
-The endpoint consumes an existing server-authenticated PHP session; it does not issue sessions or authenticate passwords. A trusted upstream login service must establish `$_SESSION['user_id']` after authentication and regenerate the session ID at login. No login/registration/session issuer currently exists in this repository, so authentication integration remains NOT TESTED and the endpoint stays unusable while the backend activation flag is unset.
+- server process flag `FC_V9_BACKEND_ENABLED=1`;
+- a pre-existing trusted server-side admin session (`user_id`, `role=admin`);
+- a non-empty session CSRF token matching `X-CSRF-Token`;
+- server-only `FC_V9_DB_DSN`, `FC_V9_DB_USER`, and `FC_V9_DB_PASSWORD`.
 
-No client-provided user ID is accepted. A missing or invalid session fails closed.
+The endpoint updates an existing quota assignment only. A missing assignment, invalid plan, missing admin context, missing CSRF token, disabled backend, or unavailable database fails closed. No browser UI or JavaScript calls this endpoint.
 
-## Quota enforcement
+## Quota ledger
 
-- `V9QuotaPolicy` owns the plan-to-limit mapping and fail-closed decisions.
-- `V9QuotaService` reads membership and active custom-slot counts from MySQL.
-- Each reservation locks the user's membership row with `SELECT ... FOR UPDATE`, counts active slots in the requested category, and inserts the slot only when below the plan limit. This serializes concurrent reservations for one account.
-- Call `reserveCustomAssetSlot` inside the same database transaction as the corresponding asset-row creation. This PR does not implement Character/Style asset CRUD endpoints.
-- Archiving changes the slot ledger status; it does not delete the asset or project references. Archived slots are excluded from active usage.
-- Plan downgrade does not delete or mutate existing slots. If active usage exceeds the new limit, remaining capacity is zero and new reservations are denied until enough assets are archived.
-- Missing membership, unknown plan, invalid category, invalid asset ID, and unavailable database fail closed.
+- `V9QuotaPolicy` owns the 5/15/30 mapping and denies unknown plans, categories, or invalid usage.
+- `fc_v9_quota_assignments` stores the admin-assigned quota tier for an existing user ID; it is not an account or membership table.
+- `fc_v9_asset_slots` tracks active/archived custom character and style slots.
+- Reservation locks the quota-assignment row with InnoDB `SELECT ... FOR UPDATE`, counts active slots for the requested category, and inserts only when below that category's cap.
+- Reservation must run in the same database transaction as the related asset insert; callers must not commit the asset when reservation returns `ok=false`.
+- Archiving releases a quota slot without deleting the asset. Downgrades do not delete existing assets; new reservations are denied at or above the new cap.
+- This PR does not implement Character/Style asset CRUD or quota-assignment provisioning.
 
-## Admin mutation boundary
+## Database and activation
 
-`backend/v9/admin-quota.php` accepts only an HTTPS POST with JSON containing exactly `user_id` (integer) and `plan_key` (`regular`, `creator`, or `pro`). It is disabled by default and requires:
+Apply `backend/v9/schema.sql` manually only after the account-ID and admin-session contracts are reviewed. It creates only:
 
-- server process activation flag `FC_V9_BACKEND_ENABLED=1`;
-- a server-authenticated PHP session with integer `user_id` and `role === admin`;
-- a non-empty session CSRF token matched with `X-CSRF-Token`;
-- server-only environment variables `FC_V9_DB_DSN`, `FC_V9_DB_USER`, and `FC_V9_DB_PASSWORD`.
+- `fc_v9_quota_assignments` — existing user ID and admin-assigned quota tier;
+- `fc_v9_asset_slots` — custom character/style slot ledger.
 
-The endpoint updates an existing membership row only. It does not create accounts or memberships. No CORS access is enabled.
+It does not create users, credentials, sessions, membership status, payment, checkout, webhook, billing, marketplace, or payout tables. DB credentials are read only by PHP from server environment variables and must never be copied into browser code.
 
-## Database
-
-Apply `backend/v9/schema.sql` manually only after the account/authentication service and database are reviewed. It creates only:
-
-- `fc_v9_memberships` — user ID and current plan;
-- `fc_v9_asset_slots` — per-user custom character/style slot ledger.
-
-No user credential table, API key, payment, checkout, webhook, billing, marketplace, or payout table is added. DB credentials are read only by PHP from server environment variables and must never be copied into browser code.
-
-## Explicitly not enabled
-
-- No login, registration, password verification, session issuance, account provisioning, password reset, or admin dashboard.
-- No browser UI or JavaScript calls these endpoints.
-- No payment provider, checkout, webhook, billing, paid API, provider request, or paid service.
-- No cloud project sync, asset upload, marketplace, deployment, or live database migration.
-- `FC_V9_BACKEND_ENABLED` remains unset, so both endpoints stay OFF by default. Do not set the flag or deploy this candidate without separate Founder approval.
-- NO NOSE remains `REVIEW_REQUIRED`.
+`FC_V9_BACKEND_ENABLED` remains unset; the endpoint returns `BACKEND_DISABLED` before session or database access. No deployment, migration, payment, provider call, or paid API is performed.
 
 ## Verification boundary
 
-The CLI suite checks plan limits, separate category accounting, over-limit behavior, invalid-plan rejection, trusted-session identity and admin gates, default-OFF activation, read-only membership endpoint boundaries, transaction/row-lock markers, HTTPS/CSRF/environment guards, and the InnoDB schema contract. PHP syntax and policy tests are suitable for CI. No MySQL service is configured in this candidate, so live transaction/concurrency, trusted login/session integration, hosting configuration, and deployment remain NOT TESTED.
+The CLI suite covers tier mapping, separate category accounting, over-limit and invalid-input denial, admin-session/CSRF boundary checks, backend default-OFF, transactional row locking, and the quota schema. CI runs PHP syntax and the focused suite on the exact PR head. No live MySQL concurrency, account-ID provisioning, #106 session adapter, hosting configuration, or deployment acceptance is claimed.
+
+NO NOSE remains `REVIEW_REQUIRED`. Keep this PR OPEN/DRAFT/NOT MERGED; merge remains Firman's decision.
