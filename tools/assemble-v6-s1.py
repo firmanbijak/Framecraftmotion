@@ -5,6 +5,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
+# v125: append the V8-2 profile validator and fail-closed main UI adapter after M25.
 # v124: integrate M24 v49 after M23 and before the M25 candidate extension.
 # v123: include the M23 Character Library before the M25 candidate extension.
 # v122: keep the M25 v76 candidate extension outside the merged M20-M22 core source order.
