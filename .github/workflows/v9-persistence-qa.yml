@@ -73,6 +73,7 @@ jobs:
         run: |
           set -euo pipefail
           php -l api/v9/persistence.php
+          php -l api/v9/index.php
           php -l server/v9/persistence/PersistenceStore.php
           php -l backend/v9/QuotaService.php
           php -l qa/v9/persistence/persistence-store.test.php
