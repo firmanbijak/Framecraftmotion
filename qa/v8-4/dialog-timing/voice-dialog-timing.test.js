@@ -296,6 +296,52 @@ test('rounds fractional turn durations up before placing following cues', () => 
   assert.equal(result.totalDurationMs, 1251);
 });
 
+
+test('restores the default rate after a one-turn override', () => {
+  const result = api.calculate({
+    rateWpm: 120,
+    gapMs: 50,
+    turns: [
+      turn('default-before', 'speaker-a', 'One two'),
+      turn('override', 'speaker-b', 'Three four', { rateWpm: 60 }),
+      turn('default-after', 'speaker-a', 'Five six')
+    ]
+  });
+
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.turns.map((item) => ({
+    rateWpm: item.rateWpm,
+    durationMs: item.durationMs,
+    startMs: item.startMs,
+    endMs: item.endMs,
+    subtitle: item.subtitle
+  })), [
+    {
+      rateWpm: 120,
+      durationMs: 1000,
+      startMs: 0,
+      endMs: 1000,
+      subtitle: { text: 'One two', startMs: 0, endMs: 1000 }
+    },
+    {
+      rateWpm: 60,
+      durationMs: 2000,
+      startMs: 1050,
+      endMs: 3050,
+      subtitle: { text: 'Three four', startMs: 1050, endMs: 3050 }
+    },
+    {
+      rateWpm: 120,
+      durationMs: 1000,
+      startMs: 3100,
+      endMs: 4100,
+      subtitle: { text: 'Five six', startMs: 3100, endMs: 4100 }
+    }
+  ]);
+  assert.equal(result.defaultRateWpm, 120);
+  assert.equal(result.totalDurationMs, 4100);
+});
+
 test('rejects accessor-backed turn fields without invoking the getter', () => {
   let getterCalls = 0;
   const badTurn = { id: 'a', speaker: 'A' };
