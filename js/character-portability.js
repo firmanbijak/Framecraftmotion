@@ -160,6 +160,8 @@
   const SUBTLE_CRYPTO_CONSTRUCTOR = ownDataValue(root, 'SubtleCrypto');
   const SUBTLE_CRYPTO_PROTOTYPE = ownDataValue(SUBTLE_CRYPTO_CONSTRUCTOR, 'prototype');
   const SUBTLE_DIGEST_METHOD = ownDataValue(SUBTLE_CRYPTO_PROTOTYPE, 'digest');
+  // M25 v78: never use a pre-initialization replacement as the own-property primitive.
+  const OBJECT_DEFINE_PROPERTY_TRUSTED = nativeFunction(OBJECT_DEFINE_PROPERTY, 'defineProperty', 3);
   // M25 v68: retain the exact provider instances/prototypes and revalidate their descriptors before every digest.
   // M25 v76: initialize pinned Node signatures before provider admission to avoid temporal-dead-zone failure.
   // Pin the exact Node 20 Web Crypto platform source shipped by the QA runtime.
@@ -230,6 +232,7 @@
   // M25 v65: advertise inspection only when every required integrity primitive
   // was captured successfully. M20 presence alone cannot make SHA-256 inspection work.
   const INTEGRITY_PRIMITIVES_AVAILABLE =
+    OBJECT_DEFINE_PROPERTY_TRUSTED &&
     typeof JSON_PARSE === 'function' && typeof JSON_STRINGIFY === 'function' &&
     typeof OBJECT_KEYS === 'function' && typeof OBJECT_GET_OWN_PROPERTY_DESCRIPTOR === 'function' &&
     typeof OBJECT_GET_PROTOTYPE_OF === 'function' && typeof OBJECT_HAS_OWN === 'function' &&
@@ -265,7 +268,7 @@
     M09: 'present-not-used-for-binary-transfer', M10: 'present-not-mutated'
   });
   function fail(code, message) {
-    if (typeof ERROR_CONSTRUCTOR !== 'function' || typeof OBJECT_DEFINE_PROPERTY !== 'function') {
+    if (typeof ERROR_CONSTRUCTOR !== 'function' || !OBJECT_DEFINE_PROPERTY_TRUSTED) {
       throw { message, code };
     }
     const error = new ERROR_CONSTRUCTOR(message);
@@ -277,7 +280,7 @@
   // M25 v77: define internal array slots as own data properties so inherited numeric
   // Array.prototype setters cannot intercept blocker or prototype-walk construction.
   function defineArrayElement(array, index, value) {
-    if (typeof OBJECT_DEFINE_PROPERTY !== 'function') {
+    if (!OBJECT_DEFINE_PROPERTY_TRUSTED) {
       fail('OBJECT_INTRINSICS_UNAVAILABLE', 'Native own-property definition is unavailable.');
     }
     try {
@@ -945,15 +948,23 @@
       ? 'PROPOSED_NOT_RATIFIED' : 'UNKNOWN';
     const m20AuthorityReason = m20AuthorityDiagnostic();
     const inspectionAvailable = INSPECTION_AVAILABLE && webCryptoProviderIntact();
-    const blockers = [];
-    if (!inspectionAvailable) {
-      defineArrayElement(blockers, blockers.length, blocker('INTEGRITY_UNAVAILABLE', 'M25',
-        'Required native UTF-8 encoding, Web Crypto SHA-256 or digest-decoding primitives are unavailable.'));
-    }
-    defineArrayElement(blockers, blockers.length, blocker('M20_AUTHORITY_UNAVAILABLE', 'M20', m20AuthorityReason));
-    defineArrayElement(blockers, blockers.length, blocker('M23_NOT_IN_BASE', 'M23', 'Character Library owner/license/availability authority is not merged into develop.'));
-    defineArrayElement(blockers, blockers.length, blocker('M24_NOT_IN_BASE', 'M24', 'Character compatibility resolver is not merged into develop.'));
-    defineArrayElement(blockers, blockers.length, blocker('M03_CHARACTER_TRANSACTION_UNAVAILABLE', 'M03', 'No Character Library transaction and rollback contract is available.'));
+    // Array-literal elements are own slots; status remains readable even when the
+    // captured definition primitive is untrusted and all inspection is disabled.
+    const blockers = inspectionAvailable
+      ? [
+        blocker('M20_AUTHORITY_UNAVAILABLE', 'M20', m20AuthorityReason),
+        blocker('M23_NOT_IN_BASE', 'M23', 'Character Library owner/license/availability authority is not merged into develop.'),
+        blocker('M24_NOT_IN_BASE', 'M24', 'Character compatibility resolver is not merged into develop.'),
+        blocker('M03_CHARACTER_TRANSACTION_UNAVAILABLE', 'M03', 'No Character Library transaction and rollback contract is available.')
+      ]
+      : [
+        blocker('INTEGRITY_UNAVAILABLE', 'M25',
+          'Required native UTF-8 encoding, Web Crypto SHA-256 or digest-decoding primitives are unavailable.'),
+        blocker('M20_AUTHORITY_UNAVAILABLE', 'M20', m20AuthorityReason),
+        blocker('M23_NOT_IN_BASE', 'M23', 'Character Library owner/license/availability authority is not merged into develop.'),
+        blocker('M24_NOT_IN_BASE', 'M24', 'Character compatibility resolver is not merged into develop.'),
+        blocker('M03_CHARACTER_TRANSACTION_UNAVAILABLE', 'M03', 'No Character Library transaction and rollback contract is available.')
+      ];
     return freezeObject({
       status: 'INSPECTION_ONLY', packageFormat: PACKAGE_FORMAT, packageVersion: PACKAGE_VERSION,
       capabilities: freezeObject({

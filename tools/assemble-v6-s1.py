@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v123)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v124)."""
 import argparse
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
+# v124: verify native Object.defineProperty before M25 internal array writes.
 # v123: harden M25 internal arrays against inherited numeric Array.prototype setters.
 # v122: keep the M25 v76 candidate extension outside the merged M20-M22 core source order.
 # v33: SS4 mutation-removal history, section ownership and pre-handoff context validation.
@@ -68,7 +69,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # v43: crypto-only Character DNA IDs and broader NO NOSE guards; M20 remains after M01.
 # Each entry consumes the next N bytes from that source pack.
 # M25 is a candidate extension appended after the merged M20-M22 core packs.
-M25_SOURCE = ("js/character-portability.js", 54633)
+M25_SOURCE = ("js/character-portability.js", 55244)
 
 ORDER = (
     ("src/index.html", 193),

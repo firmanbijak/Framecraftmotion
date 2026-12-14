@@ -1,4 +1,5 @@
 'use strict';
+// M25 QA v94: reject pre-initialization Object.defineProperty substitution.
 // M25 QA v93: exercise the full bounded inherited-crypto prototype walk.
 // M25 QA v92: reject inherited numeric Array.prototype setters during internal report construction.
 // M25 QA v91: enforce workflow triggers for every upstream M20-M22 runtime and test input.
@@ -3104,10 +3105,59 @@ test('reruns M25 QA when any upstream M20-M22 runtime or QA input changes', () =
     pull_request: pathsForEvent('pull_request', '\n  push:\n'),
     push: pathsForEvent('push', '\npermissions:\n')
   };
+  const pushStart = workflow.indexOf('  push:\n');
+  const permissionsStart = workflow.indexOf('\npermissions:\n', pushStart);
+  assert.notEqual(pushStart, -1, 'push trigger is missing');
+  assert.notEqual(permissionsStart, -1, 'push trigger section boundary is missing');
+  assert.match(workflow.slice(pushStart, permissionsStart),
+    /- feature\\/40-v7-6-post-merge-hardening/,
+    'post-merge hardening branch pushes must run the M25 QA workflow');
+
   for (const [eventName, configuredPaths] of Object.entries(eventPaths)) {
     for (const inputPath of requiredInputs) {
       assert.ok(configuredPaths.includes(inputPath),
         eventName + ' must rerun M25 QA when ' + inputPath + ' changes');
     }
   }
+});
+
+
+test('rejects a pre-initialization Object.defineProperty replacement without invoking it', () => {
+  const sandbox = vm.createContext({
+    module: { exports: {} },
+    TextEncoder: globalThis.TextEncoder,
+    Uint8Array: globalThis.Uint8Array,
+    ArrayBuffer: globalThis.ArrayBuffer,
+    crypto: globalThis.crypto,
+    Crypto: globalThis.Crypto,
+    SubtleCrypto: globalThis.SubtleCrypto,
+    FramecraftCharacterDNA: Object.freeze({
+      ...dna,
+      noNoseStatus: isolatedNoNoseStatus,
+      authorize: isolatedAuthorize
+    })
+  });
+  const NativeObject = vm.runInContext('Object', sandbox);
+  const globalObject = vm.runInContext('globalThis', sandbox);
+  const nativeDefineProperty = NativeObject.defineProperty;
+  nativeDefineProperty(globalObject, 'FramecraftCharacterPortability', {
+    configurable: false, enumerable: false, writable: false, value: null
+  });
+  let poisonedCalls = 0;
+  NativeObject.defineProperty = function defineProperty() {
+    poisonedCalls += 1;
+    throw new Error('pre-initialization Object.defineProperty replacement must not run');
+  };
+
+  vm.runInContext(portabilitySource, sandbox, { filename: 'js/character-portability.js' });
+  const api = sandbox.module.exports;
+  const status = api.status();
+  assert.equal(status.status, 'INSPECTION_ONLY');
+  assert.equal(status.capabilities.inspectPackage, false);
+  assert.equal(status.capabilities.preflightImport, false);
+  assert.ok(status.blockers.some(item => item.code === 'INTEGRITY_UNAVAILABLE'));
+  let lifecycleError;
+  try { api.revise(); } catch (error) { lifecycleError = error; }
+  assert.equal(lifecycleError && lifecycleError.code, 'OBJECT_INTRINSICS_UNAVAILABLE');
+  assert.equal(poisonedCalls, 0);
 });

@@ -1,6 +1,6 @@
 # V7-6 M25 Character Portability — bounded implementation slice
 
-Status: **MERGED TO DEVELOP / INSPECTION-ONLY; FULL PRODUCT ACCEPTANCE BLOCKED** (PR #80 merged at `c1dec055e7fbb7878a3dea69e0cc2de6d034090f`; this post-merge increment adds M25 v77 array-setter hardening; lifecycle writes remain disabled).
+Status: **MERGED TO DEVELOP / INSPECTION-ONLY; FULL PRODUCT ACCEPTANCE BLOCKED** (PR #80 merged at `c1dec055e7fbb7878a3dea69e0cc2de6d034090f`; this post-merge increment adds M25 v78 native Object.defineProperty admission and array-setter hardening; lifecycle writes remain disabled).
 
 ## Baseline and implementation
 
@@ -707,3 +707,12 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - The numeric-setter regression now removes the own `crypto` property and exposes the genuine platform object through the deepest of eight prototype hops, exercising M25's bounded `visited` array rather than bypassing it through an own global.
 - Throwing setters cover indices 0–8. The test requires SHA-256 inspection and import-preflight integrity verification to remain available, while export and lifecycle actions remain blocked/no-write and setter calls remain zero.
 - QA-only coverage change; M25 runtime, authority and persistence boundaries are unchanged.
+
+
+## M25 v78 — native own-property primitive admission
+
+- M25 now admits the captured `Object.defineProperty` only when its captured native source, name and arity match the built-in. A pre-initialization replacement disables inspection and import preflight; the replacement is never invoked for internal error or array construction.
+- `status()` retains a safe inspection-only diagnostic using array-literal own elements when integrity primitives are unavailable. Other internal array writes fail closed if the definition primitive is not trusted.
+- QA v94 rejects a pre-initialization `Object.defineProperty` replacement without invoking it, verifies the safe diagnostic fallback and confirms lifecycle denial fails closed.
+- The push workflow includes `feature/40-v7-6-post-merge-hardening`, so direct pushes to this follow-up branch also run the exact M25 QA workflow.
+- No owner/license/entitlement authority, export/import commit, dependency resolution, persistence, upload, backend, provider or payment capability is enabled. NO NOSE remains `REVIEW_REQUIRED`; paid/add-on/provider/backend/payment remain OFF.

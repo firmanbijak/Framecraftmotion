@@ -1,5 +1,5 @@
 name: V7-6 Character Portability QA
-# V7-6 QA workflow v8: pin the post-merge M25 v77 source and synchronized artifacts.
+# V7-6 QA workflow v9: pin M25 v78 and run on the post-merge hardening branch.
 on:
   pull_request:
     branches: [develop]
@@ -18,7 +18,9 @@ on:
       - 'dist/index.html'
       - '.github/workflows/v7-6-character-portability-qa.yml'
   push:
-    branches: [feature/40-v7-6-character-portability]
+    branches:
+      - feature/40-v7-6-character-portability
+      - feature/40-v7-6-post-merge-hardening
     paths:
       - 'js/character-model.js'
       - 'qa/v7-1/character-dna/**'
@@ -97,14 +99,14 @@ jobs:
 
           identity = set(Path("IDENTITY.txt").read_text(encoding="utf-8").splitlines())
           expected = {
-              "tools/assemble-v6-s1.py — v123",
+              "tools/assemble-v6-s1.py — v124",
               "js/character-studio.js — v55",
               "js/character-preview.js — v45",
-              "js/character-portability.js — v72",
-              "dist/index.html — v110",
-              "docs/character-studio/character-portability.md — v92",
-              "qa/v7-6/character-portability/character-portability.test.js — v93",
-              ".github/workflows/v7-6-character-portability-qa.yml — v8",
+              "js/character-portability.js — v73",
+              "dist/index.html — v111",
+              "docs/character-studio/character-portability.md — v93",
+              "qa/v7-6/character-portability/character-portability.test.js — v94",
+              ".github/workflows/v7-6-character-portability-qa.yml — v9",
           }
           missing = sorted(expected - identity)
           if missing:
