@@ -156,3 +156,20 @@ test('application entrypoints do not load or expose the disabled provider shell'
     assert.doesNotMatch(html, /voice-provider\.js|FramecraftVoiceProvider/i, entrypoint);
   }
 });
+
+test('browser build fails closed when global publication is blocked', () => {
+  const objectShim = {
+    freeze: Object.freeze,
+    getOwnPropertyDescriptor: Object.getOwnPropertyDescriptor,
+    defineProperty() {
+      throw new Error('global publication blocked');
+    }
+  };
+  const sandbox = { Object: objectShim };
+
+  assert.doesNotThrow(() => vm.runInNewContext(source, sandbox));
+  assert.equal(
+    Object.prototype.hasOwnProperty.call(sandbox, 'FramecraftVoiceProvider'),
+    false
+  );
+});
