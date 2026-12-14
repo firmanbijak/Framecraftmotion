@@ -67,10 +67,11 @@ NO NOSE remains `REVIEW_REQUIRED`. Independent review is still required. Paid/pr
 ## Main UI integration (draft)
 
 - The root application `index.html` loads the existing timing model once and mounts a compact timing/subtitle panel in the **Scene & batch** page.
-- Enter dialog text with one turn per line. The UI uses the existing M26 calculation contract, exposes WPM and inter-turn gap controls, and displays the returned subtitle cues and estimated timeline.
-- Blank turns, invalid values, unsupported input and limits remain blocked atomically; no partial schedule is displayed.
-- The UI is page-memory-only. It does not modify scene narration, project JSON, localStorage, IndexedDB or any server store. Recalculate after editing the text.
+- The timing panel reads ordered turns from the existing V8-3 two-character editor mounted at `#fc-dialog-editor` by PR #98. It does not create a second dialogue textarea or duplicate the editor.
+- The panel exposes only WPM and inter-turn gap controls, then displays the estimated timeline and subtitle cues from the existing M26 engine.
+- If the V8-3 editor is absent, a turn is blank, the editor structure is invalid, or the turn count exceeds 100, timing is BLOCKED and no partial schedule is displayed.
+- The UI is page-memory-only. It does not modify scene narration, project JSON, localStorage, IndexedDB or any server store. Recalculate after editing the existing editor.
 - The result remains `ESTIMATED`, not measured speech. No audio is generated, decoded, played, uploaded or synchronized; no provider is connected.
-- This is a root-UI integration only. `dist/index.html` and the V6 assembler remain unchanged. The V8-3 editor integration in PR #98 is independent and is not a dependency of this draft.
+- PR #102 is timing-only and relies on the separate V8-3 editor in PR #98 for its dialogue input. `dist/index.html` and the V6 assembler remain unchanged.
 
-The main-UI integration suite checks script order, single-load wiring, line-to-turn mapping, estimate arithmetic, subtitle output, atomic blocking and absence of network/audio/provider/storage/payment paths.
+The main-UI integration suite checks script order, single-load wiring, reuse of ordered editor turns, estimate arithmetic, subtitle output, missing-editor/blank/limit rejection, absence of a second dialogue field, and absence of network/audio/provider/storage/payment paths.
