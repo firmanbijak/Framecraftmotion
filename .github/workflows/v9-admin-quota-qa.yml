@@ -51,7 +51,8 @@ jobs:
           grep -Fq 'FRAMECRAFT_V9_BACKEND_ENABLED' docs/quota/v9-admin-quota.md
           grep -Fq 'server/v9/provider-config.php' backend/v9/admin-quota.php
           grep -Fq 'V9Database::connect()' backend/v9/admin-quota.php
-          grep -Fq 'AuthMembership::authenticate' backend/v9/admin-quota.php
+          grep -Fq 'new AuthMembership(' backend/v9/admin-quota.php
+          grep -Fq -- '->authenticate(' backend/v9/admin-quota.php
           grep -Fq 'verifyCsrf' backend/v9/admin-quota.php
           grep -Fq "session_name('PHPSESSID')" backend/v9/admin-quota.php
           if grep -Fq 'new PDO(' backend/v9/admin-quota.php; then
