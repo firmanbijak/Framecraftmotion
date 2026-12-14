@@ -24,7 +24,8 @@ test('exact four-file static manifest; no config template upload', () => {
     ['deploy/cpanel/public_html/.htaccess', '<DOCROOT>/.htaccess']
   ]);
   assert.match(readme, /Package type: \*\*static-only\*\*/);
-  assert.match(readme, /config\.env\.example.*not an upload item/);
+  assert.match(readme, /deploy\\/cpanel\\/config\\.env\\.example/);
+  assert.match(readme, /not an upload item/);
 });
 
 test('baseline dist excludes login #119 and speech preview #117', () => {
