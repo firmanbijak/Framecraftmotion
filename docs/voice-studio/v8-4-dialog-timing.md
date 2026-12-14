@@ -1,6 +1,6 @@
 # V8-4 — Dialog timing and subtitle model
 
-**Module:** M26 — `js/voice-dialog-timing.js` v1.0.2
+**Module:** M26 — `js/voice-dialog-timing.js` v1.0.3
 **Status:** isolated deterministic estimate; review required.
 **Baseline:** `develop` at `62daf41a8840937dd45583ba7a7ed73f009bf937`.
 
@@ -25,6 +25,7 @@ The latest Founder instruction identifies this work as V8-4. An earlier V8 prepa
 
 - `turns` must contain 1–100 dense entries in the authored array order.
 - Every turn requires a unique bounded `id`, a bounded opaque `speaker` identifier, and non-empty plain-text `text`.
+- Blank dialogue text is rejected with `EMPTY_DIALOGUE`; a blank supplied `subtitleText` is rejected with `EMPTY_SUBTITLE`.
 - Optional `subtitleText` overrides only the displayed cue copy; timing and word count continue to use `text`. If omitted, the trimmed `text` is used for the cue.
 - Optional per-turn `rateWpm` overrides the top-level rate.
 - Unknown fields, accessors, symbol properties, sparse arrays, non-plain turn records, invalid bounds, duplicate IDs, and unreadable input fail closed. No partial schedule is returned.
