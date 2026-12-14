@@ -1,0 +1,18 @@
+# V8-1 — Two-character dialogue foundation
+
+Status: isolated data-model slice; draft review only.
+
+## Contract
+- Exactly two pinned Character DNA references (ID + asset version).
+- Each line has a stable line ID, scene ID, contiguous per-scene order, speaker ID, and canonical text.
+- Turns alternate across the dialogue sequence; each speaker must be one of the two participants.
+- A trusted read-only resolver must confirm exact ID and version. Missing, unavailable, throwing, or mismatched authority returns BLOCKED (DIALOGUE_AUTHORITY_UNAVAILABLE); no local substitute or silent version upgrade.
+- Validation returns a detached, deeply frozen value and does not mutate input.
+
+## Ownership boundary
+V8-1 owns dialogue structure and turn-taking only. Per-character voice profile/configuration is Robert's V8-2; editor UI Jessica's V8-3; timing/subtitles Scans' V8-4; provider shell Beaked's V8-5.
+
+## Non-goals
+No project schema migration, M02/M03 integration, persistence, audio asset/playback, timing, subtitle, voice ID/model/settings, provider, network, API key, backend, payment, deployment, or renderer wiring. The current Character DNA resolver is unavailable, so product-level validation remains fail-closed until trusted authority is approved and available.
+
+NO NOSE remains REVIEW_REQUIRED. Paid/provider/backend/payment remain OFF. Draft only; merge is Firman's decision.
