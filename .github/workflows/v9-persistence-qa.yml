@@ -78,6 +78,7 @@ jobs:
           php -l qa/v9/persistence/persistence-store.test.php
           php -l qa/v9/persistence/persistence-auth-quota.integration.test.php
           php -l qa/v9/persistence/mysql-integration.test.php
+          php -l qa/v9/persistence/http-integration.test.php
           php -l qa/v9/auth-membership.test.php
       - name: Run persistence boundary tests
         run: php qa/v9/persistence/persistence-store.test.php
@@ -85,6 +86,8 @@ jobs:
         run: php qa/v9/persistence/persistence-auth-quota.integration.test.php
       - name: Run MySQL/InnoDB persistence integration tests
         run: php qa/v9/persistence/mysql-integration.test.php
+      - name: Run HTTP persistence security integration tests
+        run: php qa/v9/persistence/http-integration.test.php
       - name: Run registration callback integration tests
         run: php qa/v9/auth-membership.test.php
       - name: Check patch whitespace
