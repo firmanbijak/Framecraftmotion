@@ -212,3 +212,32 @@ test('accepts the exact timeline ceiling and blocks a schedule one gap over it',
   assert.equal(over.code, 'DURATION_LIMIT');
   assert.equal(Object.prototype.hasOwnProperty.call(over, 'turns'), false);
 });
+
+
+test('rejects symbol keys, non-enumerable fields and decorated turn arrays', () => {
+  const symbolInput = { turns: [turn('a', 'A', 'Halo')] };
+  symbolInput[Symbol('extra')] = true;
+  assert.equal(api.calculate(symbolInput).code, 'INVALID_INPUT');
+
+  const hiddenInput = {};
+  Object.defineProperty(hiddenInput, 'turns', {
+    value: [turn('a', 'A', 'Halo')],
+    enumerable: false
+  });
+  assert.equal(api.calculate(hiddenInput).code, 'INVALID_INPUT');
+
+  const hiddenTurn = { id: 'a', speaker: 'A' };
+  Object.defineProperty(hiddenTurn, 'text', {
+    value: 'Halo',
+    enumerable: false
+  });
+  assert.equal(api.calculate({ turns: [hiddenTurn] }).code, 'INVALID_TURN');
+
+  const decoratedTurns = [turn('a', 'A', 'Halo')];
+  decoratedTurns.extra = true;
+  assert.equal(api.calculate({ turns: decoratedTurns }).code, 'INVALID_TURNS');
+
+  const symbolTurns = [turn('a', 'A', 'Halo')];
+  symbolTurns[Symbol('extra')] = true;
+  assert.equal(api.calculate({ turns: symbolTurns }).code, 'INVALID_TURNS');
+});

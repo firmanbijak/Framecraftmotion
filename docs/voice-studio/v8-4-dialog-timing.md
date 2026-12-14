@@ -57,6 +57,6 @@ A successful calculation returns `status: 'ESTIMATED'`, identifies its method, a
 
 ## Acceptance boundary
 
-The focused Node suite covers arithmetic, sequence/gap behavior, subtitle text, validation, atomic rejection, accessor avoidance, sparse arrays, limits, immutability, and absence of provider/network/audio/browser/persistence hooks. CI is scoped to these new V8-4 paths.
+The focused Node suite covers arithmetic, sequence/gap behavior, subtitle text, validation, atomic rejection, accessor avoidance, symbol and non-enumerable property rejection, sparse/decorated arrays, limits, immutability, and absence of provider/network/audio/browser/persistence hooks. CI is scoped to these new V8-4 paths.
 
 NO NOSE remains `REVIEW_REQUIRED`. Independent review is still required. Paid/provider/API/key/backend, audio generation/playback, persistence, project migration, renderer integration, and export integration remain OFF / NOT IMPLEMENTED. No merge is authorized by this document.
