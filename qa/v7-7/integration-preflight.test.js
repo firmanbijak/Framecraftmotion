@@ -211,7 +211,8 @@ test('merged M21 panel exposes the immutable candidate handoff consumed by M22',
   const shell = fs.readFileSync(path.join(preflight.ROOT, 'src/index.html'), 'utf8');
   assert.match(shell, /id=["']characterStudioMount["']/);
   assert.match(studio, /getPreviewCandidate:\s*session\.getPreviewCandidate/);
-  assert.match(studio, /FramecraftCharacterStudioPanel\s*=\s*panel/);
+  assert.match(studio, /const PANEL_HOST_PROPERTY\s*=\s*['"]FramecraftCharacterStudioPanel['"]/);
+  assert.match(studio, /publishPanel\(host,\s*panel\)/);
   assert.match(preview, /FramecraftCharacterStudioPanel/);
   assert.match(preview, /getPreviewCandidate/);
   assert.match(preview, /assetJSON/);
