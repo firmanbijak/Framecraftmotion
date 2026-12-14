@@ -1,0 +1,23 @@
+(function(root,factory){'use strict';const api=factory();if(typeof module==='object'&&module&&module.exports)module.exports=api;if(root&&!Object.getOwnPropertyDescriptor(root,'FramecraftDialogue'))Object.defineProperty(root,'FramecraftDialogue',{value:api,enumerable:false,writable:false,configurable:false});})(typeof globalThis==='object'?globalThis:null,function(){'use strict';
+const FORMAT='framecraft.dialogue',SCHEMA_VERSION=1,ID=/^[a-z0-9][a-z0-9_-]{0,63}$/,MAX_RAW=65536,MAX_LINES=500,MAX_LINE_TEXT=2000;
+function reject(code,message){const e=new Error(message);e.code=code;throw e;}
+function exactKeys(v,keys,label){if(!v||typeof v!=='object'||Array.isArray(v))reject('DIALOGUE_INVALID',label+' must be an object');const a=Object.keys(v).sort(),b=keys.slice().sort();if(a.length!==b.length||a.some((k,i)=>k!==b[i]))reject('DIALOGUE_INVALID',label+' has missing or unknown fields');}
+function validId(v,label){if(typeof v!=='string'||!ID.test(v))reject('DIALOGUE_INVALID',label+' is invalid');return v;}
+function freeze(v){if(v&&typeof v==='object'&&!Object.isFrozen(v)){for(const k of Object.keys(v))freeze(v[k]);Object.freeze(v);}return v;}
+function validate(raw,authority){
+if(typeof raw!=='string'||raw.length>MAX_RAW)reject('DIALOGUE_INVALID','Dialogue JSON is missing or too large');
+let input;try{input=JSON.parse(raw);}catch(_){reject('DIALOGUE_INVALID','Dialogue JSON is malformed');}
+exactKeys(input,['format','schemaVersion','language','participants','lines'],'dialogue');
+if(input.format!==FORMAT||input.schemaVersion!==SCHEMA_VERSION)reject('DIALOGUE_INVALID','Unsupported dialogue format or schema version');
+if(typeof input.language!=='string'||!/^[a-z]{2,3}(?:-[A-Z]{2})?$/.test(input.language))reject('DIALOGUE_INVALID','Dialogue language is invalid');
+if(!Array.isArray(input.participants)||input.participants.length!==2)reject('DIALOGUE_INVALID','Exactly two participants are required');
+if(!Array.isArray(input.lines)||input.lines.length<1||input.lines.length>MAX_LINES)reject('DIALOGUE_INVALID','Dialogue line count is invalid');
+if(!authority||typeof authority.resolveCharacterRef!=='function')reject('DIALOGUE_AUTHORITY_UNAVAILABLE','Trusted Character DNA resolver is unavailable');
+const participants=[],characterIds=new Set();
+for(const p of input.participants){exactKeys(p,['characterRef'],'participant');exactKeys(p.characterRef,['id','assetVersion'],'characterRef');const id=validId(p.characterRef.id,'Character ID'),assetVersion=p.characterRef.assetVersion;if(!Number.isSafeInteger(assetVersion)||assetVersion<1)reject('DIALOGUE_INVALID','Character version must be a positive integer');if(characterIds.has(id))reject('DIALOGUE_INVALID','Character references must be unique');characterIds.add(id);let resolved;try{resolved=authority.resolveCharacterRef({id,assetVersion});}catch(_){reject('DIALOGUE_AUTHORITY_UNAVAILABLE','Character authority check failed');}if(!resolved||resolved.status!=='resolved'||resolved.id!==id||resolved.assetVersion!==assetVersion)reject('DIALOGUE_AUTHORITY_UNAVAILABLE','Pinned Character DNA reference could not be authoritatively resolved');participants.push({characterRef:{id,assetVersion}});}
+const lineIds=new Set(),nextOrder=new Map(),lines=[];let previousSpeaker=null;
+for(const line of input.lines){exactKeys(line,['id','sceneId','order','speakerCharacterId','text'],'dialogue line');const id=validId(line.id,'Line ID'),sceneId=validId(line.sceneId,'Scene ID'),speaker=validId(line.speakerCharacterId,'Speaker Character ID');if(lineIds.has(id))reject('DIALOGUE_INVALID','Dialogue line IDs must be unique');lineIds.add(id);if(!characterIds.has(speaker))reject('DIALOGUE_INVALID','Dialogue speaker is not one of the two pinned participants');if(speaker===previousSpeaker)reject('DIALOGUE_TURN_ORDER_INVALID','Dialogue turns must alternate between the two participants');if(!Number.isSafeInteger(line.order)||line.order<1)reject('DIALOGUE_INVALID','Line order must be a positive integer');const expected=nextOrder.get(sceneId)||1;if(line.order!==expected)reject('DIALOGUE_INVALID','Line order must be contiguous within each scene');nextOrder.set(sceneId,expected+1);if(typeof line.text!=='string'||!line.text.trim()||line.text.length>MAX_LINE_TEXT)reject('DIALOGUE_INVALID','Dialogue line text is empty or too long');lines.push({id,sceneId,order:line.order,speakerCharacterId:speaker,text:line.text});previousSpeaker=speaker;}
+return freeze({format:FORMAT,schemaVersion:SCHEMA_VERSION,language:input.language,participants,lines});
+}
+return Object.freeze({format:FORMAT,schemaVersion:SCHEMA_VERSION,limits:Object.freeze({rawCharacters:MAX_RAW,lines:MAX_LINES,lineTextCharacters:MAX_LINE_TEXT}),validate});
+});
