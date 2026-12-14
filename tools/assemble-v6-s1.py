@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v124)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v125)."""
 import argparse
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
+# v125: include the V8-5 status-only UI shell in both app entrypoints; paid/backend remain OFF.
 # v124: integrate M24 v49 after M23 and before the M25 candidate extension.
 # v123: include the M23 Character Library before the M25 candidate extension.
 # v122: keep the M25 v76 candidate extension outside the merged M20-M22 core source order.
@@ -78,7 +79,7 @@ ORDER = (
     ("css/host.css", 1498),
     ("src/index.html", 1),
     ("css/host.css", 9781),
-    ("src/index.html", 35566),
+    ("src/index.html", 35783),
     ("css/host.css", 257),
     ("src/index.html", 6),
     ("css/host.css", 1806),
@@ -174,7 +175,7 @@ ORDER = (
     ("js/character-preview.js", 72846),
     ("js/character-library.js", 61718),
     ("js/character-compatibility.js", 82694),
-    ("src/index.html", 130),
+    ("src/index.html", 1127),
 )
 
 
