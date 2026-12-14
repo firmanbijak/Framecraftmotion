@@ -30,7 +30,7 @@ Status: OPEN / DRAFT / NOT MERGED. Backend, paid API, and provider remain OFF. N
 
 - The canonical backend gate is FRAMECRAFT_V9_BACKEND_ENABLED, defined by PR #103 in server/v9/provider-config.php and hard-coded false.
 - This endpoint loads that guarded config and requires the constant to be defined and strictly true before session, environment, or database access. Missing config, missing constant, or any other value returns BACKEND_DISABLED.
-- Paid API and provider flags remain hard OFF. The legacy FC_V9_BACKEND_ENABLED flag is not supported.
+- Paid API and provider flags remain hard OFF. No legacy environment-variable activation switch or fallback is supported.
 - PR #108 owns V9Database::connect(). This endpoint delegates PDO creation to that factory; the factory reads only server environment variables FC_V9_DB_DSN, FC_V9_DB_USER, and FC_V9_DB_PASSWORD.
 - If the #108 factory or #106 auth class is not present on the integration base, this endpoint fails closed. It does not create a second PDO configuration path.
 - PR #107 currently uses the same FC_V9_DB_* names but still constructs PDO locally; this PR does not change #107 or claim that #107 already consumes #108.
