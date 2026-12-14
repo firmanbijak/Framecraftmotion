@@ -168,3 +168,16 @@ test('rejects C0, DEL and C1 control characters while preserving line breaks', (
   const multiline = api.calculate({ turns: [turn('line', 'A', 'Halo\n dunia')] });
   assert.equal(multiline.ok, true);
 });
+
+test('rejects trailing line terminators in turn and speaker identifiers', () => {
+  for (const terminator of ['\n', '\r', '\u2028', '\u2029']) {
+    assert.equal(
+      api.calculate({ turns: [turn('line' + terminator, 'speaker-a', 'Halo')] }).code,
+      'INVALID_TURN'
+    );
+    assert.equal(
+      api.calculate({ turns: [turn('line-a', 'speaker' + terminator, 'Halo')] }).code,
+      'INVALID_TURN'
+    );
+  }
+});
