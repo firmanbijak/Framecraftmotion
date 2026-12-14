@@ -2,7 +2,7 @@
 
 ## Scope
 
-A standalone, local data contract for one character's voice settings. The module validates and serializes profile data only. It does not own dialogue UI, playback, timing, subtitles, provider adapters, project persistence, or audio export.
+A local data contract for one character's voice settings, now surfaced as a fail-closed panel in the main Character Studio UI. The module validates and serializes profile data only. It does not own playback, timing, subtitles, provider adapters, project persistence, or audio export.
 
 ## Version 1 profile
 
@@ -39,6 +39,6 @@ FramecraftCharacterVoiceProfile exposes validate(input), validateForCharacter(in
 
 ## Safety boundary
 
-No network calls, TTS or browser audio activation, provider SDK, backend, paid API, API key, upload, storage, or project mutation. This module is not wired into the renderer or distribution bundle; it is a standalone model contract for later integration. V8-1 dialogue integration and V8-5 provider work remain separate.
+The V8-2 model is included in the main application bundle and the Character Studio shows its per-character profile panel. The panel remains visibly NONAKTIF while the trusted Character DNA resolver and a verified selected-character context are unavailable; all profile controls and apply action stay disabled. User-entered IDs/names are never treated as authority. No network calls, TTS, browser audio activation, provider SDK, paid API, API key, upload, storage, or project mutation. V8-1 authority remains unavailable and V8-5 provider remains disabled; there is no fallback voice or paid-service fallback.
 
 NO NOSE remains REVIEW_REQUIRED. Voice-profile validation is not visual character approval and does not grant a rig or visual PASS.

@@ -7,10 +7,11 @@ css/host.css — v2
 js/runtime-sources.js — v1
 js/style-media.js — v8
 src/legacy.js — v9
-tools/assemble-v6-s1.py — v125
+tools/assemble-v6-s1.py — v126
 js/core.js — v1
 js/character-model.js — v3
-js/character-studio.js — v55
+js/character-voice-profile.js — v1
+js/character-studio.js — v56
 js/dialogue-studio.js — v1
 v8/dialogue-model.js — v1
 js/character-preview.js — v45
@@ -33,16 +34,17 @@ js/storage.js — v7
 js/narration.js — v1
 js/demos.js — v1
 js/environment.js — v1
-dist/index.html — v112
+dist/index.html — v113
 docs/style-studio/ss1-policy.md — v3
 docs/character-studio/character-dna-schema.md — v3
 docs/character-studio/character-studio-workflow.md — v70
 docs/character-studio/character-preview-workflow.md — v48
 docs/character-studio/character-portability.md — v90
+docs/character-studio/character-voice-profile.md — v2
 docs/voice-studio/v8-1-dialogue-model.md — v2
 docs/character-studio/character-compatibility-workflow.md — v67
 qa/v7-1/character-dna/character-model.test.js — v5
-qa/v7-2/character-studio/character-studio.test.js — v76
+qa/v7-2/character-studio/character-studio.test.js — v77
 qa/v7-3/character-preview/character-preview.test.js — v54
 qa/v7-4/character-library/character-library.test.js — v2
 qa/v7-5/character-compatibility/character-compatibility.test.js — v80
@@ -53,7 +55,8 @@ tests/rc66_compact_qa.py — v2
 
 .github/workflows/v7-2-character-studio-qa.yml — v3
 .github/workflows/v7-5-character-compatibility.yml — v1
-.github/workflows/v7-6-character-portability-qa.yml — v6
+.github/workflows/v7-6-character-portability-qa.yml — v8
+.github/workflows/v8-2-character-voice-profile.yml — v2
 .github/workflows/v8-1-dialogue-model.yml — v2
 
 qa/ss1/qa.html — v3
