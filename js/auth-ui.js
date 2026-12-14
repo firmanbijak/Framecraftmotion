@@ -1,6 +1,7 @@
 /* FC_V10_AUTH_UI: simple same-origin account dialog, fail-closed by default. */
 (() => {
   'use strict';
+  if (typeof document === 'undefined') return;
 
   const AUTH_UI_MARKER = 'FC_V10_AUTH_UI';
   const API_ROOT = '/api/v9';

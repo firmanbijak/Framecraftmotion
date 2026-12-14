@@ -11679,10 +11679,10 @@ return Object.freeze({format:FORMAT,schemaVersion:SCHEMA_VERSION,limits:Object.f
     inspectPackage, preflightImport, exportPackage, commitImport, revise, duplicate, archive, restore
   });
 });
-
 /* FC_V10_AUTH_UI: simple same-origin account dialog, fail-closed by default. */
 (() => {
   'use strict';
+  if (typeof document === 'undefined') return;
 
   const AUTH_UI_MARKER = 'FC_V10_AUTH_UI';
   const API_ROOT = '/api/v9';
@@ -12017,7 +12017,8 @@ return Object.freeze({format:FORMAT,schemaVersion:SCHEMA_VERSION,limits:Object.f
     if (!dialog.open) dialog.showModal();
     refreshSession();
   });
-})();window.mountStyleStudioPersistenceQA=mountStyleStudioPersistenceQA;
+})();
+window.mountStyleStudioPersistenceQA=mountStyleStudioPersistenceQA;
 })(); // End Framecraft private scope
 </script><script src="../v8/voice-provider.js"></script>
 <script src="../v8/voice-provider-status.js"></script>
