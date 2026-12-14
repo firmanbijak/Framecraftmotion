@@ -48,20 +48,13 @@ The clean-install `backend/v9/persistence-schema.sql` now declares:
 - A foreign key to `fc_v9_users(id)`
 - Explicit `ON DELETE RESTRICT ON UPDATE RESTRICT` behavior, matching the quota assignment ownership policy.
 
-For a database where the persistence table already exists, `CREATE TABLE IF NOT EXISTS` will not add the new constraint. An authorized operator must first inspect orphan rows and apply the constraint manually only after a separately approved migration window. The following is documentation only and has **not** been run:
+For an existing installation, `CREATE TABLE IF NOT EXISTS` will not add a constraint to an already-created table. The manual-only migration is `backend/v9/migrations/20261215-persistence-user-fk.sql`. It:
 
-```sql
-SELECT COUNT(*) AS orphan_records
-FROM fc_v9_persistence_records AS p
-LEFT JOIN fc_v9_users AS u ON u.id = p.user_id
-WHERE u.id IS NULL;
+1. Preflights and lists legacy rows whose `user_id` has no matching `fc_v9_users.id`. The result must be empty; stop and reconcile orphan ownership without deleting data if it is not.
+2. Confirms the supporting index and checks whether the FK already exists.
+3. Adds `fk_fc_v9_persistence_user` with `ON DELETE RESTRICT ON UPDATE RESTRICT` only after an operator separately approves the migration window.
 
--- Only after the preflight returns zero and a migration is separately approved:
-ALTER TABLE fc_v9_persistence_records
-    ADD CONSTRAINT fk_fc_v9_persistence_user
-    FOREIGN KEY (user_id) REFERENCES fc_v9_users (id)
-    ON DELETE RESTRICT ON UPDATE RESTRICT;
-```
+The clean-install schema already has the supporting index `ix_fc_v9_user_kind_updated(user_id, kind, updated_at)`; its leading `user_id` column satisfies the FK index requirement. The migration is not run by CI, application startup, this PR, or any automated deployment. No legacy data is backfilled, deleted, or rewritten.
 
 No migration, provisioning, schema application, DB connection, or live data change is performed by this PR.
 
