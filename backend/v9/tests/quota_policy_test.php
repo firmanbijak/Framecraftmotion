@@ -126,20 +126,33 @@ v9_check(strpos($serviceSource, 'beginTransaction') !== false &&
 v9_check(strpos($serviceSource, 'INSERT INTO fc_v9_asset_slots') !== false,
     'slot reservation is performed server-side');
 v9_check(is_string($endpointSource) &&
-    strpos($endpointSource, 'session_start') === false &&
-    strpos($endpointSource, 'session_set_cookie_params') === false &&
-    strpos($endpointSource, 'setcookie(') === false,
-    'quota endpoint does not create or configure authentication sessions');
-v9_check(strpos($endpointSource, 'session_status() !== PHP_SESSION_ACTIVE') !== false &&
-    strpos($endpointSource, 'AUTH_CONTEXT_REQUIRED') !== false,
-    'quota endpoint fails closed unless an upstream trusted session is active');
-v9_check(is_string($endpointSource) && strpos($endpointSource, 'hash_equals') !== false,
-    'admin mutation checks a session-bound CSRF token');
+    strpos($endpointSource, "session_name('PHPSESSID')") !== false &&
+    strpos($endpointSource, 'session_start()') !== false &&
+    strpos($endpointSource, "['user_id']") !== false,
+    'quota endpoint consumes the native PHPSESSID session contract from #106');
+v9_check(strpos($endpointSource, 'session_regenerate_id') === false &&
+    strpos($endpointSource, 'session_destroy') === false &&
+    strpos($endpointSource, 'setcookie(') === false &&
+    strpos($endpointSource, 'AuthMembership::login') === false &&
+    strpos($endpointSource, 'AuthMembership::register') === false &&
+    strpos($endpointSource, 'AuthMembership::logout') === false,
+    'quota endpoint does not issue, rotate, destroy, or own auth sessions');
+v9_check(strpos($endpointSource, 'AuthMembership::authenticate') !== false &&
+    strpos($endpointSource, 'verifyCsrf') !== false &&
+    strpos($endpointSource, 'FC_SESSION_SECRET') !== false,
+    'quota endpoint validates the server-issued auth session and CSRF through #106');
+v9_check(strpos($endpointSource, 'V9Database::connect()') !== false &&
+    strpos($endpointSource, 'new PDO(') === false &&
+    strpos($endpointSource, 'FC_V9_DB_DSN') === false,
+    'quota endpoint delegates V9 DB configuration and PDO creation to #108');
+v9_check(strpos($endpointSource, 'FC_APP_ORIGIN') !== false &&
+    strpos($endpointSource, 'HTTP_ORIGIN') !== false &&
+    strpos($endpointSource, 'ORIGIN_REJECTED') !== false,
+    'admin mutation requires the exact configured same-origin');
 v9_check(strpos($endpointSource, 'HTTPS_REQUIRED') !== false &&
     strpos($endpointSource, 'V9QuotaService::requireAdmin($_SESSION)') !== false &&
-    strpos($serviceSource, "['role']") !== false, 'admin endpoint requires HTTPS and admin session');
-v9_check(strpos($endpointSource, 'FC_V9_DB_DSN') !== false &&
-    strpos($endpointSource, 'FC_V9_DB_PASSWORD') !== false, 'database credentials are read from server environment');
+    strpos($serviceSource, "['role']") !== false,
+    'admin endpoint requires HTTPS and a trusted admin session role');
 v9_check(strpos($endpointSource, 'Access-Control-Allow-Origin') === false,
     'admin endpoint does not enable cross-origin access');
 v9_check(is_string($schemaSource) && strpos($schemaSource, 'ENGINE=InnoDB') !== false &&
