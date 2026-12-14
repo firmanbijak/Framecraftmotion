@@ -173,14 +173,14 @@ v9_check(
 );
 v9_check(
     is_string($docsSource) &&
-    strpos($docsSource, 'The current #106 HEAD does not call this helper') !== false &&
-    strpos($docsSource, 'quota-dependent operations fail closed') !== false,
-    'quota documentation records the current #106 callback gap and fail-closed behavior'
+    strpos($docsSource, 'The merged #106 registration route invokes') !== false &&
+    strpos($docsSource, 'same PDO transaction') !== false,
+    'quota documentation records the merged #106 default-assignment callback and shared transaction'
 );
 v9_check(
     is_string($docsSource) &&
-    strpos($docsSource, '#106 registration calls V9QuotaService::ensureDefaultAssignment') === false,
-    'quota documentation does not claim #106 currently invokes the default assignment callback'
+    strpos($docsSource, 'The current #106 HEAD does not call this helper') === false,
+    'quota documentation no longer records the superseded callback gap'
 );
 foreach ([$endpointSource, $workflowSource, $docsSource] as $source) {
     v9_check(is_string($source) && strpos($source, $legacyFlag) === false,
