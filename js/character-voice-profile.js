@@ -178,9 +178,10 @@
     const voiceName = boundedText(voice.voiceName, LIMITS.voiceNameBytes, 'voiceName');
     const descriptiveLabel = /^voice:\s+(.+)$/i.exec(voiceName);
     const schemeCandidate = descriptiveLabel ? descriptiveLabel[1] : voiceName;
-    const hasUriScheme = /^[a-z][a-z0-9+.-]*:(?=\\S|$)/i;
+    const hasUriScheme = /^[a-z][a-z0-9+.-]*:(?=\S|$)/i;
+    const hasReservedUriScheme = /^(?:https?|javascript|data|file|blob|ftp|mailto):/i;
     const embeddedUriScheme = /(?:^|[^a-z0-9+.-])[a-z][a-z0-9+.-]*:(?=\S|$)/i;
-    if (hasUriScheme.test(schemeCandidate) || embeddedUriScheme.test(schemeCandidate) ||
+        hasReservedUriScheme.test(schemeCandidate) || embeddedUriScheme.test(schemeCandidate) ||
         /[<>]/.test(voiceName)) {
       fail('voiceName must be an inert name, not markup or a URL');
     }
