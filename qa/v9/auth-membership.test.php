@@ -426,6 +426,7 @@ foreach ($rateRows as $rateRow) {
     check(
         !str_contains(serialize($rateRow), 'rate-register@example.com') &&
         !str_contains(serialize($rateRow), 'rate-login@example.com') &&
+        !str_contains(serialize($rateRow), 'rate-login-expiry@example.com') &&
         !str_contains(serialize($rateRow), '203.0.113.10'),
         'Rate-limit rows must not persist raw email addresses or client IPs.'
     );
