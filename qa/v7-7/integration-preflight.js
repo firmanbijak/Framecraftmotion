@@ -345,7 +345,7 @@ function hasCapturedFreezeValueHelper(tokens) {
   return declarations.every(sequence => hasTokenSequenceAtDepth(tokens, sequence, 1));
 }
 
-function hasTokenSequenceInFunction(tokens, name, parameters, values) {
+function hasTokenSequenceInFunction(tokens, name, parameters, values, expectedDepth = 2) {
   const signature = ['function', name, '(', ...parameters, ')', '{'];
   for (let index = 0; index <= tokens.length - signature.length; index += 1) {
     if (tokens[index]?.braceDepth !== 1 ||
@@ -360,7 +360,10 @@ function hasTokenSequenceInFunction(tokens, name, parameters, values) {
     }
     if (closeBraceIndex < 0) continue;
     for (let cursor = openBraceIndex + 1; cursor <= closeBraceIndex - values.length; cursor += 1) {
-      if (values.every((value, offset) => tokens[cursor + offset]?.value === value)) return true;
+      if (tokens[cursor]?.braceDepth !== expectedDepth) continue;
+      if (values.every((value, offset) =>
+        tokens[cursor + offset]?.braceDepth === expectedDepth &&
+        tokens[cursor + offset]?.value === value)) return true;
     }
   }
   return false;
@@ -377,19 +380,19 @@ function hasCapturedM21FreezeValueHelper(tokens) {
       ['return', 'intrinsicGetOwnPropertyDescriptor', '(', 'target', ',', 'key', ')', ';']) &&
     hasTokenSequenceInFunction(tokens, 'nativeFunctionMatches',
       ['candidate', ',', 'expectedName', ',', 'expectedLength'],
-      ['const', 'nameDescriptor', '=', 'ownDescriptor', '(', 'candidate', ',', 'name', ')', ';']) &&
+      ['const', 'nameDescriptor', '=', 'ownDescriptor', '(', 'candidate', ',', 'name', ')', ';'], 3) &&
     hasTokenSequenceInFunction(tokens, 'nativeFunctionMatches',
       ['candidate', ',', 'expectedName', ',', 'expectedLength'],
-      ['const', 'lengthDescriptor', '=', 'ownDescriptor', '(', 'candidate', ',', 'length', ')', ';']) &&
+      ['const', 'lengthDescriptor', '=', 'ownDescriptor', '(', 'candidate', ',', 'length', ')', ';'], 3) &&
     hasTokenSequenceInFunction(tokens, 'nativeFunctionMatches',
       ['candidate', ',', 'expectedName', ',', 'expectedLength'],
-      ['nameDescriptor', '.', 'value', '=', '=', '=', 'expectedName']) &&
+      ['nameDescriptor', '.', 'value', '=', '=', '=', 'expectedName'], 3) &&
     hasTokenSequenceInFunction(tokens, 'nativeFunctionMatches',
       ['candidate', ',', 'expectedName', ',', 'expectedLength'],
-      ['lengthDescriptor', '.', 'value', '=', '=', '=', 'expectedLength']) &&
+      ['lengthDescriptor', '.', 'value', '=', '=', '=', 'expectedLength'], 3) &&
     hasTokenSequenceInFunction(tokens, 'nativeFunctionMatches',
       ['candidate', ',', 'expectedName', ',', 'expectedLength'],
-      ['intrinsicFunctionSource', '(', 'candidate', ')', '=', '=', '=', 'function ', '+', 'expectedName', '+', '() { [native code] }']) &&
+      ['intrinsicFunctionSource', '(', 'candidate', ')', '=', '=', '=', 'function ', '+', 'expectedName', '+', '() { [native code] }'], 3) &&
     hasTokenSequenceAtDepth(tokens,
       ['if', '(', '!', 'nativeFunctionMatches', '(', 'intrinsicGetOwnPropertyDescriptor', ',', 'getOwnPropertyDescriptor', ',', '2', ')', ')', '{',
         'intrinsicGetOwnPropertyDescriptor', '=', 'null', ';'], 1) &&

@@ -362,6 +362,15 @@ test('static API probe accepts M21 captured native freeze and rejects lookalikes
     assert.equal(accepted.binding, 'COMMONJS_MODULE_EXPORT');
     assert.equal(accepted.freezeStrategy, 'CAPTURED_M21_FREEZE_HELPER');
 
+    const nestedDescriptorDecoy = acceptedSource.replace(
+      '    return intrinsicGetOwnPropertyDescriptor(target, key);',
+      '    function decoy() { return intrinsicGetOwnPropertyDescriptor(target, key); }\n    return undefined;'
+    );
+    assert.notEqual(nestedDescriptorDecoy, acceptedSource);
+    fs.writeFileSync(file, nestedDescriptorDecoy);
+    const rejectedNestedDescriptorDecoy = preflight.inspectModuleApis(root).find(item => item.id === 'M21');
+    assert.equal(rejectedNestedDescriptorDecoy.status, 'API_EXPORT_NOT_FOUND');
+
     const descriptorBypass = acceptedSource.replace(
       "  if (!nativeFunctionMatches(intrinsicGetOwnPropertyDescriptor, 'getOwnPropertyDescriptor', 2)) {",
       '  if (true) {'
