@@ -357,6 +357,25 @@ test('hostile proxy inspection failures are normalized without reading thrown ac
   assert.equal(getterCalls, 0);
 });
 
+test('browser global does not shadow an inherited module global', () => {
+  const existing = { owner: 'inherited-module' };
+  const sandbox = { existing };
+
+  vm.runInNewContext(
+    'Object.setPrototypeOf(globalThis, { FramecraftCharacterVoiceProfile: existing });' + source,
+    sandbox
+  );
+
+  assert.equal(vm.runInNewContext('FramecraftCharacterVoiceProfile', sandbox), existing);
+  assert.equal(
+    vm.runInNewContext(
+      "Object.prototype.hasOwnProperty.call(globalThis, 'FramecraftCharacterVoiceProfile')",
+      sandbox
+    ),
+    false
+  );
+});
+
 test('browser global is read-only, does not overwrite an existing global, and remains inert', () => {
   const calls = { network: 0, media: 0, storage: 0 };
   const blocked = group => function () {
