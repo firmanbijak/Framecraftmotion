@@ -1,0 +1,40 @@
+name: V8-1 Dialogue Model
+
+on:
+  pull_request:
+    branches: [develop]
+    paths:
+      - 'v8/dialogue-model.js'
+      - 'qa/v8-1/**'
+      - 'docs/voice-studio/v8-1-dialogue-model.md'
+      - '.github/workflows/v8-1-dialogue-model.yml'
+permissions:
+  contents: read
+concurrency:
+  group: v8-1-dialogue-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  dialogue-model:
+    name: V8-1 exact PR-head checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout exact PR head
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Syntax, focused tests, and diff check
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha }}"
+          node --check v8/dialogue-model.js
+          node --check qa/v8-1/dialogue-model.test.js
+          node --test qa/v8-1/dialogue-model.test.js
+          git diff --check "${{ github.event.pull_request.base.sha }}...HEAD"

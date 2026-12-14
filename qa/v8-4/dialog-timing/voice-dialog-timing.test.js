@@ -342,6 +342,29 @@ test('restores the default rate after a one-turn override', () => {
   assert.equal(result.totalDurationMs, 4100);
 });
 
+
+test('rejects fractional WPM and inter-turn gap values', () => {
+  for (const rateWpm of [120.5, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER + 1]) {
+    const result = api.calculate({
+      rateWpm,
+      turns: [turn('line', 'speaker-a', 'Hello')]
+    });
+    assert.equal(result.status, 'BLOCKED');
+    assert.equal(result.code, 'INVALID_RATE');
+    assert.equal(Object.prototype.hasOwnProperty.call(result, 'turns'), false);
+  }
+
+  for (const gapMs of [0.5, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER + 1]) {
+    const result = api.calculate({
+      gapMs,
+      turns: [turn('line', 'speaker-a', 'Hello')]
+    });
+    assert.equal(result.status, 'BLOCKED');
+    assert.equal(result.code, 'INVALID_GAP');
+    assert.equal(Object.prototype.hasOwnProperty.call(result, 'turns'), false);
+  }
+});
+
 test('rejects accessor-backed turn fields without invoking the getter', () => {
   let getterCalls = 0;
   const badTurn = { id: 'a', speaker: 'A' };
