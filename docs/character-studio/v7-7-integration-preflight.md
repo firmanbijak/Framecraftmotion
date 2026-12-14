@@ -70,3 +70,10 @@ Full V7-7 requires the actual M20–M25 merged handoffs, Scans' dependency/class
 The live in-memory M20 probe now reads the module API only through own enumerable data descriptors. Accessor-backed methods are reported as incomplete without invoking their getters; Proxy exports are rejected using Node's non-trapping Proxy predicate before reflection. The probe candidate must be plain data, and NO NOSE / authorization results must be exact plain-data records with the expected own keys, data descriptors, bounded UTF-8 reasons (512 bytes), and deny-only values. Accessor-backed or Proxy result records remain unavailable / unverified and cannot promote the preflight to ready.
 
 This is a fail-closed API-boundary check for the checked-in M20 baseline, not a sandbox for arbitrary module initialization. It does not change M20, grant authority, execute rendering, or change the NO NOSE state.
+
+
+## M20 probe candidate-tree boundary
+
+Before calling the checked-in M20 NO NOSE or authorization methods, the preflight now validates the complete in-memory candidate as an acyclic plain-data tree. It rejects accessor properties, symbol keys, Proxy values (including nested values), non-plain prototypes, sparse or extended arrays, non-finite numbers, cycles, and excessive depth/property counts without invoking candidate getters or Proxy traps. Unsafe candidate output stops the probe as `PROBE_FAILED`; it cannot be treated as an authority or NO NOSE result.
+
+This is a bounded descriptor-only guard around the M20 probe input. It does not sandbox module initialization, grant read/use authority, or change the `REVIEW_REQUIRED` NO NOSE state.

@@ -16,6 +16,13 @@ const nativeJson = JSON;
 const nativeJsonStringify = JSON.stringify;
 const nativeBuffer = Buffer;
 const nativeBufferByteLength = Buffer.byteLength;
+const nativeArrayIsArray = Array.isArray;
+const nativeArrayPrototype = Array.prototype;
+const nativeNumberIsFinite = Number.isFinite;
+const nativeNumberIsSafeInteger = Number.isSafeInteger;
+const nativeWeakSet = WeakSet;
+const nativeWeakSetHas = WeakSet.prototype.has;
+const nativeWeakSetAdd = WeakSet.prototype.add;
 
 const ROOT = path.resolve(__dirname, '../..');
 const MODULES = Object.freeze([
@@ -624,6 +631,87 @@ function isPlainDataObject(value) {
   }
 }
 
+function isStrictPlainDataTree(value) {
+  const seen = new nativeWeakSet();
+  let visitedObjects = 0;
+  let visitedProperties = 0;
+
+  function visit(current, depth) {
+    if (current === null) return true;
+    const kind = typeof current;
+    if (kind === 'string' || kind === 'boolean') return true;
+    if (kind === 'number') return nativeNumberIsFinite(current);
+    if (kind !== 'object' || depth > 64 || visitedObjects >= 10000 || isProxyWithoutTrap(current)) {
+      return false;
+    }
+
+    if (nativeReflectApply(nativeWeakSetHas, seen, [current])) return false;
+    nativeReflectApply(nativeWeakSetAdd, seen, [current]);
+    visitedObjects += 1;
+
+    let prototype;
+    let array;
+    let keys;
+    try {
+      prototype = nativeReflectApply(nativeGetPrototypeOf, null, [current]);
+      array = nativeReflectApply(nativeArrayIsArray, Array, [current]);
+      keys = nativeReflectApply(nativeReflectOwnKeys, null, [current]);
+    } catch {
+      return false;
+    }
+
+    if (array) {
+      if (prototype !== nativeArrayPrototype) return false;
+      let lengthDescriptor;
+      try {
+        lengthDescriptor = nativeReflectApply(nativeGetOwnPropertyDescriptor, null, [current, 'length']);
+      } catch {
+        return false;
+      }
+      if (
+        !lengthDescriptor ||
+        lengthDescriptor.enumerable !== false ||
+        !nativeNumberIsSafeInteger(lengthDescriptor.value) ||
+        lengthDescriptor.value < 0 ||
+        lengthDescriptor.value > 10000
+      ) return false;
+
+      let elementCount = 0;
+      for (let index = 0; index < keys.length; index += 1) {
+        const key = keys[index];
+        if (key === 'length') continue;
+        if (typeof key !== 'string') return false;
+        const arrayIndex = Number(key);
+        if (
+          !nativeNumberIsSafeInteger(arrayIndex) ||
+          arrayIndex < 0 ||
+          arrayIndex >= lengthDescriptor.value ||
+          String(arrayIndex) !== key
+        ) return false;
+        visitedProperties += 1;
+        if (visitedProperties > 10000) return false;
+        const property = ownEnumerableDataValue(current, key);
+        if (!property.ok || !visit(property.value, depth + 1)) return false;
+        elementCount += 1;
+      }
+      return elementCount === lengthDescriptor.value;
+    }
+
+    if (prototype !== nativeObjectPrototype && prototype !== null) return false;
+    for (let index = 0; index < keys.length; index += 1) {
+      const key = keys[index];
+      if (typeof key !== 'string') return false;
+      visitedProperties += 1;
+      if (visitedProperties > 10000) return false;
+      const property = ownEnumerableDataValue(current, key);
+      if (!property.ok || !visit(property.value, depth + 1)) return false;
+    }
+    return true;
+  }
+
+  return visit(value, 0);
+}
+
 function ownEnumerableDataValue(target, key) {
   if (
     target === null ||
@@ -745,7 +833,7 @@ function inspectM20(root) {
     probeRaw = nativeReflectApply(nativeJsonStringify, nativeJson, [createM20ProbeAsset()]);
     if (typeof probeRaw !== 'string') throw new Error('probe serialization unavailable');
     candidate = nativeReflectApply(methods.validate, model, [probeRaw]);
-    if (!isPlainDataObject(candidate)) throw new Error('probe candidate is not plain data');
+    if (!isStrictPlainDataTree(candidate)) throw new Error('probe candidate is not a safe acyclic plain-data tree');
   } catch {
     return Object.freeze({
       status: 'PROBE_FAILED',

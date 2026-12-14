@@ -506,6 +506,69 @@ test('dependency and classic-script order stays NOT MAPPED while observed assemb
   assert.ok(report.blockers.some(item => item.includes('dependency/classic-script order map')));
 });
 
+test('M20 probe rejects accessor, Proxy and cyclic values anywhere in the candidate tree before policy calls', () => {
+  const fixtures = [
+    {
+      name: 'root accessor',
+      setup: [
+        'const candidate = {};',
+        "Object.defineProperty(candidate, 'dna', { enumerable: true, get() { throw new Error('root candidate getter invoked'); } });"
+      ]
+    },
+    {
+      name: 'nested accessor',
+      setup: [
+        'const candidate = { dna: {} };',
+        "Object.defineProperty(candidate.dna, 'face', { enumerable: true, get() { throw new Error('nested candidate getter invoked'); } });"
+      ]
+    },
+    {
+      name: 'nested Proxy',
+      setup: [
+        "const candidate = { dna: new Proxy({}, {",
+        "  getOwnPropertyDescriptor() { throw new Error('candidate Proxy descriptor trap invoked'); },",
+        "  ownKeys() { throw new Error('candidate Proxy ownKeys trap invoked'); },",
+        "  getPrototypeOf() { throw new Error('candidate Proxy prototype trap invoked'); }",
+        '}) };'
+      ]
+    },
+    {
+      name: 'cycle',
+      setup: [
+        'const candidate = { dna: {} };',
+        'candidate.dna.self = candidate.dna;'
+      ]
+    }
+  ];
+
+  for (const fixture of fixtures) {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'framecraft-v7-7-m20-candidate-tree-'));
+    try {
+      fs.mkdirSync(path.join(root, 'js'), { recursive: true });
+      const source = [
+        "'use strict';",
+        ...fixture.setup,
+        'module.exports = {',
+        '  parse() {}, validate() { return candidate; }, serialize() {},',
+        "  authorize() { throw new Error('authority must not run for unsafe candidate data'); },",
+        '  createProjectReference() {}, normalizeProjectContract() {},',
+        '  validateProjectContract() {}, resolveProjectReference() {},',
+        "  noNoseStatus() { throw new Error('NO NOSE method must not run for unsafe candidate data'); },",
+        "  compatibility: 'unavailable', limitsStatus: 'PROPOSED_NOT_RATIFIED'",
+        '};',
+        ''
+      ].join('\n');
+      fs.writeFileSync(path.join(root, 'js/character-model.js'), source);
+      const result = preflight.inspectM20(root);
+      assert.equal(result.status, 'PROBE_FAILED', fixture.name);
+      assert.equal(result.noNoseStatus, 'UNAVAILABLE', fixture.name);
+      assert.equal(result.authorityStatus, 'UNVERIFIED', fixture.name);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  }
+});
+
 test('M20 NO NOSE probe reads the real method result and detects policy drift', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'framecraft-v7-7-m20-drift-'));
   try {
