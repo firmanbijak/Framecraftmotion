@@ -99,6 +99,14 @@ v9_check(strpos($serviceSource, 'beginTransaction') !== false &&
     strpos($serviceSource, 'rollBack') !== false, 'quota writes use rollback-safe transactions');
 v9_check(strpos($serviceSource, 'INSERT INTO fc_v9_asset_slots') !== false,
     'slot reservation is performed server-side');
+v9_check(is_string($endpointSource) &&
+    strpos($endpointSource, 'session_start') === false &&
+    strpos($endpointSource, 'session_set_cookie_params') === false &&
+    strpos($endpointSource, 'setcookie(') === false,
+    'quota endpoint does not create or configure authentication sessions');
+v9_check(strpos($endpointSource, 'session_status() !== PHP_SESSION_ACTIVE') !== false &&
+    strpos($endpointSource, 'AUTH_CONTEXT_REQUIRED') !== false,
+    'quota endpoint fails closed unless an upstream trusted session is active');
 v9_check(is_string($endpointSource) && strpos($endpointSource, 'hash_equals') !== false,
     'admin mutation checks a session-bound CSRF token');
 v9_check(strpos($endpointSource, 'HTTPS_REQUIRED') !== false &&
