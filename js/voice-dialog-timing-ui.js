@@ -11,39 +11,56 @@
 }(typeof globalThis === 'object' ? globalThis : null, function () {
   'use strict';
 
-  var MAX_INPUT_LENGTH = 400000;
   var MAX_TURNS = 100;
 
   function blocked(code) {
     return Object.freeze({ ok: false, status: 'BLOCKED', code: code });
   }
 
-  function buildTurns(rawText) {
-    if (typeof rawText !== 'string' || rawText.length > MAX_INPUT_LENGTH) {
-      return blocked('INPUT_LIMIT');
+  function buildTurnsFromEditor(editorRoot) {
+    if (!editorRoot || editorRoot.id !== 'fc-dialog-editor' ||
+        typeof editorRoot.querySelectorAll !== 'function') {
+      return blocked('EDITOR_UNAVAILABLE');
     }
-    // Preserve every authored line so leading/trailing blank turns are
-    // rejected by the timing engine instead of silently trimmed away.
-    var lines = rawText.split(/\r\n?|\n/);
-    if (lines.length > MAX_TURNS) return blocked('TURN_LIMIT');
 
-    return Object.freeze({
-      ok: true,
-      turns: Object.freeze(lines.map(function (line, index) {
-        return Object.freeze({
-          id: 'line-' + String(index + 1),
-          speaker: 'narrator',
-          text: line
-        });
-      }))
-    });
+    var items = editorRoot.querySelectorAll('.fc-dialog-turn');
+    if (!items || typeof items.length !== 'number') {
+      return blocked('EDITOR_UNAVAILABLE');
+    }
+    if (items.length < 1) return blocked('EMPTY_DIALOGUE');
+    if (items.length > MAX_TURNS) return blocked('TURN_LIMIT');
+
+    var turns = [];
+    for (var index = 0; index < items.length; index += 1) {
+      var item = items[index];
+      if (!item || typeof item.getAttribute !== 'function' ||
+          typeof item.querySelector !== 'function') {
+        return blocked('EDITOR_UNAVAILABLE');
+      }
+
+      var id = item.getAttribute('data-turn-id');
+      var dialogue = item.querySelector('textarea[data-role="dialogue"]');
+      var speaker = item.querySelector('select[data-role="speaker"]');
+      if (typeof id !== 'string' || !dialogue || !speaker ||
+          typeof dialogue.value !== 'string' || typeof speaker.value !== 'string') {
+        return blocked('EDITOR_UNAVAILABLE');
+      }
+
+      turns.push({
+        id: id,
+        speaker: speaker.value,
+        text: dialogue.value
+      });
+    }
+
+    return Object.freeze({ ok: true, turns: Object.freeze(turns) });
   }
 
-  function calculate(rawText, rateWpm, gapMs, timing) {
+  function calculateFromEditor(editorRoot, rateWpm, gapMs, timing) {
     if (!timing || typeof timing.calculate !== 'function') {
       return blocked('TIMING_UNAVAILABLE');
     }
-    var built = buildTurns(rawText);
+    var built = buildTurnsFromEditor(editorRoot);
     if (!built.ok) return built;
     return timing.calculate({
       rateWpm: rateWpm,
@@ -89,20 +106,8 @@
       doc,
       'p',
       'intro',
-      'Masukkan dialog teks, satu giliran per baris. Framecraft menghitung estimasi durasi dan cue subtitle secara lokal.'
+      'Timing dihitung dari giliran pada editor dialog dua karakter V8-3. Tidak ada kolom dialog kedua.'
     ));
-
-    var textField = element(doc, 'div', 'field');
-    var textLabel = element(doc, 'label', '', 'Dialog (satu giliran per baris)');
-    textLabel.htmlFor = 'fc-v8-4-dialogue';
-    var dialogue = element(doc, 'textarea', 'fc-v8-4-dialogue');
-    dialogue.id = 'fc-v8-4-dialogue';
-    dialogue.rows = 6;
-    dialogue.maxLength = MAX_INPUT_LENGTH;
-    dialogue.placeholder = 'Halo, selamat datang.\nHari ini kita mulai cerita.';
-    textField.appendChild(textLabel);
-    textField.appendChild(dialogue);
-    panel.appendChild(textField);
 
     var controls = element(doc, 'div', 'two');
     var rateField = element(doc, 'div', 'field');
@@ -168,7 +173,8 @@
 
       var rateValue = rate.value.trim() === '' ? NaN : Number(rate.value);
       var gapValue = gap.value.trim() === '' ? NaN : Number(gap.value);
-      var result = calculate(dialogue.value, rateValue, gapValue, timing);
+      var editorRoot = doc.getElementById('fc-dialog-editor');
+      var result = calculateFromEditor(editorRoot, rateValue, gapValue, timing);
 
       if (!result.ok) {
         status.textContent = 'BLOCKED — ' + result.code +
@@ -199,8 +205,8 @@
   }
 
   return Object.freeze({
-    buildTurns: buildTurns,
-    calculate: calculate,
+    buildTurnsFromEditor: buildTurnsFromEditor,
+    calculateFromEditor: calculateFromEditor,
     formatTime: formatTime,
     mount: mount
   });
