@@ -337,7 +337,12 @@ try {
         $userId
     );
 } finally {
-    foreach ($servers as $process)
+    foreach ($servers as $process) {
+        if (is_resource($process)) {
+            proc_terminate($process);
+            proc_close($process);
+        }
+    }
     if ($userId > 0) {
         $cleanup = new PDO($dsn, $user, $password, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
         $cleanup->prepare('DELETE FROM fc_v9_asset_slots WHERE user_id = :user_id')->execute(['user_id' => $userId]);
@@ -345,11 +350,6 @@ try {
         $cleanup->prepare('DELETE FROM fc_v9_sessions WHERE user_id = :user_id')->execute(['user_id' => $userId]);
         $cleanup->prepare('DELETE FROM fc_v9_persistence_records WHERE user_id = :user_id')->execute(['user_id' => $userId]);
         $cleanup->prepare('DELETE FROM fc_v9_users WHERE id = :user_id')->execute(['user_id' => $userId]);
-    } {
-        if (is_resource($process)) {
-            proc_terminate($process);
-            proc_close($process);
-        }
     }
     http_remove_tree($tempRoot);
 }
