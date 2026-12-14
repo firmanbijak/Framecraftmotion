@@ -17,7 +17,7 @@ The standalone page is `v8/dialog-editor.html`; its model and UI are in `js/dial
 
 - **M20: DENY_ALL.** Speaker IDs are temporary local labels, not Character DNA asset IDs. No asset lookup, authorization, import, or use occurs.
 - **NO NOSE: REVIEW_REQUIRED.** No visual or rig inspection is performed; no approval is implied.
-- Dialogue and names exist only in page memory and are cleared on destroy/reload. Re-render scrubs replaced turn controls before detaching them; `destroy()` scrubs the remaining retained DOM nodes. Mounting again on the same root destroys the previous instance and scrubs its retained values before replacement. No persistence, project write, upload, clipboard, network, provider, backend, payment, or paid API path exists.
+- Dialogue and names exist only in page memory and are cleared on destroy/reload. Re-render scrubs replaced turn controls before detaching them; `destroy()` scrubs the remaining retained DOM nodes. Mounting again on the same root destroys the previous instance and scrubs its retained values before replacement; an invalid remount attempt fails before teardown and leaves the current instance intact. No persistence, project write, upload, clipboard, network, provider, backend, payment, or paid API path exists.
 - Input is rendered as inert text; no HTML parsing or dynamic code execution is used. The page CSP denies connections and external resources.
 - Invalid IDs, invalid names, unavailable mount prerequisites, and post-destroy operations fail closed.
 

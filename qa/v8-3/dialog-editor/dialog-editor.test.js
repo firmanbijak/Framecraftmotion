@@ -565,3 +565,22 @@ test('V83-38 remounting the same root destroys and scrubs the previous editor', 
 
   second.destroy();
 });
+
+test('V83-39 invalid remount prerequisites preserve the existing mounted editor', () => {
+  const { root, controller } = mount();
+  assert.equal(controller.setSpeakerName(0, 'Nara'), true);
+  assert.equal(controller.setTurnText('turn-1', 'Keep this dialogue'), true);
+
+  const originalShell = root.children[0];
+  const originalTurnList = controller.elements.turnList;
+
+  assert.throws(() => Editor.mount(root, {}), /mount unavailable/);
+
+  assert.equal(root.children.length, 1);
+  assert.equal(root.children[0], originalShell);
+  assert.equal(controller.elements.turnList, originalTurnList);
+  assert.equal(controller.getState().speakers[0].name, 'Nara');
+  assert.equal(controller.getState().turns[0].text, 'Keep this dialogue');
+
+  controller.destroy();
+});
