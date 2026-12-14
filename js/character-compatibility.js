@@ -1069,7 +1069,10 @@
   function readM17StyleProfiles() {
     try {
       const own = getOwnPropertyDescriptor(root, 'STYLE_PROFILES');
-      if (own) return hasOwn(own, 'value') ? own.value : undefined;
+      // M17 declares STYLE_PROFILES as a top-level lexical binding inside the
+      // Framecraft private scope. A same-named globalThis/window property is not
+      // that catalog and must never be accepted as a substitute.
+      if (own) return undefined;
       let prototype = getPrototypeOf(root);
       let depth = 0;
       while (prototype && depth++ < 32) {
@@ -1878,7 +1881,7 @@
 
   function getState() {
     return freeze({
-      version: 48,
+      version: 49,
       status: 'READ_ONLY_FAIL_CLOSED',
       compatibility: 'unknown',
       selection: selectionAvailability(),
@@ -1947,7 +1950,7 @@
   }
 
   const api = freezeObject({
-    version: 48,
+    version: 49,
     status: 'READ_ONLY_FAIL_CLOSED',
     assess,
     assessProject,

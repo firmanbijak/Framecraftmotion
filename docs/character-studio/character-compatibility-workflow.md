@@ -2,12 +2,12 @@
 
 ## Status
 
-**M24 v48 is a read-only, fail-closed assessment slice. Overall V7-5 remains HOLD / PARTIAL.** PR #82 remains OPEN / DRAFT / NOT MERGED. Its base is `feature/40-v7-4-character-library-chatgpt-draft` at `28fe29140d70c73ffe78ffc9ea4f418ce1c3bf1b`, which already includes current `develop` `5d06ce86e3e003d61c6497e30b42446351b23138`. Merge remains Firman's decision.
+**M24 v49 is a read-only, fail-closed assessment slice. Overall V7-5 remains HOLD / PARTIAL.** PR #82 remains OPEN / DRAFT / NOT MERGED. Its base is `feature/40-v7-4-character-library-chatgpt-draft` at `28fe29140d70c73ffe78ffc9ea4f418ce1c3bf1b`, which already includes current `develop` `5d06ce86e3e003d61c6497e30b42446351b23138`. Merge remains Firman's decision.
 
 ## Base synchronization
 
-- PR #82 base branch: `feature/40-v7-4-character-library-chatgpt-draft` @ `28fe29140d70c73ffe78ffc9ea4f418ce1c3bf1b`.
-- The V7-4 base already contains current `develop` @ `5d06ce86e3e003d61c6497e30b42446351b23138`; V7-5 synchronization is recorded by merge commit `dc8208ebe23b3cb67d9f18350f765790ecf331ea`.
+- PR #82 base branch: `feature/40-v7-4-character-library-chatgpt-draft` @ `3af93f0310643eae36dc680a4706b13fb1f32359`.
+- The V7-4 base includes current `develop` @ `a43d85394724caff13e02abba876bae240118fa8`; this V7-5 head is synchronized to that base by a two-parent branch-sync commit (prior V7-5 HEAD first, current V7-4 base second).
 - V7-4 source, registry and distribution remain inherited from the base; the V7-5 diff stays limited to its seven registered paths, with M24 appended after M23 by the canonical assembler.
 - PR #82 remains OPEN / DRAFT / NOT MERGED. No merge was performed.
 
@@ -38,6 +38,7 @@
 - Captures Array, String, RegExp, Map, Set and WeakSet intrinsics after initialization. Array map/filter/slice/append helpers use own-data indexed loops and captured Object.defineProperty, avoiding mutable Array species/constructor hooks and inherited numeric setters. Regex checks call captured RegExp.prototype.exec directly, avoiding the mutable RegExpExec lookup performed by native RegExp.prototype.test. UTF-16 validation and collection traversal use indexed loops rather than mutable iterators. Array includes/join/some/every/sort use bounded local loops, so mutable Array.prototype replacements cannot intercept M24.
 - Admits captured Map/Set/WeakSet constructors and the methods M24 uses only when native function source, name and arity match. Pre-load non-native replacements are not invoked; unavailable Map/Set blocks project assessment, while unavailable WeakSet switches output freezing to a local identity-list tracker. M24 v35 extends native source/name/arity admission to the captured Object, Array, Number, JSON, String and RegExp helpers used after bootstrap; missing or rejected helpers are not used for assessment.
 - Resolves M17 `STYLE_PROFILES` through an own data descriptor or the production classic-script lexical binding only after rejecting own/inherited accessor interception; accessor-backed global catalog bindings fail closed without invoking getters.
+- Treats M17's top-level lexical `STYLE_PROFILES` binding as the only catalog authority; any same-named `globalThis`/`window` own property is rejected, so a host-supplied global data property cannot shadow or forge style membership.
 - Invokes captured M02 project lifecycle hooks through the captured native dispatcher, preserving receiver/arguments without consulting a mutable global `Reflect.apply` slot or reading host-function `.apply` accessors; regression covers save, replacement, and scene-selection hooks.
 - If strict-mode assignment cannot replace a configurable own data-property project hook, the fallback updates it with M24's captured native `Object.defineProperty`; it never re-enters the outer mutable global publication helper. A regression replaces global `Object.getOwnPropertyDescriptor` and `Object.defineProperty` after initialization and confirms the hook is wrapped without invoking either replacement. Hook discovery uses guarded global-binding reads, preserving lexical declarations while rejecting own/inherited accessors and prototype interceptors; replacement occurs only after the binding passes the same descriptor checks.
 - Snapshots M20-normalized character-reference, style-reference, and project-contract outputs through bounded own-data inspection before reading their fields. The original M20-issued character reference is retained for resolver handoff; proxy/accessor/malformed normalized outputs fail closed without invoking property getters.
@@ -270,3 +271,10 @@ NO NOSE = `REVIEW_REQUIRED` · fail-closed · paid/provider OFF · no merge.
 - Updated the six retained API/state/publication version assertions to expect M24 v48 after the adapter-gate increment.
 - The production implementation remains unchanged in this QA-only correction; the suite remains at 75 test declarations.
 - QA registry is v71; documentation is v58. Assembler v104 and distribution v91 remain unchanged because M24 production source did not change.
+
+
+## M24 v49 — M17 lexical catalog identity
+
+- M24 now accepts style-profile membership only through the M17 top-level lexical `STYLE_PROFILES` binding. A same-named own property on `globalThis` / `window` is rejected rather than treated as the catalog, including attacker-supplied data properties; accessor properties remain uninvoked.
+- The QA harness now creates the catalog as a lexical binding, matching the production classic-script/private-scope arrangement. A new regression installs a forged global-object catalog and verifies that neither forged nor shadowed style IDs are accepted.
+- Production M24 v49; QA v72 (**76 test declarations**). The synchronized assembler and distribution are v105 and v95 respectively; documentation is v59.

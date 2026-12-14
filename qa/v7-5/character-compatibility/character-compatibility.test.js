@@ -1,6 +1,6 @@
 'use strict';
 
-// QA v71 — verify isolated-module-only DOM adapters in M24 v48 and synchronize runtime assertions.
+// QA v72 — reject global-object STYLE_PROFILES shadows and verify M17 lexical catalog identity in M24 v49.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -16,14 +16,15 @@ const source = fs.readFileSync(path.join(root, 'js/character-compatibility.js'),
 function load(modelOverride = model, libraryOverride = null, prepareContext = null) {
   const context = {
     module: { exports: {} },
-    FramecraftCharacterDNA: modelOverride,
-    STYLE_PROFILES: {
-      'livingtoon-classic@2': {},
-      'livingtoon-cinematic@2': {}
-    }
+    FramecraftCharacterDNA: modelOverride
   };
   vm.runInNewContext(librarySource, context, { filename: 'character-library.js' });
   if (libraryOverride) context.FramecraftCharacterLibrary = libraryOverride;
+  vm.runInNewContext(
+    "const STYLE_PROFILES = { 'livingtoon-classic@2': {}, 'livingtoon-cinematic@2': {} };",
+    context,
+    { filename: 'style-gallery-catalog-fixture.js' }
+  );
   if (typeof prepareContext === 'function') prepareContext(context);
   vm.runInNewContext(source, context, { filename: 'character-compatibility.js' });
   return { api: context.FramecraftCharacterCompatibility, context };
@@ -414,9 +415,9 @@ test('engine/runtime labels reject markup, control characters and executable URL
 test('M24 state keeps NO NOSE REVIEW_REQUIRED and all unavailable boundaries explicit', () => {
   const { api } = load();
   const state = api.getState();
-  assert.equal(api.version, 48);
+  assert.equal(api.version, 49);
 
-  assert.equal(state.version, 48);
+  assert.equal(state.version, 49);
   assert.equal(state.status, 'READ_ONLY_FAIL_CLOSED');
   assert.equal(state.compatibility, 'unknown');
   assert.equal(state.selection.status, 'blocked');
@@ -920,7 +921,7 @@ test('M24 reads global M20/M23 dependencies as own data values and publishes wit
   assert.equal(libraryGetterCalls, 0);
   assert.equal(publicationSetterCalls, 0);
   assert.equal(typeof published.value, 'object');
-  assert.equal(published.value.version, 48);
+  assert.equal(published.value.version, 49);
   assert.equal(published.value.getState().selection.status, 'blocked');
 });
 
@@ -1376,8 +1377,7 @@ test('M24 does not invoke an accessor-backed global M17 STYLE_PROFILES binding',
 
 test('M24 resolves the M17 STYLE_PROFILES lexical binding without a global object property', () => {
   const { api, context } = load();
-  delete context.STYLE_PROFILES;
-  vm.runInContext("const STYLE_PROFILES = { 'livingtoon-classic@2': {} };", context);
+  assert.equal(Object.getOwnPropertyDescriptor(context, 'STYLE_PROFILES'), undefined);
 
   const result = api.assess(
     JSON.stringify(reference()),
@@ -1385,6 +1385,32 @@ test('M24 resolves the M17 STYLE_PROFILES lexical binding without a global objec
     'HTML5 Canvas 2D'
   );
   assert.equal(result.style, 'livingtoon-classic@2');
+});
+
+test('M24 rejects a forged global-object STYLE_PROFILES shadow over the M17 lexical catalog', () => {
+  const { api, context } = load();
+  Object.defineProperty(context, 'STYLE_PROFILES', {
+    configurable: true,
+    enumerable: true,
+    writable: true,
+    value: { 'attacker-style@1': {} }
+  });
+
+  const forged = api.assess(
+    JSON.stringify(reference()),
+    'attacker-style@1',
+    'HTML5 Canvas 2D'
+  );
+  const pinned = api.assess(
+    JSON.stringify(reference()),
+    'livingtoon-classic@2',
+    'HTML5 Canvas 2D'
+  );
+
+  assert.equal(api.version, 49);
+  assert.equal(forged.style, null);
+  assert.equal(pinned.style, null);
+  assert.match(forged.reasons[0], /canonical versioned M17 style reference/i);
 });
 
 
@@ -2415,7 +2441,7 @@ test('M24 rejects a pre-load Reflect.apply replacement without self-authenticati
       'livingtoon-classic@2',
       'HTML5 Canvas 2D'
     );
-    assert.equal(api.version, 48);
+    assert.equal(api.version, 49);
     assert.equal(result.status, 'unknown');
     assert.equal(result.identity, null);
     assert.equal(result.evidence.referenceResolution, 'not-attempted');
@@ -2738,7 +2764,7 @@ test('M24 rejects unsupported Object.prototype.toJSON descriptors without invoki
       'HTML5 Canvas 2D'
     );
 
-    assert.equal(api.version, 48, entry.label);
+    assert.equal(api.version, 49, entry.label);
     assert.equal(result.status, 'unknown', entry.label);
     assert.equal(result.identity, null, entry.label);
     assert.equal(result.evidence.referenceResolution, 'not-attempted', entry.label);
@@ -2768,7 +2794,7 @@ test('M24 array snapshots ignore inherited Array.prototype.toJSON data functions
     'HTML5 Canvas 2D'
   );
 
-  assert.equal(api.version, 48);
+  assert.equal(api.version, 49);
   assert.equal(result.status, 'unknown');
   assert.equal(result.identity.id, 'char_official_1');
   assert.equal(context.toJSONFunctionCalls, 0);
