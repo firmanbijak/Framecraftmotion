@@ -304,3 +304,26 @@ test('V83-25 speaker labels reject controls and BOM before trimming', () => {
   assert.equal(model.setSpeakerName(0, '  Nara  '), true);
   assert.equal(model.getState().speakers[0].name, 'Nara');
 });
+
+
+test('V83-26 rerender scrubs retained references to replaced turn controls', () => {
+  const { root, controller } = mount();
+  assert.equal(controller.setSpeakerName(0, 'Nara'), true);
+  assert.equal(controller.setTurnText('turn-1', 'dialogue private'), true);
+
+  const oldSelect = find(root, 'data-turn-id', 'turn-1').find(n => n.getAttribute('data-role') === 'speaker');
+  const oldOption = oldSelect.children[0];
+  const oldArea = find(root, 'data-turn-id', 'turn-1').find(n => n.getAttribute('data-role') === 'dialogue');
+  assert.equal(oldOption.textContent, 'Nara');
+  assert.equal(oldArea.value, 'dialogue private');
+
+  assert.equal(controller.setTurnCharacter('turn-1', 'speaker-2'), true);
+
+  assert.equal(oldSelect.value, '');
+  assert.equal(oldOption.textContent, '');
+  assert.equal(oldArea.value, '');
+  assert.equal(controller.getState().turns[0].text, 'dialogue private');
+  const currentArea = find(root, 'data-turn-id', 'turn-1').find(n => n.getAttribute('data-role') === 'dialogue');
+  assert.notEqual(currentArea, oldArea);
+  assert.equal(currentArea.value, 'dialogue private');
+});

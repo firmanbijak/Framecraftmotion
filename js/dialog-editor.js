@@ -193,6 +193,15 @@
     shell.appendChild(addButton);
     shell.appendChild(message);
 
+    function scrubRetainedNode(node) {
+      const children = node && node.children ? Array.from(node.children) : [];
+      for (let index = 0; index < children.length; index++) {
+        scrubRetainedNode(children[index]);
+      }
+      if (node && typeof node.value === 'string') node.value = '';
+      if (node && typeof node.textContent === 'string') node.textContent = '';
+    }
+
     function updateSpeakerLabels() {
       const state = model.getState();
       if (!state) return;
@@ -205,6 +214,10 @@
     function renderTurns() {
       const state = model.getState();
       if (!state || destroyed) return;
+      const previousItems = turnList.children ? Array.from(turnList.children) : [];
+      for (let index = 0; index < previousItems.length; index++) {
+        scrubRetainedNode(previousItems[index]);
+      }
       turnList.replaceChildren();
       speakerSelects.length = 0;
       removeButtons.length = 0;
@@ -362,15 +375,7 @@
       speakerSelects.length = 0;
       removeButtons.length = 0;
 
-      function clearRetainedNode(node) {
-        const children = node && node.children ? Array.from(node.children) : [];
-        for (let index = 0; index < children.length; index++) {
-          clearRetainedNode(children[index]);
-        }
-        if (node && typeof node.value === 'string') node.value = '';
-        if (node && typeof node.textContent === 'string') node.textContent = '';
-      }
-      clearRetainedNode(shell);
+      scrubRetainedNode(shell);
       if (turnList && typeof turnList.replaceChildren === 'function') turnList.replaceChildren();
 
       model.dispose();
