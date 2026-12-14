@@ -160,7 +160,8 @@
     const characterRef = record(value, ['namespace', 'id', 'assetVersion'], 'characterRef');
     if (typeof characterRef.namespace !== 'string' ||
         utf8Bytes(characterRef.namespace) > LIMITS.namespaceBytes ||
-        !CHARACTER_NAMESPACE.test(characterRef.namespace)) {
+        !CHARACTER_NAMESPACE.test(characterRef.namespace) ||
+        /(?:https?:|javascript:|data:|file:|blob:)/i.test(characterRef.namespace)) {
       fail('character namespace is invalid');
     }
     if (typeof characterRef.id !== 'string' || !CHARACTER_ID.test(characterRef.id)) fail('character id is invalid');
