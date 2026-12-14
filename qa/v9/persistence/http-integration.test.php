@@ -283,9 +283,9 @@ if (!is_string($testHttps) || $testHttps === '__UNSET__') {
     unset($_SERVER['HTTPS']);
 } elseif ($testHttps === '__EMPTY__') {
     $_SERVER['HTTPS'] = '';
-} elseif ($testHttps === '1') {
-    $_SERVER['HTTPS'] = 'on';
 } else {
+    // Preserve each literal test value so 'on' and '1' are independently
+    // exercised against the auth entrypoint allowlist.
     $_SERVER['HTTPS'] = $testHttps;
 }
 $_SERVER['SCRIPT_FILENAME'] = $target;
