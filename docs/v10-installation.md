@@ -2,6 +2,8 @@
 
 **Status dokumen:** panduan langkah-langkah untuk Firman. Dokumen ini bukan persetujuan deploy atau aktivasi dan tidak mengubah konfigurasi produksi.
 
+**Status pembaruan (15 Desember 2026, 05:54 WIB):** panduan ini disesuaikan setelah pemeriksaan PR #117 (preview suara browser), #118 (rate limit autentikasi), dan #119 (dialog akun). Pada pemeriksaan ini PR #112–#119 semuanya OPEN / DRAFT / NOT MERGED; HEAD terbaru yang diverifikasi: #112 `399b6ef`, #113 `c7f7d5b`, #114 `70d9a23`, #115 `51ce0bf`, #116 `e80c9a0`, #117 `73ec8eb`, #118 `1c011df`, #119 `40f5fc2`. Referensi registry sebelumnya: Issue #40 komentar [7716513249](https://github.com/firmanbijak/Framecraftmotion/issues/40#issuecomment-7716513249) (05:48:53 WIB). Dibanding pin pada checkpoint itu, HEAD #115–#119 sudah berubah; #112–#114 tetap cocok. Semua perubahan terkait tetap draft dan belum merged/deployed.
+
 **Status situs live (15 Desember 2026, laporan Firman):** situs statis terbuka melalui HTTP di `http://64.saiba.id/` dan menampilkan Framecraft Studio V5 RC.6.6. Pada pemeriksaan Firman, HTTPS belum berhasil dimuat. Baris status suara yang terlihat: `Suara: status unavailable · not connected`. Backend dan Paid API tetap OFF. Pengamatan ini bukan bukti bahwa backend/API, database, konfigurasi PHP, atau SSL sudah siap.
 
 **Basis pemeriksaan repositori:** branch `develop`, merge PR #110 `4f6b3088e1c82110cce7d745a7775ea7150a4f33` (15 Desember 2026).
@@ -77,6 +79,23 @@ Checklist database:
 
 **Jika database sudah berisi data:** berhenti. Jangan menjalankan skema atau migrasi secara otomatis. Minta pemeriksaan khusus terlebih dahulu. Migrasi `backend/v9/migrations/20261215-persistence-user-fk.sql` hanya boleh dipertimbangkan setelah preflight bersih dan persetujuan operator.
 
+### Tambahan rate limit login/registrasi — PR #118 (DRAFT)
+
+PR #118 masih OPEN / DRAFT / NOT MERGED. Perubahan ini menambahkan tabel `fc_v9_auth_rate_limits` ke versi baru `server/v9/schema.sql` dan menyediakan migrasi manual `server/v9/auth-rate-limits-migration.sql` untuk database yang sudah memakai skema lama.
+
+- **Database baru:** setelah PR #118 disetujui dan masuk ke paket rilis yang benar, jalankan urutan skema yang sama seperti di atas. Versi baru `server/v9/schema.sql` sudah membuat tabel rate limit, jadi file itu tetap dijalankan pertama; tidak perlu menjalankan migrasi manual terpisah untuk instalasi baru.
+- **Database yang sudah ada:** jangan jalankan ulang skema pada database berisi data. Setelah seluruh skema lama yang diperlukan sudah diterapkan dan ada backup/preflight, migrasi `server/v9/auth-rate-limits-migration.sql` menjadi langkah skema tambahan paling akhir — hanya setelah PR #118 disetujui, di-merge, artefak terkait di-deploy, dan Firman menyetujui tindakan migrasi secara terpisah.
+- File migrasi membuat tabel InnoDB dengan `CREATE TABLE IF NOT EXISTS`. **Jangan jalankan sekarang**: PR #118 masih draft dan tidak ada migrasi database/hosting yang dilakukan dalam pekerjaan ini.
+
+Kebijakan yang ditambahkan PR #118 (masih usulan, menunggu persetujuan Firman):
+
+- Login: maksimal **5 percobaan gagal dalam 15 menit** per bucket HMAC dari IP dan email yang dinormalisasi; login berhasil menghapus hitungan bucket itu.
+- Registrasi: maksimal **5 percobaan dalam 60 menit** per bucket HMAC dari IP dan email yang dinormalisasi.
+- Setelah batas tercapai: HTTP `429`, kode umum `RATE_LIMITED`, dan header `Retry-After` berisi sisa waktu tunggu. Respons tidak mengungkap status akun/email.
+- IP diambil hanya dari PHP `REMOTE_ADDR`; `X-Forwarded-For` tidak dibaca atau dipercaya. Kunci bucket memakai HMAC-SHA256 dengan `FC_SESSION_SECRET`; IP/email mentah tidak disimpan.
+- Jika tabel tidak ada, driver tidak didukung, `REMOTE_ADDR` tidak valid, atau penyimpanan gagal, proses **fail-closed** dengan HTTP `503 BACKEND_UNAVAILABLE` — bukan melanjutkan autentikasi tanpa pembatasan.
+- Uji konkurensi MySQL/InnoDB yang production-like masih perlu dilakukan; kebijakan 5/15 menit dan 5/60 menit belum menjadi persetujuan operasional.
+
 ## 3. Isi konfigurasi/environment server
 
 Lakukan ini **setelah database dan pengguna database siap**. Kode PHP membaca environment variable melalui `getenv()`. Atur nilainya pada fasilitas environment server/PHP yang disediakan hosting.
@@ -149,9 +168,11 @@ Panduan ini tidak mengubah konstanta, tidak menyalakan backend, dan tidak melaku
 
 ## 5. Preview suara dan status provider
 
-**Aturan preview suara:** preview suara harus menggunakan suara bawaan browser secara gratis melalui Web Speech API (browser speech synthesis: `window.speechSynthesis` dan `SpeechSynthesisUtterance`) apabila/ketika fitur preview browser tersedia. Jangan menggunakan atau mengaktifkan provider suara berbayar untuk preview.
+**Preview suara browser — status PR #117:** PR #117 menambahkan tombol **Putar preview** dan **Mute** pada `v8/voice-provider-status.js`. Setelah klik pengguna, kode memakai `window.speechSynthesis` dan `SpeechSynthesisUtterance` untuk membacakan narasi scene, cuplikan cerita, atau teks cerita. Ini sudah ada di kode PR #117, tetapi PR masih OPEN / DRAFT / NOT MERGED; fitur tersebut **belum masuk ke situs live dan belum terbukti bekerja di 64.saiba.id**.
 
-**Catatan penting dari pemeriksaan source `develop` pada commit `4f6b3088e1c82110cce7d745a7775ea7150a4f33`:** implementasi browser TTS belum ditemukan. Kode yang diperiksa belum memanggil `speechSynthesis`, `SpeechSynthesisUtterance`, atau `getVoices()`. `js/narration.js` mengelola narasi sebagai teks/metadata; panel profil suara di `js/character-studio.js` masih NONAKTIF dan field-nya disabled. Jadi aturan suara browser gratis di atas adalah batas yang harus dipakai untuk preview ketika implementasinya tersedia — **bukan klaim bahwa preview TTS sudah bekerja pada build live V5 RC.6.6**.
+Pemilihan voice di kode PR #117 hanya menerima voice dengan `localService === true` dan mencocokkan bahasa halaman (default `id-ID`). Voice yang ditandai browser sebagai remote (`localService === false`) tidak dipilih. Jika tidak ada voice lokal yang cocok, statusnya menjadi `Suara lokal tidak tersedia`; kode tidak memakai fallback provider/jaringan. Penanda `localService` berasal dari browser, jadi ini bukan pengganti uji audio nyata.
+
+**Bukti uji masih terbatas:** tes PR mensimulasikan Web Speech API dan kontrol Play/Mute; belum membuktikan suara benar-benar terdengar dari speaker. Runner Chromium headless juga gagal start. Uji akustik nyata pada perangkat/browser di `64.saiba.id` belum dilakukan. Karena PR #117 belum merged/deployed, jangan menyatakan preview tersedia pada build live saat ini.
 
 Provider berbayar tidak diperlukan untuk preview dan harus tetap OFF:
 
@@ -159,32 +180,37 @@ Provider berbayar tidak diperlukan untuk preview dan harus tetap OFF:
 - `FRAMECRAFT_V9_PAID_API_ENABLED = false`
 - `FRAMECRAFT_V9_PROVIDER_ENABLED = false`
 - `v8/voice-provider.js` adalah stub: status disabled/not connected dan `synthesize()` mengembalikan `audio: null`.
-- `v8/voice-provider-status.js` hanya menampilkan status provider. Teks `Suara: status unavailable · not connected` adalah status provider, bukan bukti bahwa browser TTS tersedia atau alasan untuk mengaktifkan provider.
+- `v8/voice-provider-status.js` menampilkan status provider dan, pada PR #117 yang masih draft, juga memuat kontrol preview browser. Teks `Suara: status unavailable · not connected` tetap merupakan status provider, bukan status hasil uji audio browser dan bukan alasan untuk mengaktifkan provider.
 
 **Status live yang dilaporkan Firman:** `http://64.saiba.id/` terbuka sebagai situs statis Framecraft Studio V5 RC.6.6; baris suara menunjukkan `Suara: status unavailable · not connected`; backend dan Paid API OFF; HTTPS belum berhasil dimuat pada pemeriksaan Firman. Status HTTP ini tidak membuktikan HTTPS/SSL aktif atau API backend siap.
 
-**Jika preview browser-native tersedia pada build berikutnya tetapi tidak bersuara, periksa:**
+**Jika preview browser-native sudah masuk ke build yang disetujui tetapi tidak bersuara, periksa:**
 
 1. Browser mendukung Web Speech API: `window.speechSynthesis` dan `SpeechSynthesisUtterance` tersedia.
-2. Daftar suara browser/OS sudah termuat melalui `speechSynthesis.getVoices()`. Daftar dapat muncul belakangan; tunggu event `voiceschanged` lalu pilih ulang suara.
-3. Suara yang dipilih cocok dengan bahasa teks/narasi (misalnya bahasa Indonesia memakai voice berbahasa Indonesia jika tersedia).
+2. Daftar voice browser/OS sudah termuat melalui `speechSynthesis.getVoices()`. Daftar dapat muncul belakangan; tunggu event `voiceschanged`, lalu pilih ulang.
+3. Ada voice yang cocok dengan bahasa narasi dan ditandai `localService === true`. Voice `localService === false` tidak dipilih oleh implementasi PR #117; jika tidak ada voice lokal yang cocok, preview menyatakan tidak tersedia.
 4. Volume tab dan sistem tidak mute; periksa volume perangkat serta output audio yang dipilih.
 5. Mulai preview lewat klik/tap pengguna. Browser dapat membatasi pemutaran otomatis sebelum ada user gesture; jangan mengandalkan autoplay.
-6. Jika API tidak didukung atau daftar suara kosong, preview browser tidak tersedia pada perangkat/browser itu. Jangan mengaktifkan provider berbayar sebagai jalan pintas.
+6. Jika API tidak didukung atau tidak ada voice lokal yang cocok, preview tidak tersedia pada browser/perangkat itu. Jangan mengaktifkan provider berbayar sebagai jalan pintas.
 
 Checklist:
 
-- [ ] Preview (jika tersedia) memakai browser speech synthesis gratis, bukan paid provider.
+- [ ] PR #117 sudah melalui persetujuan, merge, dan deploy sebelum preview dianggap tersedia di situs.
+- [ ] Preview memakai browser speech synthesis gratis; voice yang dipilih memiliki `localService === true`.
 - [ ] Provider suara berbayar tetap OFF.
 - [ ] Dukungan Web Speech API dan voice list diperiksa pada browser target.
 - [ ] Voice/language, volume, dan user gesture diperiksa jika preview tidak bersuara.
-- [ ] Jangan menyatakan browser TTS sudah aktif sebelum ada implementasi dan uji nyata.
+- [ ] Uji audio nyata terdengar pada perangkat/browser target; tes simulasi saja tidak cukup.
 
 ## 6. Tes registrasi, login, dan sesi
 
 Tes ini **belum boleh dijalankan sekarang**. Jalankan hanya setelah Firman menyetujui aktivasi backend dan backend benar-benar ON melalui proses terpisah di atas.
 
-Halaman statis `index.html` yang diperiksa belum memiliki UI login. Perintah berikut menguji endpoint API memakai `curl`, bukan tombol login di halaman.
+PR #119 sekarang memuat tombol **Akun** dan dialog login/registrasi di `js/auth-ui.js`, tetapi PR tersebut masih OPEN / DRAFT / NOT MERGED. Dialog itu **belum merged atau deployed**; jangan menganggapnya ada pada situs live sekarang.
+
+Uji daftar/masuk melalui dialog hanya boleh dilakukan setelah PR #119 disetujui dan di-merge, artefak yang memuat UI benar-benar di-deploy, HTTPS `https://64.saiba.id` terbukti aktif, backend diaktifkan melalui persetujuan Firman yang terpisah, dan semua gate database/config/runtime lulus. Jika backend masih OFF, dialog harus menunjukkan status nonaktif dan menonaktifkan input/tombol; jangan menganggap dialog yang tampil, klik tombol, atau pesan selain respons sukses API sebagai keberhasilan akun. Pada HTTP, UI harus menolak login/registrasi karena HTTPS wajib.
+
+Perintah berikut tetap merupakan tes **endpoint API** memakai `curl`, terpisah dari tes dialog. Jalankan hanya setelah gate backend/HTTPS di atas disetujui dan terpenuhi.
 
 Gunakan akun uji. Registrasi menerima tepat dua field JSON: `email` dan `password`. Password harus 12–72 byte.
 
@@ -212,11 +238,20 @@ curl -i -b cookies.txt 'https://64.saiba.id/api/v9/me'
 
 Berhasil jika respons HTTP `200` dan JSON berisi `"ok": true`, user yang sama, serta membership. Jika cookie tidak ada atau sesi kedaluwarsa, hasil yang diharapkan adalah `UNAUTHENTICATED`.
 
-Checklist tes:
+**D. Uji dialog Akun (hanya setelah syarat merge/deploy/HTTPS/backend ON di atas terpenuhi)**
 
-- [ ] Registrasi akun uji menghasilkan HTTP 201.
-- [ ] Login menghasilkan HTTP 200 dan cookie sesi aman.
+1. Buka tombol **Akun** pada halaman yang sudah memakai artefak hasil merge PR #119.
+2. Pilih **Daftar**, isi email uji dan kata sandi sesuai syarat, lalu kirim. Dialog hanya boleh menyatakan pendaftaran berhasil jika API benar-benar mengembalikan respons sukses yang diharapkan.
+3. Pilih **Masuk**, gunakan akun uji, lalu pastikan sesi hanya ditampilkan aktif setelah respons API valid; uji **Keluar** dan pastikan sesi dicabut.
+4. Jika backend OFF/tidak tersedia, HTTPS belum aktif, atau status tidak dapat diverifikasi, status harus tetap nonaktif/gagal-tertutup. Jangan membuat akun uji live sekarang.
+
+Checklist tes API dan UI:
+
+- [ ] Registrasi endpoint API menghasilkan HTTP 201.
+- [ ] Login endpoint API menghasilkan HTTP 200 dan cookie sesi aman.
 - [ ] `GET /api/v9/me` menghasilkan HTTP 200 untuk sesi yang sama.
+- [ ] Dialog PR #119 diuji hanya setelah merge/deploy yang disetujui, HTTPS valid, dan backend ON dengan izin Firman.
+- [ ] Dialog tidak menunjukkan sesi/akun aktif saat backend OFF atau status belum terverifikasi.
 - [ ] Cookie uji dihapus setelah tes.
 - [ ] Tidak menggunakan akun admin atau kredensial produksi.
 
@@ -247,10 +282,10 @@ Checklist tes:
 7. **Environment:** kelima variabel sudah diatur dan terbaca PHP atau belum; koneksi database belum diuji.
 8. **Backend di hosting:** keberadaan dan kelengkapan seluruh berkas backend/API V9 di hosting belum diverifikasi. Situs statis yang terbuka bukan bukti backend terpasang.
 9. **Aktivasi dan login:** backend masih OFF; registrasi, login, dan `/api/v9/me` belum diuji live.
-10. **UI login:** halaman statis yang diperiksa belum memiliki integrasi layar login. Tes API `curl` di atas bukan pengujian UI.
+10. **UI login:** PR #119 memuat dialog Akun dalam status DRAFT, tetapi belum merged/deployed. Keberadaan dan hasil uji dialog pada situs live belum terverifikasi; tes API `curl` di atas bukan pengujian UI.
 
 Firman sudah login sendiri ke cPanel. Saya tidak mengakses cPanel dan tidak meminta atau menangani kredensial. Jangan mengirim password database, session secret, cookie, atau kredensial cPanel ke GitHub atau chat.
 
 ## Batas pekerjaan dokumen ini
 
-Perubahan ini hanya memperbarui panduan dokumentasi. Situs statis yang sudah live merupakan fakta yang dilaporkan Firman; tidak ada upload atau deploy yang dilakukan oleh Scans. Tidak ada database, hosting, DNS, secret, environment produksi, atau backend yang diubah. Tidak ada registrasi/login live, aktivasi, atau merge yang dilakukan. PR ini tetap DRAFT. Backend, Paid API, dan Provider tetap OFF (`false`).
+Perubahan ini hanya memperbarui panduan dokumentasi. Situs statis yang sudah live merupakan fakta yang dilaporkan Firman; tidak ada upload atau deploy yang dilakukan oleh Scans. Tidak ada database, hosting, DNS, secret, environment produksi, atau backend yang diubah. Tidak ada registrasi/login live, aktivasi, atau merge yang dilakukan. PR #112 tetap DRAFT; PR #117, #118, dan #119 juga tetap draft dan belum merged/deployed. Backend, Paid API, dan Provider tetap OFF (`false`).
