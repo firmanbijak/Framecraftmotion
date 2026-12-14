@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 /**
- * V9 server-side membership quota policy.
+ * V9 server-side quota policy.
  * Limits are independent for custom characters and custom styles.
  */
 final class V9QuotaPolicy
