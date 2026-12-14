@@ -1,6 +1,6 @@
 'use strict';
 
-// QA v79 — reject dynamic code generation and string-based timer execution in addition to remote/storage APIs.
+// QA v80 — reject unsafe HTML insertion and dynamic script loading in addition to remote/storage APIs.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -13,8 +13,9 @@ const model = require(path.join(root, 'js/character-model.js'));
 const librarySource = fs.readFileSync(path.join(root, 'js/character-library.js'), 'utf8');
 const source = fs.readFileSync(path.join(root, 'js/character-compatibility.js'), 'utf8');
 const FORBIDDEN_UPLOAD_DEPENDENCY = /ScansUpload(?:Transport|BatchRunner)/;
-const FORBIDDEN_REMOTE_OR_PERSISTENCE = /\b(?:innerHTML|outerHTML)\b|\bdocument\.(?:write|cookie)\b|\b(?:fetch|XMLHttpRequest|WebSocketStream|WebSocket|WebTransport|EventSource|RTCPeerConnection|BroadcastChannel|SharedWorker|Worker|MessageChannel|MessagePort|postMessage|onmessage|SharedArrayBuffer|Atomics|importScripts|sendBeacon|localStorage|sessionStorage|indexedDB|caches|CacheStorage|cookieStore|openDatabase|eval)\b|\bnavigator\s*\.\s*(?:storage|serviceWorker|locks)\b|\bimport\s*\(/;
+const FORBIDDEN_REMOTE_OR_PERSISTENCE = /\b(?:innerHTML|outerHTML|insertAdjacentHTML|srcdoc|setHTMLUnsafe|parseHTMLUnsafe|createContextualFragment)\b|\bdocument\.(?:write|cookie)\b|\b(?:fetch|XMLHttpRequest|WebSocketStream|WebSocket|WebTransport|EventSource|RTCPeerConnection|BroadcastChannel|SharedWorker|Worker|MessageChannel|MessagePort|postMessage|onmessage|SharedArrayBuffer|Atomics|importScripts|sendBeacon|localStorage|sessionStorage|indexedDB|caches|CacheStorage|cookieStore|openDatabase|eval)\b|\bnavigator\s*\.\s*(?:storage|serviceWorker|locks)\b|\bimport\s*\(/;
 const FORBIDDEN_DYNAMIC_CODE = /\b(?:new\s+)?Function\s*\(|\b(?:globalThis|window)\s*\[\s*['"]Function['"]\s*\]\s*\(|\b(?:setTimeout|setInterval)\s*\(\s*(['"])/;
+const FORBIDDEN_SCRIPT_LOADING = /\bcreateElement\s*\(\s*(['"])script\1\s*\)|\b(?:script|scriptElement)\s*\.\s*src\s*=/;
 
 function load(modelOverride = model, libraryOverride = null, prepareContext = null) {
   const context = {
@@ -444,6 +445,19 @@ test('M24 source-policy patterns recognize forbidden identifiers and APIs', () =
   assert.equal(FORBIDDEN_REMOTE_OR_PERSISTENCE.test('sendBeacon("/x")'), true);
   assert.equal(FORBIDDEN_REMOTE_OR_PERSISTENCE.test('safeFetchMetadata'), false);
   assert.equal(FORBIDDEN_REMOTE_OR_PERSISTENCE.test('document.writer("x")'), false);
+  assert.equal(FORBIDDEN_REMOTE_OR_PERSISTENCE.test('element.insertAdjacentHTML("beforeend", "<script>")'), true);
+  assert.equal(FORBIDDEN_REMOTE_OR_PERSISTENCE.test('frame.srcdoc = "<script>"'), true);
+  assert.equal(FORBIDDEN_REMOTE_OR_PERSISTENCE.test('element.setHTMLUnsafe("<img>")'), true);
+  assert.equal(FORBIDDEN_REMOTE_OR_PERSISTENCE.test('Element.parseHTMLUnsafe("<script>")'), true);
+  assert.equal(FORBIDDEN_REMOTE_OR_PERSISTENCE.test('range.createContextualFragment("<script>")'), true);
+  assert.equal(FORBIDDEN_REMOTE_OR_PERSISTENCE.test('safeInsertAdjacentHTMLMetadata'), false);
+  assert.equal(FORBIDDEN_REMOTE_OR_PERSISTENCE.test('srcdocStatus'), false);
+  assert.equal(FORBIDDEN_REMOTE_OR_PERSISTENCE.test('safeSetHTMLUnsafeMetadata'), false);
+  assert.equal(FORBIDDEN_SCRIPT_LOADING.test("document.createElement('script')"), true);
+  assert.equal(FORBIDDEN_SCRIPT_LOADING.test('doc.createElement("script")'), true);
+  assert.equal(FORBIDDEN_SCRIPT_LOADING.test('script.src = "/remote.js"'), true);
+  assert.equal(FORBIDDEN_SCRIPT_LOADING.test('document.createElement("section")'), false);
+  assert.equal(FORBIDDEN_SCRIPT_LOADING.test('scriptSourceMetadata = "/remote.js"'), false);
 });
 
 test('M24 UI stays read-only and excludes upload, remote and persistence capabilities', () => {
@@ -451,6 +465,7 @@ test('M24 UI stays read-only and excludes upload, remote and persistence capabil
   assert.doesNotMatch(source, FORBIDDEN_UPLOAD_DEPENDENCY);
   assert.doesNotMatch(source, FORBIDDEN_REMOTE_OR_PERSISTENCE);
   assert.doesNotMatch(source, FORBIDDEN_DYNAMIC_CODE);
+  assert.doesNotMatch(source, FORBIDDEN_SCRIPT_LOADING);
 });
 
 test('M24 source policy rejects browser transports, cross-context messaging and durable storage APIs', () => {
@@ -476,7 +491,12 @@ test('M24 source policy rejects browser transports, cross-context messaging and 
     'openDatabase("framecraft")',
     'navigator.storage.persist()',
     'navigator.serviceWorker.register("/worker.js")',
-    'import("/remote-module.js")'
+    'import("/remote-module.js")',
+    'element.insertAdjacentHTML("beforeend", "<script>")',
+    'frame.srcdoc = "<script>"',
+    'element.setHTMLUnsafe("<img>")',
+    'Element.parseHTMLUnsafe("<script>")',
+    'range.createContextualFragment("<script>")'
   ];
   for (const expression of forbidden) {
     assert.equal(FORBIDDEN_REMOTE_OR_PERSISTENCE.test(expression), true, expression);
@@ -497,7 +517,12 @@ test('M24 source policy rejects browser transports, cross-context messaging and 
     'navigator.storageInfo',
     'document.cookiesEnabled',
     'safeCookieStoreMetadata',
-    'importMapMetadata'
+    'importMapMetadata',
+    'safeInsertAdjacentHTMLMetadata',
+    'srcdocStatus',
+    'safeSetHTMLUnsafeMetadata',
+    'parseHTMLUnsafeMetadata',
+    'safeContextualFragmentMetadata'
   ];
   for (const expression of allowed) {
     assert.equal(FORBIDDEN_REMOTE_OR_PERSISTENCE.test(expression), false, expression);
