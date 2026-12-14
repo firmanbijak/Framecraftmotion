@@ -301,7 +301,7 @@ test('static API probe rejects an M21 freeze helper decoy outside freezeValue', 
       .replace(originalReturn, '    return value;')
       .replace(
         '  function createObject(prototype) {',
-        '  function decoyFreeze(value) { return intrinsicObjectFreeze(value); }\\n  function createObject(prototype) {'
+        '  function decoyFreeze(value) { return intrinsicObjectFreeze(value); }\n  function createObject(prototype) {'
       );
     assert.notEqual(decoy, source);
     fs.writeFileSync(path.join(root, 'js/character-studio.js'), decoy);

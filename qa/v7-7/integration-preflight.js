@@ -383,13 +383,13 @@ function hasCapturedM21FreezeValueHelper(tokens) {
       ['const', 'lengthDescriptor', '=', 'ownDescriptor', '(', 'candidate', ',', 'length', ')', ';']) &&
     hasTokenSequenceInFunction(tokens, 'nativeFunctionMatches',
       ['candidate', ',', 'expectedName', ',', 'expectedLength'],
-      ['nameDescriptor', '.', 'value', '===', 'expectedName']) &&
+      ['nameDescriptor', '.', 'value', '=', '=', '=', 'expectedName']) &&
     hasTokenSequenceInFunction(tokens, 'nativeFunctionMatches',
       ['candidate', ',', 'expectedName', ',', 'expectedLength'],
-      ['lengthDescriptor', '.', 'value', '===', 'expectedLength']) &&
+      ['lengthDescriptor', '.', 'value', '=', '=', '=', 'expectedLength']) &&
     hasTokenSequenceInFunction(tokens, 'nativeFunctionMatches',
       ['candidate', ',', 'expectedName', ',', 'expectedLength'],
-      ['intrinsicFunctionSource', '(', 'candidate', ')', '===', 'function ', '+', 'expectedName', '+', '() { [native code] }']) &&
+      ['intrinsicFunctionSource', '(', 'candidate', ')', '=', '=', '=', 'function ', '+', 'expectedName', '+', '() { [native code] }']) &&
     hasTokenSequenceAtDepth(tokens,
       ['nativeFunctionMatches', '(', 'intrinsicGetOwnPropertyDescriptor', ',', 'getOwnPropertyDescriptor', ',', '2', ')'], 1) &&
     hasTokenSequenceAtDepth(tokens,
