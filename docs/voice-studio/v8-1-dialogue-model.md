@@ -9,7 +9,7 @@ Status: isolated data-model slice; draft review only.
 - Identifiers and language tags are matched against the full input; trailing line terminators are rejected.
 - Resource bounds: raw JSON up to 65,536 JavaScript characters, up to 500 lines, and up to 2,000 characters per line.
 - Turns alternate independently within each scene; each scene may start with either participant, and each speaker must be one of the two participants.
-- A trusted read-only resolver must confirm exact ID and version. Missing, unavailable, throwing (including resolver/result accessors), or mismatched authority returns BLOCKED (DIALOGUE_AUTHORITY_UNAVAILABLE); no local substitute or silent version upgrade.
+- A trusted read-only resolver must confirm exact ID and version. Its result must expose own data fields for status, ID, and asset version; inherited, accessor-based, missing, unavailable, throwing, or mismatched results return BLOCKED (DIALOGUE_AUTHORITY_UNAVAILABLE). No local substitute or silent version upgrade.
 - Validation returns a detached, deeply frozen value and does not mutate input.
 
 ## Ownership boundary
