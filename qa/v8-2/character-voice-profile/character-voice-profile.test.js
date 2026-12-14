@@ -111,7 +111,16 @@ test('validateForCharacter rejects accessor-backed and inherited expected refere
 
 test('parse and serialize preserve the complete explicit profile without defaults', () => {
   const input = profile();
-  const parsed = profileModel.parse(JSON.stringify(input));
+  const raw = JSON.stringify(input);
+  const parsed = profileModel.parse(raw);
+  const validatedRaw = profileModel.validate(raw);
+  assert.deepEqual(validatedRaw, parsed);
+  assert.equal(Object.isFrozen(validatedRaw), true);
+  assert.throws(
+    () => profileModel.validate(raw.replace('"speed":1', '"speed":1,"speed":1')),
+    /duplicate or unsafe/
+  );
+  assert.throws(() => profileModel.validate(raw.slice(0, -1)), /malformed|invalid|expected/i);
   assert.equal(profileModel.serialize(parsed), JSON.stringify(parsed));
   assert.deepEqual(profileModel.parse(profileModel.serialize(input)), parsed);
   assert.equal(profileModel.format, 'framecraft.character-voice-profile');
