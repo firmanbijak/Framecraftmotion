@@ -24,7 +24,7 @@ Status: Integrated in develop (quota service PR #101 and auth/session PR #106 ar
 - PR #103 owns the shared server-security shell and the single backend kill switch.
 - PR #108 owns the shared server-side PDO factory.
 - PR #107 owns project/style/character persistence. It does not own quota policy or auth issuance.
-- Integration PR #109 wires persistence to the already-merged #101 quota ledger, #106 auth/session, and #108 database factory without changing those owners' contracts.
+- Integration PR #111 wires persistence to the already-merged #101 quota ledger, #106 auth/session, and #108 database factory without changing those owners' contracts.
 - This PR does not create users, verify passwords, issue sessions, manage membership, expose membership status, or grant paid entitlements.
 
 ## Backend gate and database contract
@@ -86,4 +86,4 @@ backend/v9/schema.sql is manual-only and creates only:
 
 Apply the #106 user/session schema first, then this quota schema. No migration is executed. No user, credential, session, membership, payment, checkout, webhook, billing, marketplace, or payout table is created by this PR. No database provisioning, live MySQL concurrency acceptance, deployment, payment, provider call, or paid API is claimed.
 
-NO NOSE remains REVIEW_REQUIRED. PR #101 is merged into develop; PR #109 supplies the persistence integration candidate. Backend, paid API, and provider remain OFF. No deployment, migration, provisioning, or activation is authorized. PRs #85–#88 remain parked and untouched.
+NO NOSE remains REVIEW_REQUIRED. PR #101 is merged into develop; PR #111 supplies the persistence integration candidate. Backend, paid API, and provider remain OFF. No deployment, migration, provisioning, or activation is authorized. PRs #85–#88 remain parked and untouched.

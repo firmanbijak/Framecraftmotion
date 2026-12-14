@@ -1,6 +1,6 @@
 # V9 — Project, Style & Character Persistence
 
-**Status:** integration candidate in draft PR #109. Not merged, not deployed, and no live database operation or migration has been performed.
+**Status:** integration candidate in draft PR #111. Not merged, not deployed, and no live database operation or migration has been performed.
 
 ## Scope
 
