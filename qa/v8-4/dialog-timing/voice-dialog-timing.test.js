@@ -72,6 +72,32 @@ test('uses the default rate and permits a bounded per-turn rate override', () =>
   assert.equal(result.turns[1].startMs, 800);
 });
 
+test('accepts inclusive rate, gap and turn-count boundaries', () => {
+  const upperRate = api.calculate({
+    rateWpm: 300,
+    turns: [turn('upper-rate', 'A', 'One')]
+  });
+  assert.equal(upperRate.ok, true);
+  assert.equal(upperRate.turns[0].durationMs, 200);
+
+  const maxTurns = Array.from({ length: 100 }, (_, index) =>
+    turn('line-' + index, 'speaker-a', 'One', index === 0 ? { rateWpm: 300 } : {})
+  );
+  const bounded = api.calculate({ rateWpm: 60, gapMs: 5000, turns: maxTurns });
+  assert.equal(bounded.ok, true);
+  assert.equal(bounded.turns.length, 100);
+  assert.equal(bounded.turns[0].durationMs, 200);
+  assert.equal(bounded.turns[1].startMs, 5200);
+  assert.equal(bounded.turns[99].endMs, 594200);
+
+  const tooMany = api.calculate({
+    turns: Array.from({ length: 101 }, (_, index) => turn('line-' + index, 'speaker-a', 'One'))
+  });
+  assert.equal(tooMany.status, 'BLOCKED');
+  assert.equal(tooMany.code, 'INVALID_TURNS');
+  assert.equal(Object.prototype.hasOwnProperty.call(tooMany, 'turns'), false);
+});
+
 test('trims subtitle edges but preserves internal text and does not mutate input', () => {
   const input = { turns: [turn('line', 'A', '  Halo,\n dunia!  ')] };
   const before = JSON.stringify(input);
