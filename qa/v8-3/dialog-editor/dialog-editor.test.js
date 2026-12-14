@@ -409,3 +409,15 @@ test('V83-30 rerender preserves focus on the same turn control', () => {
   assert.notEqual(refreshedArea, originalArea);
   assert.equal(doc.activeElement, refreshedArea);
 });
+
+
+test('V83-31 rerender does not steal focus from another editor mount', () => {
+  const first = mount();
+  const second = mount();
+  const otherArea = find(second.root, 'data-turn-id', 'turn-1')
+    .find(node => node.getAttribute('data-role') === 'dialogue');
+  otherArea.focus();
+
+  assert.equal(first.controller.setTurnText('turn-1', 'First editor update'), true);
+  assert.equal(doc.activeElement, otherArea);
+});

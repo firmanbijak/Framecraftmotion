@@ -216,9 +216,16 @@
       const state = model.getState();
       if (!state || destroyed) return;
       const activeElement = doc.activeElement;
-      const activeTurnId = activeElement && typeof activeElement.getAttribute === 'function'
+      let activeIsInTurnList = false;
+      for (let node = activeElement; node; node = node.parentNode) {
+        if (node === turnList) {
+          activeIsInTurnList = true;
+          break;
+        }
+      }
+      const activeTurnId = activeIsInTurnList && typeof activeElement.getAttribute === 'function'
         ? activeElement.getAttribute('data-turn-id') : null;
-      const activeControl = activeElement && typeof activeElement.getAttribute === 'function'
+      const activeControl = activeIsInTurnList && typeof activeElement.getAttribute === 'function'
         ? (activeElement.getAttribute('data-role') || activeElement.getAttribute('data-action')) : null;
       const previousItems = turnList.children ? Array.from(turnList.children) : [];
       for (let index = 0; index < previousItems.length; index++) {
