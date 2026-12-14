@@ -28,20 +28,9 @@ if (PHP_SAPI !== 'cli') {
         v9_admin_json(503, ['ok' => false, 'code' => 'BACKEND_DISABLED']);
     }
 
-    ini_set('session.use_strict_mode', '1');
-    ini_set('session.cookie_httponly', '1');
-    ini_set('session.cookie_secure', '1');
-    ini_set('session.cookie_samesite', 'Strict');
-
-    if (session_status() !== PHP_SESSION_ACTIVE) {
-        session_set_cookie_params([
-            'lifetime' => 0,
-            'path' => '/',
-            'secure' => true,
-            'httponly' => true,
-            'samesite' => 'Strict',
-        ]);
-        session_start();
+    // Authentication/session lifecycle belongs to the upstream auth layer, not V9 quota.
+    if (session_status() !== PHP_SESSION_ACTIVE || !isset($_SESSION) || !is_array($_SESSION)) {
+        v9_admin_json(503, ['ok' => false, 'code' => 'AUTH_CONTEXT_REQUIRED']);
     }
 
     try {
