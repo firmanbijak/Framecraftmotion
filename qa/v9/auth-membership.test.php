@@ -169,6 +169,7 @@ expectCode('UNAUTHENTICATED', static fn () => $service->authenticate($secondLogi
 $pdo->exec("UPDATE fc_v9_users SET membership_tier = 'creator' WHERE email = 'creator@example.com'");
 expectCode('INVALID_CREDENTIALS', static fn () => $service->login('creator@example.com', 'Strong-Passphrase-42'));
 $pdo->exec("UPDATE fc_v9_users SET membership_tier = 'free' WHERE email = 'creator@example.com'");
+$service->login('creator@example.com', 'Strong-Passphrase-42');
 
 expectCode('BACKEND_DISABLED', static fn () => new AuthMembership($pdo, 'too-short'));
 
