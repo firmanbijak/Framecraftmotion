@@ -101,7 +101,7 @@ final class AuthMembership
                 throw new AuthException('EMAIL_UNAVAILABLE', 409, 'Email is already registered.');
             }
             throw $error;
-        } catch (\\Throwable $error) {
+        } catch (\Throwable $error) {
             if ($ownsTransaction && $this->db->inTransaction()) {
                 $this->db->rollBack();
             }
