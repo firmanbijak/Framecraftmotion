@@ -82,6 +82,11 @@ There is intentionally no delete, publish, approve, membership, admin, payment, 
 
 ## Verification
 
-The focused SQLite tests cover owner scoping, registration plus the real default quota callback, opaque-cookie authentication and principal derivation, CSRF verification, Origin/factory source wiring, character create/update slot behavior, regular/creator/pro 5/15/30 limits, quota-exceeded rollback, injected persistence-insert rollback, owner spoofing rejection, cross-owner denial, and the persistence user foreign key.
+The PR CI runs the following checks on the exact PR head:
 
-SQLite integration does **not** prove MySQL/InnoDB row-lock concurrency, production migration readiness, cPanel configuration, deployment, or live DB operation. MySQL concurrency, populated-database FK preflight and manual migration remain untested and require separate approval. NO NOSE remains REVIEW_REQUIRED.
+- PHP syntax checks for the persistence endpoint, store, quota service, and test files.
+- SQLite boundary and integration tests for owner scoping, registration plus the real default-quota callback, invalid/expired opaque sessions, principal derivation, CSRF, Origin/factory wiring, character create/update, regular/creator/pro 5/15/30 limits, quota rejection before persistence, injected INSERT-failure rollback, owner spoofing, cross-owner denial, and FK orphan/delete/update restrictions.
+- A disposable MySQL 8/InnoDB service integration test that applies the actual user, quota, and persistence schemas; exercises the real quota helper and persistence transaction; verifies quota denial and INSERT-failure rollback; checks the actual MySQL FK target, supporting index, ON DELETE/ON UPDATE RESTRICT rules, and orphan rejection; and rejects invalid/expired sessions.
+- The existing auth-membership regression suite and exact-base `git diff --check`.
+
+The MySQL service exists only inside the GitHub Actions test job. It is not a production database and does not enable the backend, provision customer data, or run the manual legacy migration. The tests exercise the MySQL `FOR UPDATE` path but do not constitute a simultaneous multi-client contention/stress certification, populated production-database migration rehearsal, cPanel configuration test, deployment, or live DB operation. NO NOSE remains REVIEW_REQUIRED.
