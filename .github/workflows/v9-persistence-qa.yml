@@ -7,6 +7,7 @@ on:
       - 'api/v9/persistence.php'
       - 'api/v9/index.php'
       - 'backend/v9/persistence-schema.sql'
+      - 'backend/v9/migrations/**'
       - 'backend/v9/QuotaPolicy.php'
       - 'backend/v9/QuotaService.php'
       - 'backend/v9/schema.sql'
