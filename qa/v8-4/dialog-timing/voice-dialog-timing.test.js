@@ -1,0 +1,160 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const root = path.join(__dirname, '../../..');
+const sourcePath = path.join(root, 'js/voice-dialog-timing.js');
+const source = fs.readFileSync(sourcePath, 'utf8');
+const api = vm.runInThisContext(
+  '(function () {\n' + source + '\nreturn FramecraftV8DialogTiming;\n}())',
+  { filename: 'voice-dialog-timing.js' }
+);
+
+function turn(id, speaker, text, extra) {
+  return Object.assign({ id, speaker, text }, extra || {});
+}
+
+test('calculates duration, sequence and one subtitle cue for each turn', () => {
+  const result = api.calculate({
+    rateWpm: 120,
+    gapMs: 100,
+    turns: [
+      turn('line-1', 'speaker-a', 'Halo dunia semua'),
+      turn('line-2', 'speaker-b', 'Apa kabar?')
+    ]
+  });
+
+  assert.equal(result.ok, true);
+  assert.equal(result.status, 'ESTIMATED');
+  assert.equal(result.method, 'whitespace-token-count/wpm');
+  assert.deepEqual(result.turns.map((item) => ({
+    id: item.id,
+    order: item.order,
+    speaker: item.speaker,
+    wordCount: item.wordCount,
+    startMs: item.startMs,
+    endMs: item.endMs,
+    durationMs: item.durationMs,
+    subtitle: item.subtitle
+  })), [
+    {
+      id: 'line-1', order: 1, speaker: 'speaker-a', wordCount: 3,
+      startMs: 0, endMs: 1500, durationMs: 1500,
+      subtitle: { text: 'Halo dunia semua', startMs: 0, endMs: 1500 }
+    },
+    {
+      id: 'line-2', order: 2, speaker: 'speaker-b', wordCount: 2,
+      startMs: 1600, endMs: 2600, durationMs: 1000,
+      subtitle: { text: 'Apa kabar?', startMs: 1600, endMs: 2600 }
+    }
+  ]);
+  assert.equal(result.totalDurationMs, 2600);
+  assert.equal(result.audioMeasured, false);
+  assert.equal(result.audioGenerated, false);
+  assert.equal(result.providerConnected, false);
+});
+
+test('uses the default rate and permits a bounded per-turn rate override', () => {
+  const result = api.calculate({
+    turns: [
+      turn('a', 'A', 'Satu dua'),
+      turn('b', 'B', 'Tiga empat', { rateWpm: 120 })
+    ]
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.defaultRateWpm, 150);
+  assert.equal(result.turns[0].durationMs, 800);
+  assert.equal(result.turns[1].durationMs, 1000);
+  assert.equal(result.turns[1].startMs, 800);
+});
+
+test('trims subtitle edges but preserves internal text and does not mutate input', () => {
+  const input = { turns: [turn('line', 'A', '  Halo,\n dunia!  ')] };
+  const before = JSON.stringify(input);
+  const result = api.calculate(input);
+  assert.equal(result.ok, true);
+  assert.equal(result.turns[0].text, 'Halo,\n dunia!');
+  assert.equal(result.turns[0].subtitle.text, 'Halo,\n dunia!');
+  assert.equal(JSON.stringify(input), before);
+});
+
+test('rejects empty, non-record, unknown-field and empty-turn inputs atomically', () => {
+  for (const input of [null, [], {}, { turns: [] }, { turns: [turn('a', 'A', 'Hi')], audioUrl: 'x' }]) {
+    const result = api.calculate(input);
+    assert.equal(result.ok, false);
+    assert.equal(result.status, 'BLOCKED');
+    assert.equal(Object.prototype.hasOwnProperty.call(result, 'turns'), false);
+  }
+});
+
+test('rejects duplicate ids, invalid speakers, invalid rates and invalid gaps', () => {
+  const duplicate = api.calculate({ turns: [turn('same', 'A', 'Satu'), turn('same', 'B', 'Dua')] });
+  assert.equal(duplicate.code, 'DUPLICATE_TURN_ID');
+  assert.equal(api.calculate({ turns: [turn('a', 'speaker with spaces', 'Hi')] }).ok, false);
+  assert.equal(api.calculate({ rateWpm: 59, turns: [turn('a', 'A', 'Hi')] }).code, 'INVALID_RATE');
+  assert.equal(api.calculate({ gapMs: -1, turns: [turn('a', 'A', 'Hi')] }).code, 'INVALID_GAP');
+  assert.equal(api.calculate({ gapMs: 5001, turns: [turn('a', 'A', 'Hi')] }).code, 'INVALID_GAP');
+  assert.equal(api.calculate({ turns: [turn('a', 'A', 'Hi', { rateWpm: 301 })] }).ok, false);
+});
+
+test('rejects accessor-backed turn fields without invoking the getter', () => {
+  let getterCalls = 0;
+  const badTurn = { id: 'a', speaker: 'A' };
+  Object.defineProperty(badTurn, 'text', {
+    enumerable: true,
+    get() { getterCalls += 1; return 'must not run'; }
+  });
+  const result = api.calculate({ turns: [badTurn] });
+  assert.equal(result.ok, false);
+  assert.equal(getterCalls, 0);
+});
+
+test('does not invoke proxy get traps after own-data validation', () => {
+  let getCalls = 0;
+  const input = new Proxy({ turns: [turn('a', 'A', 'Halo')] }, {
+    getPrototypeOf(target) { return Object.getPrototypeOf(target); },
+    get() { getCalls += 1; throw new Error('get trap must not run'); }
+  });
+  const result = api.calculate(input);
+  assert.equal(result.ok, true);
+  assert.equal(result.turns[0].text, 'Halo');
+  assert.equal(getCalls, 0);
+});
+
+test('rejects sparse arrays, non-plain objects and unreadable proxies', () => {
+  const sparse = new Array(1);
+  assert.equal(api.calculate({ turns: sparse }).ok, false);
+  assert.equal(api.calculate({ turns: [new Date()] }).ok, false);
+  const proxy = new Proxy({ turns: [turn('a', 'A', 'Hi')] }, {
+    getPrototypeOf() { throw new Error('unreadable'); }
+  });
+  assert.equal(api.calculate(proxy).code, 'UNREADABLE_INPUT');
+});
+
+test('enforces per-turn text/word bounds and total timeline cap', () => {
+  assert.equal(api.calculate({ turns: [turn('a', 'A', 'x'.repeat(4001))] }).ok, false);
+  assert.equal(api.calculate({ turns: [turn('a', 'A', Array(1002).fill('x').join(' '))] }).ok, false);
+  const longText = Array(1000).fill('w').join(' ');
+  const result = api.calculate({ rateWpm: 60, turns: [
+    turn('a', 'A', longText), turn('b', 'B', longText),
+    turn('c', 'A', longText), turn('d', 'B', longText)
+  ] });
+  assert.equal(result.code, 'DURATION_LIMIT');
+});
+
+test('returns immutable result, turn list and subtitle cues', () => {
+  const result = api.calculate({ turns: [turn('a', 'A', 'Halo')] });
+  assert.equal(Object.isFrozen(result), true);
+  assert.equal(Object.isFrozen(result.turns), true);
+  assert.equal(Object.isFrozen(result.turns[0]), true);
+  assert.equal(Object.isFrozen(result.turns[0].subtitle), true);
+});
+
+test('module contains no provider, network, audio, browser or persistence hooks', () => {
+  const forbidden = /\b(?:fetch|XMLHttpRequest|WebSocket|WebTransport|EventSource|AudioContext|OfflineAudioContext|speechSynthesis|MediaRecorder|localStorage|sessionStorage|indexedDB|eval|Function|setTimeout|setInterval|document|window)\b/;
+  assert.equal(forbidden.test(source), false);
+});
