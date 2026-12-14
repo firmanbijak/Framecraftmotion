@@ -105,6 +105,15 @@ test('CommonJS build exports the interface without publishing a browser global',
   assert.equal(Object.prototype.hasOwnProperty.call(sandbox, 'FramecraftVoiceProvider'), false);
 });
 
+test('CommonJS module takes precedence even when initial exports is null', () => {
+  const sandbox = { module: { exports: null } };
+  vm.runInNewContext(source, sandbox);
+
+  assert.equal(typeof sandbox.module.exports.getStatus, 'function');
+  assert.equal(sandbox.module.exports.getStatus().status, 'disabled');
+  assert.equal(Object.prototype.hasOwnProperty.call(sandbox, 'FramecraftVoiceProvider'), false);
+});
+
 test('browser build does not overwrite an existing global with the same name', () => {
   const existing = { owner: 'existing-module' };
   const sandbox = { FramecraftVoiceProvider: existing };

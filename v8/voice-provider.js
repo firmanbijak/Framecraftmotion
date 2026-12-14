@@ -3,7 +3,7 @@
 
   const api = factory();
 
-  if (typeof module === 'object' && module && module.exports) {
+  if (typeof module === 'object' && module) {
     module.exports = api;
     return;
   }
