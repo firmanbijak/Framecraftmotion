@@ -335,7 +335,9 @@
         return;
       }
       renderTurns();
-      message.textContent = 'Giliran ditambahkan.';
+      message.textContent = addButton.disabled
+        ? 'Batas 500 giliran tercapai. Hapus giliran untuk menambahkan lagi.'
+        : 'Giliran ditambahkan.';
     });
     function removeTurnAndRestoreFocus(turnId, forceFocus) {
       const activeElement = doc.activeElement;

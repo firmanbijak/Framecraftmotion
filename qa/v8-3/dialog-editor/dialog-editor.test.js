@@ -498,18 +498,20 @@ test('V83-35 controller removal preserves focus on a different turn in the same 
 });
 
 
-test('V83-36 add action disables at the turn limit and still rejects overflow', () => {
+test('V83-36 add action disables at the turn limit and explains how to continue', () => {
   const { controller } = mount();
 
   for (let index = 0; index < 498; index++) {
-    assert.ok(controller.addTurn());
+    controller.elements.addButton.dispatch('click');
   }
 
   assert.equal(controller.getState().turns.length, 500);
   assert.equal(controller.elements.addButton.disabled, true);
+  assert.match(controller.elements.message.textContent, /Batas 500 giliran tercapai/);
+  assert.match(PAGE, /\.fc-dialog-add:disabled\s*\{[^}]*cursor:\s*not-allowed/);
+  assert.match(PAGE, /\.fc-dialog-add:disabled\s*\{[^}]*opacity:\s*\.55/);
 
-  controller.elements.addButton.dispatch('click');
+  assert.equal(controller.addTurn(), null);
   assert.equal(controller.getState().turns.length, 500);
   assert.equal(controller.elements.addButton.disabled, true);
-  assert.match(controller.elements.message.textContent, /Giliran tidak dapat ditambahkan/);
 });
