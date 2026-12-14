@@ -88,11 +88,14 @@ final class AuthMembership
         ];
     }
 
-    public function login(string $email, string $password): array
+    public function login(string $email, string $password, string $sessionToken): array
     {
         $email = $this->normalizeEmail($email);
         if ($password === '' || strlen($password) > 72 || str_contains($password, "\0")) {
             throw new AuthException('INVALID_CREDENTIALS', 401, 'Email or password is invalid.');
+        }
+        if (!preg_match('/\\A[a-f0-9]{64}\\z/D', $sessionToken)) {
+            throw new AuthException('INVALID_SESSION', 400, 'A valid native PHP session ID is required.');
         }
 
         $statement = $this->db->prepare(
@@ -114,7 +117,7 @@ final class AuthMembership
             throw new AuthException('INVALID_CREDENTIALS', 401, 'Email or password is invalid.');
         }
 
-        $token = bin2hex(random_bytes(32));
+        $token = $sessionToken;
         $expiresAt = $this->now() + $this->sessionTtlSeconds;
         $statement = $this->db->prepare(
             'INSERT INTO fc_v9_sessions (token_hash, user_id, expires_at, created_at)

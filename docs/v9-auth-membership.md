@@ -7,7 +7,7 @@ Status: draft implementation, not deployed and not production-certified.
 - PHP 8.1+ / PDO / MySQL-compatible server API.
 - Register, login, current-session, membership-read and logout routes under /api/v9.
 - Passwords are stored using PHP password_hash and checked with password_verify.
-- Session tokens are random, held in a Secure + HttpOnly + SameSite=Strict __Host cookie, and stored server-side only as HMAC-SHA256 hashes.
+- Login uses the native PHP `PHPSESSID` session with strict mode, 64-character hexadecimal IDs, and a Secure + HttpOnly + SameSite=Strict cookie (8-hour lifetime). The session ID is never returned in JSON; only its HMAC-SHA256 hash is stored in `fc_v9_sessions`.
 - Logout requires a server-derived CSRF token.
 - Registration assigns only the free membership tier. Membership responses always set paid=false and entitlements=[].
 - Request bodies are bounded and reject unknown fields. Database and session secrets are read only from server environment variables.
@@ -15,6 +15,19 @@ Status: draft implementation, not deployed and not production-certified.
 ## Explicitly not included
 
 No payment provider, billing, paid plans, paid entitlement grants, upgrade endpoint, admin panel, quota enforcement, project sync/storage, email verification, password reset, MFA, or rate limiting. The proposed Free/Creator/Professional/Studio slot numbers in the Master PRD remain illustrative and are not implemented or treated as approved policy. This slice does not make any paid capability available.
+
+## Shared PHP session contract
+
+After successful login, this PR rotates the native PHP session ID and stores the following server-side session values:
+
+- `$_SESSION['user_id']`: positive PHP integer, matching the account ID.
+- `$_SESSION['role']`: always `user` for accounts created by this PR; no admin role is granted.
+- `$_SESSION['csrf_token']`: the CSRF token returned to the caller and sent as `X-CSRF-Token` for writes.
+- `$_SESSION['auth_expires_at']`: server-side Unix expiry timestamp.
+
+The PHP session uses the shared `PHPSESSID` cookie name. The session ID is 64 hexadecimal characters, regenerated on login, strict-mode validated, and never returned in JSON. #107 already starts the native PHP session and consumes `user_id` / `csrf_token`. #101 consumes the same `user_id`, `role`, and `csrf_token` keys, but its current endpoint requires an already-active PHP session and does not itself call `session_start()`; a trusted shared bootstrap or a separately reviewed #101 change must start the same PHP session before its auth-context check. Normal accounts remain `role=user`, so #101's admin-only operation stays denied. No admin grant is introduced here.
+
+#106 validates the session ID against the HMAC-backed session row and checks the PHP session values on `/me`, `/membership`, and `/logout`. The current #101/#107 consumers do not validate `auth_expires_at` or the HMAC-backed session row themselves; they must enforce the shared expiry/auth middleware before production activation. This PR does not modify those other workstreams.
 
 ## Server configuration
 
@@ -42,6 +55,6 @@ The browser must never receive FC_DB_PASSWORD or FC_SESSION_SECRET. Do not put d
 
 ## Release boundary
 
-This PR is source and tests only. No hosting, deployment, database provisioning, secret configuration, payment, or external paid service is performed. Before production use, add and review email verification, abuse/rate controls, password recovery, operational logging without secrets, backup/restore, and a deployment-specific HTTPS/origin review.
+This PR is source and tests only. No hosting, deployment, database provisioning, secret configuration, payment, or external paid service is performed. The auth API still uses its existing `FC_DB_*` environment names; #101/#108 use `FC_V9_DB_*`. A same-database environment mapping/shared-factory decision remains separate and is not changed by this session-only alignment. Before production use, add and review email verification, abuse/rate controls, password recovery, operational logging without secrets, backup/restore, and a deployment-specific HTTPS/origin review.
 
 NO NOSE remains REVIEW_REQUIRED; this backend slice does not change character visual approval.

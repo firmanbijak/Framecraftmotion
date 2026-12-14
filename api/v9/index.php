@@ -74,10 +74,103 @@ function v9RequireMethod(string $actual, string $expected): void
     }
 }
 
-function v9SessionCookie(): string
+function v9StartPhpSession(): void
 {
-    $token = $_COOKIE['__Host-fc_session'] ?? '';
-    return is_string($token) ? $token : '';
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        return;
+    }
+    if (session_status() !== PHP_SESSION_NONE || session_name('PHPSESSID') === false) {
+        throw new AuthException('BACKEND_UNAVAILABLE', 503, 'PHP session is unavailable.');
+    }
+
+    $settings = [
+        'session.use_strict_mode' => '1',
+        'session.use_only_cookies' => '1',
+        'session.use_cookies' => '1',
+        'session.use_trans_sid' => '0',
+        'session.cookie_httponly' => '1',
+        'session.cookie_secure' => '1',
+        'session.cookie_samesite' => 'Strict',
+        'session.sid_length' => '64',
+        'session.sid_bits_per_character' => '4',
+        'session.gc_maxlifetime' => '28800',
+    ];
+    foreach ($settings as $name => $value) {
+        if (ini_set($name, $value) === false) {
+            throw new AuthException('BACKEND_DISABLED', 503, 'Secure PHP session settings are unavailable.');
+        }
+    }
+
+    if (!session_set_cookie_params([
+        'lifetime' => 28800,
+        'path' => '/',
+        'secure' => true,
+        'httponly' => true,
+        'samesite' => 'Strict',
+    ]) || !session_start()) {
+        throw new AuthException('BACKEND_UNAVAILABLE', 503, 'PHP session could not be started.');
+    }
+}
+
+function v9DestroyPhpSession(): void
+{
+    $name = session_name();
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        $_SESSION = [];
+        session_destroy();
+    }
+    if ($name !== '') {
+        setcookie($name, '', [
+            'expires' => 1,
+            'path' => '/',
+            'secure' => true,
+            'httponly' => true,
+            'samesite' => 'Strict',
+        ]);
+    }
+}
+
+function v9SessionUserId(array $user): int
+{
+    $userId = filter_var(
+        $user['id'] ?? null,
+        FILTER_VALIDATE_INT,
+        ['options' => ['min_range' => 1]]
+    );
+    if (!is_int($userId)) {
+        throw new AuthException('BACKEND_UNAVAILABLE', 503, 'Account ID cannot be represented safely.');
+    }
+    return $userId;
+}
+
+function v9RequirePhpSession(AuthMembership $service): array
+{
+    v9StartPhpSession();
+    $sessionId = session_id();
+
+    try {
+        $result = $service->authenticate($sessionId);
+        $userId = v9SessionUserId($result['user']);
+        $storedUserId = $_SESSION['user_id'] ?? null;
+        $storedCsrf = $_SESSION['csrf_token'] ?? null;
+        $storedExpiry = $_SESSION['auth_expires_at'] ?? null;
+
+        if (
+            $storedUserId !== $userId ||
+            !is_string($storedCsrf) ||
+            !hash_equals($result['csrfToken'], $storedCsrf) ||
+            !is_int($storedExpiry) ||
+            $storedExpiry !== $result['expiresAt']
+        ) {
+            v9DestroyPhpSession();
+            throw new AuthException('UNAUTHENTICATED', 401, 'A valid authenticated PHP session is required.');
+        }
+
+        return $result;
+    } catch (AuthException $error) {
+        v9DestroyPhpSession();
+        throw $error;
+    }
 }
 
 try {
@@ -157,18 +250,25 @@ try {
         if (!is_string($body['email']) || !is_string($body['password'])) {
             throw new AuthException('INVALID_INPUT', 400, 'Email and password must be strings.');
         }
-        $result = $service->login($body['email'], $body['password']);
-        $sessionToken = $result['sessionToken'];
-        $cookieSet = setcookie('__Host-fc_session', $sessionToken, [
-            'expires' => $result['expiresAt'],
-            'path' => '/',
-            'secure' => true,
-            'httponly' => true,
-            'samesite' => 'Strict',
-        ]);
-        if (!$cookieSet) {
+        v9StartPhpSession();
+        if (!session_regenerate_id(true)) {
+            v9DestroyPhpSession();
+            throw new AuthException('BACKEND_UNAVAILABLE', 503, 'PHP session ID could not be rotated.');
+        }
+
+        $sessionToken = session_id();
+        $result = $service->login($body['email'], $body['password'], $sessionToken);
+        $userId = v9SessionUserId($result['user']);
+        $_SESSION = [
+            'user_id' => $userId,
+            'role' => 'user',
+            'csrf_token' => $result['csrfToken'],
+            'auth_expires_at' => $result['expiresAt'],
+        ];
+        if (!session_write_close()) {
             $service->logout($sessionToken);
-            v9Respond(503, ['ok' => false, 'code' => 'SESSION_COOKIE_UNAVAILABLE']);
+            v9DestroyPhpSession();
+            v9Respond(503, ['ok' => false, 'code' => 'SESSION_UNAVAILABLE']);
         }
         v9Respond(200, [
             'ok' => true,
@@ -181,7 +281,10 @@ try {
 
     if ($route === '/me' || $route === '/membership') {
         v9RequireMethod($method, 'GET');
-        $result = $service->authenticate(v9SessionCookie());
+        $result = v9RequirePhpSession($service);
+        if (!session_write_close()) {
+            throw new AuthException('BACKEND_UNAVAILABLE', 503, 'PHP session could not be saved.');
+        }
         v9Respond(200, [
             'ok' => true,
             'user' => $result['user'],
@@ -193,26 +296,32 @@ try {
 
     if ($route === '/logout') {
         v9RequireMethod($method, 'POST');
-        $token = v9SessionCookie();
-        $service->authenticate($token);
+        $result = v9RequirePhpSession($service);
+        $sessionToken = session_id();
         $csrf = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
-        if (!is_string($csrf) || !$service->verifyCsrf($token, $csrf)) {
+        $storedCsrf = $_SESSION['csrf_token'] ?? null;
+        if (
+            !is_string($csrf) ||
+            !is_string($storedCsrf) ||
+            !hash_equals($storedCsrf, $csrf) ||
+            !$service->verifyCsrf($sessionToken, $csrf)
+        ) {
             throw new AuthException('CSRF_REJECTED', 403, 'CSRF token is invalid.');
         }
-        $service->logout($token);
-        setcookie('__Host-fc_session', '', [
-            'expires' => 1,
-            'path' => '/',
-            'secure' => true,
-            'httponly' => true,
-            'samesite' => 'Strict',
-        ]);
+        $service->logout($sessionToken);
+        v9DestroyPhpSession();
         v9Respond(200, ['ok' => true, 'status' => 'logged_out']);
     }
 
     v9Respond(404, ['ok' => false, 'code' => 'NOT_FOUND']);
 } catch (AuthException $error) {
+    if (isset($route) && $route === '/login') {
+        v9DestroyPhpSession();
+    }
     v9Respond($error->httpStatus, ['ok' => false, 'code' => $error->errorCode]);
 } catch (Throwable) {
+    if (isset($route) && $route === '/login') {
+        v9DestroyPhpSession();
+    }
     v9Respond(503, ['ok' => false, 'code' => 'BACKEND_UNAVAILABLE']);
 }
