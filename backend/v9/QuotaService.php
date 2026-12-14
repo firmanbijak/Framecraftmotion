@@ -65,20 +65,25 @@ final class V9QuotaService
         }
 
         try {
-            $lock = $pdo->prepare(
-                'SELECT user_id FROM fc_v9_quota_assignments WHERE user_id = :user_id FOR UPDATE'
+            // Lock the existing account first; the quota row may not exist yet.
+            $user = $pdo->prepare(
+                'SELECT id FROM fc_v9_users WHERE id = :user_id FOR UPDATE'
             );
-            $lock->execute(['user_id' => $userId]);
-            if ($lock->fetchColumn() === false) {
-                throw new DomainException('QUOTA_ASSIGNMENT_NOT_FOUND');
+            $user->execute(['user_id' => $userId]);
+            if ($user->fetchColumn() === false) {
+                throw new DomainException('USER_NOT_FOUND');
             }
 
-            $update = $pdo->prepare(
-                'UPDATE fc_v9_quota_assignments SET plan_key = :plan_key WHERE user_id = :user_id'
+            // One atomic upsert creates the first assignment or updates its tier.
+            $assignment = $pdo->prepare(
+                'INSERT INTO fc_v9_quota_assignments (user_id, plan_key)
+                 VALUES (:user_id, :insert_plan_key)
+                 ON DUPLICATE KEY UPDATE plan_key = :update_plan_key'
             );
-            $update->execute([
-                'plan_key' => $planKey,
+            $assignment->execute([
                 'user_id' => $userId,
+                'insert_plan_key' => $planKey,
+                'update_plan_key' => $planKey,
             ]);
 
             if ($ownsTransaction) {
@@ -143,9 +148,8 @@ final class V9QuotaService
             throw new InvalidArgumentException('INVALID_ASSET_SLOT');
         }
 
-        $ownsTransaction = !$pdo->inTransaction();
-        if ($ownsTransaction) {
-            $pdo->beginTransaction();
+        if (!$pdo->inTransaction()) {
+            throw new LogicException('QUOTA_RESERVATION_TRANSACTION_REQUIRED');
         }
 
         try {
@@ -171,9 +175,6 @@ final class V9QuotaService
             $activeCount = (int) $count->fetchColumn();
 
             if (!V9QuotaPolicy::canCreate($planKey, $category, $activeCount)) {
-                if ($ownsTransaction) {
-                    $pdo->rollBack();
-                }
                 return [
                     'ok' => false,
                     'code' => 'QUOTA_EXCEEDED',
@@ -191,19 +192,13 @@ final class V9QuotaService
                 'asset_id' => $assetId,
             ]);
 
-            if ($ownsTransaction) {
-                $pdo->commit();
-            }
-
             return [
                 'ok' => true,
                 'code' => 'RESERVED',
                 'quota' => self::snapshotForUser($pdo, $userId),
             ];
         } catch (Throwable $error) {
-            if ($ownsTransaction && $pdo->inTransaction()) {
-                $pdo->rollBack();
-            }
+            // The caller owns the asset transaction and must roll it back on failure.
             throw $error;
         }
     }

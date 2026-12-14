@@ -72,6 +72,7 @@ const WORKFLOW_PATH_FILTERS = Object.freeze([
   'src/**',
   'css/**',
   'js/**',
+  'v8/dialogue-model.js',
   'tools/assemble-v6-s1.py'
 ]);
 const WORKFLOW_ACTION_PINS = Object.freeze([

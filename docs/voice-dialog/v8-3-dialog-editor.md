@@ -1,6 +1,6 @@
 # V8-3 — Simple Dialog Editor
 
-Status: isolated draft candidate; not merged or released.
+Status: V8-3 editor is integrated into the root main-UI candidate in a separate draft PR; not merged or released.
 
 ## Scope
 
@@ -11,7 +11,7 @@ Status: isolated draft candidate; not merged or released.
 - Starts with one turn per character; new turns alternate speakers.
 - Resource bounds match V8-1: at most 500 turns and 2,000 characters per dialogue turn; at the turn limit the add action is visibly disabled with a clear notice, and over-limit updates are rejected without changing state.
 
-The standalone page is `v8/dialog-editor.html`; its model and UI are in `js/dialog-editor.js`. It does not edit the main application shell, V6 assembler, or `dist/index.html`.
+The standalone page remains `v8/dialog-editor.html`; its model and UI are in `js/dialog-editor.js`. The root main UI reuses that same editor module in the Scene & batch page.
 
 ## Safety boundary
 
@@ -29,3 +29,10 @@ node --test qa/v8-3/dialog-editor/dialog-editor.test.js
 ```
 
 The scoped suite covers the two-character model, add/remove, per-turn speaker selection, dialogue text, UI wiring, keyboard focus after turn removal, invalid input, teardown including scrubbing retained DOM references, and static no-network/no-storage constraints. The turn list itself is not a live region; the dedicated polite status region announces discrete actions and validation errors, not every valid dialogue keystroke. Adding a turn through the UI moves keyboard focus to its new dialogue field. Removing a turn through either the UI or controller returns focus to the next available turn control, or to the add action when the list becomes empty. Programmatic controller updates preserve focus on the same turn control when it remains available. Deleting a turn restores focus to the next turn only when the deleted turn owned the active control (or the UI delete action was activated). If a controller removes a different turn, focus stays on the still-active control, including in another mounted editor. It is not independent acceptance, visual/rig review, full V8 integration, or release certification.
+
+## Main UI integration (draft)
+
+- The root application entry `index.html` mounts the existing editor in the **Scene & batch** workflow under `#fc-dialog-editor` and loads `js/dialog-editor.js` once with `defer`.
+- The integration reuses the existing V8-3 module; it does not duplicate editor logic or change the standalone `v8/dialog-editor.html` test page.
+- This is a local editor surface only. Dialogue and speaker names remain in page memory and are not connected to scene/project state, localStorage, IndexedDB, upload, network, provider, backend, payment or paid APIs.
+- `dist/index.html` and the V6 assembler are intentionally unchanged in this scoped root-UI integration. This PR is not a full V6 distribution rebuild, independent acceptance, NO NOSE visual/rig review, or release certification.

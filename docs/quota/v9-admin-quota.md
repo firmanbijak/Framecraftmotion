@@ -41,15 +41,14 @@ Status: OPEN / DRAFT / NOT MERGED. Backend, paid API, and provider remain OFF. N
 - This endpoint reads the existing cookie and validates it through an AuthMembership instance's authenticate() method. The returned server-only principal contains a positive integer user_id and a database-derived role. This endpoint never trusts a role or caller identity from request JSON.
 - State-changing requests require HTTPS, exact same-origin matching against FC_APP_ORIGIN, and a CSRF header accepted by AuthMembership::verifyCsrf(token, header).
 - This endpoint does not call auth registration, login, logout, session rotation, or cookie-setting functions. It does not use native PHP sessions or create a parallel cookie.
-- The admin mutation requires the authenticated principal's exact role to be admin. Normal Free users with role=user are denied. Admin role provisioning remains exclusively trusted server-side work in #106; no client input or Free membership is treated as admin.
+- The admin mutation requires the authenticated principal's exact role to be admin. Normal Free users with role=user are denied. #101 never grants or changes roles; any admin role must already be provisioned by a trusted server-side operation. No client input or Free membership is treated as admin.
 - The live #106 branch has been independently verified against the canonical opaque-cookie, server-only principal, shared backend-gate, and shared database-factory contract. This PR consumes that interface only and does not modify #106.
 
 ## Default Free quota assignment
 
-- #106 registration calls V9QuotaService::ensureDefaultAssignment(PDO, userId) inside the same PDO transaction as account creation.
-- This PR provides that method. It requires the caller's transaction, inserts the regular tier only when no assignment exists, validates an existing tier, and never overwrites an admin-assigned Creator/Pro tier.
-- If this method or its table is unavailable, #106 registration fails closed and rolls back user creation. This is intentional until the quota schema is present.
-- Default Free quota is Reguler 5 characters + 5 styles. This is a quota capacity only, not a paid entitlement.
+- #101 provides V9QuotaService::ensureDefaultAssignment(PDO, userId) as a quota-only helper. It requires the caller's transaction, inserts the regular tier only when no assignment exists, validates an existing tier, and never overwrites an admin-assigned Creator/Pro tier.
+- The current #106 HEAD does not call this helper and does not write quota-assignment rows. This PR does not add registration, membership, or auth integration. Until a separately approved integration invokes the helper, a new account has no quota assignment and quota-dependent operations fail closed.
+- The default helper's tier is Reguler 5 characters + 5 styles. This is a capacity limit only, not a paid entitlement.
 
 ## Admin quota endpoint
 
@@ -61,7 +60,7 @@ backend/v9/admin-quota.php accepts only an HTTPS, exact-same-origin POST with JS
 - a CSRF token accepted by #106's AuthMembership verifier;
 - the #108 V9Database::connect() factory.
 
-It updates an existing quota assignment only. Missing assignment, invalid plan, missing/invalid auth context, non-admin role, CSRF/origin failure, disabled backend, missing dependencies, or unavailable database fails closed. No browser UI or JavaScript calls this endpoint.
+It creates or updates the quota assignment for an existing account. A missing account is rejected; an account with no quota row can receive its first admin-assigned tier. Invalid plan, missing/invalid auth context, non-admin role, CSRF/origin failure, disabled backend, missing dependencies, or unavailable database fails closed. No browser UI or JavaScript calls this endpoint.
 
 ## Quota ledger
 
@@ -69,7 +68,7 @@ It updates an existing quota assignment only. Missing assignment, invalid plan, 
 - fc_v9_asset_slots tracks active/archived custom character and style slots.
 - Character and style are independent buckets: Reguler 5/5, Creator 15/15, Pro 30/30.
 - Reservation locks the quota-assignment row with InnoDB SELECT ... FOR UPDATE, counts active slots for the requested category, and inserts only when below that category's cap.
-- Reservation must run in the same database transaction as the related asset insert. If reservation or the asset write fails, the caller must roll back both.
+- Reservation refuses to run without an active caller-owned database transaction. It never begins or commits a separate transaction. #107 must call it inside the same transaction as the related asset insert and roll back the whole transaction if reservation returns `ok=false` or throws.
 - Archiving releases a quota slot without deleting the asset. Downgrades do not delete existing assets; new reservations are denied at or above the new cap.
 - #107 still needs its owner to call reserveCustomAssetSlot() in the same transaction as a new custom character/style insert. This PR does not edit #107 or claim end-to-end persistence quota enforcement.
 
@@ -77,9 +76,9 @@ It updates an existing quota assignment only. Missing assignment, invalid plan, 
 
 backend/v9/schema.sql is manual-only and creates only:
 
-- fc_v9_quota_assignments;
+- fc_v9_quota_assignments (with a foreign key to `fc_v9_users.id` from #106);
 - fc_v9_asset_slots.
 
-No migration is executed. No user, credential, session, membership, payment, checkout, webhook, billing, marketplace, or payout table is created by this PR. No database provisioning, live MySQL concurrency acceptance, deployment, payment, provider call, or paid API is claimed.
+Apply the #106 user/session schema first, then this quota schema. No migration is executed. No user, credential, session, membership, payment, checkout, webhook, billing, marketplace, or payout table is created by this PR. No database provisioning, live MySQL concurrency acceptance, deployment, payment, provider call, or paid API is claimed.
 
 NO NOSE remains REVIEW_REQUIRED. Keep this PR OPEN / DRAFT / NOT MERGED; merge remains Firman's decision. PRs #85/#86/#87 remain parked and untouched.

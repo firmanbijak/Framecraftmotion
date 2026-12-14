@@ -90,9 +90,12 @@ foreach ([
 }
 
 $quotaDb = new PDO('sqlite::memory:');
+$quotaDb->exec('PRAGMA foreign_keys = ON');
+$quotaDb->exec('CREATE TABLE fc_v9_users (id INTEGER PRIMARY KEY)');
+$quotaDb->exec('INSERT INTO fc_v9_users (id) VALUES (42)');
 $quotaDb->exec(
     'CREATE TABLE fc_v9_quota_assignments (
-        user_id INTEGER PRIMARY KEY,
+        user_id INTEGER PRIMARY KEY REFERENCES fc_v9_users (id),
         plan_key TEXT NOT NULL
     )'
 );
@@ -122,6 +125,26 @@ v9_expect_invalid(
     static fn () => V9QuotaService::ensureDefaultAssignment($quotaDb, 0),
     'default quota assignment rejects invalid user IDs'
 );
+
+try {
+    $quotaDb->beginTransaction();
+    V9QuotaService::ensureDefaultAssignment($quotaDb, 99);
+    $quotaDb->commit();
+    v9_check(false, 'quota assignment cannot be created for a missing account');
+} catch (PDOException $error) {
+    if ($quotaDb->inTransaction()) {
+        $quotaDb->rollBack();
+    }
+    v9_check(true, 'account foreign key rejects orphan quota assignments');
+}
+
+try {
+    V9QuotaService::reserveCustomAssetSlot($quotaDb, 42, 'character', 'slot-without-transaction');
+    v9_check(false, 'slot reservation must require the caller asset transaction');
+} catch (LogicException $error) {
+    v9_check($error->getMessage() === 'QUOTA_RESERVATION_TRANSACTION_REQUIRED',
+        'slot reservation refuses to create or commit a separate transaction');
+}
 
 $serviceSource = file_get_contents(__DIR__ . '/../QuotaService.php');
 $endpointSource = file_get_contents(__DIR__ . '/../admin-quota.php');
@@ -159,6 +182,13 @@ v9_check(strpos($serviceSource, 'beginTransaction') !== false &&
     strpos($serviceSource, 'rollBack') !== false, 'quota writes use rollback-safe transactions');
 v9_check(strpos($serviceSource, 'INSERT INTO fc_v9_asset_slots') !== false,
     'slot reservation is performed server-side');
+v9_check(strpos($serviceSource, 'QUOTA_RESERVATION_TRANSACTION_REQUIRED') !== false,
+    'slot reservation requires the caller transaction');
+v9_check(strpos($serviceSource, 'ON DUPLICATE KEY UPDATE plan_key') !== false &&
+    strpos($serviceSource, 'fc_v9_users WHERE id') !== false,
+    'admin assignment creates or updates a tier only for an existing account');
+v9_check(strpos($schemaSource, 'REFERENCES fc_v9_users (id)') !== false,
+    'quota assignment rows cannot outlive or orphan their account');
 v9_check(is_string($endpointSource) &&
     strpos($endpointSource, '__Host-fc_session') !== false &&
     strpos($endpointSource, "['principal']") !== false &&

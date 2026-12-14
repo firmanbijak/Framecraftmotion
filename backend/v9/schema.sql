@@ -7,7 +7,10 @@ CREATE TABLE IF NOT EXISTS fc_v9_quota_assignments (
     plan_key ENUM('regular', 'creator', 'pro') NOT NULL DEFAULT 'regular',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    PRIMARY KEY (user_id)
+    PRIMARY KEY (user_id),
+    CONSTRAINT fk_v9_quota_assignment_user
+        FOREIGN KEY (user_id) REFERENCES fc_v9_users (id)
+        ON DELETE RESTRICT ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS fc_v9_asset_slots (

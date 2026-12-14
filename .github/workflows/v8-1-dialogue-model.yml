@@ -1,10 +1,15 @@
-name: V8-1 Dialogue Model
+name: V8-1 Dialogue Model and Main UI
 
 on:
   pull_request:
     branches: [develop]
     paths:
       - 'v8/dialogue-model.js'
+      - 'js/dialogue-studio.js'
+      - 'src/index.html'
+      - 'dist/index.html'
+      - 'tools/assemble-v6-s1.py'
+      - 'IDENTITY.txt'
       - 'qa/v8-1/**'
       - 'docs/voice-studio/v8-1-dialogue-model.md'
       - '.github/workflows/v8-1-dialogue-model.yml'
@@ -17,7 +22,7 @@ jobs:
   dialogue-model:
     name: V8-1 exact PR-head checks
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - name: Checkout exact PR head
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -29,12 +34,16 @@ jobs:
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
-      - name: Syntax, focused tests, and diff check
+      - name: Syntax, focused tests, canonical assembly, and diff check
         shell: bash
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha }}"
           node --check v8/dialogue-model.js
+          node --check js/dialogue-studio.js
           node --check qa/v8-1/dialogue-model.test.js
-          node --test qa/v8-1/dialogue-model.test.js
+          node --check qa/v8-1/dialogue-studio.test.js
+          node --test qa/v8-1/dialogue-model.test.js qa/v8-1/dialogue-studio.test.js
+          python tools/assemble-v6-s1.py --output "$RUNNER_TEMP/framecraft-v8-1.html"
+          cmp dist/index.html "$RUNNER_TEMP/framecraft-v8-1.html"
           git diff --check "${{ github.event.pull_request.base.sha }}...HEAD"

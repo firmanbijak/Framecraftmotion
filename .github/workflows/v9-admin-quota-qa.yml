@@ -8,6 +8,7 @@ on:
       - 'server/v9/provider-config.php'
       - 'server/v9/Database.php'
       - 'server/v9/AuthMembership.php'
+      - 'server/v9/schema.sql'
       - 'docs/quota/v9-admin-quota.md'
       - '.github/workflows/v9-admin-quota-qa.yml'
 
@@ -57,6 +58,9 @@ jobs:
           grep -Fq '__Host-fc_session' backend/v9/admin-quota.php
           grep -Fq 'verifyCsrf' backend/v9/admin-quota.php
           grep -Fq 'ensureDefaultAssignment' backend/v9/QuotaService.php
+          grep -Fq 'QUOTA_RESERVATION_TRANSACTION_REQUIRED' backend/v9/QuotaService.php
+          grep -Fq 'ON DUPLICATE KEY UPDATE plan_key' backend/v9/QuotaService.php
+          grep -Fq 'REFERENCES fc_v9_users (id)' backend/v9/schema.sql
           for forbidden in 'PHPSESSID' '$_SESSION' 'session_start' 'setcookie('; do
             if grep -Fq -- "$forbidden" backend/v9/admin-quota.php; then
               echo "::error::Quota endpoint must consume #106's opaque token, not own PHP sessions."
