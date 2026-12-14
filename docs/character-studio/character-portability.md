@@ -10,7 +10,7 @@ Status: **INSPECTION-ONLY / NOT MERGE-READY** (M25 v76 initializes pinned Node W
 - New module: \`js/character-portability.js\` (M25)
 - Scope: canonical package inspection and integrity verification, with fail-closed import/export/lifecycle gates.
 - Synchronized develop baseline: `a43d85394724caff13e02abba876bae240118fa8` (2026-12-14); latest M21 Character Studio v55 and M22 Character Preview v45 source packs are retained.
-- Canonical assembler v121 places M25 v76 after the latest M22 preview source pack; the distribution is rebuilt from the synchronized develop inputs plus the exact M25 source.
+- Canonical assembler v122 places M25 v76 after the latest M22 preview source pack; the distribution is rebuilt from the synchronized develop inputs plus the exact M25 source.
 - No stale M21/M22 source from the previous V7-6 branch snapshot is carried forward.
 
 M25 defines the versioned envelope \`framecraft.character-package\` v1. The envelope contains canonical M20 DNA JSON, a dependency manifest that must exactly match the canonical M20 dependency list, and SHA-256 integrity metadata over the canonical package payload. The inspector rejects unknown fields, non-canonical envelopes, unsupported package versions, malformed DNA, mismatched dependency manifests, and corrupt digests.
