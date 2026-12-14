@@ -43,8 +43,9 @@ The DB credentials are never returned to the browser. No API key is used or embe
 
 - GET /api/v9/persistence.php?kind=project|style|character — list up to 100 records for the authenticated owner.
 - GET /api/v9/persistence.php?kind=...&id=rec_... — read one owned record.
-- POST /api/v9/persistence.php?kind=... with {"id":null,"raw":"<raw JSON string>"} — create a record.
-- POST /api/v9/persistence.php?kind=... with {"id":"rec_...","raw":"<raw JSON string>"} — update an owned record.
+- POST /api/v9/persistence.php?kind=project|character with {"id":null,"raw":"<raw JSON string>"} — create a project or character draft.
+- POST /api/v9/persistence.php?kind=project|character with {"id":"rec_...","raw":"<raw JSON string>"} — update an owned project or character draft.
+- POST with kind=style is rejected (422 INVALID_RECORD) until an approved production pattern registry is supplied; no style record is created or overwritten.
 
 There is intentionally no delete endpoint in this increment. The endpoint requires the existing session/CSRF contract and remains disabled until the shared backend security flag is explicitly approved.
 
