@@ -1,6 +1,6 @@
 'use strict';
 
-// QA v74 — repair exact-token source guards and self-test forbidden capability patterns.
+// QA v75 — reject upload transport and batch-runner family variants.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -12,7 +12,7 @@ const root = path.join(__dirname, '../../..');
 const model = require(path.join(root, 'js/character-model.js'));
 const librarySource = fs.readFileSync(path.join(root, 'js/character-library.js'), 'utf8');
 const source = fs.readFileSync(path.join(root, 'js/character-compatibility.js'), 'utf8');
-const FORBIDDEN_UPLOAD_DEPENDENCY = /\b(?:ScansUploadTransport|ScansUploadBatchRunner)\b/;
+const FORBIDDEN_UPLOAD_DEPENDENCY = /ScansUpload(?:Transport|BatchRunner)/;
 const FORBIDDEN_REMOTE_OR_PERSISTENCE = /\b(?:innerHTML|outerHTML)\b|\bdocument\.write\b|\b(?:fetch|XMLHttpRequest|WebSocket|sendBeacon|localStorage|sessionStorage|indexedDB|eval)\b|new\s+Function\b/;
 
 function load(modelOverride = model, libraryOverride = null, prepareContext = null) {
@@ -432,7 +432,10 @@ test('M24 state keeps NO NOSE REVIEW_REQUIRED and all unavailable boundaries exp
 test('M24 source-policy patterns recognize forbidden identifiers and APIs', () => {
   assert.equal(FORBIDDEN_UPLOAD_DEPENDENCY.test('ScansUploadTransport'), true);
   assert.equal(FORBIDDEN_UPLOAD_DEPENDENCY.test('ScansUploadBatchRunner'), true);
-  assert.equal(FORBIDDEN_UPLOAD_DEPENDENCY.test('ScansUploadTransportAdapter'), false);
+  assert.equal(FORBIDDEN_UPLOAD_DEPENDENCY.test('ScansUploadTransportAdapter'), true);
+  assert.equal(FORBIDDEN_UPLOAD_DEPENDENCY.test('ScansUploadBatchRunnerV2'), true);
+  assert.equal(FORBIDDEN_UPLOAD_DEPENDENCY.test('MyScansUploadTransportAdapter'), true);
+  assert.equal(FORBIDDEN_UPLOAD_DEPENDENCY.test('safeUploadTransportMetadata'), false);
   assert.equal(FORBIDDEN_REMOTE_OR_PERSISTENCE.test('innerHTML'), true);
   assert.equal(FORBIDDEN_REMOTE_OR_PERSISTENCE.test('myinnerHTML'), false);
   assert.equal(FORBIDDEN_REMOTE_OR_PERSISTENCE.test('fetch("/upload")'), true);
