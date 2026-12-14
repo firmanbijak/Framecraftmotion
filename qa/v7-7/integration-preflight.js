@@ -331,8 +331,8 @@ function hasTokenSequenceAtDepth(tokens, values, depth) {
 }
 
 function hasCapturedFreezeValueHelper(tokens) {
-  // M22's freezeValue wrapper is trusted only when its full captured Object.freeze call chain is exact.
-  const declarations = [
+  // Accept only the exact captured-native freeze helpers used by the merged M21 and M22 modules.
+  const m22Declarations = [
     ['const', 'NativeObject', '=', 'Object', ';'],
     ['const', 'NativeReflect', '=', 'Reflect', ';'],
     ['const', 'objectFreezeMethod', '=', 'NativeObject', '.', 'freeze', ';'],
@@ -342,7 +342,20 @@ function hasCapturedFreezeValueHelper(tokens) {
     ['function', 'freezeValue', '(', 'value', ')', '{',
       'return', 'invoke', '(', 'objectFreezeMethod', ',', 'NativeObject', ',', '[', 'value', ']', ')', ';', '}']
   ];
-  return declarations.every(sequence => hasTokenSequenceAtDepth(tokens, sequence, 1));
+  const m22 = m22Declarations.every(sequence => hasTokenSequenceAtDepth(tokens, sequence, 1));
+  const m21 =
+    hasTokenSequenceAtDepth(tokens,
+      ['const', 'objectConstructorTrusted', '=', 'nativeFunctionMatches', '(', 'Object', ',', 'Object', ',', '1', ')', ';'], 1) &&
+    hasTokenSequenceAtDepth(tokens, ['let', 'intrinsicObjectFreeze', '=', 'null', ';'], 1) &&
+    hasTokenSequenceAtDepth(tokens, ['if', '(', 'objectConstructorTrusted', ')', '{'], 2) &&
+    hasTokenSequenceAtDepth(tokens, ['const', 'freezeDescriptor', '=', 'ownDescriptor', '(', 'Object', ',', 'freeze', ')', ';'], 3) &&
+    hasTokenSequenceAtDepth(tokens, ['descriptorHasValue', '(', 'freezeDescriptor', ')'], 3) &&
+    hasTokenSequenceAtDepth(tokens, ['nativeFunctionMatches', '(', 'freezeDescriptor', '.', 'value', ',', 'freeze', ',', '1', ')'], 3) &&
+    hasTokenSequenceAtDepth(tokens, ['intrinsicObjectFreeze', '=', 'freezeDescriptor', '.', 'value', ';'], 4) &&
+    hasTokenSequenceAtDepth(tokens, ['function', 'freezeValue', '(', 'value', ')', '{'], 1) &&
+    hasTokenSequenceAtDepth(tokens, ['createM21Error', '(', 'Native Object.freeze is unavailable.', ')'], 2) &&
+    hasTokenSequenceAtDepth(tokens, ['return', 'intrinsicObjectFreeze', '(', 'value', ')', ';'], 2);
+  return m21 || m22;
 }
 
 function findFrozenApiObject(tokens, binding) {
