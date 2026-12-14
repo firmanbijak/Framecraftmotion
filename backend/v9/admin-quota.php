@@ -122,7 +122,7 @@ if (PHP_SAPI !== 'cli') {
             'quota' => $quota,
         ]);
     } catch (DomainException $error) {
-        $status = $error->getMessage() === 'MEMBERSHIP_NOT_FOUND' ? 404 : 403;
+        $status = $error->getMessage() === 'QUOTA_ASSIGNMENT_NOT_FOUND' ? 404 : 403;
         v9_admin_json($status, ['ok' => false, 'code' => $error->getMessage()]);
     } catch (InvalidArgumentException $error) {
         v9_admin_json(422, ['ok' => false, 'code' => 'INVALID_PLAN']);
