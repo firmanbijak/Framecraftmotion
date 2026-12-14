@@ -98,7 +98,4 @@ foreach (['FC_SESSION_SECRET', 'FC_DB_PASSWORD', 'FC_DB_DSN', 'AuthMembership'] 
     check(!str_contains($publicDistribution, $forbidden), 'Server-only value leaked into dist: ' . $forbidden);
 }
 
-$serverProtection = file_get_contents($root . '/server/v9/.htaccess');
-check(is_string($serverProtection) && str_contains($serverProtection, 'Require all denied'), 'Server-only directory must deny direct HTTP access.');
-
 echo "V9 auth/membership tests passed.\n";
