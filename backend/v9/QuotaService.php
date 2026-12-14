@@ -4,23 +4,11 @@ declare(strict_types=1);
 require_once __DIR__ . '/QuotaPolicy.php';
 
 /**
- * Minimal MySQL/InnoDB quota ledger service.
+ * Minimal MySQL/InnoDB quota assignment and slot-ledger service.
  * Call reserveCustomAssetSlot inside the same DB transaction as the asset insert.
  */
 final class V9QuotaService
 {
-    /**
-     * Consume only a positive integer identity from an existing trusted PHP session.
-     * This method does not issue sessions or authenticate credentials.
-     */
-    public static function requireAuthenticatedUser(array $session): int
-    {
-        $userId = $session['user_id'] ?? null;
-        if (!is_int($userId) || $userId < 1) {
-            throw new DomainException('AUTH_REQUIRED');
-        }
-        return $userId;
-    }
 
     public static function requireAdmin(array $session): int
     {
@@ -47,15 +35,15 @@ final class V9QuotaService
 
         try {
             $lock = $pdo->prepare(
-                'SELECT user_id FROM fc_v9_memberships WHERE user_id = :user_id FOR UPDATE'
+                'SELECT user_id FROM fc_v9_quota_assignments WHERE user_id = :user_id FOR UPDATE'
             );
             $lock->execute(['user_id' => $userId]);
             if ($lock->fetchColumn() === false) {
-                throw new DomainException('MEMBERSHIP_NOT_FOUND');
+                throw new DomainException('QUOTA_ASSIGNMENT_NOT_FOUND');
             }
 
             $update = $pdo->prepare(
-                'UPDATE fc_v9_memberships SET plan_key = :plan_key WHERE user_id = :user_id'
+                'UPDATE fc_v9_quota_assignments SET plan_key = :plan_key WHERE user_id = :user_id'
             );
             $update->execute([
                 'plan_key' => $planKey,
@@ -79,14 +67,14 @@ final class V9QuotaService
             throw new InvalidArgumentException('INVALID_USER_ID');
         }
 
-        $membership = $pdo->prepare(
-            'SELECT plan_key FROM fc_v9_memberships WHERE user_id = :user_id'
+        $assignment = $pdo->prepare(
+            'SELECT plan_key FROM fc_v9_quota_assignments WHERE user_id = :user_id'
         );
-        $membership->execute(['user_id' => $userId]);
-        $planKey = $membership->fetchColumn();
+        $assignment->execute(['user_id' => $userId]);
+        $planKey = $assignment->fetchColumn();
 
         if (!is_string($planKey)) {
-            throw new DomainException('MEMBERSHIP_NOT_FOUND');
+            throw new DomainException('QUOTA_ASSIGNMENT_NOT_FOUND');
         }
 
         $counts = ['character' => 0, 'style' => 0];
@@ -130,15 +118,15 @@ final class V9QuotaService
         }
 
         try {
-            // Lock the membership row so concurrent creates for one account serialize.
-            $membership = $pdo->prepare(
-                'SELECT plan_key FROM fc_v9_memberships WHERE user_id = :user_id FOR UPDATE'
+            // Lock the quota assignment row so concurrent creates for one account serialize.
+            $assignment = $pdo->prepare(
+                'SELECT plan_key FROM fc_v9_quota_assignments WHERE user_id = :user_id FOR UPDATE'
             );
-            $membership->execute(['user_id' => $userId]);
-            $planKey = $membership->fetchColumn();
+            $assignment->execute(['user_id' => $userId]);
+            $planKey = $assignment->fetchColumn();
 
             if (!is_string($planKey)) {
-                throw new DomainException('MEMBERSHIP_NOT_FOUND');
+                throw new DomainException('QUOTA_ASSIGNMENT_NOT_FOUND');
             }
 
             $count = $pdo->prepare(
@@ -208,11 +196,11 @@ final class V9QuotaService
 
         try {
             $lock = $pdo->prepare(
-                'SELECT user_id FROM fc_v9_memberships WHERE user_id = :user_id FOR UPDATE'
+                'SELECT user_id FROM fc_v9_quota_assignments WHERE user_id = :user_id FOR UPDATE'
             );
             $lock->execute(['user_id' => $userId]);
             if ($lock->fetchColumn() === false) {
-                throw new DomainException('MEMBERSHIP_NOT_FOUND');
+                throw new DomainException('QUOTA_ASSIGNMENT_NOT_FOUND');
             }
 
             $archive = $pdo->prepare(
