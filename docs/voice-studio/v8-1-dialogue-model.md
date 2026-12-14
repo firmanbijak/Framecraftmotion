@@ -9,6 +9,7 @@ Status: isolated data-model slice; draft review only.
 - Identifiers and language tags are matched against the full input; trailing line terminators are rejected.
 - Resource bounds: raw JSON up to 65,536 JavaScript characters, up to 500 lines, and up to 2,000 characters per line.
 - Turns alternate independently within each scene; each scene may start with either participant, and each speaker must be one of the two participants.
+- Lines from different scenes may interleave; line order and speaker alternation remain independent within each scene.
 - The complete dialogue structure and turn order are validated before any trusted Character DNA lookup begins.
 - The authority object itself is not inspected until that structural validation succeeds.
 - Authority checks stop immediately when either pinned reference is unavailable or mismatched; later participants are not queried after a denial.
