@@ -7,7 +7,7 @@ Status: isolated data-model slice; draft review only.
 - Each line has a stable line ID, scene ID, contiguous per-scene order, speaker ID, and canonical text.
 - Malformed JSON, duplicate object keys (including escaped-equivalent keys), and unknown fields are rejected.
 - Resource bounds: raw JSON up to 65,536 JavaScript characters, up to 500 lines, and up to 2,000 characters per line.
-- Turns alternate across the dialogue sequence; each speaker must be one of the two participants.
+- Turns alternate independently within each scene; each scene may start with either participant, and each speaker must be one of the two participants.
 - A trusted read-only resolver must confirm exact ID and version. Missing, unavailable, throwing, or mismatched authority returns BLOCKED (DIALOGUE_AUTHORITY_UNAVAILABLE); no local substitute or silent version upgrade.
 - Validation returns a detached, deeply frozen value and does not mutate input.
 
