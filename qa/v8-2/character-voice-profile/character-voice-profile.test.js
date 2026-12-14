@@ -10,18 +10,18 @@ const sourcePath = path.join(__dirname, '../../../js/character-voice-profile.js'
 const source = fs.readFileSync(sourcePath, 'utf8');
 const profileModel = require(sourcePath);
 
-function profile(characterId = 'char_alice_1') {
+function profile(characterId = 'char_alice_1', namespace = 'personal:alice') {
   return {
     format: 'framecraft.character-voice-profile',
     schemaVersion: 1,
-    characterRef: { namespace: 'personal:alice', id: characterId, assetVersion: 2 },
+    characterRef: { namespace, id: characterId, assetVersion: 2 },
     voice: { voiceName: 'Indonesian Warm', speed: 1, pitch: 1, language: 'id-ID' }
   };
 }
 
 test('valid voice profiles remain isolated and pinned to each character identity', () => {
   const alice = profile();
-  const bob = profile('char_bob_1');
+  const bob = profile('char_bob_1', 'personal:bob');
   bob.voice = { voiceName: 'English Clear', speed: 1.1, pitch: 0.9, language: 'en-US' };
   const aliceResult = profileModel.validate(alice);
   const bobResult = profileModel.validate(bob);
@@ -30,6 +30,7 @@ test('valid voice profiles remain isolated and pinned to each character identity
   assert.equal(aliceResult.characterRef.assetVersion, 2);
   assert.equal(aliceResult.voice.voiceName, 'Indonesian Warm');
   assert.equal(aliceResult.voice.language, 'id-ID');
+  assert.equal(bobResult.characterRef.namespace, 'personal:bob');
   assert.equal(bobResult.characterRef.id, 'char_bob_1');
   assert.equal(bobResult.voice.voiceName, 'English Clear');
   assert.equal(bobResult.voice.language, 'en-US');
@@ -42,7 +43,7 @@ test('valid voice profiles remain isolated and pinned to each character identity
   assert.deepEqual(alice, profile());
 });
 
-test('validateForCharacter accepts only the exact character ID and asset revision', () => {
+test('validateForCharacter accepts only the exact character namespace, ID and asset revision', () => {
   for (const namespace of ['official', 'marketplace:publisher_a']) {
     const candidate = profile();
     candidate.characterRef.namespace = namespace;
@@ -56,7 +57,7 @@ test('validateForCharacter accepts only the exact character ID and asset revisio
   assert.equal(validated.characterRef.assetVersion, expected.assetVersion);
   assert.equal(Object.isFrozen(validated), true);
   assert.throws(
-    () => profileModel.validateForCharacter(input, { id: 'char_bob_1', assetVersion: 2 }),
+    () => profileModel.validateForCharacter(input, { namespace: 'personal:alice', id: 'char_bob_1', assetVersion: 2 }),
     /requested character revision/
   );
   assert.throws(
@@ -74,7 +75,7 @@ test('validateForCharacter accepts only the exact character ID and asset revisio
 test('validateForCharacter rejects accessor-backed and inherited expected references without reading getters', () => {
   const input = profile();
   let getterCalls = 0;
-  const accessorRef = { id: 'char_alice_1', assetVersion: 2 };
+  const accessorRef = { namespace: 'personal:alice', id: 'char_alice_1', assetVersion: 2 };
   Object.defineProperty(accessorRef, 'id', {
     enumerable: true,
     get() {
@@ -90,14 +91,14 @@ test('validateForCharacter rejects accessor-backed and inherited expected refere
 
   const inheritedRef = Object.assign(
     Object.create({ owner: 'untrusted' }),
-    { id: 'char_alice_1', assetVersion: 2 }
+    { namespace: 'personal:alice', id: 'char_alice_1', assetVersion: 2 }
   );
   assert.throws(
     () => profileModel.validateForCharacter(input, inheritedRef),
     /plain object/
   );
 
-  const extendedRef = { id: 'char_alice_1', assetVersion: 2, fallback: true };
+  const extendedRef = { namespace: 'personal:alice', id: 'char_alice_1', assetVersion: 2, fallback: true };
   assert.throws(
     () => profileModel.validateForCharacter(input, extendedRef),
     /missing or unknown fields/
