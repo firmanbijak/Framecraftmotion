@@ -158,3 +158,13 @@ test('module contains no provider, network, audio, browser or persistence hooks'
   const forbidden = /\b(?:fetch|XMLHttpRequest|WebSocket|WebTransport|EventSource|AudioContext|OfflineAudioContext|speechSynthesis|MediaRecorder|localStorage|sessionStorage|indexedDB|eval|Function|setTimeout|setInterval|document|window)\b/;
   assert.equal(forbidden.test(source), false);
 });
+
+
+test('rejects C0, DEL and C1 control characters while preserving line breaks', () => {
+  for (const control of ['\u0000', '\u007F', '\u0085', '\u009F']) {
+    const result = api.calculate({ turns: [turn('a', 'A', 'Halo' + control + 'dunia')] });
+    assert.equal(result.code, 'INVALID_TURN');
+  }
+  const multiline = api.calculate({ turns: [turn('line', 'A', 'Halo\n dunia')] });
+  assert.equal(multiline.ok, true);
+});
