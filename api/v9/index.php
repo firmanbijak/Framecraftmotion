@@ -4,8 +4,6 @@ declare(strict_types=1);
 use Framecraft\V9\AuthException;
 use Framecraft\V9\AuthMembership;
 
-require_once __DIR__ . '/../../server/v9/AuthMembership.php';
-
 function v9Respond(int $status, array $payload): void
 {
     http_response_code($status);
@@ -37,6 +35,7 @@ $databaseFactory = $serverV9 . '/Database.php';
 if (!is_file($databaseFactory)) {
     v9Respond(503, ['ok' => false, 'code' => 'BACKEND_DISABLED']);
 }
+require_once __DIR__ . '/../../server/v9/AuthMembership.php';
 require_once $databaseFactory;
 
 function v9ReadJsonObject(): array
