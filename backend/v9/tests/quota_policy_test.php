@@ -171,6 +171,17 @@ v9_check(
     strpos($docsSource, 'FRAMECRAFT_V9_BACKEND_ENABLED') !== false,
     'quota documentation uses the shared server-side backend flag'
 );
+v9_check(
+    is_string($docsSource) &&
+    strpos($docsSource, 'The current #106 HEAD does not call this helper') !== false &&
+    strpos($docsSource, 'quota-dependent operations fail closed') !== false,
+    'quota documentation records the current #106 callback gap and fail-closed behavior'
+);
+v9_check(
+    is_string($docsSource) &&
+    strpos($docsSource, '#106 registration calls V9QuotaService::ensureDefaultAssignment') === false,
+    'quota documentation does not claim #106 currently invokes the default assignment callback'
+);
 foreach ([$endpointSource, $workflowSource, $docsSource] as $source) {
     v9_check(is_string($source) && strpos($source, $legacyFlag) === false,
         'legacy backend activation flag is absent from endpoint, workflow, and documentation');
