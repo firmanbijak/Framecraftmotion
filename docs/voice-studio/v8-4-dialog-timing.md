@@ -2,7 +2,7 @@
 
 **Module:** M26 — `js/voice-dialog-timing.js` v1.0.4
 **Status:** isolated deterministic estimate; review required.
-**Baseline:** `develop` at `62daf41a8840937dd45583ba7a7ed73f009bf937`.
+**Baseline:** `develop` at `a4cc34f010ee79dc330cb8a8cc7af1eed5484d0d`.
 
 ## Scope
 
