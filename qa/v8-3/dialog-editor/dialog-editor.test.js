@@ -421,3 +421,24 @@ test('V83-31 rerender does not steal focus from another editor mount', () => {
   assert.equal(first.controller.setTurnText('turn-1', 'First editor update'), true);
   assert.equal(doc.activeElement, otherArea);
 });
+
+test('V83-32 rejected over-limit UI input restores focus and preserves the last valid text', () => {
+  const { root, controller } = mount();
+  const originalArea = find(root, 'data-turn-id', 'turn-1')
+    .find(node => node.getAttribute('data-role') === 'dialogue');
+
+  originalArea.focus();
+  originalArea.value = 'Valid dialogue';
+  originalArea.dispatch('input');
+  assert.equal(controller.getState().turns[0].text, 'Valid dialogue');
+
+  originalArea.value = 'x'.repeat(2001);
+  originalArea.dispatch('input');
+
+  const restoredArea = find(root, 'data-turn-id', 'turn-1')
+    .find(node => node.getAttribute('data-role') === 'dialogue');
+  assert.notEqual(restoredArea, originalArea);
+  assert.equal(restoredArea.value, 'Valid dialogue');
+  assert.equal(controller.getState().turns[0].text, 'Valid dialogue');
+  assert.equal(doc.activeElement, restoredArea);
+});
