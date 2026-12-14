@@ -219,4 +219,24 @@ check(
 check(!str_contains($authSource, 'QuotaService') && !str_contains($authSource, 'quota_assignments'), 'Auth service must remain separate from quota ownership.');
 check(str_contains($schema, "role ENUM('user', 'admin') NOT NULL DEFAULT 'user'"), 'User schema must default to user and support trusted admin role.');
 
+
+$persistenceApi = file_get_contents($root . '/api/v9/persistence.php');
+check(is_string($persistenceApi), 'Persistence API source must be readable for the HTTPS activation guard.');
+
+$httpsGuard = 'in_array(strtolower((string) $_SERVER[\'HTTPS\']), [\'on\', \'1\'], true)';
+check(
+    str_contains($api, $httpsGuard) && str_contains($api, 'HTTPS_REQUIRED'),
+    'Auth API must fail closed unless the server explicitly reports HTTPS on/1.'
+);
+check(
+    str_contains($persistenceApi, $httpsGuard) && str_contains($persistenceApi, 'HTTPS_REQUIRED'),
+    'Persistence API must fail closed unless the server explicitly reports HTTPS on/1.'
+);
+
+$httpsOriginGuard = "strtolower((string) (\$originParts['scheme'] ?? '')) !== 'https'";
+check(
+    str_contains($api, $httpsOriginGuard) && str_contains($persistenceApi, $httpsOriginGuard),
+    'Both auth and persistence APIs must reject a configured application origin that is not HTTPS.'
+);
+
 echo "V9 auth/membership tests passed.\n";
