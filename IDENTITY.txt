@@ -54,11 +54,11 @@ tests/rc66_compact_qa.py — v2
 qa/ss1/qa.html — v3
 qa/ss1/candidate.html — v7
 qa/ss1/README.md — v3
-api/v9/index.php — v1
+api/v9/index.php — v2
 api/v9/.htaccess — v1
 server/v9/AuthMembership.php — v1
 server/v9/schema.sql — v1
 server/v9/.htaccess — v1
 qa/v9/auth-membership.test.php — v1
-docs/v9-auth-membership.md — v1
+docs/v9-auth-membership.md — v2
 .github/workflows/v9-auth-membership.yml — v1

@@ -28,7 +28,7 @@ Configure these values in the PHP-FPM/cPanel server environment only:
 
 Apply server/v9/schema.sql manually after review. The API requires HTTPS and an exact same-origin Origin header for state-changing requests. The API does not enable CORS.
 
-The server/v9 directory is denied by its .htaccess file as defense in depth. Prefer keeping server/v9 outside the public document root where possible; if the host keeps it under the project root, verify direct HTTP requests cannot read any server file. Only api/v9/index.php is intended as the public PHP entry point. GitHub Pages is static hosting and cannot execute this PHP API.
+The server/v9 directory is denied by its .htaccess file as defense in depth. The committed relative include assumes server/v9 is a sibling of api/v9 under the project root. If relocating server/v9 outside the public document root, update the require_once path in api/v9/index.php to that private absolute path. If it remains under the project root, verify direct HTTP requests cannot read any server file. Only api/v9/index.php is intended as the public PHP entry point. GitHub Pages is static hosting and cannot execute this PHP API.
 
 ## Routes
 

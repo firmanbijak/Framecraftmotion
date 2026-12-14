@@ -31,9 +31,17 @@ function v9ReadJsonObject(): array
         throw new AuthException('REQUEST_TOO_LARGE', 413, 'Request body is too large.');
     }
 
-    $raw = file_get_contents('php://input');
-    if (!is_string($raw) || strlen($raw) > 8192) {
+    $input = fopen('php://input', 'rb');
+    if ($input === false) {
         throw new AuthException('INVALID_REQUEST', 400, 'Request body is invalid.');
+    }
+    try {
+        $raw = stream_get_contents($input, 8193);
+    } finally {
+        fclose($input);
+    }
+    if (!is_string($raw) || strlen($raw) > 8192) {
+        throw new AuthException('REQUEST_TOO_LARGE', 413, 'Request body is invalid or too large.');
     }
 
     try {
@@ -101,7 +109,7 @@ try {
         !isset($originParts['host']) ||
         isset($originParts['user']) || isset($originParts['pass']) ||
         isset($originParts['query']) || isset($originParts['fragment']) ||
-        !in_array((string) ($originParts['path'] ?? ''), ['', '/'], true)
+        (string) ($originParts['path'] ?? '') !== ''
     ) {
         v9Respond(503, ['ok' => false, 'code' => 'BACKEND_DISABLED']);
     }
