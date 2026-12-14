@@ -136,15 +136,18 @@ test('V83-16 removing a turn keeps keyboard focus on the next turn or add action
   const { root, controller } = mount();
   controller.elements.addButton.dispatch('click');
   let removeButtons = find(root, 'data-action', 'remove-turn');
+  removeButtons[2].focus();
   removeButtons[2].dispatch('click');
   removeButtons = find(root, 'data-action', 'remove-turn');
   assert.equal(doc.activeElement, removeButtons[1]);
 
+  removeButtons[0].focus();
   removeButtons[0].dispatch('click');
   removeButtons = find(root, 'data-action', 'remove-turn');
   assert.equal(removeButtons.length, 1);
   assert.equal(doc.activeElement, removeButtons[0]);
 
+  removeButtons[0].focus();
   removeButtons[0].dispatch('click');
   assert.equal(find(root, 'data-action', 'remove-turn').length, 0);
   assert.equal(doc.activeElement, controller.elements.addButton);
@@ -462,4 +465,17 @@ test('V83-33 destroy detaches listeners from retained controls', () => {
   assert.doesNotThrow(() => retainedArea.dispatch('input'));
   assert.equal(controller.getState(), null);
   assert.deepEqual(root.children, []);
+});
+
+
+test('V83-34 controller removal does not steal focus from another editor mount', () => {
+  const first = mount();
+  const second = mount();
+  const otherArea = find(second.root, 'data-turn-id', 'turn-1')
+    .find(node => node.getAttribute('data-role') === 'dialogue');
+  otherArea.focus();
+
+  assert.equal(first.controller.removeTurn('turn-1'), true);
+  assert.equal(first.controller.getState().turns.length, 1);
+  assert.equal(doc.activeElement, otherArea);
 });

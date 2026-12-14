@@ -212,17 +212,18 @@
       }
     }
 
+    function isWithinTurnList(node) {
+      for (let current = node; current; current = current.parentNode) {
+        if (current === turnList) return true;
+      }
+      return false;
+    }
+
     function renderTurns() {
       const state = model.getState();
       if (!state || destroyed) return;
       const activeElement = doc.activeElement;
-      let activeIsInTurnList = false;
-      for (let node = activeElement; node; node = node.parentNode) {
-        if (node === turnList) {
-          activeIsInTurnList = true;
-          break;
-        }
-      }
+      const activeIsInTurnList = isWithinTurnList(activeElement);
       const activeTurnId = activeIsInTurnList && typeof activeElement.getAttribute === 'function'
         ? activeElement.getAttribute('data-turn-id') : null;
       const activeControl = activeIsInTurnList && typeof activeElement.getAttribute === 'function'
@@ -336,13 +337,16 @@
       message.textContent = 'Giliran ditambahkan.';
     });
     function removeTurnAndRestoreFocus(turnId) {
+      const restoreFocus = isWithinTurnList(doc.activeElement);
       const before = model.getState();
       const removedIndex = before ? before.turns.findIndex(turn => turn.id === turnId) : -1;
       if (!model.removeTurn(turnId)) return false;
       renderTurns();
-      const focusIndex = Math.max(0, Math.min(removedIndex, removeButtons.length - 1));
-      const focusTarget = removeButtons.length ? removeButtons[focusIndex] : addButton;
-      if (focusTarget && typeof focusTarget.focus === 'function') focusTarget.focus();
+      if (restoreFocus) {
+        const focusIndex = Math.max(0, Math.min(removedIndex, removeButtons.length - 1));
+        const focusTarget = removeButtons.length ? removeButtons[focusIndex] : addButton;
+        if (focusTarget && typeof focusTarget.focus === 'function') focusTarget.focus();
+      }
       return true;
     }
 
