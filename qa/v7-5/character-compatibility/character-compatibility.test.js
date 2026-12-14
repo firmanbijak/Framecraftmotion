@@ -1,6 +1,6 @@
 'use strict';
 
-// QA v75 — reject upload transport and batch-runner family variants.
+// QA v77 — reject browser transport and durable-storage API families.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -13,7 +13,7 @@ const model = require(path.join(root, 'js/character-model.js'));
 const librarySource = fs.readFileSync(path.join(root, 'js/character-library.js'), 'utf8');
 const source = fs.readFileSync(path.join(root, 'js/character-compatibility.js'), 'utf8');
 const FORBIDDEN_UPLOAD_DEPENDENCY = /ScansUpload(?:Transport|BatchRunner)/;
-const FORBIDDEN_REMOTE_OR_PERSISTENCE = /\b(?:innerHTML|outerHTML)\b|\bdocument\.(?:write|cookie)\b|\b(?:fetch|XMLHttpRequest|WebSocket|WebTransport|EventSource|RTCPeerConnection|sendBeacon|localStorage|sessionStorage|indexedDB|caches|CacheStorage|cookieStore|openDatabase|eval)\b|\bnavigator\s*\.\s*(?:storage|serviceWorker)\b|\bimport\s*\(/;
+const FORBIDDEN_REMOTE_OR_PERSISTENCE = /\b(?:innerHTML|outerHTML)\b|\bdocument\.(?:write|cookie)\b|\b(?:fetch|XMLHttpRequest|WebSocketStream|WebSocket|WebTransport|EventSource|RTCPeerConnection|sendBeacon|localStorage|sessionStorage|indexedDB|caches|CacheStorage|cookieStore|openDatabase|eval)\b|\bnavigator\s*\.\s*(?:storage|serviceWorker)\b|\bimport\s*\(/;
 
 function load(modelOverride = model, libraryOverride = null, prepareContext = null) {
   const context = {
@@ -455,6 +455,7 @@ test('M24 source policy rejects additional browser transports and durable storag
   const forbidden = [
     'new EventSource("/events")',
     'new WebTransport("https://example.invalid")',
+    'new WebSocketStream("wss://example.invalid")',
     'new RTCPeerConnection()',
     'caches.open("framecraft")',
     'CacheStorage',
@@ -471,6 +472,7 @@ test('M24 source policy rejects additional browser transports and durable storag
 
   const allowed = [
     'safeEventSourceMetadata',
+    'safeWebSocketStreamMetadata',
     'safeCacheStorageMetadata',
     'navigator.storageInfo',
     'document.cookiesEnabled',

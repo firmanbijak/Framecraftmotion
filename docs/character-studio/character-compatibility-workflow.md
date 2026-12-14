@@ -313,3 +313,10 @@ NO NOSE = `REVIEW_REQUIRED` · fail-closed · paid/provider OFF · no merge.
 - Expanded the M24 source-policy denylist to cover EventSource, WebTransport, WebRTC peer connections, CacheStorage, cookieStore, document.cookie, WebSQL openDatabase, navigator storage/service-worker access, and dynamic import.
 - Added positive denylist and benign near-match regressions. These checks remain static source guards; they do not create runtime transport or storage adapters.
 - M24 production remains v49; QA v76 (**78 test declarations**); documentation v63. Assembler v105 and distribution v95 remain unchanged because production source did not change. Upload, backend, network, cross-context communication, persistence, provider and paid capabilities remain OFF.
+
+
+## QA v77 — WebSocketStream transport guard
+
+- Added `WebSocketStream` to M24's static browser-transport denylist alongside WebSocket, WebTransport, EventSource and WebRTC.
+- Added a positive regression for `new WebSocketStream(...)` and a benign `safeWebSocketStreamMetadata` near-match. This remains a static QA guard; no transport or runtime capability is added.
+- Corrected the QA source header to match its registered version. M24 production remains v49; QA v77 (**78 test declarations**); documentation v64. Assembler v105 and distribution v95 remain unchanged. Upload, backend, network, cross-context communication, persistence, provider and paid capabilities remain OFF.
