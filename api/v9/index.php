@@ -137,6 +137,15 @@ try {
         v9Respond(403, ['ok' => false, 'code' => 'ORIGIN_REJECTED']);
     }
 
+    $path = parse_url((string) ($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH);
+    if (!is_string($path) || !str_starts_with($path, '/api/v9')) {
+        v9Respond(404, ['ok' => false, 'code' => 'NOT_FOUND']);
+    }
+    $route = substr($path, strlen('/api/v9'));
+    if ($route === '' || $route === '/index.php') {
+        $route = '/';
+    }
+
     // Registration must atomically create the default quota assignment owned by #101.
     if ($route === '/register') {
         $quotaRoot = dirname(__DIR__, 2) . '/backend/v9';
@@ -162,15 +171,6 @@ try {
         v9Respond(503, ['ok' => false, 'code' => 'BACKEND_UNAVAILABLE']);
     }
     $service = new AuthMembership($pdo, $sessionSecret);
-
-    $path = parse_url((string) ($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH);
-    if (!is_string($path) || !str_starts_with($path, '/api/v9')) {
-        v9Respond(404, ['ok' => false, 'code' => 'NOT_FOUND']);
-    }
-    $route = substr($path, strlen('/api/v9'));
-    if ($route === '' || $route === '/index.php') {
-        $route = '/';
-    }
 
     if ($route === '/register') {
         v9RequireMethod($method, 'POST');
