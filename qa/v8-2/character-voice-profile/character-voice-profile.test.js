@@ -160,7 +160,9 @@ test('profile format and character identity types are strict', () => {
     [['format'], 7], [['schemaVersion'], '1'], [['characterRef'], null],
     [['characterRef', 'id'], 42], [['characterRef', 'id'], 'Alice/1'],
     [['characterRef', 'namespace'], ''], [['characterRef', 'namespace'], 'personal/alice'],
-    [['characterRef', 'namespace'], 'https://example.test'], [['characterRef', 'namespace'], 'personal:alice\n'],
+    [['characterRef', 'namespace'], 'https://example.test'],
+    ...['http:', 'https:', 'javascript:', 'data:', 'file:', 'blob:'].map(value => [['characterRef', 'namespace'], value]),
+    [['characterRef', 'namespace'], 'personal:alice\n'],
     ...['\n', '\r', '\u2028', '\u2029'].map(suffix => [['characterRef', 'id'], 'char_alice_1' + suffix]),
     [['characterRef', 'assetVersion'], '2'], [['characterRef', 'assetVersion'], 0],
     [['characterRef', 'assetVersion'], 1.5]
