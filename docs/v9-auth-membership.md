@@ -10,7 +10,7 @@ Status: draft implementation, not deployed and not production-certified.
 - AuthMembership::authenticate($token) returns an internal server-only principal { user_id: positive integer, role: "user" | "admin" }, derived from the database. The principal is not included in browser responses.
 - AuthMembership::verifyCsrf($token, $providedToken) validates the session-bound CSRF token for sibling server endpoints.
 - User role is stored in fc_v9_users.role, defaults to user, and is never accepted from registration/request JSON. An admin role may only be provisioned by trusted server-side administration.
-- Registration creates Free membership only (paid=false, entitlements=[]) and calls V9QuotaService::ensureDefaultAssignment($pdo, $userId) inside the same PDO transaction as user creation. If the quota service/method is unavailable or the assignment fails, the account insert rolls back and registration fails closed.
+- Registration creates Free membership only (paid=false, entitlements=[]). No admin endpoint, quota policy, assignment, reservation, or slot operation is implemented here; those belong to #101.
 
 ## Canonical shared V9 gate and database
 
@@ -22,12 +22,12 @@ Status: draft implementation, not deployed and not production-certified.
 
 ## Explicitly not included
 
-No payment provider, billing, paid plans, paid entitlement grants, upgrade endpoint, admin panel, quota policy/slot implementation, project persistence, email verification, password reset, MFA, or rate limiting. Free membership is not a paid entitlement. NO NOSE remains REVIEW_REQUIRED.
+No payment provider, billing, paid plans, paid entitlement grants, upgrade endpoint, admin endpoint/panel, quota policy/assignment/reservation/slot implementation, project persistence, email verification, password reset, MFA, or rate limiting. Free membership is not a paid entitlement. NO NOSE remains REVIEW_REQUIRED.
 
 ## Integration contract with sibling drafts
 
 - The current #101 draft source consumes the __Host-fc_session cookie through AuthMembership::authenticate(), passes the database-derived principal to V9QuotaService::requireAdmin(), validates writes with AuthMembership::verifyCsrf(), and uses V9Database::connect(). Its source-level auth/session consumer is aligned; the branch remains separate and unmerged, so combined integration on develop is not yet verified.
-- The current #101 draft provides V9QuotaService::ensureDefaultAssignment(PDO $pdo, int $userId). The method requires the caller's transaction, validates and preserves an existing assignment, and inserts regular only when no assignment exists. #106 invokes it in the account-creation transaction and fails closed if the file/method is unavailable, throws, or returns false. Since #101 is a separate unmerged branch, its service file is not yet present on the #106 branch/integration base.
+- #101 is the sole owner of admin authorization endpoints and quota policy/assignment/reservation/slot operations. It consumes the database-derived principal and CSRF/session contract from #106. This PR does not call QuotaService or create quota rows; until #101 is separately integrated and an assignment exists, quota-required actions must fail closed.
 - #107 must consume the same server-only principal and shared V9Database factory; its current PHP-session/local-PDO contract is not yet aligned. This PR does not modify #107.
 - Existing databases need a separately reviewed manual schema update to add fc_v9_users.role; CREATE TABLE IF NOT EXISTS does not alter an existing table.
 
