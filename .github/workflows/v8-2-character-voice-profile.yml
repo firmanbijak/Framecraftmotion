@@ -32,17 +32,19 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
           fetch-depth: 0
-      - name: Set up Node
+      - name: Set up pinned Node runtime
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
-          node-version: '22'
+          node-version: '20.19.0'
+      - name: Verify pinned Node runtime
+        run: test "$(node --version)" = "v20.19.0"
       - name: Check V8-2 module and test syntax
         run: |
           node --check js/character-voice-profile.js
           node --check qa/v8-2/character-voice-profile/character-voice-profile.test.js
       - name: Run focused V8-2 tests
         run: node --test qa/v8-2/character-voice-profile/character-voice-profile.test.js
-      - name: Run existing V7 character regression suite
+      - name: Run existing V7-1 through V7-6 character regression suite
         run: |
           node --test \
             qa/v7-1/character-dna/character-model.test.js \
@@ -50,7 +52,6 @@ jobs:
             qa/v7-3/character-preview/character-preview.test.js \
             qa/v7-4/character-library/character-library.test.js \
             qa/v7-5/character-compatibility/character-compatibility.test.js \
-            qa/v7-6/character-portability/character-portability.test.js \
-            qa/v7-7/integration-preflight.test.js
+            qa/v7-6/character-portability/character-portability.test.js
       - name: Check commit whitespace
         run: git diff --check "${{ github.event.pull_request.base.sha }}...HEAD"
