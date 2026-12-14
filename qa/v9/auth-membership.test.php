@@ -128,10 +128,11 @@ check(is_string($api) && is_string($authSource) && is_string($schema), 'Auth API
 $gatePosition = strpos($api, 'FRAMECRAFT_V9_BACKEND_ENABLED');
 $secretPosition = strpos($api, "getenv('FC_SESSION_SECRET')");
 $databasePosition = strpos($api, 'V9Database::connect()');
+$authLoadPosition = strpos($api, "require_once __DIR__ . '/../../server/v9/AuthMembership.php'");
 check(
-    is_int($gatePosition) && is_int($secretPosition) && is_int($databasePosition) &&
-    $gatePosition < $secretPosition && $gatePosition < $databasePosition,
-    'Shared backend gate must precede environment and database work.'
+    is_int($gatePosition) && is_int($authLoadPosition) && is_int($secretPosition) && is_int($databasePosition) &&
+    $gatePosition < $authLoadPosition && $authLoadPosition < $secretPosition && $gatePosition < $databasePosition,
+    'Shared backend gate must precede auth service loading, environment, and database work.'
 );
 check(str_contains($api, 'require_once $securityConfig'), 'Auth API must load the shared security shell.');
 check(str_contains($api, 'V9Database::connect()'), 'Auth API must use the shared V9 database factory.');
