@@ -352,6 +352,11 @@ $rateRegisterId = (int) $rateRegisterRow['id'];
 check((int) $pdo->query("SELECT COUNT(*) FROM fc_v9_sessions WHERE user_id = {$rateRegisterId}")->fetchColumn() === 0, 'Rate-limited pending registration must not create a session.');
 check((int) $pdo->query("SELECT COUNT(*) FROM fc_v9_quota_assignments WHERE user_id = {$rateRegisterId}")->fetchColumn() === 0, 'Rate-limited pending registration must not grant quota.');
 check(count($sent) === $sentBeforeRateRegister + 1, 'Duplicate registration attempts must not send additional verification tokens.');
+$now += 3600;
+check(
+    $service->register($rateRegisterEmail, 'Another-Passphrase-49') === ['status' => 'verification_pending'],
+    'Registration bucket must allow a new attempt after the 60-minute window expires.'
+);
 
 $rateLoginEmail = 'rate-login@example.com';
 $service->register($rateLoginEmail, 'Strong-Passphrase-50');
@@ -395,10 +400,51 @@ try {
     check(!str_contains($error->getMessage(), $rateLoginEmail), 'Login limiter must not disclose the email.');
 }
 
-$rateRows = $pdo->query('SELECT action_key, bucket_hash FROM fc_v9_auth_rate_limits')->fetchAll(PDO::FETCH_ASSOC);
+$rateExpiryEmail = 'rate-login-expiry@example.com';
+$service->register($rateExpiryEmail, 'Strong-Passphrase-51');
+for ($attempt = 1; $attempt <= 5; $attempt++) {
+    expectCode(
+        'INVALID_CREDENTIALS',
+        static fn () => $service->login($rateExpiryEmail, 'Wrong-Passphrase-51')
+    );
+}
+try {
+    $service->login($rateExpiryEmail, 'Wrong-Passphrase-51');
+    throw new RuntimeException('Sixth failed login before expiry must be rate limited.');
+} catch (AuthException $error) {
+    check($error->errorCode === 'RATE_LIMITED' && $error->httpStatus === 429, 'Login bucket must block the sixth attempt before expiry.');
+}
+$now += 900;
+expectCode(
+    'INVALID_CREDENTIALS',
+    static fn () => $service->login($rateExpiryEmail, 'Wrong-Passphrase-51')
+);
+
+$rateRows = $pdo->query('SELECT action_key, bucket_hash, attempts, window_started_at, updated_at FROM fc_v9_auth_rate_limits')->fetchAll(PDO::FETCH_ASSOC);
 foreach ($rateRows as $rateRow) {
     check(preg_match('/\\A[a-f0-9]{64}\\z/D', (string) $rateRow['bucket_hash']) === 1, 'Rate-limit storage must contain only HMAC bucket hashes.');
+    check(
+        !str_contains(serialize($rateRow), 'rate-register@example.com') &&
+        !str_contains(serialize($rateRow), 'rate-login@example.com') &&
+        !str_contains(serialize($rateRow), '203.0.113.10'),
+        'Rate-limit rows must not persist raw email addresses or client IPs.'
+    );
 }
+$rateColumns = $pdo->query('PRAGMA table_info(fc_v9_auth_rate_limits)')->fetchAll(PDO::FETCH_COLUMN, 1);
+check(
+    $rateColumns === ['action_key', 'bucket_hash', 'attempts', 'window_started_at', 'updated_at'],
+    'Rate-limit schema must store only action, HMAC bucket, attempts and timestamps.'
+);
+$brokenRateDb = new PDO('sqlite::memory:');
+$brokenRateService = new AuthMembership(
+    $brokenRateDb,
+    str_repeat('b', 32),
+    clientIp: '203.0.113.11'
+);
+expectCode(
+    'BACKEND_UNAVAILABLE',
+    static fn () => $brokenRateService->login('missing@example.com', 'Wrong-Passphrase-52')
+);
 $apiRateSource = file_get_contents(dirname(__DIR__, 2) . '/api/v9/index.php');
 check(is_string($apiRateSource) && str_contains($apiRateSource, "'REMOTE_ADDR'") && !str_contains($apiRateSource, 'HTTP_X_FORWARDED_FOR'), 'Auth API must use REMOTE_ADDR only and ignore forwarded headers.');
 check(is_string($apiRateSource) && str_contains($apiRateSource, "header('Retry-After: '"), 'Auth API must send Retry-After for HTTP 429.');
@@ -407,6 +453,24 @@ $authRateSource = file_get_contents(dirname(__DIR__, 2) . '/server/v9/AuthMember
 check(is_string($schemaRateSource) && str_contains($schemaRateSource, 'CREATE TABLE IF NOT EXISTS fc_v9_auth_rate_limits'), 'Fresh schema must include the rate-limit table.');
 check(is_string($authRateSource) && str_contains($authRateSource, 'private function recordRateLimitAttempt'), 'Auth service must enforce rate limits.');
 check(is_string($authRateSource) && str_contains($authRateSource, 'clearRateLimitAttempts'), 'Successful login must reset the rate-limit bucket.');
+$persistenceApiSource = file_get_contents(dirname(__DIR__, 2) . '/api/v9/persistence.php');
+check(is_string($persistenceApiSource), 'Persistence API source must be readable for the HTTPS activation guard.');
+$httpsGuard = "in_array(strtolower((string) \$_SERVER['HTTPS']), ['on', '1'], true)";
+check(
+    str_contains($apiRateSource, $httpsGuard) && str_contains($persistenceApiSource, $httpsGuard) &&
+    str_contains($apiRateSource, 'HTTPS_REQUIRED') && str_contains($persistenceApiSource, 'HTTPS_REQUIRED'),
+    'Auth and persistence APIs must fail closed unless HTTPS is explicitly on/1.'
+);
+$httpsOriginGuard = "strtolower((string) (\$originParts['scheme'] ?? '')) !== 'https'";
+check(
+    str_contains($apiRateSource, $httpsOriginGuard) && str_contains($persistenceApiSource, $httpsOriginGuard),
+    'Auth and persistence APIs must reject non-HTTPS configured application origins.'
+);
+$exactOriginGuard = 'hash_equals($appOrigin, $origin)';
+check(
+    str_contains($apiRateSource, $exactOriginGuard) && str_contains($persistenceApiSource, $exactOriginGuard),
+    'Auth and persistence APIs must compare request Origin exactly.'
+);
 
 $root = dirname(__DIR__, 2);
 $publicDistribution = file_get_contents($root . '/dist/index.html');
