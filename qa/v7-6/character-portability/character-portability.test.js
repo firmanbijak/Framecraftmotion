@@ -1,4 +1,7 @@
 'use strict';
+// M25 QA v95: use a literal branch assertion for the post-merge push trigger.
+// M25 QA v93: exercise the full bounded inherited-crypto prototype walk.
+// M25 QA v92: reject inherited numeric Array.prototype setters during internal report construction.
 // M25 QA v91: enforce workflow triggers for every upstream M20-M22 runtime and test input.
 // M25 QA v90: assert pinned Node Web Crypto signature constants precede provider capture.
 // M25 QA v88: reject Node Web Crypto getter/digest source-fragment lookalikes before invocation.
@@ -2436,6 +2439,79 @@ test('avoids mutable Array.prototype methods in schema, NO NOSE, authority and b
 });
 
 
+
+test('defines internal array entries without invoking inherited numeric Array.prototype setters', async () => {
+  const sandbox = vm.createContext({
+    module: { exports: {} },
+    TextEncoder: globalThis.TextEncoder,
+    Uint8Array: globalThis.Uint8Array,
+    ArrayBuffer: globalThis.ArrayBuffer,
+    crypto: globalThis.crypto,
+    Crypto: globalThis.Crypto,
+    SubtleCrypto: globalThis.SubtleCrypto,
+    FramecraftCharacterDNA: Object.freeze({
+      ...dna,
+      noNoseStatus: isolatedNoNoseStatus,
+      authorize: isolatedAuthorize
+    })
+  });
+  const NativeArray = vm.runInContext('Array', sandbox);
+  let setterCalls = 0;
+  for (const index of [0, 1, 2, 3, 4, 5, 6, 7, 8]) {
+    Object.defineProperty(NativeArray.prototype, String(index), {
+      configurable: true,
+      set() {
+        setterCalls += 1;
+        throw new Error('inherited numeric Array.prototype setter must not run');
+      }
+    });
+  }
+
+  // Force globalCryptoObject through all eight bounded prototype hops.
+  const inheritedCryptoLookup = vm.runInContext(`
+    const inheritedCrypto = globalThis.crypto;
+    const removedOwnCrypto = delete globalThis.crypto;
+    let prototype = Object.getPrototypeOf(globalThis);
+    for (let depth = 0; depth < 8; depth += 1) {
+      const next = Object.create(prototype);
+      if (depth === 0) {
+        Object.defineProperty(next, 'crypto', {
+          configurable: true,
+          enumerable: true,
+          value: inheritedCrypto
+        });
+      }
+      prototype = next;
+    }
+    Object.setPrototypeOf(globalThis, prototype);
+    removedOwnCrypto;
+  `, sandbox);
+  assert.equal(inheritedCryptoLookup, true);
+
+  vm.runInContext(portabilitySource, sandbox, { filename: 'js/character-portability.js' });
+  const api = sandbox.module.exports;
+  const status = api.status();
+  const preflight = await api.preflightImport(validPackage());
+  const exported = api.exportPackage(dna.serialize(JSON.stringify(sampleAsset())));
+  const lifecycle = [
+    api.revise(), api.duplicate(), api.archive(), api.restore(), api.commitImport()
+  ];
+
+  assert.equal(status.status, 'INSPECTION_ONLY');
+  assert.equal(status.capabilities.inspectPackage, true);
+  assert.ok(status.blockers.length >= 4);
+  assert.equal(preflight.status, 'BLOCKED');
+  assert.equal(preflight.integrity, 'VERIFIED');
+  assert.equal(preflight.blockers.length, 4);
+  assert.equal(preflight.writesPerformed, false);
+  assert.equal(exported.status, 'BLOCKED');
+  assert.equal(exported.writesPerformed, false);
+  assert.deepEqual(lifecycle.map(result => result.status), [
+    'BLOCKED', 'BLOCKED', 'BLOCKED', 'BLOCKED', 'BLOCKED'
+  ]);
+  assert.equal(setterCalls, 0);
+});
+
 test('pins RegExp validation and String code-point reads against post-init poisoning', async () => {
   const sandbox = vm.createContext({
     module: { exports: {} },
@@ -3029,10 +3105,59 @@ test('reruns M25 QA when any upstream M20-M22 runtime or QA input changes', () =
     pull_request: pathsForEvent('pull_request', '\n  push:\n'),
     push: pathsForEvent('push', '\npermissions:\n')
   };
+  const pushStart = workflow.indexOf('  push:\n');
+  const permissionsStart = workflow.indexOf('\npermissions:\n', pushStart);
+  assert.notEqual(pushStart, -1, 'push trigger is missing');
+  assert.notEqual(permissionsStart, -1, 'push trigger section boundary is missing');
+  assert.ok(workflow.slice(pushStart, permissionsStart)
+    .includes('- feature/40-v7-6-post-merge-hardening'),
+    'post-merge hardening branch pushes must run the M25 QA workflow');
+
   for (const [eventName, configuredPaths] of Object.entries(eventPaths)) {
     for (const inputPath of requiredInputs) {
       assert.ok(configuredPaths.includes(inputPath),
         eventName + ' must rerun M25 QA when ' + inputPath + ' changes');
     }
   }
+});
+
+
+test('rejects a pre-initialization Object.defineProperty replacement without invoking it', () => {
+  const sandbox = vm.createContext({
+    module: { exports: {} },
+    TextEncoder: globalThis.TextEncoder,
+    Uint8Array: globalThis.Uint8Array,
+    ArrayBuffer: globalThis.ArrayBuffer,
+    crypto: globalThis.crypto,
+    Crypto: globalThis.Crypto,
+    SubtleCrypto: globalThis.SubtleCrypto,
+    FramecraftCharacterDNA: Object.freeze({
+      ...dna,
+      noNoseStatus: isolatedNoNoseStatus,
+      authorize: isolatedAuthorize
+    })
+  });
+  const NativeObject = vm.runInContext('Object', sandbox);
+  const globalObject = vm.runInContext('globalThis', sandbox);
+  const nativeDefineProperty = NativeObject.defineProperty;
+  nativeDefineProperty(globalObject, 'FramecraftCharacterPortability', {
+    configurable: false, enumerable: false, writable: false, value: null
+  });
+  let poisonedCalls = 0;
+  NativeObject.defineProperty = function defineProperty() {
+    poisonedCalls += 1;
+    throw new Error('pre-initialization Object.defineProperty replacement must not run');
+  };
+
+  vm.runInContext(portabilitySource, sandbox, { filename: 'js/character-portability.js' });
+  const api = sandbox.module.exports;
+  const status = api.status();
+  assert.equal(status.status, 'INSPECTION_ONLY');
+  assert.equal(status.capabilities.inspectPackage, false);
+  assert.equal(status.capabilities.preflightImport, false);
+  assert.ok(status.blockers.some(item => item.code === 'INTEGRITY_UNAVAILABLE'));
+  let lifecycleError;
+  try { api.revise(); } catch (error) { lifecycleError = error; }
+  assert.equal(lifecycleError && lifecycleError.code, 'OBJECT_INTRINSICS_UNAVAILABLE');
+  assert.equal(poisonedCalls, 0);
 });
