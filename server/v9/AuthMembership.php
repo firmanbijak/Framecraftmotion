@@ -276,13 +276,13 @@ final class AuthMembership
                     VALUES (:action_key, :bucket_hash, 1, :window_started_at, :updated_at)
                     ON CONFLICT(action_key, bucket_hash) DO UPDATE SET
                         attempts = CASE
-                            WHEN (:window_expired_for_attempts = '1'
+                            WHEN (CAST(:window_expired_for_attempts AS INTEGER) = 1
                                 AND window_started_at <= :cutoff_for_expiry) THEN 1
                             WHEN attempts < :attempt_cap THEN attempts + 1
                             ELSE attempts
                         END,
                         window_started_at = CASE
-                            WHEN (:window_expired_for_reset = '1'
+                            WHEN (CAST(:window_expired_for_reset AS INTEGER) = 1
                                 AND window_started_at <= :cutoff_for_reset) THEN :new_window_started_at
                             ELSE window_started_at
                         END,
@@ -293,13 +293,13 @@ final class AuthMembership
                     VALUES (:action_key, :bucket_hash, 1, :window_started_at, :updated_at)
                     ON DUPLICATE KEY UPDATE
                         attempts = CASE
-                            WHEN (:window_expired_for_attempts = '1'
+                            WHEN (CAST(:window_expired_for_attempts AS INTEGER) = 1
                                 AND window_started_at <= :cutoff_for_expiry) THEN 1
                             WHEN attempts < :attempt_cap THEN attempts + 1
                             ELSE attempts
                         END,
                         window_started_at = CASE
-                            WHEN (:window_expired_for_reset = '1'
+                            WHEN (CAST(:window_expired_for_reset AS INTEGER) = 1
                                 AND window_started_at <= :cutoff_for_reset) THEN :new_window_started_at
                             ELSE window_started_at
                         END,
