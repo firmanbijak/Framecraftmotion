@@ -364,3 +364,25 @@ test('V83-28 speaker labels reject canonically equivalent Unicode duplicates', (
   assert.equal(model.setSpeakerName(1, 'Bima'), true);
   assert.equal(model.getState().speakers[1].name, 'Bima');
 });
+
+
+test('V83-29 UI rejects canonically equivalent duplicate speaker labels', () => {
+  const { root, controller } = mount();
+  assert.equal(controller.setSpeakerName(0, 'Café'), true);
+
+  const second = controller.elements.speakerInputs[1];
+  second.value = 'Cafe\\u0301';
+  second.dispatch('change');
+
+  assert.equal(second.value, 'Karakter 2');
+  assert.equal(controller.getState().speakers[1].name, 'Karakter 2');
+  assert.ok(find(root, 'data-role', 'speaker').every(node =>
+    node.children[0].textContent === 'Café' &&
+    node.children[1].textContent === 'Karakter 2'
+  ));
+
+  second.value = 'CAFÉ';
+  second.dispatch('change');
+  assert.equal(second.value, 'Karakter 2');
+  assert.equal(controller.getState().speakers[1].name, 'Karakter 2');
+});
