@@ -199,3 +199,21 @@ test('V83-20 browser assets contain no API credentials or external resource wiri
   assert.doesNotMatch(PAGE, /\b(?:src|href)\s*=\s*["']https?:\/\//i);
   assert.match(PAGE, /default-src 'none'/);
 });
+
+test('V83-21 editor enforces V8-1 turn and dialogue text resource bounds', () => {
+  const model = Editor.createModel();
+  const maximumText = 'x'.repeat(2000);
+  assert.equal(model.setTurnText('turn-1', maximumText), true);
+  assert.equal(model.getState().turns[0].text.length, 2000);
+  assert.equal(model.setTurnText('turn-1', maximumText + 'x'), false);
+  assert.equal(model.getState().turns[0].text, maximumText);
+
+  while (model.getState().turns.length < 500) assert.ok(model.addTurn());
+  assert.equal(model.getState().turns.length, 500);
+  assert.equal(model.addTurn(), null);
+  assert.equal(model.getState().turns.length, 500);
+
+  const { root } = mount();
+  const firstArea = find(root, 'data-role', 'dialogue')[0];
+  assert.equal(firstArea.maxLength, 2000);
+});

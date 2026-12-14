@@ -17,6 +17,8 @@
   'use strict';
 
   const SPEAKER_IDS = Object.freeze(['speaker-1', 'speaker-2']);
+  const MAX_TURNS = 500;
+  const MAX_LINE_TEXT = 2000;
   const INITIAL_NAMES = Object.freeze(['Karakter 1', 'Karakter 2']);
 
   function createModel() {
@@ -58,7 +60,7 @@
     }
 
     function addTurn() {
-      if (disposed) return null;
+      if (disposed || turns.length >= MAX_TURNS) return null;
       const last = turns.length ? turns[turns.length - 1] : null;
       const speakerId = last
         ? (last.speakerId === SPEAKER_IDS[0] ? SPEAKER_IDS[1] : SPEAKER_IDS[0])
@@ -85,7 +87,7 @@
     }
 
     function setTurnText(id, value) {
-      if (disposed || typeof value !== 'string') return false;
+      if (disposed || typeof value !== 'string' || value.length > MAX_LINE_TEXT) return false;
       const index = findTurn(id);
       if (index < 0) return false;
       turns[index].text = value;
@@ -232,6 +234,7 @@
         textLabel.appendChild(element('span', '', 'Dialog'));
         const textarea = element('textarea', 'fc-dialog-text');
         textarea.rows = 3;
+        textarea.maxLength = MAX_LINE_TEXT;
         textarea.value = turn.text;
         textarea.setAttribute('data-role', 'dialogue');
         textarea.setAttribute('data-turn-id', turn.id);
