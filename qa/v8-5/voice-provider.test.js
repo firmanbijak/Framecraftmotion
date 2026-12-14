@@ -123,6 +123,20 @@ test('browser build does not overwrite an existing global with the same name', (
   assert.equal(sandbox.FramecraftVoiceProvider, existing);
 });
 
+test('browser build does not shadow an inherited global with the same name', () => {
+  const existing = { owner: 'inherited-module' };
+  const prototype = { FramecraftVoiceProvider: existing };
+  const sandbox = Object.create(prototype);
+
+  vm.runInNewContext(source, sandbox);
+
+  assert.equal(sandbox.FramecraftVoiceProvider, existing);
+  assert.equal(
+    Object.prototype.hasOwnProperty.call(sandbox, 'FramecraftVoiceProvider'),
+    false
+  );
+});
+
 test('module does not call network, capture, recording, peer, speech, worker, or storage capabilities', async () => {
   const calls = { network: 0, media: 0, workers: 0, storage: 0 };
   const forbidden = group => function () {

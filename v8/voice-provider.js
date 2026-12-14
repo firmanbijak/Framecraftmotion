@@ -10,7 +10,10 @@
 
   if (!root) return;
   try {
-    if (!Object.getOwnPropertyDescriptor(root, 'FramecraftVoiceProvider')) {
+    if (
+      !Object.getOwnPropertyDescriptor(root, 'FramecraftVoiceProvider') &&
+      !('FramecraftVoiceProvider' in root)
+    ) {
       Object.defineProperty(root, 'FramecraftVoiceProvider', {
         value: api,
         enumerable: false,
