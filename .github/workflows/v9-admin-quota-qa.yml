@@ -5,7 +5,7 @@ on:
     branches: [develop]
     paths:
       - 'backend/v9/**'
-      - 'docs/membership/v9-admin-quota.md'
+      - 'docs/quota/v9-admin-quota.md'
       - '.github/workflows/v9-admin-quota-qa.yml'
 
 permissions:
