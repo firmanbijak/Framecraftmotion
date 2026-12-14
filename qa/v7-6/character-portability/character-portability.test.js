@@ -1,4 +1,5 @@
 'use strict';
+// M25 QA v93: exercise the full bounded inherited-crypto prototype walk.
 // M25 QA v92: reject inherited numeric Array.prototype setters during internal report construction.
 // M25 QA v91: enforce workflow triggers for every upstream M20-M22 runtime and test input.
 // M25 QA v90: assert pinned Node Web Crypto signature constants precede provider capture.
@@ -2455,7 +2456,7 @@ test('defines internal array entries without invoking inherited numeric Array.pr
   });
   const NativeArray = vm.runInContext('Array', sandbox);
   let setterCalls = 0;
-  for (const index of [0, 1, 2, 3, 4]) {
+  for (const index of [0, 1, 2, 3, 4, 5, 6, 7, 8]) {
     Object.defineProperty(NativeArray.prototype, String(index), {
       configurable: true,
       set() {
@@ -2464,6 +2465,27 @@ test('defines internal array entries without invoking inherited numeric Array.pr
       }
     });
   }
+
+  // Force globalCryptoObject through all eight bounded prototype hops.
+  const inheritedCryptoLookup = vm.runInContext(`
+    const inheritedCrypto = globalThis.crypto;
+    const removedOwnCrypto = delete globalThis.crypto;
+    let prototype = Object.getPrototypeOf(globalThis);
+    for (let depth = 0; depth < 8; depth += 1) {
+      const next = Object.create(prototype);
+      if (depth === 0) {
+        Object.defineProperty(next, 'crypto', {
+          configurable: true,
+          enumerable: true,
+          value: inheritedCrypto
+        });
+      }
+      prototype = next;
+    }
+    Object.setPrototypeOf(globalThis, prototype);
+    removedOwnCrypto;
+  `, sandbox);
+  assert.equal(inheritedCryptoLookup, true);
 
   vm.runInContext(portabilitySource, sandbox, { filename: 'js/character-portability.js' });
   const api = sandbox.module.exports;
@@ -2475,8 +2497,10 @@ test('defines internal array entries without invoking inherited numeric Array.pr
   ];
 
   assert.equal(status.status, 'INSPECTION_ONLY');
+  assert.equal(status.capabilities.inspectPackage, true);
   assert.ok(status.blockers.length >= 4);
   assert.equal(preflight.status, 'BLOCKED');
+  assert.equal(preflight.integrity, 'VERIFIED');
   assert.equal(preflight.blockers.length, 4);
   assert.equal(preflight.writesPerformed, false);
   assert.equal(exported.status, 'BLOCKED');

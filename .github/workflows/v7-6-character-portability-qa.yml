@@ -1,5 +1,5 @@
 name: V7-6 Character Portability QA
-# V7-6 QA workflow v7: pin the post-merge M25 v77 source and synchronized artifacts.
+# V7-6 QA workflow v8: pin the post-merge M25 v77 source and synchronized artifacts.
 on:
   pull_request:
     branches: [develop]
@@ -102,9 +102,9 @@ jobs:
               "js/character-preview.js — v45",
               "js/character-portability.js — v72",
               "dist/index.html — v110",
-              "docs/character-studio/character-portability.md — v91",
-              "qa/v7-6/character-portability/character-portability.test.js — v92",
-              ".github/workflows/v7-6-character-portability-qa.yml — v7",
+              "docs/character-studio/character-portability.md — v92",
+              "qa/v7-6/character-portability/character-portability.test.js — v93",
+              ".github/workflows/v7-6-character-portability-qa.yml — v8",
           }
           missing = sorted(expected - identity)
           if missing:

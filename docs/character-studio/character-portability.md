@@ -698,5 +698,12 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 
 - Internal blocker lists and the bounded global-prototype walk previously appended entries with indexed assignment. A host that installed an inherited numeric setter on `Array.prototype` could intercept those writes during status, import-preflight, export-denial or lifecycle-blocker construction.
 - M25 now creates each internal array slot through the captured `Object.defineProperty` intrinsic, defining an own data property without dispatching inherited numeric setters. Failure to define the property remains fail-closed.
-- QA v92 installs throwing numeric setters on the isolated realm's `Array.prototype` before module initialization, then exercises status, import preflight, export denial and lifecycle denials. Every result remains blocked/no-write and the setter invocation count must remain zero.
+- QA v93 extends the adversarial fixture to exercise the full eight-hop inherited-crypto lookup on the isolated realm's `Array.prototype` before module initialization, then exercises status, import preflight, export denial and lifecycle denials. Every result remains blocked/no-write and the setter invocation count must remain zero.
 - This is an internal report-construction hardening only. It grants no owner/license authority and does not enable export, import commit, dependency resolution, persistence or lifecycle writes. Paid/provider/backend/payment remain OFF.
+
+
+## QA v93 — full bounded inherited-crypto lookup
+
+- The numeric-setter regression now removes the own `crypto` property and exposes the genuine platform object through the deepest of eight prototype hops, exercising M25's bounded `visited` array rather than bypassing it through an own global.
+- Throwing setters cover indices 0–8. The test requires SHA-256 inspection and import-preflight integrity verification to remain available, while export and lifecycle actions remain blocked/no-write and setter calls remain zero.
+- QA-only coverage change; M25 runtime, authority and persistence boundaries are unchanged.
