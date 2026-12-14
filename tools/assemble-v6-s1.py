@@ -1,51 +1,59 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v94)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v102)."""
 import argparse
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
-# v94: pin JSON serialization and preserve variadic Object.assign merges for M22 state transitions.
-# v93: admit implementation-defined native parameter lists for M22 intrinsic trust checks.
-# v91: snapshot M22 host validation, serialization, collection, and traversal intrinsics.
-# v90: correct bounded M22 descriptor sanitization and isolate its hostile-intrinsic fixture.
-# v89: remove mutable numeric/string/sort dispatch from bounded M22 descriptor inspection.
-# v88: pin M22 UTF-8 admission to a verified native code-unit reader.
-# v87: snapshot M22 collection/invocation intrinsics and remove mutable subscriber dispatch.
-# v86: stop stale M22 subscriber fan-out after reentrant state changes.
-# v85: suppress stale M22 state notifications and block recursive M20 authority diagnostics.
-# v84: return the latest controller snapshot when M22 subscribers re-enter during state emission.
-# v83: guard M22 candidate intake, exact-version resolution, and metadata planning against reentrant state changes.
-# v82: re-check M21 panel identity and lifecycle revision after M20 candidate validation.
-# v81: re-check active M21 panel identity after handoff to close panel-replacement race.
-# v80: require a working M21 lifecycle subscription before M22 accepts candidate handoff.
-# v79: ignore late M21 notifications after its panel has been replaced in M22.
-# v78: subscribe M22 to M21 session transitions and clear stale candidate snapshots immediately.
-# v77: add M21 in-memory immutable candidate handoff to M22; keep identity unverified and rendering blocked.
-# v76: accept one bounded slash-version M20 compatibility token as UNVERIFIED-only metadata.
-# v75: snapshot M20 diagnostics and surface missing authority/resolver APIs as startup blockers.
-# v74: snapshot M20 callable members through own data descriptors; never invoke dependency accessors.
-# v72: bound M20 authorization and resolver own-key cardinality before descriptor reads.
 # v33: SS4 mutation-removal history, section ownership and pre-handoff context validation.
 
+# v102: use null-prototype descriptors for M21 host publication and cleanup against Object.prototype pollution.
+# v101: publish M21 host panel through captured native Object.defineProperty; inherited accessors cannot intercept handoff.
+# v100: pin M20 NO NOSE review at validation and keep session sequence independent of mutable Number intrinsics.
+# v99: add immutable M21-to-M22 candidate handoff and session lifecycle notifications.
+# v98: integrate merged V7-3 M22 preview into the V7-2 M21 canonical source pack.
+# v97: inspect candidate prototype toString descriptors and retain cross-realm native intrinsic support.
+# v96: reject prototype-poisoned M21 native source candidates before inherited toString lookup.
+# v95: invalidate a throwing M21 descriptor primitive after the first failed bootstrap probe.
+# v94: guard the initial M21 descriptor primitive capture against accessor exceptions.
+# v93: prefer native Reflect.apply and avoid mutable Function call/bind bootstrap when available.
+# v90: complete indexed deletion input classification after post-load String method substitution.
+# v89: pin native String methods and remove mutable Array helpers from M21 input/prompt paths.
+# v88: pin native M21 budget arithmetic and remove mutable Set from clipboard cycle detection.
+# v85: pin M21 prototype and array classification intrinsics against post-load substitution.
+
+# v84: pin M21 descriptor and Reflect own-key primitives against post-load substitution.
+# v83: capture M21 Reflect.apply only from own data descriptors; accessor-backed globals fail closed.
+# v82: pin Reflect.apply at M21 module initialization against post-load invocation substitution.
+# v81: reject terminal Object.prototype lookup across same- and cross-realm clipboard objects.
+# v80: stop clipboard method lookup before Object.prototype to block ambient prototype pollution.
+# v79: bound clipboard descriptor prototype walks and reject cyclic or excessive chains.
+# v78: invalidate prompt/copy/response and candidate when M21 Validate admission fails.
+# v77: preserve only current M20-admitted input while invalidating stale prompt after a failed action gate.
+# v76: clear stale prompt/copy/response state when the live M20 UI admission gate fails.
+# v75: re-read live M20 byte budgets at every M21 UI admission and action boundary.
+# v74: resolve clipboard getData through data descriptors; reject accessors without invocation.
+# v73: check the live M20 raw-response budget before trimming during M21 validation.
+# v72: bound M21 insertion normalization before scanning beyond existing M20 budgets.
+# v71: normalize textarea line endings and reject line breaks in single-line M21 controls.
+# v70: confirm M21 event cancellation and gate Generate/Validate on last-admitted input.
+# v69: reject unknown M21 insertion input types even when data is present.
+# v68: fail closed on hostile M21 clipboard/DataTransfer event access.
+# v67: dispose M21 input-admission references and listeners on teardown.
+# v66: reset M21 response admission state after programmatic response clears.
+# v65: consume a paste-event admission exactly once when the following beforeinput fires.
+# v64: close unpaired M21 UI insertion paths and admit only deletion-only fallback.
+# v63: use aggregate budget for M20 status metadata; per-string budget for NO NOSE reason.
+# v62: bound M20 status and NO NOSE reason strings before trimming.
+# v61: inspect M20 parser/resource contract members through own data descriptors.
+# v60: sanitize only a bounded M21 parser-error prefix.
+# v59: reject over-budget raw M21 name/description before trimming.
+# v58: stop M21 UTF-8 scans at the first byte beyond existing M20 resource ceilings.
+# v57: admit only own data text fields at the M21 prompt-builder boundary.
+# v56: normalize thrown M20 errors through own data message descriptors.
+# v55: revalidate M20 budgets and require the exact NO NOSE review-result record.
+# v54: clear stale prompts on failed regeneration and preserve mount retry after failed initialization.
 # v53: require explicit M20 limits status and invalidate candidates on contract failure.
-# v71: require genuine native Object constructor provenance for cross-realm M20 authorization.
-# v69: gate metadata planning UI on current M20 use authority.
-# v68: cap M22 object descriptor key selection and avoid sorting unbounded key lists.
-# v67: gate metadata planning on current M20 use authority and clear stale tiles on denial.
-# v66: stop UTF-8 scans at field limits and cap M22 text normalization before sanitizing.
-# v65: reject authorization status that sanitizes to empty; keep sanitized optional reasons non-empty.
-# v64: bound M22 DNA descriptor traversal and skip accessor/proxy-backed metadata without invoking getters.
-# v63: restore literal C0/DEL control-character sanitization in bounded M22 diagnostics; add regression coverage.
-# v62: normalize thrown error codes/messages through own data descriptors; accessor failures stay fail-closed.
-# v61: bind resolved DNA to the exact requested M20 character reference before read authorization.
-# v60: reject non-string M20 authorization reason fields before accepting an allow decision.
-# v59: bound M20 resolver status/reason and validate exact snapshot payload types.
-# v58: validate strict M20 exact-version resolver response data before reading payload fields.
-# v57: validate bounded plain-data M20 read/use authorization responses in M22.
-# v56: validate strict bounded plain-data NO NOSE evidence at M22 intake and matrix planning.
-# v55: make M22 cancellation inert without an active matrix and idempotent after cancellation.
-# v54: append V7-3 M22 read-only preview after the merged M21 source; keep the handoff fail-closed.
 # v52: invalidate prior candidates after failed revalidation.
 # v51: pre-insertion UTF-8 admission and bounded input residency.
 # v50: exact M20 visual enum parity and UTF-8 UI no-truncation regression.
@@ -71,7 +79,7 @@ ORDER = (
     ("src/index.html", 3350),
     ("js/core.js", 537),
     ("js/character-model.js", 30001),
-    ("js/character-studio.js", 34859),
+    ("js/character-studio.js", 84613),
     ("js/project-model.js", 4991),
     ("js/demos.js", 4085),
     ("js/project-model.js", 555),
