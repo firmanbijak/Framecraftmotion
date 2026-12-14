@@ -95,27 +95,68 @@ $styleRaw = json_encode([
     'metadata' => (object) [],
     'completionMarker' => '=== AKHIR PERINTAH ===',
 ], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
-$style = $ownerA->saveRecord('style', null, $styleRaw);
-check($style['status'] === 'REVIEW_REQUIRED', 'style draft must never be auto-approved');
-check($style['raw'] === $styleRaw, 'style draft round-trips as inert JSON');
+rejects(
+    static fn () => $ownerA->saveRecord('style', null, $styleRaw),
+    'style writes remain blocked while the production pattern registry is unavailable'
+);
+check($ownerA->listRecords('style') === [], 'unverified styles are not persisted');
 
-$characterRaw = json_encode([
+$characterPayload = [
     'format' => 'framecraft.character',
     'schemaVersion' => 1,
     'id' => 'char_test_01',
     'assetVersion' => 1,
     'name' => 'Character draft',
-    'sourceClass' => 'custom',
+    'sourceClass' => 'personal',
     'owner' => 'untrusted-client-claim',
     'namespace' => 'untrusted-client-namespace',
-    'license' => (object) [],
-    'dna' => (object) [],
-    'rig' => (object) [],
+    'license' => ['id' => 'license-basic', 'version' => '1', 'reference' => 'license-reference'],
+    'dna' => [
+        'silhouette' => 'Round',
+        'proportions' => ['headToBody' => 1, 'torsoToLegs' => 1, 'shoulderToHip' => 1, 'armToTorso' => 1],
+        'anatomy' => ['hands' => 'Open hands', 'fingers' => 'Five fingers per hand', 'wrists' => 'Continuous narrow wrists'],
+        'face' => ['eyes' => 'Large expressive eyes', 'eyebrows' => 'Soft curved brows', 'mouth' => 'Small expressive mouth', 'expressionNotes' => ''],
+        'clothingAccessories' => ['Blue jacket'],
+        'palette' => ['#FFFFFF'],
+        'personality' => 'Friendly',
+        'actingStyle' => 'Calm',
+        'poses' => ['Neutral standing'],
+        'expressions' => ['Calm', 'Happy'],
+        'references' => [],
+    ],
+    'rig' => [
+        'id' => 'rig-test-01',
+        'version' => 1,
+        'type' => '2d articulated',
+        'contractVersion' => '2d-rig/1',
+        'parameters' => (object) [],
+    ],
     'dependencies' => [],
-], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+];
+$characterRaw = json_encode($characterPayload, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
 $character = $ownerA->saveRecord('character', null, $characterRaw);
 check($character['status'] === 'REVIEW_REQUIRED', 'character draft must remain REVIEW_REQUIRED');
-check($character['raw'] === $characterRaw, 'character draft round-trips as inert JSON');
+check($character['raw'] === $characterRaw, 'valid character draft round-trips as inert JSON');
+
+$beforeInvalidCharacterUpdate = $ownerA->readRecord('character', $character['id'])['raw'];
+$withNoseField = $characterPayload;
+$withNoseField['dna']['face']['nose'] = 'not allowed';
+$withNoseRaw = json_encode($withNoseField, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+rejects(
+    static fn () => $ownerA->saveRecord('character', $character['id'], $withNoseRaw),
+    'NO NOSE face field is rejected'
+);
+check(
+    $ownerA->readRecord('character', $character['id'])['raw'] === $beforeInvalidCharacterUpdate,
+    'invalid character update leaves prior valid record unchanged'
+);
+
+$invalidSourceClass = $characterPayload;
+$invalidSourceClass['sourceClass'] = 'untrusted';
+rejects(
+    static fn () => $ownerA->saveRecord('character', $character['id'], json_encode($invalidSourceClass, JSON_THROW_ON_ERROR)),
+    'unsupported character source class is rejected'
+);
 
 rejects(
     static fn () => PersistenceStore::validateRaw('project', '{"version":4,"version":4,"scenes":[{}]}'),
@@ -151,10 +192,8 @@ rejects(
     'oversized style'
 );
 
-$styleUpdate = $ownerA->saveRecord('style', $style['id'], $styleRaw);
-check($styleUpdate['status'] === 'REVIEW_REQUIRED', 'style update cannot change review status');
 check(count($ownerA->listRecords('project')) === 1, 'owner list is scoped by kind');
-check(count($ownerA->listRecords('style')) === 1, 'style record is listed');
+check(count($ownerA->listRecords('style')) === 0, 'style remains blocked without an approved pattern registry');
 check(count($ownerA->listRecords('character')) === 1, 'character record is listed');
 
 $api = file_get_contents(__DIR__ . '/../../../api/v9/persistence.php');
