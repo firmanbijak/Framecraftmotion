@@ -2,7 +2,7 @@
 
 **Status dokumen:** panduan langkah-langkah untuk Firman. Dokumen ini bukan persetujuan deploy atau aktivasi dan tidak mengubah konfigurasi produksi.
 
-**Status situs statis (15 Desember 2026):** Firman melaporkan situs statis sudah diunggah dan dapat dibuka di `64.saiba.id`. Status ini hanya mengonfirmasi situs statis; bukan bukti bahwa backend/API, database, konfigurasi PHP, HTTPS/SSL, atau login sudah siap.
+**Status situs live (15 Desember 2026, laporan Firman):** situs statis terbuka melalui HTTP di `http://64.saiba.id/` dan menampilkan Framecraft Studio V5 RC.6.6. Pada pemeriksaan Firman, HTTPS belum berhasil dimuat. Baris status suara yang terlihat: `Suara: status unavailable · not connected`. Backend dan Paid API tetap OFF. Pengamatan ini bukan bukti bahwa backend/API, database, konfigurasi PHP, atau SSL sudah siap.
 
 **Basis pemeriksaan repositori:** branch `develop`, merge PR #110 `4f6b3088e1c82110cce7d745a7775ea7150a4f33` (15 Desember 2026).
 
@@ -36,7 +36,7 @@ Checklist:
 - [x] Situs statis sudah diunggah dan dapat dibuka — berdasarkan laporan Firman.
 - [ ] Firman memastikan document root yang digunakan untuk `64.saiba.id`.
 - [ ] Firman memastikan record DNS mengarah ke hosting yang dimaksud.
-- [ ] Firman menguji HTTPS/SSL secara langsung; situs yang dapat dibuka belum membuktikan sertifikat SSL aktif.
+- [ ] Firman memeriksa dan menguji HTTPS/SSL secara langsung. Pada pemeriksaan Firman, HTTPS belum berhasil dimuat; jangan menganggap SSL aktif.
 - [ ] Paket backend/API dan manifest berkas produksi V10 dipastikan benar sebelum ada upload backend tambahan.
 
 Catatan struktur repositori:
@@ -147,7 +147,40 @@ Checklist gate backend:
 
 Panduan ini tidak mengubah konstanta, tidak menyalakan backend, dan tidak melakukan deploy. Saat backend masih OFF, respons API `BACKEND_DISABLED` adalah tanda bahwa gate masih menutup akses, bukan instruksi untuk melewatinya.
 
-## 5. Tes registrasi, login, dan sesi
+## 5. Preview suara dan status provider
+
+**Aturan preview suara:** preview suara harus menggunakan suara bawaan browser secara gratis melalui Web Speech API (browser speech synthesis: `window.speechSynthesis` dan `SpeechSynthesisUtterance`) apabila/ketika fitur preview browser tersedia. Jangan menggunakan atau mengaktifkan provider suara berbayar untuk preview.
+
+**Catatan penting dari pemeriksaan source `develop` pada commit `4f6b3088e1c82110cce7d745a7775ea7150a4f33`:** implementasi browser TTS belum ditemukan. Kode yang diperiksa belum memanggil `speechSynthesis`, `SpeechSynthesisUtterance`, atau `getVoices()`. `js/narration.js` mengelola narasi sebagai teks/metadata; panel profil suara di `js/character-studio.js` masih NONAKTIF dan field-nya disabled. Jadi aturan suara browser gratis di atas adalah batas yang harus dipakai untuk preview ketika implementasinya tersedia — **bukan klaim bahwa preview TTS sudah bekerja pada build live V5 RC.6.6**.
+
+Provider berbayar tidak diperlukan untuk preview dan harus tetap OFF:
+
+- `FRAMECRAFT_V9_BACKEND_ENABLED = false`
+- `FRAMECRAFT_V9_PAID_API_ENABLED = false`
+- `FRAMECRAFT_V9_PROVIDER_ENABLED = false`
+- `v8/voice-provider.js` adalah stub: status disabled/not connected dan `synthesize()` mengembalikan `audio: null`.
+- `v8/voice-provider-status.js` hanya menampilkan status provider. Teks `Suara: status unavailable · not connected` adalah status provider, bukan bukti bahwa browser TTS tersedia atau alasan untuk mengaktifkan provider.
+
+**Status live yang dilaporkan Firman:** `http://64.saiba.id/` terbuka sebagai situs statis Framecraft Studio V5 RC.6.6; baris suara menunjukkan `Suara: status unavailable · not connected`; backend dan Paid API OFF; HTTPS belum berhasil dimuat pada pemeriksaan Firman. Status HTTP ini tidak membuktikan HTTPS/SSL aktif atau API backend siap.
+
+**Jika preview browser-native tersedia pada build berikutnya tetapi tidak bersuara, periksa:**
+
+1. Browser mendukung Web Speech API: `window.speechSynthesis` dan `SpeechSynthesisUtterance` tersedia.
+2. Daftar suara browser/OS sudah termuat melalui `speechSynthesis.getVoices()`. Daftar dapat muncul belakangan; tunggu event `voiceschanged` lalu pilih ulang suara.
+3. Suara yang dipilih cocok dengan bahasa teks/narasi (misalnya bahasa Indonesia memakai voice berbahasa Indonesia jika tersedia).
+4. Volume tab dan sistem tidak mute; periksa volume perangkat serta output audio yang dipilih.
+5. Mulai preview lewat klik/tap pengguna. Browser dapat membatasi pemutaran otomatis sebelum ada user gesture; jangan mengandalkan autoplay.
+6. Jika API tidak didukung atau daftar suara kosong, preview browser tidak tersedia pada perangkat/browser itu. Jangan mengaktifkan provider berbayar sebagai jalan pintas.
+
+Checklist:
+
+- [ ] Preview (jika tersedia) memakai browser speech synthesis gratis, bukan paid provider.
+- [ ] Provider suara berbayar tetap OFF.
+- [ ] Dukungan Web Speech API dan voice list diperiksa pada browser target.
+- [ ] Voice/language, volume, dan user gesture diperiksa jika preview tidak bersuara.
+- [ ] Jangan menyatakan browser TTS sudah aktif sebelum ada implementasi dan uji nyata.
+
+## 6. Tes registrasi, login, dan sesi
 
 Tes ini **belum boleh dijalankan sekarang**. Jalankan hanya setelah Firman menyetujui aktivasi backend dan backend benar-benar ON melalui proses terpisah di atas.
 
@@ -203,7 +236,7 @@ Checklist tes:
 | HTTP 503 `SESSION_COOKIE_UNAVAILABLE` | Server gagal memasang cookie sesi; periksa dukungan cookie HTTPS pada hosting. |
 | HTTP 404 / `NOT_FOUND` | Route API tidak ditemukan. Periksa aturan rewrite untuk `api/v9/` dan lokasi berkas API. |
 
-## 6. Yang masih belum diketahui / perlu diverifikasi Firman
+## 7. Yang masih belum diketahui / perlu diverifikasi Firman
 
 1. **Hosting:** penyedia, paket, jenis web server, dan fitur selain akses cPanel.
 2. **Document root:** lokasi folder web untuk `64.saiba.id`.
