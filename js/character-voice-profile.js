@@ -152,7 +152,7 @@
       fail(label + ' must be a non-empty trimmed string');
     }
     const size = utf8Bytes(value);
-    if (size > maxBytes || /[\u0000-\u001f\u007f]/.test(value)) fail(label + ' is outside its allowed text format');
+    if (size > maxBytes || /[\u0000-\u001f\u007f\u2028\u2029]/.test(value)) fail(label + ' is outside its allowed text format');
     return value;
   }
   function normalizeCharacterRef(value) {
