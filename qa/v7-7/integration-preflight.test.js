@@ -125,6 +125,7 @@ test('module API probe recognizes merged M20-M22 contracts and leaves M24 unspec
     assert.equal(api.find(item => item.id === id).contractStatus, 'MERGED_BASELINE', id);
   }
   assert.equal(api.find(item => item.id === 'M21').binding, 'COMMONJS_MODULE_EXPORT');
+  assert.equal(api.find(item => item.id === 'M21').freezeStrategy, 'CAPTURED_FREEZE_HELPER');
   assert.equal(api.find(item => item.id === 'M22').binding, 'UMD_GLOBAL');
   assert.equal(api.find(item => item.id === 'M22').freezeStrategy, 'CAPTURED_FREEZE_HELPER');
   for (const id of ['M23', 'M25']) {
@@ -284,6 +285,28 @@ test('static API probe accepts M22 captured Object.freeze helper but rejects an 
     const rejected = preflight.inspectModuleApis(root).find(item => item.id === 'M22');
     assert.equal(rejected.status, 'API_EXPORT_NOT_FOUND');
     assert.equal(rejected.binding, 'UMD_GLOBAL');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('static API probe rejects an M21 freeze helper decoy outside freezeValue', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'framecraft-v7-7-m21-freeze-decoy-'));
+  try {
+    fs.mkdirSync(path.join(root, 'js'), { recursive: true });
+    const source = fs.readFileSync(path.join(preflight.ROOT, 'js/character-studio.js'), 'utf8');
+    const originalReturn = '    return intrinsicObjectFreeze(value);';
+    assert.equal(source.split(originalReturn).length - 1, 1);
+    const decoy = source
+      .replace(originalReturn, '    return value;')
+      .replace(
+        '  function createObject(prototype) {',
+        '  function decoyFreeze(value) { return intrinsicObjectFreeze(value); }\\n  function createObject(prototype) {'
+      );
+    assert.notEqual(decoy, source);
+    fs.writeFileSync(path.join(root, 'js/character-studio.js'), decoy);
+    const api = preflight.inspectModuleApis(root).find(item => item.id === 'M21');
+    assert.equal(api.status, 'API_EXPORT_NOT_FOUND');
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

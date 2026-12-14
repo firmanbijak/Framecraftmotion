@@ -345,38 +345,65 @@ function hasCapturedFreezeValueHelper(tokens) {
   return declarations.every(sequence => hasTokenSequenceAtDepth(tokens, sequence, 1));
 }
 
-function hasTokenSequenceAnywhere(tokens, values) {
-  for (let index = 0; index <= tokens.length - values.length; index += 1) {
-    if (values.every((value, offset) => tokens[index + offset]?.value === value)) return true;
+function hasTokenSequenceInFunction(tokens, name, parameters, values) {
+  const signature = ['function', name, '(', ...parameters, ')', '{'];
+  for (let index = 0; index <= tokens.length - signature.length; index += 1) {
+    if (tokens[index]?.braceDepth !== 1 ||
+        !signature.every((value, offset) => tokens[index + offset]?.value === value)) continue;
+    const openBraceIndex = index + signature.length - 1;
+    let closeBraceIndex = -1;
+    for (let cursor = openBraceIndex + 1; cursor < tokens.length; cursor += 1) {
+      if (tokens[cursor]?.value === '}' && tokens[cursor]?.braceDepth === 1) {
+        closeBraceIndex = cursor;
+        break;
+      }
+    }
+    if (closeBraceIndex < 0) continue;
+    for (let cursor = openBraceIndex + 1; cursor <= closeBraceIndex - values.length; cursor += 1) {
+      if (values.every((value, offset) => tokens[cursor + offset]?.value === value)) return true;
+    }
   }
   return false;
 }
 
 function hasCapturedM21FreezeValueHelper(tokens) {
-  // M21 captures and validates Object.getOwnPropertyDescriptor and Object.freeze
-  // before using the latter through freezeValue; require the complete chain.
+  // M21 captures the descriptor primitive, verifies native function identity/source,
+  // and calls that exact captured freeze function from its freezeValue wrapper.
   return hasTokenSequenceAtDepth(tokens,
       ['let', 'intrinsicGetOwnPropertyDescriptor', '=', 'null', ';'], 1) &&
-    hasTokenSequenceAnywhere(tokens,
-      ['intrinsicGetOwnPropertyDescriptor', '=', 'Object', '.', 'getOwnPropertyDescriptor', ';']) &&
     hasTokenSequenceAtDepth(tokens,
-      ['function', 'ownDescriptor', '(', 'target', ',', 'key', ')', '{'], 1) &&
+      ['intrinsicGetOwnPropertyDescriptor', '=', 'Object', '.', 'getOwnPropertyDescriptor', ';'], 2) &&
+    hasTokenSequenceInFunction(tokens, 'ownDescriptor', ['target', ',', 'key'],
+      ['return', 'intrinsicGetOwnPropertyDescriptor', '(', 'target', ',', 'key', ')', ';']) &&
+    hasTokenSequenceInFunction(tokens, 'nativeFunctionMatches',
+      ['candidate', ',', 'expectedName', ',', 'expectedLength'],
+      ['const', 'nameDescriptor', '=', 'ownDescriptor', '(', 'candidate', ',', 'name', ')', ';']) &&
+    hasTokenSequenceInFunction(tokens, 'nativeFunctionMatches',
+      ['candidate', ',', 'expectedName', ',', 'expectedLength'],
+      ['const', 'lengthDescriptor', '=', 'ownDescriptor', '(', 'candidate', ',', 'length', ')', ';']) &&
+    hasTokenSequenceInFunction(tokens, 'nativeFunctionMatches',
+      ['candidate', ',', 'expectedName', ',', 'expectedLength'],
+      ['nameDescriptor', '.', 'value', '===', 'expectedName']) &&
+    hasTokenSequenceInFunction(tokens, 'nativeFunctionMatches',
+      ['candidate', ',', 'expectedName', ',', 'expectedLength'],
+      ['lengthDescriptor', '.', 'value', '===', 'expectedLength']) &&
+    hasTokenSequenceInFunction(tokens, 'nativeFunctionMatches',
+      ['candidate', ',', 'expectedName', ',', 'expectedLength'],
+      ['intrinsicFunctionSource', '(', 'candidate', ')', '===', 'function ', '+', 'expectedName', '+', '() { [native code] }']) &&
     hasTokenSequenceAtDepth(tokens,
-      ['return', 'intrinsicGetOwnPropertyDescriptor', '(', 'target', ',', 'key', ')', ';'], 2) &&
-    hasTokenSequenceAnywhere(tokens,
-      ['nativeFunctionMatches', '(', 'intrinsicGetOwnPropertyDescriptor', ',', 'getOwnPropertyDescriptor', ',', '2', ')']) &&
+      ['nativeFunctionMatches', '(', 'intrinsicGetOwnPropertyDescriptor', ',', 'getOwnPropertyDescriptor', ',', '2', ')'], 1) &&
     hasTokenSequenceAtDepth(tokens,
       ['const', 'objectConstructorTrusted', '=', 'nativeFunctionMatches', '(', 'Object', ',', 'Object', ',', '1', ')', ';'], 1) &&
-    hasTokenSequenceAnywhere(tokens,
-      ['const', 'freezeDescriptor', '=', 'ownDescriptor', '(', 'Object', ',', 'freeze', ')', ';']) &&
-    hasTokenSequenceAnywhere(tokens,
-      ['nativeFunctionMatches', '(', 'freezeDescriptor', '.', 'value', ',', 'freeze', ',', '1', ')']) &&
-    hasTokenSequenceAnywhere(tokens,
-      ['intrinsicObjectFreeze', '=', 'freezeDescriptor', '.', 'value', ';']) &&
     hasTokenSequenceAtDepth(tokens,
-      ['function', 'freezeValue', '(', 'value', ')', '{'], 1) &&
+      ['let', 'intrinsicObjectFreeze', '=', 'null', ';'], 1) &&
     hasTokenSequenceAtDepth(tokens,
-      ['return', 'intrinsicObjectFreeze', '(', 'value', ')', ';'], 2);
+      ['const', 'freezeDescriptor', '=', 'ownDescriptor', '(', 'Object', ',', 'freeze', ')', ';'], 3) &&
+    hasTokenSequenceAtDepth(tokens,
+      ['nativeFunctionMatches', '(', 'freezeDescriptor', '.', 'value', ',', 'freeze', ',', '1', ')'], 3) &&
+    hasTokenSequenceAtDepth(tokens,
+      ['intrinsicObjectFreeze', '=', 'freezeDescriptor', '.', 'value', ';'], 4) &&
+    hasTokenSequenceInFunction(tokens, 'freezeValue', ['value'],
+      ['return', 'intrinsicObjectFreeze', '(', 'value', ')', ';']);
 }
 
 function findFrozenApiObject(tokens, binding) {
