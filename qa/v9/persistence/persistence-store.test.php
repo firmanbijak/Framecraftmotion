@@ -43,6 +43,16 @@ $pdo->exec(
         UNIQUE (user_id, kind, record_id)
     )'
 );
+$pdo->exec(
+    'CREATE TABLE fc_v9_asset_slots (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL,
+        category TEXT NOT NULL,
+        asset_id TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT \'active\',
+        UNIQUE (user_id, category, asset_id)
+    )'
+);
 
 $ownerA = new PersistenceStore($pdo, 41);
 $ownerB = new PersistenceStore($pdo, 42);
@@ -134,9 +144,25 @@ $characterPayload = [
     'dependencies' => [],
 ];
 $characterRaw = json_encode($characterPayload, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
-$character = $ownerA->saveRecord('character', null, $characterRaw);
+$reservationCalls = 0;
+$reserveCharacter = static function (PDO $transaction, int $userId, string $assetId) use (&$reservationCalls): array {
+    check($transaction->inTransaction(), 'Character quota reservation shares the persistence transaction.');
+    check($userId === 41, 'Character quota owner comes from the server-side store principal.');
+    check($assetId === 'char_test_01', 'Character quota asset ID comes from the validated character envelope.');
+    $reservationCalls++;
+    $insert = $transaction->prepare(
+        "INSERT INTO fc_v9_asset_slots (user_id, category, asset_id, status)
+         VALUES (:user_id, 'character', :asset_id, 'active')"
+    );
+    $insert->execute(['user_id' => $userId, 'asset_id' => $assetId]);
+    return ['ok' => true, 'code' => 'RESERVED'];
+};
+$character = $ownerA->saveRecord('character', null, $characterRaw, $reserveCharacter);
 check($character['status'] === 'REVIEW_REQUIRED', 'character draft must remain REVIEW_REQUIRED');
 check($character['raw'] === $characterRaw, 'valid character draft round-trips as inert JSON');
+check($reservationCalls === 1, 'new character invokes quota reservation exactly once');
+check((int) $pdo->query("SELECT COUNT(*) FROM fc_v9_asset_slots WHERE user_id = 41 AND category = 'character'")->fetchColumn() === 1,
+    'new character and quota slot are persisted together');
 
 $beforeInvalidCharacterUpdate = $ownerA->readRecord('character', $character['id'])['raw'];
 $withNoseField = $characterPayload;
@@ -150,6 +176,85 @@ check(
     $ownerA->readRecord('character', $character['id'])['raw'] === $beforeInvalidCharacterUpdate,
     'invalid character update leaves prior valid record unchanged'
 );
+
+
+$beforeReservationCalls = $reservationCalls;
+$ownerA->saveRecord(
+    'character',
+    $character['id'],
+    $characterRaw,
+    static function (): array {
+        throw new RuntimeException('Updates must not reserve another quota slot.');
+    }
+);
+check($reservationCalls === $beforeReservationCalls, 'character update does not reserve a second slot');
+
+$changedCharacterId = $characterPayload;
+$changedCharacterId['id'] = 'char_changed_id';
+rejects(
+    static fn () => $ownerA->saveRecord(
+        'character',
+        $character['id'],
+        json_encode($changedCharacterId, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR),
+        $reserveCharacter
+    ),
+    'character asset ID is immutable after reservation'
+);
+
+$quotaFailurePayload = $characterPayload;
+$quotaFailurePayload['id'] = 'char_quota_full';
+$quotaFailureRaw = json_encode($quotaFailurePayload, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+$recordsBeforeQuotaFailure = (int) $pdo->query("SELECT COUNT(*) FROM fc_v9_persistence_records WHERE user_id = 41 AND kind = 'character'")->fetchColumn();
+$slotsBeforeQuotaFailure = (int) $pdo->query("SELECT COUNT(*) FROM fc_v9_asset_slots WHERE user_id = 41 AND category = 'character'")->fetchColumn();
+$quotaRejected = false;
+try {
+    $ownerA->saveRecord(
+        'character',
+        null,
+        $quotaFailureRaw,
+        static function (PDO $transaction, int $userId, string $assetId): array {
+            check($transaction->inTransaction(), 'Quota rejection occurs inside the asset transaction.');
+            return ['ok' => false, 'code' => 'QUOTA_EXCEEDED'];
+        }
+    );
+} catch (DomainException $error) {
+    $quotaRejected = $error->getMessage() === 'QUOTA_EXCEEDED';
+}
+check($quotaRejected, 'quota rejection is surfaced as QUOTA_EXCEEDED');
+check((int) $pdo->query("SELECT COUNT(*) FROM fc_v9_persistence_records WHERE user_id = 41 AND kind = 'character'")->fetchColumn() === $recordsBeforeQuotaFailure,
+    'quota rejection does not insert a persistence record');
+check((int) $pdo->query("SELECT COUNT(*) FROM fc_v9_asset_slots WHERE user_id = 41 AND category = 'character'")->fetchColumn() === $slotsBeforeQuotaFailure,
+    'quota rejection does not create a slot');
+
+$pdo->exec(
+    "CREATE TRIGGER reject_character_record
+     BEFORE INSERT ON fc_v9_persistence_records
+     WHEN NEW.kind = 'character'
+     BEGIN
+         SELECT RAISE(ABORT, 'PERSISTENCE_INSERT_FAILED');
+     END"
+);
+$rollbackPayload = $characterPayload;
+$rollbackPayload['id'] = 'char_rollback_01';
+$rollbackRaw = json_encode($rollbackPayload, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+$insertFailed = false;
+try {
+    $ownerA->saveRecord('character', null, $rollbackRaw, static function (PDO $transaction, int $userId, string $assetId): array {
+        check($transaction->inTransaction(), 'Injected persistence failure follows reservation inside the transaction.');
+        $insert = $transaction->prepare(
+            "INSERT INTO fc_v9_asset_slots (user_id, category, asset_id, status)
+             VALUES (:user_id, 'character', :asset_id, 'active')"
+        );
+        $insert->execute(['user_id' => $userId, 'asset_id' => $assetId]);
+        return ['ok' => true, 'code' => 'RESERVED'];
+    });
+} catch (PDOException $error) {
+    $insertFailed = str_contains($error->getMessage(), 'PERSISTENCE_INSERT_FAILED');
+}
+$pdo->exec('DROP TRIGGER reject_character_record');
+check($insertFailed, 'injected persistence insert failure is observed');
+check((int) $pdo->query("SELECT COUNT(*) FROM fc_v9_asset_slots WHERE user_id = 41 AND asset_id = 'char_rollback_01'")->fetchColumn() === 0,
+    'failed persistence insert rolls back the quota reservation');
 
 $invalidSourceClass = $characterPayload;
 $invalidSourceClass['sourceClass'] = 'untrusted';
@@ -200,11 +305,25 @@ $api = file_get_contents(__DIR__ . '/../../../api/v9/persistence.php');
 $privateRules = file_get_contents(__DIR__ . '/../../../server/v9/persistence/.htaccess');
 check(is_string($api), 'API source is available');
 check(str_contains($api, 'FRAMECRAFT_V9_BACKEND_ENABLED !== true'), 'shared backend flag gates API');
-check(str_contains($api, "getenv('FC_V9_DB_PASSWORD')"), 'DB password is server environment only');
-check(str_contains($api, 'HTTP_X_CSRF_TOKEN'), 'write endpoint requires CSRF token');
-check(str_contains($api, "\$_SESSION['user_id']"), 'owner comes from authenticated session');
+check(str_contains($api, '__Host-fc_session'), 'persistence consumes the canonical opaque V9 cookie');
+check(str_contains($api, 'new AuthMembership(') && str_contains($api, '->authenticate('), 'persistence authenticates through AuthMembership');
+check(str_contains($api, "['principal']") && str_contains($api, "['user_id']"), 'persistence owner comes from the server-authenticated principal');
+check(str_contains($api, '->verifyCsrf(') && str_contains($api, 'HTTP_X_CSRF_TOKEN'), 'write endpoint uses the shared AuthMembership CSRF verifier');
+check(str_contains($api, 'V9Database::connect()'), 'persistence uses the shared database factory');
+check(str_contains($api, 'V9QuotaService::reserveCustomAssetSlot('), 'persistence invokes the canonical quota reservation helper');
+check(!str_contains($api, 'session_start(') && !str_contains($api, 'PHPSESSID') && !str_contains($api, '$_SESSION'),
+    'persistence does not use a parallel native PHP session');
+check(!str_contains($api, 'new PDO(') && !str_contains($api, "getenv('FC_V9_DB_PASSWORD')"),
+    'persistence does not construct PDO or read database credentials directly');
 check(!str_contains($api, 'Access-Control-Allow-Origin'), 'no permissive CORS');
 check(!str_contains($api, 'FRAMECRAFT_V9_PROVIDER_API_KEY'), 'persistence does not read provider API key');
+$storeSource = file_get_contents(__DIR__ . '/../../../server/v9/persistence/PersistenceStore.php');
+$schemaSource = file_get_contents(__DIR__ . '/../../../backend/v9/persistence-schema.sql');
+check(is_string($storeSource) && str_contains($storeSource, '$reserveCustomAssetSlot($this->pdo, $this->userId, $assetId)'),
+    'store invokes the supplied reservation callback inside its transaction');
+check(is_string($schemaSource) && str_contains($schemaSource, 'REFERENCES fc_v9_users (id)') &&
+    str_contains($schemaSource, 'ON DELETE RESTRICT'),
+    'persistence schema references the canonical user table with explicit delete behavior');
 check(is_string($privateRules) && str_contains($privateRules, 'Require all denied'), 'store source is not directly web-accessible');
 
 echo 'V9 persistence tests: ' . $GLOBALS['assertions'] . " assertions passed.\n";

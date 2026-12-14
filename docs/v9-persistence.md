@@ -1,42 +1,57 @@
-# V9 — Project, Style & Character Persistence (draft)
+# V9 — Project, Style & Character Persistence
 
-**Status:** code and focused QA only. Draft PR; not merged, not deployed, no live database operation.
+**Status:** integration candidate in draft PR #109. Not merged, not deployed, and no live database operation or migration has been performed.
 
 ## Scope
 
 A small PHP/PDO persistence layer for three record kinds:
 
 - **Project:** version 4 project JSON, stored as an inert DRAFT.
-- **Style:** framecraft.style schema v1 is recognized, but writes remain BLOCKED until the approved production pattern registry exists. The current registry is empty/unverified; no guessed pattern is accepted.
-- **Character:** framecraft.character schema v1 envelope, stored as an inert REVIEW_REQUIRED draft.
+- **Style:** framecraft.style schema v1 is recognized, but writes remain BLOCKED until the approved production pattern registry exists. No guessed pattern is accepted.
+- **Character:** framecraft.character schema v1 envelope, stored as an inert REVIEW_REQUIRED draft. NO NOSE remains REVIEW_REQUIRED.
 
-One owner-scoped table stores the raw JSON and a server-generated record ID. The authenticated session's integer user_id is the owner; the request body cannot choose or override ownership or status. Reads and updates are scoped by that owner. Writes use prepared statements and a transaction; MySQL updates lock the matching row with SELECT ... FOR UPDATE.
+The authenticated principal's positive integer user_id is the owner. Request JSON, owner metadata, and character namespace claims never select authority. Reads and updates are owner-scoped.
 
-The API exposes only list/read/save. It has no delete, publish, approve, membership, quota, payment, marketplace, provider or admin operation.
+## Shared auth and database contract
 
-## Fail-closed activation
+The API first checks the shared hard-OFF gate in server/v9/provider-config.php. Missing config or FRAMECRAFT_V9_BACKEND_ENABLED !== true returns 503 before loading auth, reading secrets, or opening PDO.
 
-api/v9/persistence.php first requires the shared server/v9/provider-config.php security shell and then requires FRAMECRAFT_V9_BACKEND_ENABLED === true. If the security shell is absent or its backend flag is false, the API returns 503 BACKEND_DISABLED before opening a database connection. The current security shell in PR #103 sets the flag to false; this PR does not change it.
+If separately approved in a future change, the endpoint:
 
-If separately approved in a future change, the API then requires:
+- Reads only the opaque __Host-fc_session cookie issued by the V9 auth API.
+- Calls AuthMembership::authenticate(), which validates the server-side token hash, expiry, account status, and Free membership, then derives the principal from database state.
+- Uses AuthMembership::verifyCsrf() for POST requests.
+- Requires HTTPS and exact same-origin matching against FC_APP_ORIGIN for writes; GET requests with an Origin header must match too.
+- Opens PDO only through V9Database::connect(). It never reads FC_V9_DB_* credentials or constructs PDO itself.
 
-- HTTPS and an authenticated PHP session containing a positive integer user_id.
-- A session csrf_token matching X-CSRF-Token for writes.
-- FC_V9_DB_DSN (MySQL DSN), FC_V9_DB_USER, and FC_V9_DB_PASSWORD from server environment variables only.
-- The SQL migration in backend/v9/persistence-schema.sql, applied manually by an authorized operator.
+The endpoint does not create sessions, call login/register/logout, or use session_start(), PHPSESSID, or $_SESSION. It does not return the opaque token or any server secret.
 
-The DB credentials are never returned to the browser. No API key is used or embedded in client code. No login/account provisioning is added here; the endpoint consumes an existing trusted session contract.
+## Atomic character quota integration
+
+- A new kind=character record must reserve a slot through V9QuotaService::reserveCustomAssetSlot().
+- The asset ID is taken only from the validated character envelope's id. The user ID is taken only from the authenticated principal.
+- Reservation and persistence INSERT run inside the same PersistenceStore transaction. QUOTA_EXCEEDED or any reservation/INSERT failure rolls back the complete transaction.
+- Updates never reserve another slot. The character ID is immutable after the first reservation, and an update requires the existing active slot to belong to the same principal.
+- The regular tier's 5-character cap is enforced by the existing quota service; Creator/Pro caps remain owned by #101.
+- Style persistence remains blocked while the production pattern registry is empty/unverified; no style quota slot is reserved by this endpoint.
+
+## Persistence schema and FK
+
+backend/v9/persistence-schema.sql creates fc_v9_persistence_records with a foreign key from user_id to fc_v9_users(id), using ON DELETE RESTRICT / ON UPDATE RESTRICT. The #106 user/session schema must exist first.
+
+For an existing table created before this FK was added, the manual-only script backend/v9/migrations/20261214-persistence-user-fk.sql first provides an orphan-row preflight and then the ALTER TABLE statement. An operator must confirm the preflight is empty and the constraint absent before applying it. The script is not run by CI, this PR, or application code.
+
+Session expiry is enforced by AuthMembership::authenticate() against fc_v9_sessions.expires_at; the API does not create a parallel session store. The cookie expiry is set by the V9 login route from the same server-side expiry.
 
 ## Data and safety rules
 
 - The server generates rec_<32 hex> record IDs. Client cannot submit user_id, owner_id, status, plan, or reviewStatus.
 - JSON object keys are checked for duplicates and prototype-sensitive names. Input size, depth, node, string, array, object-member, kind and envelope limits are checked before storage.
-- Project envelope is restricted to version 4 and 1–200 structurally valid scenes; duration/code fields and compact-storage references are checked, and unsupported project storage versions are rejected.
-- Character DNA v1 nested shapes, source class, descriptors, NO NOSE structural fields, rig parameters and dependencies are checked against the existing v1 contract. Character status is always REVIEW_REQUIRED; owner/namespace claims inside character JSON are inert and do not authorize access. This is not visual/rig approval.
-- Style writes fail closed because SS1/SS7 has no approved production pattern registry; style persistence must not be enabled until that registry is supplied and validated server-side.
-- No trusted style pattern registry, character visual/rig approval, or NO NOSE pass is asserted. No renderer, library activation, quota slot, or entitlement is granted.
-- Raw JSON is stored and returned as JSON data only; this API never evaluates project code, style code, or character data.
-- Invalid updates fail before commit; the prior record remains intact. Cross-owner reads/updates return not found.
+- Project envelope is restricted to version 4 and 1–200 structurally valid scenes; unsupported project storage versions are rejected.
+- Character DNA v1 nested shapes, source class, descriptors, NO NOSE structural fields, rig parameters and dependencies are checked against the existing v1 contract. Character status is always REVIEW_REQUIRED; this is not visual/rig approval.
+- Style writes fail closed because SS1/SS7 has no approved production pattern registry.
+- Raw JSON is stored and returned as data only; this API never evaluates project code, style code, or character data.
+- Invalid updates fail before commit; cross-owner reads/updates return not found.
 - No localStorage/IndexedDB fallback is added.
 
 ## Manual API contract (not activated)
@@ -44,15 +59,13 @@ The DB credentials are never returned to the browser. No API key is used or embe
 - GET /api/v9/persistence.php?kind=project|style|character — list up to 100 records for the authenticated owner.
 - GET /api/v9/persistence.php?kind=...&id=rec_... — read one owned record.
 - POST /api/v9/persistence.php?kind=project|character with {"id":null,"raw":"<raw JSON string>"} — create a project or character draft.
-- POST /api/v9/persistence.php?kind=project|character with {"id":"rec_...","raw":"<raw JSON string>"} — update an owned project or character draft.
-- POST with kind=style is rejected (422 INVALID_RECORD) until an approved production pattern registry is supplied; no style record is created or overwritten.
+- POST with kind=character and {"id":"rec_...","raw":"<raw JSON string>"} — update an owned character draft.
+- POST with kind=style is rejected until an approved production pattern registry is supplied.
 
-There is intentionally no delete endpoint in this increment. The endpoint requires the existing session/CSRF contract and remains disabled until the shared backend security flag is explicitly approved.
+There is no delete, publish, approve, membership, quota-admin, payment, marketplace, provider, or activation operation in this API.
 
-## Out of scope
+## Verification boundary
 
-No user/account creation, membership or plan assignment, quota reservation, downgrade handling, admin panel, payment provider, checkout/webhook, marketplace, AI/TTS provider, cloud rendering, API key, deployment, DB provisioning or production activation. PR #101 owns the separate quota/admin slice; PR #103 owns the shared server-security shell. This persistence draft does not modify either PR.
+The PR QA uses SQLite for fast boundary tests and a disposable MySQL 8/InnoDB service for the real auth/quota/persistence transaction, quota limit, FK, rollback, and expiry checks. The MySQL service is an isolated CI test database only; it does not change the product backend flag or provision a production database.
 
-## Verification
-
-The focused PHP test uses an in-memory SQLite table to exercise owner scoping, project create/read/update, invalid-update atomicity, duplicate/prototype-key rejection, character v1 nested validation and NO NOSE structural rejection, style fail-closed behavior without an approved pattern registry, envelope limits and immutable review status. This is not evidence of live MySQL concurrency, cPanel configuration, authentication integration, or deployment.
+No deployment, migration execution, provisioning, payment, provider call, or backend activation is authorized. Paid API and provider remain OFF. NO NOSE remains REVIEW_REQUIRED. PRs #85–#88 remain parked.
