@@ -172,7 +172,10 @@
   function normalizeVoice(value) {
     const voice = record(value, ['voiceName', 'speed', 'pitch', 'language'], 'voice settings');
     const voiceName = boundedText(voice.voiceName, LIMITS.voiceNameBytes, 'voiceName');
-    if ((/^[a-z][a-z0-9+.-]*:/i.test(voiceName) && !/^voice:\s+\S/i.test(voiceName)) || /<[^>]*>/.test(voiceName)) {
+    const descriptiveLabel = /^voice:\s+(.+)$/i.exec(voiceName);
+    const hasUriScheme = /^[a-z][a-z0-9+.-]*:/i;
+    if ((hasUriScheme.test(voiceName) && !(descriptiveLabel && !hasUriScheme.test(descriptiveLabel[1]))) ||
+        /<[^>]*>/.test(voiceName)) {
       fail('voiceName must be an inert name, not markup or a URL');
     }
     if (typeof voice.speed !== 'number' || !Number.isFinite(voice.speed) ||
