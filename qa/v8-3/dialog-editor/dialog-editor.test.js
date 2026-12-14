@@ -371,7 +371,7 @@ test('V83-29 UI rejects canonically equivalent duplicate speaker labels', () => 
   assert.equal(controller.setSpeakerName(0, 'Café'), true);
 
   const second = controller.elements.speakerInputs[1];
-  second.value = 'Cafe\\u0301';
+  second.value = 'Cafe\u0301';
   second.dispatch('change');
 
   assert.equal(second.value, 'Karakter 2');
