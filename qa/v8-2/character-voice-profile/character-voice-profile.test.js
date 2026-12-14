@@ -204,7 +204,7 @@ test('character identity accepts canonical size and revision boundaries but reje
 });
 
 test('voice name and language reject missing, empty, malformed, or unsafe values', () => {
-  for (const voiceName of ['', '   ', 12, null, '<b>voice</b>', 'https://voice.example/name', 'ftp://voice.example/name', 'mailto:voice@example.com', 'http:', 'javascript: alert(1)', 'data: text/plain', 'file: /tmp/voice', 'Voice: https://voice.example/name', 'Voice: javascript: alert(1)', 'Voice: http:', 'Voice: Warm https://voice.example/name', 'Voice: Warm ftp://voice.example/name', 'voice\u2028name', 'voice\u2029name', 'voice\u0085name', 'voice\u009fname', 'voice\u061cname', 'voice\u200ename', 'voice\u200fname', 'voice\u202ename', 'voice\u202dname', 'voice\u2066name', 'voice\u2069name', 'é'.repeat(41), 'x'.repeat(81)]) {
+  for (const voiceName of ['', '   ', 12, null, '<b>voice</b>', 'https://voice.example/name', 'ftp://voice.example/name', 'mailto:voice@example.com', 'http:', 'javascript: alert(1)', 'data: text/plain', 'file: /tmp/voice', 'Voice: https://voice.example/name', 'Voice: javascript: alert(1)', 'Voice: http:', 'Voice: Warm https://voice.example/name', 'Voice: Warm ftp://voice.example/name', 'Voice: Warm custom+v1://voice.example/name', 'Voice: Warm custom:payload', 'Voice: Warm (custom:payload)', 'voice\u2028name', 'voice\u2029name', 'voice\u0085name', 'voice\u009fname', 'voice\u061cname', 'voice\u200ename', 'voice\u200fname', 'voice\u202ename', 'voice\u202dname', 'voice\u2066name', 'voice\u2069name', 'é'.repeat(41), 'x'.repeat(81)]) {
     const input = profile();
     input.voice.voiceName = voiceName;
     assert.throws(() => profileModel.validate(input));
@@ -215,6 +215,8 @@ test('voice name and language reject missing, empty, malformed, or unsafe values
   const descriptiveName = profile();
   descriptiveName.voice.voiceName = 'Voice: Warm';
   assert.equal(profileModel.validate(descriptiveName).voice.voiceName, 'Voice: Warm');
+  descriptiveName.voice.voiceName = 'Voice: Warm: clear';
+  assert.equal(profileModel.validate(descriptiveName).voice.voiceName, 'Voice: Warm: clear');
   for (const language of ['', '   ', 'english', 'en_US', 'id-ID-', 'x', 12, null, 'a'.repeat(36), 'en-12', 'en-abc', 'en-1234', 'en-US-extra', 'zh-Hant-12', 'id-ID-USA', 'en-US\n', 'en-US\r', 'en-US\u2028', 'en-US\u2029']) {
     const input = profile();
     input.voice.language = language;
