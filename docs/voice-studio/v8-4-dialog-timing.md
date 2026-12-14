@@ -24,7 +24,7 @@ The latest Founder instruction identifies this work as V8-4. An earlier V8 prepa
 ```
 
 - `turns` must contain 1–100 dense entries in the authored array order.
-- Every turn requires a unique bounded `id`, a bounded opaque `speaker` identifier, and non-empty plain-text `text`.
+- Every turn requires a unique `id` of 1–64 ASCII letters/digits (starting with a letter/digit; later characters may also be `.`, `_`, `:`, or `-`), a `speaker` identifier of 1–48 ASCII letters/digits (starting with a letter/digit; later characters may also be `.`, `_`, or `-`), and non-empty plain-text `text`.
 - Blank dialogue text is rejected with `EMPTY_DIALOGUE`; a blank supplied `subtitleText` is rejected with `EMPTY_SUBTITLE`.
 - Optional `subtitleText` overrides only the displayed cue copy; timing and word count continue to use `text`. If omitted, the trimmed `text` is used for the cue.
 - Optional per-turn `rateWpm` overrides the top-level rate.

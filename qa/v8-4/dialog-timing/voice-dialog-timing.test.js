@@ -182,6 +182,29 @@ test('rejects duplicate ids, invalid speakers, invalid rates and invalid gaps', 
   assert.equal(api.calculate({ turns: [turn('a', 'A', 'Hi', { rateWpm: 301 })] }).ok, false);
 });
 
+
+test('enforces inclusive turn and speaker identifier lengths', () => {
+  const maxId = 'i'.repeat(64);
+  const maxSpeaker = 's'.repeat(48);
+  const accepted = api.calculate({
+    turns: [turn(maxId, maxSpeaker, 'Hello')]
+  });
+
+  assert.equal(accepted.ok, true);
+  assert.equal(accepted.turns[0].id, maxId);
+  assert.equal(accepted.turns[0].speaker, maxSpeaker);
+
+  for (const [id, speaker] of [
+    ['i'.repeat(65), 'speaker-a'],
+    ['valid-id', 's'.repeat(49)]
+  ]) {
+    const rejected = api.calculate({ turns: [turn(id, speaker, 'Hello')] });
+    assert.equal(rejected.status, 'BLOCKED');
+    assert.equal(rejected.code, 'INVALID_TURN');
+    assert.equal(Object.prototype.hasOwnProperty.call(rejected, 'turns'), false);
+  }
+});
+
 test('rejects accessor-backed turn fields without invoking the getter', () => {
   let getterCalls = 0;
   const badTurn = { id: 'a', speaker: 'A' };
