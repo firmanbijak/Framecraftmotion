@@ -343,10 +343,14 @@
         return true;
       },
       setTurnCharacter: function (id, speakerId) {
-        return !destroyed && model.setTurnCharacter(id, speakerId);
+        if (destroyed || !model.setTurnCharacter(id, speakerId)) return false;
+        renderTurns();
+        return true;
       },
       setTurnText: function (id, value) {
-        return !destroyed && model.setTurnText(id, value);
+        if (destroyed || !model.setTurnText(id, value)) return false;
+        renderTurns();
+        return true;
       },
       setSpeakerName: function (index, value) {
         if (destroyed || !model.setSpeakerName(index, value)) return false;

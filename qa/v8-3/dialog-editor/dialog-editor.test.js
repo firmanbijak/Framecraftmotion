@@ -116,3 +116,17 @@ test('V83-14 speaker names allow normal replacement and validate on change', () 
   assert.equal(input.value, 'Nara');
   assert.equal(controller.getState().speakers[0].name, 'Nara');
 });
+
+test('V83-15 controller setters keep rendered controls in sync with the model', () => {
+  const { root, controller } = mount();
+  assert.equal(controller.setTurnCharacter('turn-1', 'speaker-2'), true);
+  let select = find(root, 'data-turn-id', 'turn-1').find(n => n.getAttribute('data-role') === 'speaker');
+  assert.equal(select.value, 'speaker-2');
+  assert.equal(controller.setTurnText('turn-1', 'Dialog dari controller'), true);
+  let area = find(root, 'data-turn-id', 'turn-1').find(n => n.getAttribute('data-role') === 'dialogue');
+  assert.equal(area.value, 'Dialog dari controller');
+  assert.equal(controller.setTurnCharacter('missing', 'speaker-1'), false);
+  assert.equal(controller.setTurnText('missing', 'tidak disimpan'), false);
+  assert.equal(controller.getState().turns[0].speakerId, 'speaker-2');
+  assert.equal(controller.getState().turns[0].text, 'Dialog dari controller');
+});
