@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v102)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v122)."""
 import argparse
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
+# v122: keep the M25 v76 candidate extension outside the merged M20-M22 core source order.
 # v33: SS4 mutation-removal history, section ownership and pre-handoff context validation.
 
 # v102: use null-prototype descriptors for M21 host publication and cleanup against Object.prototype pollution.
@@ -65,6 +66,9 @@ ROOT = Path(__file__).resolve().parents[1]
 # v44: M20 primitive input boundary and M02 duplicate-aware project decoding.
 # v43: crypto-only Character DNA IDs and broader NO NOSE guards; M20 remains after M01.
 # Each entry consumes the next N bytes from that source pack.
+# M25 is a candidate extension appended after the merged M20-M22 core packs.
+M25_SOURCE = ("js/character-portability.js", 53729)
+
 ORDER = (
     ("src/index.html", 193),
     ("css/host.css", 16516),
@@ -174,7 +178,21 @@ def assemble(root):
     sources = {path: (root / path).read_bytes() for path, _ in ORDER}
     cursors = dict.fromkeys(sources, 0)
     result = bytearray()
-    for path, length in ORDER:
+    # Keep the final 130-byte HTML closing fragment last; M25 sits immediately before it.
+    for path, length in ORDER[:-1]:
+        start = cursors[path]
+        end = start + length
+        piece = sources[path][start:end]
+        if len(piece) != length:
+            raise ValueError(f"Incomplete source pack: {path}")
+        result.extend(piece)
+        cursors[path] = end
+    m25_path, m25_length = M25_SOURCE
+    m25_data = (root / m25_path).read_bytes()
+    if len(m25_data) != m25_length:
+        raise ValueError(f"Incomplete source pack: {m25_path}")
+    result.extend(m25_data)
+    for path, length in ORDER[-1:]:
         start = cursors[path]
         end = start + length
         piece = sources[path][start:end]

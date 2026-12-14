@@ -1,0 +1,117 @@
+name: V7-6 Character Portability QA
+on:
+  pull_request:
+    branches: [develop]
+    paths:
+      - 'js/character-model.js'
+      - 'qa/v7-1/character-dna/**'
+      - 'qa/v7-2/character-studio/**'
+      - 'qa/v7-3/character-preview/**'
+      - 'js/character-studio.js'
+      - 'js/character-preview.js'
+      - 'js/character-portability.js'
+      - 'qa/v7-6/**'
+      - 'docs/character-studio/character-portability.md'
+      - 'tools/assemble-v6-s1.py'
+      - 'IDENTITY.txt'
+      - 'dist/index.html'
+      - '.github/workflows/v7-6-character-portability-qa.yml'
+  push:
+    branches: [feature/40-v7-6-character-portability]
+    paths:
+      - 'js/character-model.js'
+      - 'qa/v7-1/character-dna/**'
+      - 'qa/v7-2/character-studio/**'
+      - 'qa/v7-3/character-preview/**'
+      - 'js/character-studio.js'
+      - 'js/character-preview.js'
+      - 'js/character-portability.js'
+      - 'qa/v7-6/**'
+      - 'docs/character-studio/character-portability.md'
+      - 'tools/assemble-v6-s1.py'
+      - 'IDENTITY.txt'
+      - 'dist/index.html'
+      - '.github/workflows/v7-6-character-portability-qa.yml'
+permissions:
+  contents: read
+concurrency:
+  group: v7-6-character-portability-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  m25-portability-qa:
+    name: m25-portability-qa
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout exact candidate
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify exact candidate checkout
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+      - name: Setup pinned Node runtime
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '20.19.0'
+      - name: Verify pinned Node runtime
+        run: test "$(node --version)" = "v20.19.0"
+      - name: Syntax checks
+        run: |
+          node --check js/character-portability.js
+          node --check qa/v7-6/character-portability/character-portability.test.js
+      - name: M20-M22 and M25 runtime regression suite
+        run: node --test qa/v7-1/character-dna/character-model.test.js qa/v7-2/character-studio/character-studio.test.js qa/v7-3/character-preview/character-preview.test.js qa/v7-6/character-portability/character-portability.test.js
+      - name: Rebuild with canonical assembler
+        run: python3 tools/assemble-v6-s1.py --output /tmp/framecraft-v7-6.html
+      - name: Verify committed distribution
+        run: cmp /tmp/framecraft-v7-6.html dist/index.html
+      - name: Verify source bytes, distribution embedding, and IDENTITY
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          source = Path("js/character-portability.js").read_bytes()
+          studio = Path("js/character-studio.js").read_bytes()
+          preview = Path("js/character-preview.js").read_bytes()
+          distribution = Path("dist/index.html").read_bytes()
+          assembler = Path("tools/assemble-v6-s1.py").read_text(encoding="utf-8")
+          match = re.search(r'\("js/character-portability\.js",\s*(\d+)\)', assembler)
+          if not match or int(match.group(1)) != len(source):
+              raise SystemExit("M25 source byte count does not match canonical assembler declaration")
+          if distribution.count(source) != 1:
+              raise SystemExit("Committed distribution must embed the exact M25 source once")
+          studio_match = re.search(r'\("js/character-studio\.js",\s*(\d+)\)', assembler)
+          preview_match = re.search(r'\("js/character-preview\.js",\s*(\d+)\)', assembler)
+          if not studio_match or int(studio_match.group(1)) != len(studio):
+              raise SystemExit("Latest develop M21 source byte count does not match canonical assembler declaration")
+          if not preview_match or int(preview_match.group(1)) != len(preview):
+              raise SystemExit("Latest develop M22 source byte count does not match canonical assembler declaration")
+          if distribution.count(studio) != 1 or distribution.count(preview) != 1:
+              raise SystemExit("Committed distribution must embed latest M21/M22 sources exactly once")
+
+          identity = set(Path("IDENTITY.txt").read_text(encoding="utf-8").splitlines())
+          expected = {
+              "tools/assemble-v6-s1.py — v122",
+              "js/character-studio.js — v55",
+              "js/character-preview.js — v45",
+              "js/character-portability.js — v71",
+              "dist/index.html — v109",
+              "docs/character-studio/character-portability.md — v90",
+              "qa/v7-6/character-portability/character-portability.test.js — v91",
+              ".github/workflows/v7-6-character-portability-qa.yml — v6",
+          }
+          missing = sorted(expected - identity)
+          if missing:
+              raise SystemExit("IDENTITY is missing synchronized entries: " + ", ".join(missing))
+          print(f"M25 source bytes: {len(source)}; exact dist occurrences: 1; IDENTITY entries: {len(expected)}")
+          PY
+      - name: Whitespace validation
+        run: |
+          base="$(git merge-base HEAD origin/develop)"
+          test -n "$base"
+          git diff --check "$base"...HEAD
