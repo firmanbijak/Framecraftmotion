@@ -49,3 +49,5 @@ jobs:
           node --check qa/v7-7/integration-preflight.test.js
           node --test qa/v7-7/integration-preflight.test.js
           git diff --check "${{ github.event.pull_request.base.sha }}...HEAD"
+
+# Temporary CI trigger only: verify V7-7 against develop a43d85394724caff13e02abba876bae240118fa8; no workflow behavior change.
