@@ -1,0 +1,338 @@
+/* FC_V10_AUTH_UI: simple same-origin account dialog, fail-closed by default. */
+(() => {
+  'use strict';
+
+  const AUTH_UI_MARKER = 'FC_V10_AUTH_UI';
+  const API_ROOT = '/api/v9';
+  const headerActions = document.querySelector('header.top .actions');
+
+  if (!headerActions || document.getElementById('fcAuthDialog')) return;
+
+  const style = document.createElement('style');
+  style.id = 'fcAuthStyles';
+  style.textContent = [
+    '#fcAuthDialog{width:min(430px,calc(100vw - 24px));max-width:430px;max-height:calc(100vh - 24px);margin:auto;padding:0;border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--text);box-shadow:0 20px 60px #0009}',
+    '#fcAuthDialog::backdrop{background:#05070acc;backdrop-filter:blur(3px)}',
+    '.fc-auth-shell{display:grid;gap:14px;padding:20px}',
+    '.fc-auth-head{display:flex;align-items:center;justify-content:space-between;gap:12px}',
+    '.fc-auth-head h2{font-size:18px}',
+    '.fc-auth-head p,.fc-auth-foot{color:var(--muted);font-size:12px}',
+    '.fc-auth-close{width:38px;min-width:38px;padding:5px;font-size:19px}',
+    '.fc-auth-status{min-height:20px;color:var(--muted);font-size:12px;overflow-wrap:anywhere}',
+    '.fc-auth-status[data-kind="warning"]{color:#f5cf88}',
+    '.fc-auth-status[data-kind="error"]{color:#ffb4ba}',
+    '.fc-auth-status[data-kind="success"]{color:#a8e6be}',
+    '.fc-auth-tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px}',
+    '.fc-auth-tabs button[aria-pressed="true"]{background:var(--accent);color:var(--ink);border-color:var(--accent)}',
+    '.fc-auth-form{display:grid;gap:12px}',
+    '.fc-auth-field{display:grid;gap:5px}',
+    '.fc-auth-field label{margin:0}',
+    '.fc-auth-field input{width:100%}',
+    '.fc-auth-submit{width:100%}',
+    '.fc-auth-session{display:grid;gap:10px;padding:14px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}',
+    '.fc-auth-session strong{overflow-wrap:anywhere}',
+    '.fc-auth-foot{line-height:1.5}',
+    '#fcAuthDialog :focus-visible{outline:2px solid var(--accent);outline-offset:3px}',
+    '@media(max-width:520px){#fcAuthDialog{width:calc(100vw - 20px)}.fc-auth-shell{padding:16px}}'
+  ].join('\n');
+  document.head.append(style);
+
+  const openButton = document.createElement('button');
+  openButton.id = 'fcAuthOpen';
+  openButton.type = 'button';
+  openButton.className = 'small';
+  openButton.textContent = 'Akun';
+  openButton.setAttribute('aria-haspopup', 'dialog');
+  openButton.setAttribute('aria-controls', 'fcAuthDialog');
+
+  const voiceStatus = headerActions.querySelector('#voiceProviderStatus');
+  headerActions.insertBefore(openButton, voiceStatus || headerActions.firstChild);
+
+  const dialog = document.createElement('dialog');
+  dialog.id = 'fcAuthDialog';
+  dialog.dataset.build = AUTH_UI_MARKER;
+  dialog.setAttribute('aria-labelledby', 'fcAuthTitle');
+  dialog.innerHTML = [
+    '<div class="fc-auth-shell">',
+    '  <div class="fc-auth-head">',
+    '    <div><h2 id="fcAuthTitle">Akun Framecraft</h2><p>Masuk atau buat akun Free.</p></div>',
+    '    <button id="fcAuthClose" class="fc-auth-close" type="button" aria-label="Tutup">×</button>',
+    '  </div>',
+    '  <p id="fcAuthStatus" class="fc-auth-status" role="status" aria-live="polite">Login belum diperiksa.</p>',
+    '  <section id="fcAuthFormView">',
+    '    <div class="fc-auth-tabs" role="group" aria-label="Pilihan akun">',
+    '      <button id="fcAuthLoginTab" type="button" aria-pressed="true">Masuk</button>',
+    '      <button id="fcAuthRegisterTab" type="button" aria-pressed="false">Daftar</button>',
+    '    </div>',
+    '    <form id="fcAuthForm" class="fc-auth-form">',
+    '      <div class="fc-auth-field"><label for="fcAuthEmail">Email</label><input id="fcAuthEmail" name="email" type="email" maxlength="254" autocomplete="email" required></div>',
+    '      <div class="fc-auth-field"><label for="fcAuthPassword">Kata sandi</label><input id="fcAuthPassword" name="password" type="password" autocomplete="current-password" required></div>',
+    '      <p id="fcAuthPasswordHint" class="fc-auth-foot">Gunakan kata sandi akunmu.</p>',
+    '      <button id="fcAuthSubmit" class="primary fc-auth-submit" type="submit" disabled>Masuk</button>',
+    '    </form>',
+    '  </section>',
+    '  <section id="fcAuthSession" class="fc-auth-session" hidden>',
+    '    <p>Anda masuk sebagai</p><strong id="fcAuthSessionEmail"></strong>',
+    '    <p id="fcAuthMembership">Paket Free</p>',
+    '    <button id="fcAuthLogout" type="button">Keluar</button>',
+    '  </section>',
+    '  <p class="fc-auth-foot">Akun standar menggunakan paket Free. Fitur berbayar dan penyedia eksternal tidak diaktifkan di sini.</p>',
+    '</div>'
+  ].join('');
+  document.body.append(dialog);
+
+  const statusNode = dialog.querySelector('#fcAuthStatus');
+  const formView = dialog.querySelector('#fcAuthFormView');
+  const sessionView = dialog.querySelector('#fcAuthSession');
+  const form = dialog.querySelector('#fcAuthForm');
+  const emailInput = dialog.querySelector('#fcAuthEmail');
+  const passwordInput = dialog.querySelector('#fcAuthPassword');
+  const passwordHint = dialog.querySelector('#fcAuthPasswordHint');
+  const submitButton = dialog.querySelector('#fcAuthSubmit');
+  const loginTab = dialog.querySelector('#fcAuthLoginTab');
+  const registerTab = dialog.querySelector('#fcAuthRegisterTab');
+  const logoutButton = dialog.querySelector('#fcAuthLogout');
+  const closeButton = dialog.querySelector('#fcAuthClose');
+  const sessionEmail = dialog.querySelector('#fcAuthSessionEmail');
+  const membershipLabel = dialog.querySelector('#fcAuthMembership');
+
+  let mode = 'login';
+  let apiReady = false;
+  let busy = false;
+  let csrfToken = '';
+
+  function setStatus(message, kind) {
+    statusNode.textContent = message;
+    statusNode.dataset.kind = kind || 'info';
+  }
+
+  function renderMode() {
+    const registering = mode === 'register';
+    loginTab.setAttribute('aria-pressed', String(!registering));
+    registerTab.setAttribute('aria-pressed', String(registering));
+    passwordInput.autocomplete = registering ? 'new-password' : 'current-password';
+    passwordInput.minLength = registering ? 12 : 0;
+    passwordHint.textContent = registering
+      ? 'Kata sandi pendaftaran harus 12–72 byte.'
+      : 'Gunakan kata sandi akunmu.';
+    submitButton.textContent = registering ? 'Buat akun Free' : 'Masuk';
+    emailInput.disabled = !apiReady || busy;
+    passwordInput.disabled = !apiReady || busy;
+    submitButton.disabled = !apiReady || busy;
+    loginTab.disabled = busy;
+    registerTab.disabled = busy;
+  }
+
+  function showForm() {
+    formView.hidden = false;
+    sessionView.hidden = true;
+    renderMode();
+  }
+
+  function showSession(payload) {
+    formView.hidden = true;
+    sessionView.hidden = false;
+    sessionEmail.textContent = payload.user && typeof payload.user.email === 'string'
+      ? payload.user.email
+      : 'Akun aktif';
+    const tier = payload.membership && typeof payload.membership.tier === 'string'
+      ? payload.membership.tier
+      : 'free';
+    membershipLabel.textContent = 'Paket ' + tier.toUpperCase();
+  }
+
+  function setBusy(value) {
+    busy = value;
+    renderMode();
+    logoutButton.disabled = busy;
+  }
+
+  async function readPayload(response) {
+    try {
+      return await response.json();
+    } catch {
+      return null;
+    }
+  }
+
+  function isUnavailable(response, payload) {
+    const code = payload && payload.code;
+    return response.status === 503 ||
+      ['BACKEND_DISABLED', 'HTTPS_REQUIRED', 'BACKEND_NOT_CONFIGURED', 'BACKEND_UNAVAILABLE'].includes(code);
+  }
+
+  function disableAccount(message) {
+    apiReady = false;
+    csrfToken = '';
+    mode = 'login';
+    showForm();
+    setStatus(message, 'warning');
+  }
+
+  async function refreshSession() {
+    if (busy) return;
+    setBusy(true);
+    setStatus('Memeriksa status akun…', 'info');
+    try {
+      const response = await fetch(API_ROOT + '/me', {
+        method: 'GET',
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: { Accept: 'application/json' }
+      });
+      const payload = await readPayload(response);
+
+      if (response.ok && payload && payload.ok === true &&
+          payload.user && typeof payload.csrfToken === 'string' && payload.csrfToken.length > 0) {
+        apiReady = true;
+        csrfToken = payload.csrfToken;
+        showSession(payload);
+        setStatus('Sesi akun aktif.', 'success');
+        return;
+      }
+
+      if (response.status === 401 && payload && payload.code === 'UNAUTHENTICATED') {
+        apiReady = true;
+        csrfToken = '';
+        mode = 'login';
+        showForm();
+        setStatus('Belum masuk. Silakan masuk atau daftar.', 'info');
+        return;
+      }
+
+      if (isUnavailable(response, payload)) {
+        disableAccount('Login belum aktif. Backend masih OFF; masuk dan daftar dinonaktifkan.');
+        return;
+      }
+
+      disableAccount('Status akun belum dapat diverifikasi. Login tetap dinonaktifkan.');
+    } catch {
+      disableAccount('Layanan akun belum tersedia. Login dan daftar dinonaktifkan.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  loginTab.addEventListener('click', () => {
+    mode = 'login';
+    renderMode();
+  });
+
+  registerTab.addEventListener('click', () => {
+    mode = 'register';
+    renderMode();
+  });
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (!apiReady || busy || !form.reportValidity()) return;
+
+    const email = emailInput.value.trim();
+    const password = passwordInput.value;
+    const registering = mode === 'register';
+    const route = registering ? '/register' : '/login';
+
+    setBusy(true);
+    setStatus(registering ? 'Membuat akun Free…' : 'Memeriksa akun…', 'info');
+    try {
+      const response = await fetch(API_ROOT + route, {
+        method: 'POST',
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ email, password })
+      });
+      const payload = await readPayload(response);
+
+      if (isUnavailable(response, payload)) {
+        disableAccount('Login belum aktif. Backend masih OFF; tidak ada sesi yang dibuat.');
+        return;
+      }
+
+      if (registering && response.status === 201 && payload && payload.ok === true) {
+        mode = 'login';
+        passwordInput.value = '';
+        apiReady = true;
+        showForm();
+        setStatus('Akun Free berhasil dibuat. Silakan masuk.', 'success');
+        return;
+      }
+
+      if (!registering && response.ok && payload && payload.ok === true &&
+          payload.user && typeof payload.csrfToken === 'string' && payload.csrfToken.length > 0) {
+        csrfToken = payload.csrfToken;
+        passwordInput.value = '';
+        showSession(payload);
+        setStatus('Berhasil masuk.', 'success');
+        return;
+      }
+
+      const code = payload && payload.code;
+      if (code === 'INVALID_INPUT') {
+        setStatus('Periksa email dan kata sandi. Pendaftaran memakai kata sandi 12–72 byte.', 'error');
+      } else if (code === 'EMAIL_UNAVAILABLE') {
+        setStatus('Email sudah terdaftar atau tidak dapat digunakan.', 'error');
+      } else if (code === 'UNAUTHENTICATED' || code === 'INVALID_CREDENTIALS') {
+        setStatus('Email atau kata sandi belum sesuai.', 'error');
+      } else {
+        setStatus('Permintaan akun belum berhasil. Status masuk tidak berubah.', 'error');
+      }
+    } catch {
+      disableAccount('Koneksi layanan akun gagal. Login dan daftar dinonaktifkan.');
+    } finally {
+      setBusy(false);
+    }
+  });
+
+  logoutButton.addEventListener('click', async () => {
+    if (!apiReady || busy || !csrfToken) return;
+    setBusy(true);
+    setStatus('Memproses keluar…', 'info');
+    try {
+      const response = await fetch(API_ROOT + '/logout', {
+        method: 'POST',
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: {
+          Accept: 'application/json',
+          'X-CSRF-Token': csrfToken
+        }
+      });
+      const payload = await readPayload(response);
+
+      if (response.ok && payload && payload.ok === true) {
+        csrfToken = '';
+        mode = 'login';
+        showForm();
+        setStatus('Berhasil keluar.', 'success');
+      } else if (response.status === 401 && payload && payload.code === 'UNAUTHENTICATED') {
+        csrfToken = '';
+        mode = 'login';
+        showForm();
+        setStatus('Sesi sudah tidak aktif.', 'info');
+      } else if (isUnavailable(response, payload)) {
+        setStatus('Status keluar belum dapat dipastikan. Sesi belum dinyatakan keluar.', 'error');
+      } else {
+        setStatus('Keluar belum berhasil. Sesi belum dinyatakan keluar.', 'error');
+      }
+    } catch {
+      setStatus('Koneksi terputus. Status keluar belum dapat dipastikan.', 'error');
+    } finally {
+      setBusy(false);
+    }
+  });
+
+  closeButton.addEventListener('click', () => dialog.close());
+  dialog.addEventListener('click', (event) => {
+    if (event.target === dialog) dialog.close();
+  });
+  dialog.addEventListener('close', () => openButton.focus());
+
+  openButton.addEventListener('click', () => {
+    if (!dialog.open) dialog.showModal();
+    refreshSession();
+  });
+})();
