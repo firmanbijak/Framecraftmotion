@@ -153,11 +153,14 @@ test('profile format and character identity types are strict', () => {
 });
 
 test('voice name and language reject missing, empty, malformed, or unsafe values', () => {
-  for (const voiceName of ['', '   ', 12, null, '<b>voice</b>', 'https://voice.example/name', 'x'.repeat(81)]) {
+  for (const voiceName of ['', '   ', 12, null, '<b>voice</b>', 'https://voice.example/name', 'voice\u2028name', 'voice\u2029name', 'é'.repeat(41), 'x'.repeat(81)]) {
     const input = profile();
     input.voice.voiceName = voiceName;
     assert.throws(() => profileModel.validate(input));
   }
+  const maxByteVoiceName = profile();
+  maxByteVoiceName.voice.voiceName = 'é'.repeat(40);
+  assert.equal(profileModel.validate(maxByteVoiceName).voice.voiceName, 'é'.repeat(40));
   for (const language of ['', '   ', 'english', 'en_US', 'id-ID-', 'x', 12, null, 'a'.repeat(36), 'en-12', 'en-abc', 'en-1234', 'en-US-extra', 'zh-Hant-12', 'id-ID-USA', 'en-US\n', 'en-US\r', 'en-US\u2028', 'en-US\u2029']) {
     const input = profile();
     input.voice.language = language;
