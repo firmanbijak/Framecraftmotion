@@ -41,6 +41,25 @@ test('valid voice profiles remain isolated and pinned to each character identity
   assert.deepEqual(alice, profile());
 });
 
+test('validateForCharacter accepts only the exact character ID and asset revision', () => {
+  const input = profile('char_alice_1');
+  const expected = { id: 'char_alice_1', assetVersion: 2 };
+  const validated = profileModel.validateForCharacter(input, expected);
+  assert.equal(validated.characterRef.id, expected.id);
+  assert.equal(validated.characterRef.assetVersion, expected.assetVersion);
+  assert.equal(Object.isFrozen(validated), true);
+  assert.throws(
+    () => profileModel.validateForCharacter(input, { id: 'char_bob_1', assetVersion: 2 }),
+    /requested character revision/
+  );
+  assert.throws(
+    () => profileModel.validateForCharacter(input, { id: 'char_alice_1', assetVersion: 3 }),
+    /requested character revision/
+  );
+  assert.throws(() => profileModel.validateForCharacter(input, null));
+  assert.throws(() => profileModel.validateForCharacter(input, { id: 'char_alice_1', assetVersion: '2' }));
+});
+
 test('parse and serialize preserve the complete explicit profile without defaults', () => {
   const input = profile();
   const parsed = profileModel.parse(JSON.stringify(input));

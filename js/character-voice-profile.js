@@ -200,6 +200,15 @@
       voice: normalizeVoice(envelope.voice)
     });
   }
+  function validateForCharacter(input, expectedCharacterRef) {
+    const profile = validate(input);
+    const expected = normalizeCharacterRef(expectedCharacterRef);
+    if (profile.characterRef.id !== expected.id ||
+        profile.characterRef.assetVersion !== expected.assetVersion) {
+      fail('profile does not match the requested character revision');
+    }
+    return profile;
+  }
   function parse(raw) {
     if (typeof raw !== 'string') fail('parse input must be a JSON string');
     return validate(raw);
@@ -207,5 +216,5 @@
   function serialize(input) {
     return JSON.stringify(validate(input));
   }
-  return Object.freeze({ format: FORMAT, schemaVersion: SCHEMA_VERSION, limits: LIMITS, validate, parse, serialize });
+  return Object.freeze({ format: FORMAT, schemaVersion: SCHEMA_VERSION, limits: LIMITS, validate, validateForCharacter, parse, serialize });
 });

@@ -34,7 +34,7 @@ The character key uses the same ID + exact assetVersion reference as the V8-1 di
 
 ## API
 
-FramecraftCharacterVoiceProfile exposes validate(input), parse(json), and serialize(input). The returned profile and nested records are immutable. The module does not select a fallback voice when a named voice is unavailable.
+FramecraftCharacterVoiceProfile exposes validate(input), validateForCharacter(input, expectedCharacterRef), parse(json), and serialize(input). `validateForCharacter` accepts a profile only when both the Character DNA ID and exact `assetVersion` match the requested character revision; it never falls back to another revision. The returned profile and nested records are immutable. The module does not select a fallback voice when a named voice is unavailable.
 
 ## Safety boundary
 
