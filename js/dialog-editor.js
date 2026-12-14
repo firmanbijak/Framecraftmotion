@@ -113,6 +113,7 @@
     const model = createModel();
     const listeners = [];
     const speakerSelects = [];
+    const removeButtons = [];
     let destroyed = false;
 
     function element(tag, className, text) {
@@ -187,6 +188,7 @@
       if (!state || destroyed) return;
       turnList.replaceChildren();
       speakerSelects.length = 0;
+      removeButtons.length = 0;
       if (!state.turns.length) {
         const emptyState = element('li', 'fc-dialog-empty',
           'Belum ada giliran. Pilih “Tambah giliran” untuk memulai percakapan.');
@@ -206,6 +208,7 @@
         removeButton.setAttribute('data-action', 'remove-turn');
         removeButton.setAttribute('data-turn-id', turn.id);
         removeButton.setAttribute('aria-label', 'Hapus giliran ' + (index + 1));
+        removeButtons.push(removeButton);
         top.appendChild(turnTitle);
         top.appendChild(removeButton);
 
@@ -275,11 +278,17 @@
       const target = event.target;
       if (!target || typeof target.getAttribute !== 'function' ||
           target.getAttribute('data-action') !== 'remove-turn') return;
-      if (!model.removeTurn(target.getAttribute('data-turn-id'))) {
+      const turnId = target.getAttribute('data-turn-id');
+      const before = model.getState();
+      const removedIndex = before ? before.turns.findIndex(turn => turn.id === turnId) : -1;
+      if (!model.removeTurn(turnId)) {
         message.textContent = 'Penghapusan ditolak; giliran tidak dikenal.';
         return;
       }
       renderTurns();
+      const focusIndex = Math.max(0, Math.min(removedIndex, removeButtons.length - 1));
+      const focusTarget = removeButtons.length ? removeButtons[focusIndex] : addButton;
+      if (focusTarget && typeof focusTarget.focus === 'function') focusTarget.focus();
       message.textContent = 'Giliran dihapus.';
     });
     listen(turnList, 'change', function (event) {
@@ -325,6 +334,7 @@
       }
       listeners.length = 0;
       speakerSelects.length = 0;
+      removeButtons.length = 0;
       model.dispose();
       rootElement.replaceChildren();
     }

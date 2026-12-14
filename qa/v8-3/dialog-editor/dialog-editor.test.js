@@ -17,8 +17,9 @@ class Node {
   addEventListener(type, fn) { (this.events[type] ||= []).push(fn); }
   removeEventListener(type, fn) { this.events[type] = (this.events[type] || []).filter(x => x !== fn); }
   dispatch(type) { const event = { target: this }; for (let n = this; n; n = n.parentNode) for (const fn of (n.events[type] || []).slice()) fn(event); }
+  focus() { doc.activeElement = this; }
 }
-const doc = { createElement: tag => new Node(tag) };
+const doc = { activeElement: null, createElement: tag => new Node(tag) };
 function all(root) { return [root, ...root.children.flatMap(all)]; }
 function find(root, attr, value) { return all(root).filter(n => n.getAttribute(attr) === value); }
 function mount() { const root = new Node('main'); const controller = Editor.mount(root, doc); return { root, controller }; }
@@ -129,4 +130,22 @@ test('V83-15 controller setters keep rendered controls in sync with the model', 
   assert.equal(controller.setTurnText('missing', 'tidak disimpan'), false);
   assert.equal(controller.getState().turns[0].speakerId, 'speaker-2');
   assert.equal(controller.getState().turns[0].text, 'Dialog dari controller');
+});
+
+test('V83-16 removing a turn keeps keyboard focus on the next turn or add action', () => {
+  const { root, controller } = mount();
+  controller.elements.addButton.dispatch('click');
+  let removeButtons = find(root, 'data-action', 'remove-turn');
+  removeButtons[2].dispatch('click');
+  removeButtons = find(root, 'data-action', 'remove-turn');
+  assert.equal(doc.activeElement, removeButtons[1]);
+
+  removeButtons[0].dispatch('click');
+  removeButtons = find(root, 'data-action', 'remove-turn');
+  assert.equal(removeButtons.length, 1);
+  assert.equal(doc.activeElement, removeButtons[0]);
+
+  removeButtons[0].dispatch('click');
+  assert.equal(find(root, 'data-action', 'remove-turn').length, 0);
+  assert.equal(doc.activeElement, controller.elements.addButton);
 });

@@ -26,4 +26,4 @@ node --check js/dialog-editor.js
 node --test qa/v8-3/dialog-editor/dialog-editor.test.js
 ```
 
-The scoped suite covers the two-character model, add/remove, per-turn speaker selection, dialogue text, UI wiring, invalid input, teardown, and static no-network/no-storage constraints. It is not independent acceptance, visual/rig review, full V8 integration, or release certification.
+The scoped suite covers the two-character model, add/remove, per-turn speaker selection, dialogue text, UI wiring, keyboard focus after turn removal, invalid input, teardown, and static no-network/no-storage constraints. Removing a turn returns focus to the next available turn control, or to the add action when the list becomes empty. It is not independent acceptance, visual/rig review, full V8 integration, or release certification.
