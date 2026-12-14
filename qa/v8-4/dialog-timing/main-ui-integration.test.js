@@ -62,10 +62,10 @@ test('timing calculation uses the existing V8-4 engine and returns subtitle cues
 test('blank lines at every position and over-limit turns fail closed without a partial schedule', () => {
   const integrated = loadIntegratedUI();
   for (const dialogue of [
-    'First line\\n\\nThird line',
-    '\\nFirst line',
-    'First line\\n',
-    '\\nFirst line\\n',
+    'First line\n\nThird line',
+    '\nFirst line',
+    'First line\n',
+    '\nFirst line\n',
     '   '
   ]) {
     const result = integrated.ui.calculate(dialogue, 150, 0, integrated.timing);
@@ -76,7 +76,7 @@ test('blank lines at every position and over-limit turns fail closed without a p
   }
 
   const tooMany = integrated.ui.calculate(
-    Array.from({ length: 101 }, (_, i) => 'Line ' + String(i + 1)).join('\\n'),
+    Array.from({ length: 101 }, (_, i) => 'Line ' + String(i + 1)).join('\n'),
     150,
     0,
     integrated.timing
