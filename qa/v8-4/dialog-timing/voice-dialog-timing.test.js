@@ -332,3 +332,18 @@ test('rejects symbol keys, non-enumerable fields and decorated turn arrays', () 
   symbolTurns[Symbol('extra')] = true;
   assert.equal(api.calculate({ turns: symbolTurns }).code, 'INVALID_TURNS');
 });
+
+test('rejects a later invalid turn without exposing a partial schedule', () => {
+  const result = api.calculate({
+    rateWpm: 120,
+    turns: [
+      turn('first', 'speaker-a', 'Valid first turn'),
+      turn('second', 'speaker-b', 'Valid dialogue', { subtitleText: '   ' })
+    ]
+  });
+
+  assert.equal(result.ok, false);
+  assert.equal(result.status, 'BLOCKED');
+  assert.equal(result.code, 'EMPTY_SUBTITLE');
+  assert.equal(Object.prototype.hasOwnProperty.call(result, 'turns'), false);
+});
