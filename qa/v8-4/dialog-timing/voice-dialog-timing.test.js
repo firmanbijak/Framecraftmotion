@@ -193,3 +193,22 @@ test('rejects trailing line terminators in turn and speaker identifiers', () => 
     );
   }
 });
+
+test('accepts the exact timeline ceiling and blocks a schedule one gap over it', () => {
+  const fullTurn = (id, words) => turn(id, id, Array(words).fill('w').join(' '));
+  const turns = [
+    fullTurn('a', 1000),
+    fullTurn('b', 1000),
+    fullTurn('c', 1000),
+    fullTurn('d', 600)
+  ];
+
+  const exact = api.calculate({ rateWpm: 60, turns });
+  assert.equal(exact.ok, true);
+  assert.equal(exact.totalDurationMs, 3600000);
+  assert.equal(exact.turns[3].endMs, 3600000);
+
+  const over = api.calculate({ rateWpm: 60, gapMs: 1, turns });
+  assert.equal(over.code, 'DURATION_LIMIT');
+  assert.equal(Object.prototype.hasOwnProperty.call(over, 'turns'), false);
+});
