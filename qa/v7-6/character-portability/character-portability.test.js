@@ -1,4 +1,5 @@
 'use strict';
+// M25 QA v91: enforce workflow triggers for every upstream M20-M22 runtime and test input.
 // M25 QA v90: assert pinned Node Web Crypto signature constants precede provider capture.
 // M25 QA v88: reject Node Web Crypto getter/digest source-fragment lookalikes before invocation.
 // M25 QA v87: reject Proxy-wrapped Crypto/SubtleCrypto constructors, subtle getter and digest method.
@@ -2997,4 +2998,41 @@ test('rejects a Proxy-wrapped native Uint8Array constructor with forged zero dig
   assert.equal(result.code, 'INTEGRITY_UNAVAILABLE');
   assert.equal(result.writesPerformed, false);
   assert.equal(decoderCalls, 0);
+});
+
+test('reruns M25 QA when any upstream M20-M22 runtime or QA input changes', () => {
+  const workflowPath = require.resolve('../../../.github/workflows/v7-6-character-portability-qa.yml');
+  const workflow = fs.readFileSync(workflowPath, 'utf8');
+
+  function pathsForEvent(eventName, nextEventMarker) {
+    const eventMarker = '  ' + eventName + ':\n';
+    const eventStart = workflow.indexOf(eventMarker);
+    assert.notEqual(eventStart, -1, eventName + ' trigger is missing');
+    const nextEvent = workflow.indexOf(nextEventMarker, eventStart + eventMarker.length);
+    assert.notEqual(nextEvent, -1, eventName + ' trigger section boundary is missing');
+    const section = workflow.slice(eventStart, nextEvent);
+    const pathBlock = /^ {4}paths:\n((?:^ {6}- .*(?:\n|$))*)/m.exec(section);
+    assert.ok(pathBlock, eventName + ' paths filter is missing');
+    return pathBlock[1].split('\n').filter(Boolean)
+      .map(line => line.trim().slice(2).replace(/^['"]|['"]$/g, ''));
+  }
+
+  const requiredInputs = [
+    'js/character-model.js',
+    'js/character-studio.js',
+    'js/character-preview.js',
+    'qa/v7-1/character-dna/**',
+    'qa/v7-2/character-studio/**',
+    'qa/v7-3/character-preview/**'
+  ];
+  const eventPaths = {
+    pull_request: pathsForEvent('pull_request', '\n  push:\n'),
+    push: pathsForEvent('push', '\npermissions:\n')
+  };
+  for (const [eventName, configuredPaths] of Object.entries(eventPaths)) {
+    for (const inputPath of requiredInputs) {
+      assert.ok(configuredPaths.includes(inputPath),
+        eventName + ' must rerun M25 QA when ' + inputPath + ' changes');
+    }
+  }
 });
