@@ -19,6 +19,7 @@ Status: isolated data-model slice; draft review only.
 - A trusted read-only authority object must expose its resolver function as an own data property (not inherited or accessor-based), and the resolver must confirm exact ID and version. Each lookup receives a fresh frozen `{id, assetVersion}` request. Its result must expose own data fields for status, ID, and asset version; inherited, accessor-based, missing, unavailable, throwing, or mismatched authority/results return BLOCKED (DIALOGUE_AUTHORITY_UNAVAILABLE). No local substitute or silent version upgrade.
 - The resolver contract is synchronous; Promise/async results are rejected immediately and are never awaited or treated as authority.
 - Promise-like authority results are rejected even if they carry spoofed own `status`, `id`, and `assetVersion` fields; inherited `then` accessors are inspected by descriptor and never invoked.
+- Own-data `then` methods are rejected without being called, just like inherited thenables and native Promises.
 - Validation returns a detached, deeply frozen value and does not mutate input.
 
 ## Ownership boundary
