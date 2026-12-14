@@ -24,7 +24,7 @@ test('exact four-file static manifest; no config template upload', () => {
     ['deploy/cpanel/public_html/.htaccess', '<DOCROOT>/.htaccess']
   ]);
   assert.match(readme, /Package type: \*\*static-only\*\*/);
-  assert.ok(readme.includes('develop@78ae2b829464d69eeb374535e24ce74c69662190'));
+  assert.ok(readme.includes('develop@5e3d0b8849febcf3c4665511aab9644e51a338c8'));
   assert.ok(readme.includes('deploy/cpanel/config.env.example'));
   assert.match(readme, /not an upload item/);
 });
@@ -40,7 +40,7 @@ test('provider dependencies are hard-disabled and do not call network APIs', () 
   assert.match(provider, /connection: 'not_connected'/);
   assert.match(provider, /enabled: false/);
   assert.match(provider, /reason: 'VOICE_PROVIDER_DISABLED'/);
-  assert.match(status, /status\.status !== 'disabled'/);
+  assert.match(status, /providerStatus\.status !== 'disabled'/);
   assert.doesNotMatch(provider, /\bfetch\s*\(|XMLHttpRequest|WebSocket|EventSource/);
 });
 

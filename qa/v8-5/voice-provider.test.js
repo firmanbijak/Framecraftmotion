@@ -259,3 +259,31 @@ test('browser build fails closed when immutable shell creation is blocked', () =
     false
   );
 });
+
+
+const dialogueSecurityPaths = [
+  '../../js/dialogue-studio.js',
+  '../../js/dialog-editor.js',
+  '../../js/voice-dialog-timing-ui.js',
+  '../../js/voice-dialog-timing.js',
+  '../../v8/dialogue-model.js'
+];
+
+test('dialogue editor and timing remain local-only with no remote TTS or secret surface', () => {
+  const networkSurface = new RegExp(
+    '(?:fetch|XMLHttpRequest|WebSocket|WebTransport|EventSource|sendBeacon|RTCPeerConnection|Worker|SharedWorker)',
+    'i'
+  );
+  const remoteEndpoint = new RegExp('https?://', 'i');
+  const serverSecret = new RegExp(
+    '(?:FC_SESSION_SECRET|FC_V9_DB_PASSWORD|FRAMECRAFT_V9_PROVIDER_API_KEY|apiKey|api_key|authorization|bearer)',
+    'i'
+  );
+
+  for (const relativePath of dialogueSecurityPaths) {
+    const source = fs.readFileSync(path.join(__dirname, relativePath), 'utf8');
+    assert.doesNotMatch(source, networkSurface, relativePath + ' must not add remote network transport.');
+    assert.doesNotMatch(source, remoteEndpoint, relativePath + ' must not embed a remote TTS endpoint.');
+    assert.doesNotMatch(source, serverSecret, relativePath + ' must not contain server secrets or provider credentials.');
+  }
+});

@@ -6,11 +6,11 @@
 
 - Target domain: `https://64.saiba.id`
 - Repository: `firmanbijak/Framecraftmotion`
-- Baseline: `develop@78ae2b829464d69eeb374535e24ce74c69662190`
+- Baseline: `develop@5e3d0b8849febcf3c4665511aab9644e51a338c8`
 - Package PR: #114 (draft only)
 - Package type: **static-only**. No PHP, API, login/register UI, backend, database, payment, or provider integration is uploaded.
 
-The canonical static entrypoint is `dist/index.html` from the pinned baseline. The previous PR-only login markup injected into `dist/index.html` has been removed; the page is restored to the baseline file and must remain byte-identical to the official assembler output. Login/register belongs to PR #119 and is not part of this package. The new local voice-preview work belongs to PR #117 and is not part of this package. The two existing V8 files below are only the disabled provider stub/status dependencies already referenced by the baseline page; they do not enable speech or a provider.
+The canonical static entrypoint is `dist/index.html` from the pinned baseline. The previous PR-only login markup injected into `dist/index.html` has been removed; the page is restored to the baseline file and must remain byte-identical to the official assembler output. Login/register belongs to PR #119 and is not part of this package. The new local voice-preview work belongs to PR #117 and is not part of this package. The V8 provider stub remains hard-disabled (`disabled` / `not_connected`). The current V8 status adapter also exposes the browser-native speech preview already present on current develop after #117; it uses the local Web Speech API after a direct user click, without network/provider calls. This is a static runtime dependency in the four-file package, not a new implementation in #114. The package has no external provider integration.
 
 Use the exact cPanel document root assigned to `64.saiba.id`; do not assume it is `public_html`. In this README, `<DOCROOT>` means that confirmed domain document root.
 
@@ -20,9 +20,9 @@ Upload exactly these four files, preserving the destination paths:
 
 | # | Repository source | cPanel destination | Purpose / source pin |
 |---:|---|---|---|
-| 1 | `dist/index.html` | `<DOCROOT>/index.html` | Static app entrypoint; exact baseline file from `develop@78ae2b829464d69eeb374535e24ce74c69662190`; no #119 login UI |
-| 2 | `v8/voice-provider.js` | `<DOCROOT>/v8/voice-provider.js` | Disabled provider stub from `develop@78ae2b829464d69eeb374535e24ce74c69662190` |
-| 3 | `v8/voice-provider-status.js` | `<DOCROOT>/v8/voice-provider-status.js` | Disabled status adapter from `develop@78ae2b829464d69eeb374535e24ce74c69662190` |
+| 1 | `dist/index.html` | `<DOCROOT>/index.html` | Static app entrypoint; exact baseline file from `develop@5e3d0b8849febcf3c4665511aab9644e51a338c8`; no #119 login UI |
+| 2 | `v8/voice-provider.js` | `<DOCROOT>/v8/voice-provider.js` | Disabled provider stub from `develop@5e3d0b8849febcf3c4665511aab9644e51a338c8` |
+| 3 | `v8/voice-provider-status.js` | `<DOCROOT>/v8/voice-provider-status.js` | Disabled status adapter from `develop@5e3d0b8849febcf3c4665511aab9644e51a338c8` |
 | 4 | `deploy/cpanel/public_html/.htaccess` | `<DOCROOT>/.htaccess` | Static-only access restrictions from this PR |
 
 Create only the `v8/` subdirectory if it does not already exist.
@@ -34,7 +34,7 @@ Create only the `v8/` subdirectory if it does not already exist.
 - Any credentials, secrets, `.env`, server environment file, provider key, or database value.
 - Source/build/QA/development folders such as `src/`, `css/`, `js/`, `tools/`, `qa/`, `tests/`, `.github/`, `docs/`.
 - Login/register UI or API behavior from PR #119.
-- Voice preview/playback changes from PR #117.
+- Any provider-backed voice service, paid speech API, or voice credential. The browser-native preview already present on current develop remains local-only and provider-disabled.
 
 The configuration template is placeholder-only future reference. It is not read by this static package and is **not an upload item**. It cannot turn on backend, paid API, or provider flags.
 
@@ -72,6 +72,6 @@ The CI test verifies that the redirect is disabled by default and that the READM
 - No database, migration, payment, provider call, secret, or cPanel credential is included.
 - No upload, deployment, merge, activation, or live-host test has been performed by this PR.
 - Existing V10 release/branding and NO NOSE acceptance are separate gates. **NO NOSE remains REVIEW_REQUIRED.**
-- The old V5 RC.6.6 title in the pinned baseline page is not a claim of V10 branding approval.
+- Current Framecraft branding is inherited from the pinned develop artifact; this package does not imply release approval.
 
 **Review intent:** verify the four-file static manifest, baseline source/dist parity, disabled provider dependencies, Apache restrictions, TLS precondition, and short install instructions. Keep PR #114 draft; this document does not authorize deployment.
