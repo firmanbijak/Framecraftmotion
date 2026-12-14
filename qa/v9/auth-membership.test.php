@@ -334,6 +334,6 @@ check(str_contains($schema, 'CREATE TABLE IF NOT EXISTS fc_v9_auth_rate_limits')
 check(str_contains($authSource, 'return hash_hmac(') && str_contains($authSource, "'sha256'"), 'Rate-limit buckets must be HMAC keyed server-side.');
 check(str_contains($api, "'REMOTE_ADDR'") && !str_contains($api, 'HTTP_X_FORWARDED_FOR'), 'API must use REMOTE_ADDR only and ignore forwarded client IP headers.');
 check(str_contains($api, "header('Retry-After: '"), 'API must emit Retry-After for 429 rate-limit responses.');
-check(str_contains($api, "'RATE_LIMITED'"), 'Rate-limit responses must use a generic code.');
+check(str_contains($authSource, "'RATE_LIMITED'"), 'Rate-limit responses must use a generic code.');
 
 echo "V9 auth/membership tests passed.\n";
