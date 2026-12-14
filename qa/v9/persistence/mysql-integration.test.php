@@ -95,7 +95,7 @@ mysql_check(true, 'actual MySQL connection confirms framecraft_test on port 3306
 
 $pdo->exec('SET FOREIGN_KEY_CHECKS = 0');
 try {
-    foreach (['fc_v9_persistence_records', 'fc_v9_asset_slots', 'fc_v9_quota_assignments', 'fc_v9_sessions', 'fc_v9_email_verifications', 'fc_v9_users'] as $table) {
+    foreach (['fc_v9_persistence_records', 'fc_v9_asset_slots', 'fc_v9_quota_assignments', 'fc_v9_sessions', 'fc_v9_email_verifications', 'fc_v9_auth_rate_limits', 'fc_v9_users'] as $table) {
         $pdo->exec('DROP TABLE IF EXISTS ' . $table);
     }
 } finally {
@@ -259,7 +259,8 @@ $auth = new AuthMembership(
     static function (string $recipient, string $token) use (&$verificationTokens): bool {
         $verificationTokens[$recipient] = $token;
         return true;
-    }
+    },
+    '127.0.0.1'
 );
 
 $registerUser = static function (string $email) use ($auth, $pdo, &$verificationTokens): int {
@@ -473,7 +474,8 @@ $auth = new AuthMembership(
     static function () use (&$now): int {
         return $now;
     },
-    3600
+    3600,
+    clientIp: '127.0.0.1'
 );
 $store = new PersistenceStore($pdo, $ownerId);
 

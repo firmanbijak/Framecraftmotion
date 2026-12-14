@@ -11,12 +11,18 @@ final class AuthException extends RuntimeException
 {
     public readonly string $errorCode;
     public readonly int $httpStatus;
+    public readonly int $retryAfterSeconds;
 
-    public function __construct(string $errorCode, int $httpStatus, string $message)
-    {
+    public function __construct(
+        string $errorCode,
+        int $httpStatus,
+        string $message,
+        int $retryAfterSeconds = 0
+    ) {
         parent::__construct($message);
         $this->errorCode = $errorCode;
         $this->httpStatus = $httpStatus;
+        $this->retryAfterSeconds = max(0, $retryAfterSeconds);
     }
 }
 
@@ -27,13 +33,15 @@ final class AuthMembership
     private \Closure $clock;
     private int $sessionTtlSeconds;
     private ?\Closure $verificationSender;
+    private string $clientIp;
 
     public function __construct(
         PDO $db,
         string $sessionSecret,
         ?callable $clock = null,
         int $sessionTtlSeconds = 28800,
-        ?callable $verificationSender = null
+        ?callable $verificationSender = null,
+        ?string $clientIp = null
     ) {
         if (strlen($sessionSecret) < 32) {
             throw new AuthException('BACKEND_DISABLED', 503, 'Server session secret is not configured.');
@@ -52,6 +60,7 @@ final class AuthMembership
         $this->verificationSender = $verificationSender === null
             ? null
             : \Closure::fromCallable($verificationSender);
+        $this->clientIp = is_string($clientIp) ? trim($clientIp) : '';
     }
 
     /**
@@ -63,6 +72,7 @@ final class AuthMembership
     public function register(string $email, string $password): array
     {
         $email = $this->normalizeEmail($email);
+        $this->recordRateLimitAttempt('register', $email);
         $this->requireVerificationSender();
         $this->validatePassword($password);
 
@@ -285,6 +295,7 @@ final class AuthMembership
     public function login(string $email, string $password): array
     {
         $email = $this->normalizeEmail($email);
+        $this->recordRateLimitAttempt('login', $email);
         if ($password === '' || strlen($password) > 72 || str_contains($password, "\0")) {
             throw new AuthException('INVALID_CREDENTIALS', 401, 'Email or password is invalid.');
         }
@@ -321,6 +332,7 @@ final class AuthMembership
             'expires_at' => $expiresAt,
             'created_at' => $this->now(),
         ]);
+        $this->clearRateLimitAttempts('login', $email);
 
         return [
             'sessionToken' => $token,
@@ -469,6 +481,164 @@ final class AuthMembership
             'VERIFICATION_INVALID',
             400,
             'Verification token is invalid or expired.'
+        );
+    }
+
+    /**
+     * Atomically reserve one attempt for an IP + normalized-email bucket.
+     * Only an HMAC is persisted; raw client IP and email never enter this table.
+     */
+    private function recordRateLimitAttempt(string $action, string $email): void
+    {
+        $policies = [
+            'login' => ['limit' => 5, 'window' => 900],
+            'register' => ['limit' => 5, 'window' => 3600],
+        ];
+        if (!isset($policies[$action])) {
+            throw new AuthException('BACKEND_UNAVAILABLE', 503, 'Authentication rate limit is unavailable.');
+        }
+
+        $bucketHash = $this->rateLimitBucketHash($action, $email);
+        $now = $this->now();
+        $limit = $policies[$action]['limit'];
+        $window = $policies[$action]['window'];
+        $cutoff = $now >= $window ? $now - $window : -1;
+        $driver = (string) $this->db->getAttribute(PDO::ATTR_DRIVER_NAME);
+        $ownsTransaction = !$this->db->inTransaction();
+
+        try {
+            if ($ownsTransaction) {
+                $this->db->beginTransaction();
+            }
+
+            if ($driver === 'sqlite') {
+                $sql = 'INSERT INTO fc_v9_auth_rate_limits
+                    (action_key, bucket_hash, attempts, window_started_at, updated_at)
+                    VALUES (:action_key, :bucket_hash, 1, :window_started_at, :updated_at)
+                    ON CONFLICT(action_key, bucket_hash) DO UPDATE SET
+                        attempts = CASE
+                            WHEN window_started_at <= :cutoff_for_expiry THEN 1
+                            WHEN attempts < :attempt_cap THEN attempts + 1
+                            ELSE attempts
+                        END,
+                        window_started_at = CASE
+                            WHEN window_started_at <= :cutoff_for_reset THEN :new_window_started_at
+                            ELSE window_started_at
+                        END,
+                        updated_at = :new_updated_at';
+            } elseif ($driver === 'mysql') {
+                $sql = 'INSERT INTO fc_v9_auth_rate_limits
+                    (action_key, bucket_hash, attempts, window_started_at, updated_at)
+                    VALUES (:action_key, :bucket_hash, 1, :window_started_at, :updated_at)
+                    ON DUPLICATE KEY UPDATE
+                        attempts = CASE
+                            WHEN window_started_at <= :cutoff_for_expiry THEN 1
+                            WHEN attempts < :attempt_cap THEN attempts + 1
+                            ELSE attempts
+                        END,
+                        window_started_at = CASE
+                            WHEN window_started_at <= :cutoff_for_reset THEN :new_window_started_at
+                            ELSE window_started_at
+                        END,
+                        updated_at = :new_updated_at';
+            } else {
+                throw new RuntimeException('Unsupported rate-limit database driver.');
+            }
+
+            $statement = $this->db->prepare($sql);
+            $statement->execute([
+                'action_key' => $action,
+                'bucket_hash' => $bucketHash,
+                'window_started_at' => $now,
+                'updated_at' => $now,
+                'cutoff_for_expiry' => $cutoff,
+                'attempt_cap' => $limit + 1,
+                'cutoff_for_reset' => $cutoff,
+                'new_window_started_at' => $now,
+                'new_updated_at' => $now,
+            ]);
+
+            $select = $this->db->prepare(
+                'SELECT attempts, window_started_at
+                 FROM fc_v9_auth_rate_limits
+                 WHERE action_key = :action_key AND bucket_hash = :bucket_hash
+                 LIMIT 1'
+            );
+            $select->execute([
+                'action_key' => $action,
+                'bucket_hash' => $bucketHash,
+            ]);
+            $row = $select->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($row)) {
+                throw new RuntimeException('Authentication rate-limit row is unavailable.');
+            }
+
+            $attempts = (int) $row['attempts'];
+            $windowStartedAt = (int) $row['window_started_at'];
+
+            if ($ownsTransaction) {
+                $this->db->commit();
+            }
+        } catch (\Throwable $error) {
+            if ($ownsTransaction && $this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw new AuthException(
+                'BACKEND_UNAVAILABLE',
+                503,
+                'Authentication rate limit is unavailable.'
+            );
+        }
+
+        if ($attempts > $limit) {
+            $retryAfter = max(1, ($windowStartedAt + $window) - $now);
+            throw new AuthException(
+                'RATE_LIMITED',
+                429,
+                'Too many attempts. Try again later.',
+                $retryAfter
+            );
+        }
+    }
+
+    private function clearRateLimitAttempts(string $action, string $email): void
+    {
+        $bucketHash = $this->rateLimitBucketHash($action, $email);
+        try {
+            $statement = $this->db->prepare(
+                'DELETE FROM fc_v9_auth_rate_limits
+                 WHERE action_key = :action_key AND bucket_hash = :bucket_hash'
+            );
+            $statement->execute([
+                'action_key' => $action,
+                'bucket_hash' => $bucketHash,
+            ]);
+        } catch (\Throwable $error) {
+            throw new AuthException(
+                'BACKEND_UNAVAILABLE',
+                503,
+                'Authentication rate limit is unavailable.'
+            );
+        }
+    }
+
+    private function rateLimitBucketHash(string $action, string $email): string
+    {
+        $packedIp = filter_var($this->clientIp, FILTER_VALIDATE_IP) !== false
+            ? inet_pton($this->clientIp)
+            : false;
+        if (!is_string($packedIp)) {
+            throw new AuthException(
+                'BACKEND_UNAVAILABLE',
+                503,
+                'Authentication client address is unavailable.'
+            );
+        }
+
+        return hash_hmac(
+            'sha256',
+            "framecraft-v9-auth-rate-limit:v1\0" . $action . "\0" . bin2hex($packedIp) . "\0" . $email,
+            $this->secret
         );
     }
 

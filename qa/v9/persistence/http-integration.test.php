@@ -177,7 +177,8 @@ $auth = new AuthMembership(
     verificationSender: static function (string $recipient, string $token) use (&$verificationTokens): bool {
         $verificationTokens[$recipient] = $token;
         return true;
-    }
+    },
+    clientIp: '127.0.0.1'
 );
 $email = 'http-' . bin2hex(random_bytes(6)) . '@example.test';
 $auth->register($email, 'Strong-Passphrase-42');

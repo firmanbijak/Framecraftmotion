@@ -6,6 +6,10 @@ Status: auth/session foundation merged; backend remains OFF, and integration con
 
 - PHP 8.1+ server API for register, login, current-session, membership-read and logout under /api/v9.
 - Passwords use PHP password_hash() / password_verify().
+- Login permits up to 5 attempts per IP + normalized email in a 15-minute window; failed attempts count and a successful login clears that bucket. The next attempt after five returns generic HTTP 429 with Retry-After.
+- Registration permits up to 5 attempts per IP + normalized email in a 60-minute window; duplicate/pending registration attempts count toward the same limit and return generic HTTP 202 until the threshold.
+- Rate-limit bucket keys are HMAC-SHA256 values derived server-side from action, canonicalized REMOTE_ADDR and normalized email using server-only FC_SESSION_SECRET. Raw IP/email are never persisted; X-Forwarded-For is ignored.
+- Rate-limit writes use atomic SQLite/MySQL upserts and fail closed with HTTP 503 if storage is unavailable. Fresh schema and a separate idempotent manual migration are included; no migration is run by this PR.
 - New registrations enter `pending_verification`; no session, active membership, or quota assignment is issued until a single-use email token is verified.
 - Verification tokens contain 32 cryptographically random bytes, only SHA-256 hashes are stored, tokens expire after 24 hours, and successful verification consumes the token atomically.
 - Resend uses a 5-minute cooldown and replaces the previous token. Resend responses are generic for unknown, active, pending, and cooling-down addresses.
@@ -26,7 +30,7 @@ Status: auth/session foundation merged; backend remains OFF, and integration con
 
 ## Explicitly not included
 
-No payment provider, billing, paid plans, paid entitlement grants, upgrade endpoint, admin endpoint/panel, quota policy/reservation/slot implementation, project persistence UI for verification/resend, password reset, MFA, or rate limiting. #106 only invokes #101's default-assignment helper; it does not copy or own quota logic. Free membership is not a paid entitlement. NO NOSE remains REVIEW_REQUIRED.
+No payment provider, billing, paid plans, paid entitlement grants, upgrade endpoint, admin endpoint/panel, quota policy/reservation/slot implementation, project persistence UI for verification/resend, password reset, or MFA. #106 only invokes #101's default-assignment helper; it does not copy or own quota logic. Free membership is not a paid entitlement. NO NOSE remains REVIEW_REQUIRED.
 
 ## Integration contract with sibling drafts
 
@@ -53,6 +57,17 @@ The browser must never receive database credentials, FC_SESSION_SECRET, or the i
 - The migration extends the account-status enum with `pending_verification` and adds the token table. It leaves every existing `active` account active; legacy accounts are treated as already verified and remain able to log in.
 - The token table stores only `user_id`, SHA-256 `token_hash`, `expires_at`, and `sent_at`; it contains no raw token or email address.
 - The production API sender uses PHP `mail()` only when the existing backend gate is explicitly enabled and valid server-only `FC_EMAIL_FROM` is configured. It builds the verification endpoint from exact `FC_APP_ORIGIN`; CR/LF sender-header injection is rejected. No external/paid mail provider is called.
+
+
+## Rate-limit storage and operations
+
+- Login: 5 attempts per 15 minutes per HMAC(IP + normalized email) bucket; successful login clears the bucket. Pending-account login failures count.
+- Registration: 5 attempts per 60 minutes per HMAC(IP + normalized email) bucket. Duplicate registration attempts count; the account remains pending and the response remains generic HTTP 202 until the next attempt is rejected with HTTP 429.
+- The API takes client IP only from PHP `REMOTE_ADDR`; it does not trust `X-Forwarded-For`. If a trusted reverse proxy is introduced later, proxy allowlisting and canonical client-IP handling require a separate review.
+- Storage contains only action key, HMAC bucket hash, attempts, window start and updated timestamp. No raw email or IP is stored.
+- Atomic SQLite/MySQL upserts enforce the fixed window. Missing table, unsupported driver, invalid REMOTE_ADDR or storage failure returns HTTP 503 and stops authentication.
+- Existing databases require `server/v9/auth-rate-limits-migration.sql` through a separately approved migration process. It is not run here.
+- No scheduled cleanup is included; cleanup cadence and production-like MySQL/InnoDB concurrency evidence remain operational follow-ups.
 
 ## Release boundary
 

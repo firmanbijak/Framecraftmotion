@@ -55,6 +55,16 @@ $pdo->exec(
     )'
 );
 $pdo->exec(
+    'CREATE TABLE fc_v9_auth_rate_limits (
+        action_key TEXT NOT NULL,
+        bucket_hash TEXT NOT NULL,
+        attempts INTEGER NOT NULL,
+        window_started_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        PRIMARY KEY (action_key, bucket_hash)
+    )'
+);
+$pdo->exec(
     'CREATE TABLE fc_v9_quota_assignments (
         user_id INTEGER PRIMARY KEY,
         plan_key TEXT NOT NULL
@@ -74,7 +84,8 @@ $service = new AuthMembership(
         return $now;
     },
     3600,
-    $fakeSender
+    $fakeSender,
+    '203.0.113.10'
 );
 
 $assignDefaultQuota = static function (PDO $transaction, int $userId): void {
@@ -249,7 +260,8 @@ $failedSenderService = new AuthMembership(
     str_repeat('f', 32),
     static function () use (&$now): int { return $now; },
     3600,
-    static fn (string $recipient, string $token): bool => false
+    static fn (string $recipient, string $token): bool => false,
+    '203.0.113.10'
 );
 expectCode(
     'EMAIL_DELIVERY_UNAVAILABLE',
@@ -304,6 +316,97 @@ check(
     (int) $pdo->query('SELECT COUNT(*) FROM fc_v9_email_verifications WHERE length(token_hash) <> 64')->fetchColumn() === 0,
     'All persisted verification hashes must be fixed-length SHA-256 hex.'
 );
+
+
+/*
+ * Combined #118 + #120 regression: registration stays pending under rate limit,
+ * pending login failures count, verification enables login, and successful login
+ * clears the same IP+email failure bucket.
+ */
+$rateRegisterEmail = 'rate-register@example.com';
+$sentBeforeRateRegister = count($sent);
+check(
+    $service->register($rateRegisterEmail, 'Strong-Passphrase-49') === ['status' => 'verification_pending'],
+    'First rate-limited registration request must create a generic pending account.'
+);
+for ($attempt = 2; $attempt <= 5; $attempt++) {
+    check(
+        $service->register($rateRegisterEmail, 'Another-Passphrase-49') === ['status' => 'verification_pending'],
+        'Duplicate registration attempts below the threshold must remain generic pending responses.'
+    );
+}
+try {
+    $service->register($rateRegisterEmail, 'Another-Passphrase-49');
+    throw new RuntimeException('Sixth registration attempt must be rate limited.');
+} catch (AuthException $error) {
+    check($error->errorCode === 'RATE_LIMITED', 'Sixth registration attempt must return generic RATE_LIMITED.');
+    check($error->httpStatus === 429, 'Registration limit must return HTTP 429.');
+    check($error->retryAfterSeconds === 3600, 'Registration Retry-After must match the one-hour window.');
+    check(!str_contains($error->getMessage(), $rateRegisterEmail), 'Registration limiter must not disclose the email.');
+}
+$rateRegisterUser = $pdo->prepare('SELECT id, account_status FROM fc_v9_users WHERE email = :email');
+$rateRegisterUser->execute(['email' => $rateRegisterEmail]);
+$rateRegisterRow = $rateRegisterUser->fetch(PDO::FETCH_ASSOC);
+check(is_array($rateRegisterRow) && $rateRegisterRow['account_status'] === 'pending_verification', 'Rate-limited registration must leave the account pending.');
+$rateRegisterId = (int) $rateRegisterRow['id'];
+check((int) $pdo->query("SELECT COUNT(*) FROM fc_v9_sessions WHERE user_id = {$rateRegisterId}")->fetchColumn() === 0, 'Rate-limited pending registration must not create a session.');
+check((int) $pdo->query("SELECT COUNT(*) FROM fc_v9_quota_assignments WHERE user_id = {$rateRegisterId}")->fetchColumn() === 0, 'Rate-limited pending registration must not grant quota.');
+check(count($sent) === $sentBeforeRateRegister + 1, 'Duplicate registration attempts must not send additional verification tokens.');
+
+$rateLoginEmail = 'rate-login@example.com';
+$service->register($rateLoginEmail, 'Strong-Passphrase-50');
+$rateLoginToken = $sent[count($sent) - 1]['token'];
+for ($attempt = 1; $attempt <= 4; $attempt++) {
+    expectCode(
+        'INVALID_CREDENTIALS',
+        static fn () => $service->login($rateLoginEmail, 'Strong-Passphrase-50')
+    );
+}
+$rateBucketHash = static function (string $action, string $email): string {
+    return hash_hmac(
+        'sha256',
+        "framecraft-v9-auth-rate-limit:v1\0" . $action . "\0" .
+            bin2hex(inet_pton('203.0.113.10')) . "\0" . strtolower($email),
+        str_repeat('s', 32)
+    );
+};
+$loginBucket = $rateBucketHash('login', $rateLoginEmail);
+$loginAttempts = $pdo->prepare('SELECT attempts FROM fc_v9_auth_rate_limits WHERE action_key = :action AND bucket_hash = :bucket');
+$loginAttempts->execute(['action' => 'login', 'bucket' => $loginBucket]);
+check((int) $loginAttempts->fetchColumn() === 4, 'Failed pending-account login attempts must be counted.');
+$service->verifyEmail($rateLoginToken, $assignDefaultQuota);
+$verifiedRateLogin = $service->login($rateLoginEmail, 'Strong-Passphrase-50');
+check(is_string($verifiedRateLogin['sessionToken']), 'Verified account must be able to log in.');
+$loginAttempts->execute(['action' => 'login', 'bucket' => $loginBucket]);
+check($loginAttempts->fetchColumn() === false, 'Successful login after verification must clear the failure bucket.');
+for ($attempt = 1; $attempt <= 5; $attempt++) {
+    expectCode(
+        'INVALID_CREDENTIALS',
+        static fn () => $service->login($rateLoginEmail, 'Wrong-Passphrase-50')
+    );
+}
+try {
+    $service->login($rateLoginEmail, 'Wrong-Passphrase-50');
+    throw new RuntimeException('Sixth failed login after reset must be rate limited.');
+} catch (AuthException $error) {
+    check($error->errorCode === 'RATE_LIMITED', 'Login limit must return generic RATE_LIMITED.');
+    check($error->httpStatus === 429, 'Login limit must return HTTP 429.');
+    check($error->retryAfterSeconds === 900, 'Login Retry-After must match the 15-minute window.');
+    check(!str_contains($error->getMessage(), $rateLoginEmail), 'Login limiter must not disclose the email.');
+}
+
+$rateRows = $pdo->query('SELECT action_key, bucket_hash FROM fc_v9_auth_rate_limits')->fetchAll(PDO::FETCH_ASSOC);
+foreach ($rateRows as $rateRow) {
+    check(preg_match('/\\A[a-f0-9]{64}\\z/D', (string) $rateRow['bucket_hash']) === 1, 'Rate-limit storage must contain only HMAC bucket hashes.');
+}
+$apiRateSource = file_get_contents(dirname(__DIR__, 2) . '/api/v9/index.php');
+check(is_string($apiRateSource) && str_contains($apiRateSource, "'REMOTE_ADDR'") && !str_contains($apiRateSource, 'HTTP_X_FORWARDED_FOR'), 'Auth API must use REMOTE_ADDR only and ignore forwarded headers.');
+check(is_string($apiRateSource) && str_contains($apiRateSource, "header('Retry-After: '"), 'Auth API must send Retry-After for HTTP 429.');
+$schemaRateSource = file_get_contents(dirname(__DIR__, 2) . '/server/v9/schema.sql');
+$authRateSource = file_get_contents(dirname(__DIR__, 2) . '/server/v9/AuthMembership.php');
+check(is_string($schemaRateSource) && str_contains($schemaRateSource, 'CREATE TABLE IF NOT EXISTS fc_v9_auth_rate_limits'), 'Fresh schema must include the rate-limit table.');
+check(is_string($authRateSource) && str_contains($authRateSource, 'private function recordRateLimitAttempt'), 'Auth service must enforce rate limits.');
+check(is_string($authRateSource) && str_contains($authRateSource, 'clearRateLimitAttempts'), 'Successful login must reset the rate-limit bucket.');
 
 $root = dirname(__DIR__, 2);
 $publicDistribution = file_get_contents($root . '/dist/index.html');

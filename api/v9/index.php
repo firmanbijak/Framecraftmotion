@@ -200,7 +200,13 @@ try {
             return mail($recipient, 'Verify your Framecraft email', $message, $headers);
         };
     }
-    $service = new AuthMembership($pdo, $sessionSecret, verificationSender: $verificationSender);
+    $remoteAddress = $_SERVER['REMOTE_ADDR'] ?? '';
+    $service = new AuthMembership(
+        $pdo,
+        $sessionSecret,
+        verificationSender: $verificationSender,
+        clientIp: is_string($remoteAddress) ? $remoteAddress : ''
+    );
 
     if ($route === '/register') {
         v9RequireMethod($method, 'POST');
@@ -310,6 +316,9 @@ try {
 
     v9Respond(404, ['ok' => false, 'code' => 'NOT_FOUND']);
 } catch (AuthException $error) {
+    if ($error->httpStatus === 429 && $error->retryAfterSeconds > 0) {
+        header('Retry-After: ' . (string) $error->retryAfterSeconds);
+    }
     v9Respond($error->httpStatus, ['ok' => false, 'code' => $error->errorCode]);
 } catch (Throwable) {
     v9Respond(503, ['ok' => false, 'code' => 'BACKEND_UNAVAILABLE']);
