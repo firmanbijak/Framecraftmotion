@@ -167,6 +167,29 @@ test('does not invoke proxy get traps after own-data validation', () => {
   assert.equal(getCalls, 0);
 });
 
+
+test('snapshots proxy data descriptors once instead of rereading mutable values', () => {
+  let textDescriptorReads = 0;
+  const proxiedTurn = new Proxy({ id: 'a', speaker: 'A', text: 'Halo' }, {
+    getPrototypeOf(target) { return Object.getPrototypeOf(target); },
+    ownKeys(target) { return Reflect.ownKeys(target); },
+    getOwnPropertyDescriptor(target, key) {
+      const descriptor = Reflect.getOwnPropertyDescriptor(target, key);
+      if (key === 'text' && descriptor) {
+        textDescriptorReads += 1;
+        return Object.assign({}, descriptor, { value: textDescriptorReads === 1 ? 'Halo' : '' });
+      }
+      return descriptor;
+    },
+    get() { throw new Error('property getter must not run'); }
+  });
+
+  const result = api.calculate({ turns: [proxiedTurn] });
+  assert.equal(result.ok, true);
+  assert.equal(result.turns[0].text, 'Halo');
+  assert.equal(textDescriptorReads, 1);
+});
+
 test('rejects sparse arrays, non-plain objects and unreadable proxies', () => {
   const sparse = new Array(1);
   assert.equal(api.calculate({ turns: sparse }).ok, false);

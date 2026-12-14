@@ -1,6 +1,6 @@
 'use strict';
 
-/* M26 v1.0.3 — deterministic, text-only dialogue timing and subtitle cues. */
+/* M26 v1.0.4 — deterministic, text-only dialogue timing and subtitle cues. */
 var FramecraftV8DialogTiming = (function () {
   'use strict';
 
@@ -41,12 +41,16 @@ var FramecraftV8DialogTiming = (function () {
     return prototype === Object.prototype || prototype === null;
   }
 
-  function hasOnlyOwnDataProperties(record, allowed, required) {
-    var names = Object.getOwnPropertyNames(record);
-    if (Object.getOwnPropertySymbols(record).length !== 0) return false;
+  function readOwnDataProperties(record, allowed, required) {
+    if (!isPlainRecord(record)) return null;
 
-    for (var i = 0; i < names.length; i += 1) {
-      var name = names[i];
+    var keys = Reflect.ownKeys(record);
+    var values = Object.create(null);
+
+    for (var i = 0; i < keys.length; i += 1) {
+      var name = keys[i];
+      if (typeof name !== 'string') return null;
+
       var allowedName = false;
       for (var j = 0; j < allowed.length; j += 1) {
         if (allowed[j] === name) {
@@ -54,17 +58,18 @@ var FramecraftV8DialogTiming = (function () {
           break;
         }
       }
-      if (!allowedName) return false;
+      if (!allowedName) return null;
 
       var descriptor = Object.getOwnPropertyDescriptor(record, name);
       if (!descriptor || descriptor.enumerable !== true ||
-          !Object.prototype.hasOwnProperty.call(descriptor, 'value')) return false;
+          !Object.prototype.hasOwnProperty.call(descriptor, 'value')) return null;
+      values[name] = descriptor.value;
     }
 
     for (var k = 0; k < required.length; k += 1) {
-      if (!Object.prototype.hasOwnProperty.call(record, required[k])) return false;
+      if (!Object.prototype.hasOwnProperty.call(values, required[k])) return null;
     }
-    return true;
+    return values;
   }
 
   function readDenseArray(value) {
@@ -75,8 +80,17 @@ var FramecraftV8DialogTiming = (function () {
     var length = lengthDescriptor.value;
     if (!Number.isSafeInteger(length) || length < 1 || length > MAX_TURNS) return null;
 
-    var names = Object.getOwnPropertyNames(value);
-    if (names.length !== length + 1 || Object.getOwnPropertySymbols(value).length !== 0) return null;
+    var keys = Reflect.ownKeys(value);
+    if (keys.length !== length + 1) return null;
+    for (var keyIndex = 0; keyIndex < keys.length; keyIndex += 1) {
+      var key = keys[keyIndex];
+      if (typeof key !== 'string') return null;
+      if (key !== 'length') {
+        var numericIndex = Number(key);
+        if (!Number.isSafeInteger(numericIndex) || numericIndex < 0 ||
+            numericIndex >= length || String(numericIndex) !== key) return null;
+      }
+    }
 
     var items = new Array(length);
     for (var i = 0; i < length; i += 1) {
@@ -94,21 +108,20 @@ var FramecraftV8DialogTiming = (function () {
 
   function calculate(input) {
     try {
-      if (!isPlainRecord(input) ||
-          !hasOnlyOwnDataProperties(input, ['turns', 'rateWpm', 'gapMs'], ['turns'])) {
-        return blocked('INVALID_INPUT');
-      }
+      var inputValues = readOwnDataProperties(input, ['turns', 'rateWpm', 'gapMs'], ['turns']);
+      if (!inputValues) return blocked('INVALID_INPUT');
 
-      var turnsDescriptor = Object.getOwnPropertyDescriptor(input, 'turns');
-      var rawTurns = readDenseArray(turnsDescriptor.value);
+      var rawTurns = readDenseArray(inputValues.turns);
       if (!rawTurns) return blocked('INVALID_TURNS');
 
-      var rateDescriptor = Object.getOwnPropertyDescriptor(input, 'rateWpm');
-      var defaultRate = rateDescriptor ? rateDescriptor.value : DEFAULT_RATE_WPM;
+      var defaultRate = Object.prototype.hasOwnProperty.call(inputValues, 'rateWpm')
+        ? inputValues.rateWpm
+        : DEFAULT_RATE_WPM;
       if (!isRate(defaultRate)) return blocked('INVALID_RATE');
 
-      var gapDescriptor = Object.getOwnPropertyDescriptor(input, 'gapMs');
-      var gapMs = gapDescriptor ? gapDescriptor.value : 0;
+      var gapMs = Object.prototype.hasOwnProperty.call(inputValues, 'gapMs')
+        ? inputValues.gapMs
+        : 0;
       if (!Number.isSafeInteger(gapMs) || gapMs < 0 || gapMs > MAX_GAP_MS) {
         return blocked('INVALID_GAP');
       }
@@ -119,18 +132,22 @@ var FramecraftV8DialogTiming = (function () {
 
       for (var i = 0; i < rawTurns.length; i += 1) {
         var turn = rawTurns[i];
-        if (!isPlainRecord(turn) ||
-            !hasOnlyOwnDataProperties(turn, ['id', 'speaker', 'text', 'subtitleText', 'rateWpm'], ['id', 'speaker', 'text'])) {
-          return blocked('INVALID_TURN');
-        }
+        var turnValues = readOwnDataProperties(
+          turn,
+          ['id', 'speaker', 'text', 'subtitleText', 'rateWpm'],
+          ['id', 'speaker', 'text']
+        );
+        if (!turnValues) return blocked('INVALID_TURN');
 
-        var id = Object.getOwnPropertyDescriptor(turn, 'id').value;
-        var speaker = Object.getOwnPropertyDescriptor(turn, 'speaker').value;
-        var rawText = Object.getOwnPropertyDescriptor(turn, 'text').value;
-        var subtitleTextDescriptor = Object.getOwnPropertyDescriptor(turn, 'subtitleText');
-        var rawSubtitleText = subtitleTextDescriptor ? subtitleTextDescriptor.value : rawText;
-        var rateTurnDescriptor = Object.getOwnPropertyDescriptor(turn, 'rateWpm');
-        var rateWpm = rateTurnDescriptor ? rateTurnDescriptor.value : defaultRate;
+        var id = turnValues.id;
+        var speaker = turnValues.speaker;
+        var rawText = turnValues.text;
+        var rawSubtitleText = Object.prototype.hasOwnProperty.call(turnValues, 'subtitleText')
+          ? turnValues.subtitleText
+          : rawText;
+        var rateWpm = Object.prototype.hasOwnProperty.call(turnValues, 'rateWpm')
+          ? turnValues.rateWpm
+          : defaultRate;
 
         if (typeof id !== 'string' || !ID_PATTERN.test(id) ||
             typeof speaker !== 'string' || !SPEAKER_PATTERN.test(speaker) ||
@@ -206,7 +223,7 @@ var FramecraftV8DialogTiming = (function () {
   }
 
   return Object.freeze({
-    version: '1.0.3',
+    version: '1.0.4',
     calculate: calculate
   });
 }());
