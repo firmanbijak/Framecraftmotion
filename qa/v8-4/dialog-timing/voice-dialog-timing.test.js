@@ -205,6 +205,37 @@ test('enforces inclusive turn and speaker identifier lengths', () => {
   }
 });
 
+
+test('measures dialogue and subtitle limits in UTF-16 code units', () => {
+  const maxDialogue = 'd'.repeat(3998) + '🌍';
+  const maxSubtitle = 'c'.repeat(3998) + '🌍';
+  assert.equal(maxDialogue.length, 4000);
+  assert.equal(maxSubtitle.length, 4000);
+
+  const accepted = api.calculate({
+    turns: [turn('unicode-max', 'speaker-a', maxDialogue, { subtitleText: maxSubtitle })]
+  });
+  assert.equal(accepted.ok, true);
+  assert.equal(accepted.turns[0].text.length, 4000);
+  assert.equal(accepted.turns[0].subtitle.text.length, 4000);
+
+  const dialogueTooLong = api.calculate({
+    turns: [turn('unicode-over', 'speaker-a', 'd'.repeat(3999) + '🌍')]
+  });
+  assert.equal(dialogueTooLong.status, 'BLOCKED');
+  assert.equal(dialogueTooLong.code, 'INVALID_TURN');
+  assert.equal(Object.prototype.hasOwnProperty.call(dialogueTooLong, 'turns'), false);
+
+  const subtitleTooLong = api.calculate({
+    turns: [turn('unicode-subtitle-over', 'speaker-a', 'Spoken text', {
+      subtitleText: 'c'.repeat(3999) + '🌍'
+    })]
+  });
+  assert.equal(subtitleTooLong.status, 'BLOCKED');
+  assert.equal(subtitleTooLong.code, 'INVALID_TURN');
+  assert.equal(Object.prototype.hasOwnProperty.call(subtitleTooLong, 'turns'), false);
+});
+
 test('rejects accessor-backed turn fields without invoking the getter', () => {
   let getterCalls = 0;
   const badTurn = { id: 'a', speaker: 'A' };
