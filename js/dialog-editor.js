@@ -333,11 +333,19 @@
       message.textContent = 'Nama karakter diperbarui.';
     });
     listen(addButton, 'click', function () {
-      if (!model.addTurn()) {
+      const newTurnId = model.addTurn();
+      if (!newTurnId) {
         message.textContent = 'Giliran tidak dapat ditambahkan.';
         return;
       }
       renderTurns();
+      for (let index = 0; index < turnControls.length; index++) {
+        const control = turnControls[index];
+        if (control[0] === newTurnId && control[1] === 'dialogue') {
+          if (typeof control[2].focus === 'function') control[2].focus();
+          break;
+        }
+      }
       message.textContent = addButton.disabled
         ? 'Batas 500 giliran tercapai. Hapus giliran untuk menambahkan lagi.'
         : 'Giliran ditambahkan.';

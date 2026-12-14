@@ -584,3 +584,17 @@ test('V83-39 invalid remount prerequisites preserve the existing mounted editor'
 
   controller.destroy();
 });
+
+test('V83-40 adding a turn through the UI focuses its dialogue field', () => {
+  const { root, controller } = mount();
+  controller.elements.addButton.focus();
+  controller.elements.addButton.dispatch('click');
+
+  const newTurnId = controller.getState().turns[2].id;
+  const newDialogue = find(root, 'data-turn-id', newTurnId)
+    .find(node => node.getAttribute('data-role') === 'dialogue');
+
+  assert.ok(newDialogue);
+  assert.equal(doc.activeElement, newDialogue);
+  assert.equal(newDialogue.value, '');
+});
