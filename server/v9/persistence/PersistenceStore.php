@@ -511,7 +511,30 @@ final class PersistenceStore
         return is_array($row) ? self::formatRow($row) : null;
     }
 
-    public function saveRecord(string $kind, ?string $recordId, string $raw): array
+    private function enforceCharacterSlot(?callable $handler, array $validated, bool $creating): void
+    {
+        if ($handler === null) {
+            throw new RuntimeException('CHARACTER_QUOTA_HANDLER_REQUIRED');
+        }
+        $assetId = $validated['decoded']->id ?? null;
+        if (!is_string($assetId) || $assetId === '') {
+            throw new InvalidArgumentException('INVALID_CHARACTER_ENVELOPE');
+        }
+        $reservation = $handler($this->pdo, $this->userId, $assetId, $creating);
+        if (!is_array($reservation) || ($reservation['ok'] ?? false) !== true) {
+            $code = is_array($reservation) && is_string($reservation['code'] ?? null)
+                ? $reservation['code']
+                : 'QUOTA_RESERVATION_FAILED';
+            throw new \DomainException($code);
+        }
+    }
+
+    public function saveRecord(
+        string $kind,
+        ?string $recordId,
+        string $raw,
+        ?callable $characterSlotHandler = null
+    ): array
     {
         self::assertKind($kind);
         $validated = self::validateRaw($kind, $raw);
@@ -524,6 +547,9 @@ final class PersistenceStore
 
         try {
             if ($recordId === null) {
+                if ($kind === 'character') {
+                    $this->enforceCharacterSlot($characterSlotHandler, $validated, true);
+                }
                 $recordId = 'rec_' . bin2hex(random_bytes(16));
                 $insert = $this->pdo->prepare(
                     'INSERT INTO ' . self::TABLE . '
@@ -543,7 +569,7 @@ final class PersistenceStore
                     ? ' FOR UPDATE'
                     : '';
                 $lock = $this->pdo->prepare(
-                    'SELECT record_id FROM ' . self::TABLE . '
+                    'SELECT record_id, raw_json FROM ' . self::TABLE . '
                      WHERE user_id = :user_id AND kind = :kind AND record_id = :record_id' .
                     $lockSuffix
                 );
@@ -552,8 +578,19 @@ final class PersistenceStore
                     'kind' => $kind,
                     'record_id' => $recordId,
                 ]);
-                if ($lock->fetchColumn() === false) {
+                $existing = $lock->fetch(PDO::FETCH_ASSOC);
+                if (!is_array($existing)) {
                     throw new OutOfBoundsException('RECORD_NOT_FOUND');
+                }
+                if ($kind === 'character') {
+                    $existingDecoded = json_decode((string) ($existing['raw_json'] ?? ''));
+                    if (
+                        !$existingDecoded instanceof \stdClass ||
+                        ($existingDecoded->id ?? null) !== ($validated['decoded']->id ?? null)
+                    ) {
+                        throw new \DomainException('CHARACTER_ID_IMMUTABLE');
+                    }
+                    $this->enforceCharacterSlot($characterSlotHandler, $validated, false);
                 }
 
                 $update = $this->pdo->prepare(
@@ -574,7 +611,7 @@ final class PersistenceStore
                 $this->pdo->commit();
             }
         } catch (Throwable $error) {
-            if ($ownsTransaction && $this->pdo->inTransaction()) {
+            if ($this->pdo->inTransaction()) {
                 $this->pdo->rollBack();
             }
             throw $error;

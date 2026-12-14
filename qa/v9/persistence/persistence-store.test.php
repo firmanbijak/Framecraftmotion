@@ -46,6 +46,9 @@ $pdo->exec(
 
 $ownerA = new PersistenceStore($pdo, 41);
 $ownerB = new PersistenceStore($pdo, 42);
+$testCharacterQuota = static function (PDO $transaction, int $userId, string $assetId, bool $creating): array {
+    return ['ok' => true, 'code' => $creating ? 'RESERVED' : 'SLOT_OWNED'];
+};
 
 $projectRaw = json_encode([
     'version' => 4,
@@ -134,7 +137,7 @@ $characterPayload = [
     'dependencies' => [],
 ];
 $characterRaw = json_encode($characterPayload, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
-$character = $ownerA->saveRecord('character', null, $characterRaw);
+$character = $ownerA->saveRecord('character', null, $characterRaw, $testCharacterQuota);
 check($character['status'] === 'REVIEW_REQUIRED', 'character draft must remain REVIEW_REQUIRED');
 check($character['raw'] === $characterRaw, 'valid character draft round-trips as inert JSON');
 
@@ -143,7 +146,7 @@ $withNoseField = $characterPayload;
 $withNoseField['dna']['face']['nose'] = 'not allowed';
 $withNoseRaw = json_encode($withNoseField, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
 rejects(
-    static fn () => $ownerA->saveRecord('character', $character['id'], $withNoseRaw),
+    static fn () => $ownerA->saveRecord('character', $character['id'], $withNoseRaw, $testCharacterQuota),
     'NO NOSE face field is rejected'
 );
 check(
@@ -200,9 +203,13 @@ $api = file_get_contents(__DIR__ . '/../../../api/v9/persistence.php');
 $privateRules = file_get_contents(__DIR__ . '/../../../server/v9/persistence/.htaccess');
 check(is_string($api), 'API source is available');
 check(str_contains($api, 'FRAMECRAFT_V9_BACKEND_ENABLED !== true'), 'shared backend flag gates API');
-check(str_contains($api, "getenv('FC_V9_DB_PASSWORD')"), 'DB password is server environment only');
-check(str_contains($api, 'HTTP_X_CSRF_TOKEN'), 'write endpoint requires CSRF token');
-check(str_contains($api, "\$_SESSION['user_id']"), 'owner comes from authenticated session');
+check(str_contains($api, 'V9Database::connect()'), 'persistence uses the shared V9 database factory');
+check(!str_contains($api, 'new PDO('), 'persistence does not create a parallel PDO connection');
+check(str_contains($api, '$auth->authenticate($sessionToken)'), 'owner comes from AuthMembership authenticated principal');
+check(str_contains($api, '$auth->verifyCsrf($sessionToken, $requestToken)'), 'write endpoint uses AuthMembership CSRF verification');
+check(str_contains($api, "getenv('FC_APP_ORIGIN')") && str_contains($api, 'HTTP_ORIGIN'), 'persistence enforces the shared exact Origin contract');
+check(!str_contains($api, 'session_start(') && !str_contains($api, "\$_SESSION"), 'persistence does not create or trust native PHP sessions');
+check(str_contains($api, 'V9QuotaService::reserveCustomAssetSlot'), 'character create reserves quota through the shared quota service');
 check(!str_contains($api, 'Access-Control-Allow-Origin'), 'no permissive CORS');
 check(!str_contains($api, 'FRAMECRAFT_V9_PROVIDER_API_KEY'), 'persistence does not read provider API key');
 check(is_string($privateRules) && str_contains($privateRules, 'Require all denied'), 'store source is not directly web-accessible');
