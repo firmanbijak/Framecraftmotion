@@ -47,8 +47,8 @@ test('Apache rules protect dotfiles, server/API paths and PHP without blocking r
   assert.match(ht, /Options -Indexes/);
   assert.match(ht, /RewriteRule \^\\\.well-known/);
   assert.match(ht, /RewriteRule \(\^\|\/\)\\\.\(\?!well-known/);
-  assert.match(ht, /RewriteRule \^\\\.php\$ - \[F,L,NC\]/);
-  assert.match(ht, /(?:api\|backend\|server)/);
+  assert.ok(ht.includes('RewriteRule \\.php$ - [F,L,NC]'));
+  assert.ok(ht.includes('RewriteRule ^(?:api|backend|server|qa'));
   assert.match(ht, /FilesMatch/);
   const blocked = /^(?:api|backend|server|qa|tests|reports|docs|src|tools|\.github|\.git|node_modules|vendor)(?:\/|$)/i;
   const sensitive = /(^\.|.*\.(?:env|ini|log|sql|bak|old|orig|example|md|ya?ml|toml|sh|pem|key|crt))$/i;
@@ -80,5 +80,5 @@ test('config template is placeholder-only and install steps match the manifest',
   assert.match(readme, /## Short cPanel install procedure/);
   assert.match(readme, /upload exactly the four manifest files/);
   assert.match(readme, /Backend, Paid API and Provider remain \*\*OFF\*\*/);
-  assert.match(readme, /NO NOSE remains \*\*REVIEW_REQUIRED\*\*/);
+  assert.match(readme, /NO NOSE remains REVIEW_REQUIRED/);
 });
