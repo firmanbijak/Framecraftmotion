@@ -1,0 +1,40 @@
+name: V9 Admin Quota QA
+
+on:
+  pull_request:
+    branches: [develop]
+    paths:
+      - 'backend/v9/**'
+      - 'docs/membership/v9-admin-quota.md'
+      - '.github/workflows/v9-admin-quota-qa.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: v9-admin-quota-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quota-policy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout exact candidate commit
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Install PHP CLI
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes php-cli
+      - name: Check PHP syntax
+        run: |
+          set -euo pipefail
+          find backend/v9 -type f -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: Run quota and admin boundary tests
+        run: php backend/v9/tests/quota_policy_test.php
+      - name: Check patch whitespace
+        run: git diff --check "${{ github.event.pull_request.base.sha }}...HEAD"

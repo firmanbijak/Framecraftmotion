@@ -1,0 +1,104 @@
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/../QuotaPolicy.php';
+require_once __DIR__ . '/../QuotaService.php';
+
+$checks = 0;
+
+function v9_check(bool $condition, string $message): void
+{
+    global $checks;
+    if (!$condition) {
+        throw new RuntimeException('FAIL: ' . $message);
+    }
+    $checks++;
+}
+
+function v9_expect_invalid(callable $callback, string $message): void
+{
+    try {
+        $callback();
+    } catch (InvalidArgumentException $error) {
+        v9_check(true, $message);
+        return;
+    }
+    v9_check(false, $message);
+}
+
+$expected = [
+    'regular' => ['Reguler', 5],
+    'creator' => ['Creator', 15],
+    'pro' => ['Pro', 30],
+];
+
+$plans = V9QuotaPolicy::plans();
+foreach ($expected as $key => $definition) {
+    v9_check(isset($plans[$key]), $key . ' plan exists');
+    v9_check($plans[$key]['label'] === $definition[0], $key . ' label is correct');
+    v9_check($plans[$key]['limit_per_category'] === $definition[1], $key . ' quota is correct');
+    v9_check(V9QuotaPolicy::limitFor($key) === $definition[1], $key . ' lookup is correct');
+}
+
+$regular = V9QuotaPolicy::snapshot('regular', 8, 2);
+v9_check($regular['limits'] === ['character' => 5, 'style' => 5], 'Reguler has separate 5/5 limits');
+v9_check($regular['remaining'] === ['character' => 0, 'style' => 3], 'over-limit usage clamps remaining to zero');
+v9_check($regular['can_create'] === ['character' => false, 'style' => true], 'each category is enforced independently');
+
+$creator = V9QuotaPolicy::snapshot('creator', 10, 15);
+v9_check($creator['remaining'] === ['character' => 5, 'style' => 0], 'Creator reports 15/15 independently');
+
+$pro = V9QuotaPolicy::snapshot('pro', 29, 30);
+v9_check($pro['remaining'] === ['character' => 1, 'style' => 0], 'Pro reports 30/30 independently');
+
+v9_check(V9QuotaPolicy::canCreate('creator', 'character', 14), 'Creator permits the final available character slot');
+v9_check(!V9QuotaPolicy::canCreate('creator', 'character', 15), 'Creator blocks at the character limit');
+v9_check(!V9QuotaPolicy::canCreate('unknown', 'character', 0), 'unknown plan fails closed');
+v9_check(!V9QuotaPolicy::canCreate('pro', 'unknown-category', 0), 'unknown category fails closed');
+v9_check(!V9QuotaPolicy::canCreate('pro', 'style', -1), 'negative usage fails closed');
+
+v9_expect_invalid(function () {
+    V9QuotaPolicy::limitFor('enterprise');
+}, 'unknown plan lookup is rejected');
+v9_expect_invalid(function () {
+    V9QuotaPolicy::snapshot('regular', -1, 0);
+}, 'negative usage snapshot is rejected');
+
+v9_check(V9QuotaService::requireAdmin(['user_id' => 42, 'role' => 'admin']) === 42,
+    'trusted server session admin is admitted');
+foreach ([
+    ['user_id' => 42, 'role' => 'user'],
+    ['user_id' => '42', 'role' => 'admin'],
+    ['role' => 'admin'],
+    []
+] as $session) {
+    try {
+        V9QuotaService::requireAdmin($session);
+        v9_check(false, 'non-admin or incomplete session is rejected');
+    } catch (DomainException $error) {
+        v9_check($error->getMessage() === 'ADMIN_REQUIRED', 'non-admin or incomplete session fails closed');
+    }
+}
+
+$serviceSource = file_get_contents(__DIR__ . '/../QuotaService.php');
+$endpointSource = file_get_contents(__DIR__ . '/../admin-quota.php');
+$schemaSource = file_get_contents(__DIR__ . '/../schema.sql');
+
+v9_check(is_string($serviceSource) && strpos($serviceSource, 'FOR UPDATE') !== false,
+    'quota writes lock the membership row');
+v9_check(strpos($serviceSource, 'beginTransaction') !== false &&
+    strpos($serviceSource, 'rollBack') !== false, 'quota writes use rollback-safe transactions');
+v9_check(strpos($serviceSource, 'INSERT INTO fc_v9_asset_slots') !== false,
+    'slot reservation is performed server-side');
+v9_check(is_string($endpointSource) && strpos($endpointSource, 'hash_equals') !== false,
+    'admin mutation checks a session-bound CSRF token');
+v9_check(strpos($endpointSource, 'HTTPS_REQUIRED') !== false &&
+    strpos($endpointSource, "['role']") !== false, 'admin endpoint requires HTTPS and admin session');
+v9_check(strpos($endpointSource, 'FC_V9_DB_DSN') !== false &&
+    strpos($endpointSource, 'FC_V9_DB_PASSWORD') !== false, 'database credentials are read from server environment');
+v9_check(strpos($endpointSource, 'Access-Control-Allow-Origin') === false,
+    'admin endpoint does not enable cross-origin access');
+v9_check(is_string($schemaSource) && strpos($schemaSource, 'ENGINE=InnoDB') !== false &&
+    strpos($schemaSource, 'FOREIGN KEY') !== false, 'quota ledger schema uses InnoDB and membership ownership');
+
+echo 'V9 quota policy checks: ' . $checks . " PASS\n";
