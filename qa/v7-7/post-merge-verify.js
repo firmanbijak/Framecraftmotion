@@ -69,16 +69,16 @@ function main() {
     assert.equal(actualHead, TARGET_SHA, 'verification worktree must be the exact merge commit');
 
     const bundled = capture('node', ['--test', 'qa/v7-7/integration-preflight.test.js'], worktree);
-    const summary = bundled.output.match(/# tests (\\d+)[\\s\\S]*?# pass (\\d+)[\\s\\S]*?# fail (\\d+)/);
+    const summary = bundled.output.match(/# tests (\d+)[\s\S]*?# pass (\d+)[\s\S]*?# fail (\d+)/);
     assert.ok(summary, 'the merge commit bundled QA suite must emit a TAP summary');
     const bundledTests = Number(summary[1]);
     const bundledPassed = Number(summary[2]);
     const bundledFailed = Number(summary[3]);
-    const bundledFailures = [...bundled.output.matchAll(/^not ok \\d+ - (.+)$/gm)].map(match => match[1]);
+    const bundledFailures = [...bundled.output.matchAll(/^not ok \d+ - (.+)$/gm)].map(match => match[1]);
     process.stdout.write(
       '[INFO] merge-commit bundled QA: ' + bundledPassed + '/' + bundledTests +
       ' passed; ' + bundledFailed + ' failed' +
-      (bundledFailures.length ? ' [' + bundledFailures.join('; ') + ']' : '') + '\\n'
+      (bundledFailures.length ? ' [' + bundledFailures.join('; ') + ']' : '') + '\n'
     );
 
     for (const file of [
@@ -108,7 +108,7 @@ function main() {
     );
 
     const html = rebuilt.toString('utf8');
-    const inlineScripts = [...html.matchAll(/<script(?:\\s[^>]*)?>([\\s\\S]*?)<\\/script>/gi)]
+    const inlineScripts = [...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)]
       .map(match => match[1]);
     assert.equal(inlineScripts.length, 1, 'assembled distribution must contain exactly one inline script');
 
@@ -121,7 +121,7 @@ function main() {
       ' | tree ' + TARGET_TREE_SHA +
       ' | refreshed QA suite PASS' +
       ' | dist ' + committed.length + ' bytes sha256=' + sha256(committed) +
-      ' | inline syntax PASS\\n'
+      ' | inline syntax PASS\n'
     );
   } finally {
     if (worktreeAdded) {
@@ -134,6 +134,6 @@ function main() {
 try {
   main();
 } catch (error) {
-  process.stderr.write('[FAIL] exact post-merge verification: ' + (error && error.stack ? error.stack : error) + '\\n');
+  process.stderr.write('[FAIL] exact post-merge verification: ' + (error && error.stack ? error.stack : error) + '\n');
   process.exitCode = 1;
 }
