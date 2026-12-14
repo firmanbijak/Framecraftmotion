@@ -279,13 +279,20 @@ if ($root === false || $target === false || !str_starts_with($target, $root . DI
     return false;
 }
 $testHttps = $_SERVER['HTTP_X_TEST_HTTPS'] ?? getenv('FC_TEST_HTTPS');
+$testHttpsValues = [
+    '__NULL__' => null,
+    '__EMPTY__' => '',
+    '__SPACE_PREFIX_ON__' => ' on',
+    '__SPACE_SUFFIX_ON__' => 'on ',
+    '__SPACE_PREFIX_ONE__' => ' 1',
+    '__SPACE_SUFFIX_ONE__' => '1 ',
+];
 if (!is_string($testHttps) || $testHttps === '__UNSET__') {
     unset($_SERVER['HTTPS']);
-} elseif ($testHttps === '__EMPTY__') {
-    $_SERVER['HTTPS'] = '';
+} elseif (array_key_exists($testHttps, $testHttpsValues)) {
+    $_SERVER['HTTPS'] = $testHttpsValues[$testHttps];
 } else {
-    // Preserve each literal test value so 'on' and '1' are independently
-    // exercised against the auth entrypoint allowlist.
+    // Preserve each literal test value; do not normalize or trim test inputs.
     $_SERVER['HTTPS'] = $testHttps;
 }
 $_SERVER['SCRIPT_FILENAME'] = $target;
@@ -341,7 +348,7 @@ try {
     $originHeader = 'Origin: ' . $origin;
 
     $authMeUrl = 'http://127.0.0.1:' . $httpsPort . '/api/v9/me';
-    foreach (['on', '1'] as $acceptedHttpsValue) {
+    foreach (['on', '1', 'ON'] as $acceptedHttpsValue) {
         $authMe = http_request(
             $authMeUrl,
             [$cookie, $originHeader, 'X-Test-HTTPS: ' . $acceptedHttpsValue],
@@ -357,6 +364,35 @@ try {
             'auth entrypoint authenticates __Host-fc_session via AuthMembership under HTTPS=' . $acceptedHttpsValue
         );
     }
+
+    $otherCookie = 'Cookie: __Host-fc_session=' . $otherSessionToken;
+    $otherCsrf = 'X-CSRF-Token: ' . $otherLogin['csrfToken'];
+    $authLogoutUrl = 'http://127.0.0.1:' . $httpsPort . '/api/v9/logout';
+    $authRouteNegativeRequests = [
+        ['missing Origin on auth route', [$otherCookie, $otherCsrf, 'X-Test-HTTPS: on'], 403, 'ORIGIN_REJECTED'],
+        ['wrong Origin on auth route', [$otherCookie, 'Origin: https://attacker.example', $otherCsrf, 'X-Test-HTTPS: on'], 403, 'ORIGIN_REJECTED'],
+        ['missing CSRF on auth route', [$otherCookie, $originHeader, 'X-Test-HTTPS: on'], 403, 'CSRF_REJECTED'],
+        ['wrong CSRF on auth route', [$otherCookie, $originHeader, 'X-CSRF-Token: ' . str_repeat('0', 64), 'X-Test-HTTPS: on'], 403, 'CSRF_REJECTED'],
+    ];
+    foreach ($authRouteNegativeRequests as [$label, $headers, $status, $code]) {
+        http_expect(
+            http_request($authLogoutUrl, $headers, ''),
+            $status,
+            $code,
+            $label
+        );
+    }
+    $otherMeAfterRejectedLogout = http_request(
+        'http://127.0.0.1:' . $httpsPort . '/api/v9/me',
+        [$otherCookie, $originHeader, 'X-Test-HTTPS: on'],
+        '',
+        'GET'
+    );
+    http_check(
+        ($otherMeAfterRejectedLogout[0] ?? 0) === 200 &&
+        (int) ($otherMeAfterRejectedLogout[1]['user']['id'] ?? 0) === $otherUserId,
+        'rejected auth-route Origin/CSRF requests do not revoke the valid session'
+    );
 
     $negativeRequests = [
         ['missing session cookie', [$contentType, $originHeader, $csrf], 401, 'UNAUTHENTICATED'],
@@ -425,6 +461,16 @@ try {
         $password,
         $userId
     );
+    http_expect(
+        http_request(
+            'http://127.0.0.1:' . $httpPort . '/api/v9/logout',
+            [$otherCookie, 'Origin: ' . $httpOrigin, $otherCsrf],
+            ''
+        ),
+        503,
+        'HTTPS_REQUIRED',
+        'non-HTTPS auth route is rejected before session or logout handling'
+    );
 
     // Force the actual V9Database factory to fail after the endpoint's
     // security checks. The response must remain generic and must not disclose
@@ -464,11 +510,26 @@ try {
     ], JSON_THROW_ON_ERROR);
     foreach ([
         ['unset', '__UNSET__'],
+        ['null', '__NULL__'],
         ['empty', '__EMPTY__'],
         ['off', 'off'],
+        ['uppercase off', 'OFF'],
+        ['mixed-case off', 'Off'],
         ['zero', '0'],
         ['false', 'false'],
-        ['unknown', 'yes'],
+        ['uppercase false', 'FALSE'],
+        ['mixed-case false', 'False'],
+        ['no', 'no'],
+        ['uppercase no', 'NO'],
+        ['mixed-case no', 'No'],
+        ['true', 'true'],
+        ['uppercase true', 'TRUE'],
+        ['mixed-case true', 'True'],
+        ['unknown', 'random-https-value'],
+        ['space before on', '__SPACE_PREFIX_ON__'],
+        ['space after on', '__SPACE_SUFFIX_ON__'],
+        ['space before 1', '__SPACE_PREFIX_ONE__'],
+        ['space after 1', '__SPACE_SUFFIX_ONE__'],
     ] as [$label, $httpsValue]) {
         http_expect(
             http_request(
