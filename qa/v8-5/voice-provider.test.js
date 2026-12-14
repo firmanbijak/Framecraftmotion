@@ -186,3 +186,22 @@ test('browser build fails closed when global publication is blocked', () => {
     false
   );
 });
+
+test('browser build fails closed when existing-global inspection is blocked', () => {
+  const objectShim = {
+    freeze: Object.freeze,
+    getOwnPropertyDescriptor() {
+      throw new Error('global inspection blocked');
+    },
+    defineProperty() {
+      throw new Error('global publication must not be attempted');
+    }
+  };
+  const sandbox = { Object: objectShim };
+
+  assert.doesNotThrow(() => vm.runInNewContext(source, sandbox));
+  assert.equal(
+    Object.prototype.hasOwnProperty.call(sandbox, 'FramecraftVoiceProvider'),
+    false
+  );
+});
