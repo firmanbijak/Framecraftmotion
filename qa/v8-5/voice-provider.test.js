@@ -191,12 +191,22 @@ test('source contains no network, capture, recording, peer, worker, browser audi
   assert.doesNotMatch(source, /\b(?:apiKey|api_key|authorization|bearer|token)\b/i);
 });
 
-test('application entrypoints do not load or expose the disabled provider shell', () => {
-  for (const entrypoint of ['../../index.html', '../../dist/index.html']) {
-    const html = fs.readFileSync(path.join(__dirname, entrypoint), 'utf8');
-    assert.doesNotMatch(html, /voice-provider\.js|FramecraftVoiceProvider/i, entrypoint);
+test('application entrypoints load the provider only for truthful disabled status display', () => {
+  const entrypoints = [
+    { path: '../../index.html', providerPath: 'v8/voice-provider.js', statusPath: 'v8/voice-provider-status.js' },
+    { path: '../../dist/index.html', providerPath: '../v8/voice-provider.js', statusPath: '../v8/voice-provider-status.js' }
+  ];
+
+  for (const entrypoint of entrypoints) {
+    const html = fs.readFileSync(path.join(__dirname, entrypoint.path), 'utf8');
+    assert.ok(html.includes('id="voiceProviderStatus"'));
+    assert.ok(html.includes('role="status" aria-live="polite"'));
+    assert.ok(html.includes('<script src="' + entrypoint.providerPath + '"></script>'));
+    assert.ok(html.includes('<script src="' + entrypoint.statusPath + '"></script>'));
+    assert.ok(html.indexOf(entrypoint.providerPath) < html.indexOf(entrypoint.statusPath));
+    assert.equal((html.match(/id="voiceProviderStatusBinding"/g) || []).length, 0);
   }
-});
+});;
 
 test('browser build fails closed when global publication is blocked', () => {
   const objectShim = {

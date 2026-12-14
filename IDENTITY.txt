@@ -1,13 +1,14 @@
 # Identitas modul Framecraft — nama file + versi
 # Baseline: index.html v1 (dari PR #52, 11 Des 2026)
 # Verifikasi: rakit ulang lalu bandingkan langsung dengan file asli — sama atau beda, tanpa kode hash.
-index.html — v1
-src/index.html — v4
+index.html — v2
+src/index.html — v5
 css/host.css — v2
 js/runtime-sources.js — v1
 js/style-media.js — v8
 src/legacy.js — v9
-tools/assemble-v6-s1.py — v126
+v8/voice-provider-status.js — v1
+tools/assemble-v6-s1.py — v127
 js/core.js — v1
 js/character-model.js — v3
 js/character-voice-profile.js — v1
@@ -34,7 +35,7 @@ js/storage.js — v7
 js/narration.js — v1
 js/demos.js — v1
 js/environment.js — v1
-dist/index.html — v113
+dist/index.html — v114
 docs/style-studio/ss1-policy.md — v3
 docs/character-studio/character-dna-schema.md — v3
 docs/character-studio/character-studio-workflow.md — v70
@@ -55,7 +56,7 @@ tests/rc66_compact_qa.py — v2
 
 .github/workflows/v7-2-character-studio-qa.yml — v3
 .github/workflows/v7-5-character-compatibility.yml — v1
-.github/workflows/v7-6-character-portability-qa.yml — v8
+.github/workflows/v7-6-character-portability-qa.yml — v9
 .github/workflows/v8-2-character-voice-profile.yml — v2
 .github/workflows/v8-1-dialogue-model.yml — v2
 
