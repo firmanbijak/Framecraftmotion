@@ -170,7 +170,7 @@ if ($pdo->query('SELECT DATABASE()')->fetchColumn() !== 'framecraft_test') {
 }
 
 $sessionSecret = bin2hex(random_bytes(32));
-$auth = new AuthMembership($pdo, $sessionSecret);
+$auth = new AuthMembership($pdo, $sessionSecret, clientIp: '127.0.0.1');
 $email = 'http-' . bin2hex(random_bytes(6)) . '@example.test';
 $registered = $auth->register(
     $email,
