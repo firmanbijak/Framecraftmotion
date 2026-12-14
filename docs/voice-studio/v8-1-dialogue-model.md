@@ -13,6 +13,7 @@ Status: isolated data-model slice; draft review only.
 - Turns alternate independently within each scene; each scene may start with either participant, and each speaker must be one of the two participants.
 - Lines from different scenes may interleave; line order and speaker alternation remain independent within each scene.
 - The complete dialogue structure and turn order are validated before any trusted Character DNA lookup begins.
+- If per-scene turn alternation is invalid, validation stops before invoking the Character DNA resolver.
 - The authority object itself is not inspected until that structural validation succeeds.
 - Authority checks stop immediately when either pinned reference is unavailable or mismatched; later participants are not queried after a denial.
 - If the second lookup throws after the first succeeds, the whole dialogue remains blocked; partial character authorization is never accepted.
