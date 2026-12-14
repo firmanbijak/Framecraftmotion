@@ -31,30 +31,67 @@ function mysql_expect(string $expected, callable $operation, string $message): v
     mysql_check(false, $message . ' (no exception)');
 }
 
+function mysql_validate_disposable_target(
+    ?string $dsn, ?string $user, ?string $password,
+    ?string $githubActions, ?string $ci, ?string $disposable
+): void {
+    $expectedTestDsn = 'mysql:host=127.0.0.1;port=3306;dbname=framecraft_test;charset=utf8mb4';
+    if (
+        $githubActions !== 'true' || $ci !== 'true' || $disposable !== '1' ||
+        !is_string($dsn) || !hash_equals($expectedTestDsn, $dsn) ||
+        $user !== 'root' || $password !== 'root'
+    ) {
+        throw new RuntimeException('Refusing destructive MySQL setup: only the explicitly disposable GitHub Actions 127.0.0.1:3306/framecraft_test target is allowed.');
+    }
+}
+
 $dsn = getenv('FC_TEST_DB_DSN');
 $user = getenv('FC_TEST_DB_USER');
 $password = getenv('FC_TEST_DB_PASSWORD');
-// This test resets fixed V9 table names. It may run only against the
-// explicitly provisioned disposable GitHub Actions MySQL service.
-$expectedTestDsn = 'mysql:host=127.0.0.1;port=3306;dbname=framecraft_test;charset=utf8mb4';
-if (
-    getenv('GITHUB_ACTIONS') !== 'true' ||
-    getenv('CI') !== 'true' ||
-    getenv('FC_TEST_DB_DISPOSABLE') !== '1' ||
-    !is_string($dsn) || !hash_equals($expectedTestDsn, $dsn) ||
-    $user !== 'root' || $password !== 'root'
-) {
-    throw new RuntimeException('Refusing destructive MySQL setup outside the isolated GitHub Actions framecraft_test service.');
-}
+
+// Negative guard tests run before PDO creation and before SET/DROP.
+mysql_expect(RuntimeException::class, static fn () => mysql_validate_disposable_target(
+    'mysql:host=192.0.2.10;port=3306;dbname=framecraft_test;charset=utf8mb4',
+    'root', 'root', 'true', 'true', '1'
+), 'non-loopback MySQL host is rejected before destructive setup');
+mysql_expect(RuntimeException::class, static fn () => mysql_validate_disposable_target(
+    'mysql:host=127.0.0.1;port=3306;dbname=production;charset=utf8mb4',
+    'root', 'root', 'true', 'true', '1'
+), 'non-test database is rejected before destructive setup');
+mysql_expect(RuntimeException::class, static fn () => mysql_validate_disposable_target(
+    'mysql:host=127.0.0.1;port=3306;dbname=framecraft_test;charset=utf8mb4',
+    'root', 'root', 'true', 'true', '0'
+), 'missing disposable opt-in is rejected before destructive setup');
+mysql_validate_disposable_target(
+    is_string($dsn) ? $dsn : null,
+    is_string($user) ? $user : null,
+    is_string($password) ? $password : null,
+    is_string(getenv('GITHUB_ACTIONS')) ? getenv('GITHUB_ACTIONS') : null,
+    is_string(getenv('CI')) ? getenv('CI') : null,
+    is_string(getenv('FC_TEST_DB_DISPOSABLE')) ? getenv('FC_TEST_DB_DISPOSABLE') : null
+);
 
 $pdo = new PDO($dsn, $user, $password, [
     PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
     PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
     PDO::ATTR_EMULATE_PREPARES => false,
 ]);
-if ($pdo->query('SELECT DATABASE()')->fetchColumn() !== 'framecraft_test') {
-    throw new RuntimeException('Refusing destructive MySQL setup: connected database is not framecraft_test.');
+$target = $pdo->query('SELECT DATABASE() AS database_name, @@port AS server_port')->fetch(PDO::FETCH_ASSOC);
+$connectionStatus = null;
+try {
+    $connectionStatus = $pdo->getAttribute(PDO::ATTR_CONNECTION_STATUS);
+} catch (Throwable) {
+    // Some PDO MySQL builds do not expose connection status; exact DSN and port remain mandatory.
 }
+if (
+    !is_array($target) ||
+    ($target['database_name'] ?? null) !== 'framecraft_test' ||
+    (int) ($target['server_port'] ?? 0) !== 3306 ||
+    (is_string($connectionStatus) && $connectionStatus !== '' && !str_contains($connectionStatus, '127.0.0.1'))
+) {
+    throw new RuntimeException('Refusing destructive MySQL setup: actual connection is not the expected loopback framecraft_test service.');
+}
+mysql_check(true, 'actual MySQL connection confirms framecraft_test on port 3306 and loopback when driver status is available');
 
 $pdo->exec('SET FOREIGN_KEY_CHECKS = 0');
 try {
@@ -66,6 +103,138 @@ try {
 }
 
 $root = dirname(__DIR__, 3);
+
+// Rehearse the checked-in manual migration only in the guarded disposable DB.
+// Orphan rows must make ALTER fail while leaving every legacy row untouched.
+$migrationPath = $root . '/backend/v9/migrations/20261215-persistence-user-fk.sql';
+$migrationSql = file_get_contents($migrationPath);
+if (!is_string($migrationSql) || trim($migrationSql) === '') {
+    throw new RuntimeException('Missing legacy persistence FK migration SQL.');
+}
+$extractMigrationStatement = static function (string $pattern, string $label) use ($migrationSql): string {
+    if (!preg_match($pattern, $migrationSql, $matches)) {
+        throw new RuntimeException('Migration rehearsal could not locate ' . $label . ' in the checked-in SQL file.');
+    }
+    return $matches[0];
+};
+$orphanPreflightSql = $extractMigrationStatement(
+    '~SELECT r\.user_id, COUNT\(\*\) AS orphan_records.*?GROUP BY r\.user_id;~s',
+    'orphan preflight'
+);
+$indexPreflightSql = $extractMigrationStatement(
+    '~SELECT INDEX_NAME, SEQ_IN_INDEX, COLUMN_NAME.*?SEQ_IN_INDEX = 1;~s',
+    'supporting-index preflight'
+);
+$constraintPreflightSql = $extractMigrationStatement(
+    '~SELECT CONSTRAINT_NAME.*?REFERENCED_COLUMN_NAME = \'id\';~s',
+    'existing-constraint preflight'
+);
+$addForeignKeySql = $extractMigrationStatement(
+    '~ALTER TABLE fc_v9_persistence_records.*?ON DELETE RESTRICT ON UPDATE RESTRICT;~s',
+    'foreign-key ALTER statement'
+);
+$createLegacyTables = static function (PDO $connection): void {
+    $connection->exec(
+        'CREATE TABLE fc_v9_users (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+            PRIMARY KEY (id)
+         ) ENGINE=InnoDB'
+    );
+    $connection->exec(
+        "CREATE TABLE fc_v9_persistence_records (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+            user_id BIGINT UNSIGNED NOT NULL,
+            kind ENUM('project', 'style', 'character') NOT NULL,
+            record_id VARCHAR(40) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+            status ENUM('DRAFT', 'REVIEW_REQUIRED') NOT NULL,
+            raw_json LONGTEXT NOT NULL,
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            PRIMARY KEY (id),
+            UNIQUE KEY uq_fc_v9_user_kind_record (user_id, kind, record_id),
+            KEY ix_fc_v9_user_kind_updated (user_id, kind, updated_at)
+         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+    );
+};
+$createLegacyTables($pdo);
+$pdo->exec('INSERT INTO fc_v9_users (id) VALUES (1001)');
+$pdo->exec(
+    "INSERT INTO fc_v9_persistence_records (user_id, kind, record_id, status, raw_json)
+     VALUES (999999, 'project', 'rec_00000000000000000000000000000001', 'DRAFT', '{}')"
+);
+$orphanRows = $pdo->query($orphanPreflightSql)->fetchAll(PDO::FETCH_ASSOC);
+$orphanIndexes = $pdo->query($indexPreflightSql)->fetchAll(PDO::FETCH_ASSOC);
+$orphanConstraints = $pdo->query($constraintPreflightSql)->fetchAll(PDO::FETCH_ASSOC);
+mysql_check(count($orphanRows) === 1 && (int) $orphanRows[0]['user_id'] === 999999, 'legacy migration preflight detects an existing orphan owner');
+mysql_check(count(array_filter($orphanIndexes, static fn (array $row): bool =>
+    ($row['INDEX_NAME'] ?? '') === 'ix_fc_v9_user_kind_updated' &&
+    (int) ($row['SEQ_IN_INDEX'] ?? 0) === 1 &&
+    ($row['COLUMN_NAME'] ?? '') === 'user_id'
+)) === 1, 'legacy migration preflight confirms the user_id-leading supporting index');
+mysql_check($orphanConstraints === [], 'legacy migration preflight confirms no equivalent FK exists before rehearsal');
+mysql_expect(PDOException::class, static fn () => $pdo->exec($addForeignKeySql), 'legacy migration ALTER fails safely when orphan records exist');
+mysql_check(
+    (int) $pdo->query('SELECT COUNT(*) FROM fc_v9_persistence_records WHERE user_id = 999999')->fetchColumn() === 1,
+    'orphan migration failure preserves the legacy record without delete or backfill'
+);
+mysql_check($pdo->query($constraintPreflightSql)->fetchAll(PDO::FETCH_ASSOC) === [], 'orphan migration failure leaves the FK unapplied');
+
+// Valid legacy rehearsal: preflight passes, the actual ALTER runs, and the
+// resulting FK/index/RESTRICT rules reject future orphan rows.
+$pdo->exec('DROP TABLE fc_v9_persistence_records');
+$pdo->exec('DROP TABLE fc_v9_users');
+$createLegacyTables($pdo);
+$pdo->exec('INSERT INTO fc_v9_users (id) VALUES (1002)');
+$pdo->exec(
+    "INSERT INTO fc_v9_persistence_records (user_id, kind, record_id, status, raw_json)
+     VALUES (1002, 'project', 'rec_00000000000000000000000000000002', 'DRAFT', '{}')"
+);
+$validOrphans = $pdo->query($orphanPreflightSql)->fetchAll(PDO::FETCH_ASSOC);
+$validIndexes = $pdo->query($indexPreflightSql)->fetchAll(PDO::FETCH_ASSOC);
+$validConstraints = $pdo->query($constraintPreflightSql)->fetchAll(PDO::FETCH_ASSOC);
+mysql_check($validOrphans === [], 'valid legacy migration preflight has no orphan rows');
+mysql_check(count(array_filter($validIndexes, static fn (array $row): bool =>
+    ($row['INDEX_NAME'] ?? '') === 'ix_fc_v9_user_kind_updated' &&
+    (int) ($row['SEQ_IN_INDEX'] ?? 0) === 1 &&
+    ($row['COLUMN_NAME'] ?? '') === 'user_id'
+)) === 1, 'valid legacy migration preflight confirms the supporting owner index');
+mysql_check($validConstraints === [], 'valid legacy migration preflight confirms FK is absent before migration');
+$pdo->exec($addForeignKeySql);
+$rehearsedFk = $pdo->query(
+    "SELECT COUNT(*) FROM information_schema.KEY_COLUMN_USAGE
+     WHERE TABLE_SCHEMA = DATABASE()
+       AND TABLE_NAME = 'fc_v9_persistence_records'
+       AND COLUMN_NAME = 'user_id'
+       AND REFERENCED_TABLE_NAME = 'fc_v9_users'
+       AND REFERENCED_COLUMN_NAME = 'id'"
+)->fetchColumn();
+mysql_check((int) $rehearsedFk === 1, 'legacy migration rehearsal installs user_id → fc_v9_users.id');
+$rehearsedRules = $pdo->query(
+    "SELECT DELETE_RULE, UPDATE_RULE
+     FROM information_schema.REFERENTIAL_CONSTRAINTS
+     WHERE CONSTRAINT_SCHEMA = DATABASE()
+       AND TABLE_NAME = 'fc_v9_persistence_records'
+       AND CONSTRAINT_NAME = 'fk_fc_v9_persistence_user'"
+)->fetch(PDO::FETCH_ASSOC);
+mysql_check(
+    is_array($rehearsedRules) &&
+    $rehearsedRules['DELETE_RULE'] === 'RESTRICT' &&
+    $rehearsedRules['UPDATE_RULE'] === 'RESTRICT',
+    'legacy migration rehearsal installs explicit RESTRICT/RESTRICT rules'
+);
+$rehearsedOrphanRejected = false;
+try {
+    $pdo->exec(
+        "INSERT INTO fc_v9_persistence_records (user_id, kind, record_id, status, raw_json)
+         VALUES (999998, 'project', 'rec_00000000000000000000000000000003', 'DRAFT', '{}')"
+    );
+} catch (PDOException) {
+    $rehearsedOrphanRejected = true;
+}
+mysql_check($rehearsedOrphanRejected, 'legacy migrated FK rejects new orphan records');
+$pdo->exec('DROP TABLE fc_v9_persistence_records');
+$pdo->exec('DROP TABLE fc_v9_users');
+
 foreach ([
     $root . '/server/v9/schema.sql',
     $root . '/backend/v9/schema.sql',
