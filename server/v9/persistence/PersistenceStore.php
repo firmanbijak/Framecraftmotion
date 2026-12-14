@@ -98,7 +98,10 @@ final class PersistenceStore
     private static function assertOpaque(mixed $value): string
     {
         $text = self::assertText($value, 16384);
-        if (!preg_match('/\\A[a-z0-9][a-z0-9._:-]*\\z/iD', $text)) {
+        if (
+            !preg_match('/\\A[a-z0-9][a-z0-9._:-]*\\z/iD', $text) ||
+            preg_match('/(?:https?:|javascript:|data:|file:|blob:)/i', $text)
+        ) {
             throw new InvalidArgumentException('INVALID_OPAQUE_REFERENCE');
         }
         return $text;
