@@ -256,6 +256,46 @@ test('enforces the documented ASCII turn and speaker identifier character sets',
   }
 });
 
+
+test('rounds fractional turn durations up before placing following cues', () => {
+  const result = api.calculate({
+    gapMs: 25,
+    turns: [
+      turn('first', 'speaker-a', 'One two', { rateWpm: 180 }),
+      turn('second', 'speaker-b', 'Three', { rateWpm: 180 }),
+      turn('third', 'speaker-a', 'Four', { rateWpm: 300 })
+    ]
+  });
+
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.turns.map((item) => ({
+    startMs: item.startMs,
+    endMs: item.endMs,
+    durationMs: item.durationMs,
+    subtitle: item.subtitle
+  })), [
+    {
+      startMs: 0,
+      endMs: 667,
+      durationMs: 667,
+      subtitle: { text: 'One two', startMs: 0, endMs: 667 }
+    },
+    {
+      startMs: 692,
+      endMs: 1026,
+      durationMs: 334,
+      subtitle: { text: 'Three', startMs: 692, endMs: 1026 }
+    },
+    {
+      startMs: 1051,
+      endMs: 1251,
+      durationMs: 200,
+      subtitle: { text: 'Four', startMs: 1051, endMs: 1251 }
+    }
+  ]);
+  assert.equal(result.totalDurationMs, 1251);
+});
+
 test('rejects accessor-backed turn fields without invoking the getter', () => {
   let getterCalls = 0;
   const badTurn = { id: 'a', speaker: 'A' };
