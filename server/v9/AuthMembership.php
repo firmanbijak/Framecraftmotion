@@ -139,7 +139,6 @@ final class AuthMembership
             !password_verify($password, $user['password_hash']) ||
             ($user['account_status'] ?? '') !== 'active' ||
             ($user['membership_tier'] ?? '') !== 'free' ||
-            !in_array($user['role'] ?? null, ['user', 'admin'], true) ||
             !in_array($user['role'] ?? null, ['user', 'admin'], true)
         ) {
             throw new AuthException('INVALID_CREDENTIALS', 401, 'Email or password is invalid.');
