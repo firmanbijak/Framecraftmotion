@@ -26,12 +26,14 @@ final class AuthMembership
     private string $secret;
     private \Closure $clock;
     private int $sessionTtlSeconds;
+    private ?\Closure $verificationSender;
 
     public function __construct(
         PDO $db,
         string $sessionSecret,
         ?callable $clock = null,
-        int $sessionTtlSeconds = 28800
+        int $sessionTtlSeconds = 28800,
+        ?callable $verificationSender = null
     ) {
         if (strlen($sessionSecret) < 32) {
             throw new AuthException('BACKEND_DISABLED', 503, 'Server session secret is not configured.');
@@ -47,14 +49,21 @@ final class AuthMembership
             ? static fn (): int => time()
             : \Closure::fromCallable($clock);
         $this->sessionTtlSeconds = $sessionTtlSeconds;
+        $this->verificationSender = $verificationSender === null
+            ? null
+            : \Closure::fromCallable($verificationSender);
     }
 
     /**
-     * @param callable(PDO, int): void $afterAccountCreated
+     * Creates a pending account and sends one single-use verification token.
+     * The sender is injected so QA can use a fake and never send real email.
+     *
+     * @return array{status: 'verification_pending'}
      */
-    public function register(string $email, string $password, callable $afterAccountCreated): array
+    public function register(string $email, string $password): array
     {
         $email = $this->normalizeEmail($email);
+        $this->requireVerificationSender();
         $this->validatePassword($password);
 
         $passwordHash = password_hash($password, PASSWORD_DEFAULT);
@@ -73,7 +82,7 @@ final class AuthMembership
                     "INSERT INTO fc_v9_users
                         (email, password_hash, membership_tier, account_status, role, created_at)
                      VALUES
-                        (:email, :password_hash, 'free', 'active', 'user', :created_at)"
+                        (:email, :password_hash, 'free', 'pending_verification', 'user', :created_at)"
                 );
                 $statement->execute([
                     'email' => $email,
@@ -83,7 +92,11 @@ final class AuthMembership
             } catch (PDOException $error) {
                 $sqlState = (string) ($error->errorInfo[0] ?? $error->getCode());
                 if ($sqlState === '23000' || $sqlState === '23505') {
-                    throw new AuthException('EMAIL_UNAVAILABLE', 409, 'Email is already registered.');
+                    throw new AuthException(
+                        'VERIFICATION_REQUEST_ACCEPTED',
+                        202,
+                        'If this address can be verified, instructions will be sent.'
+                    );
                 }
                 throw $error;
             }
@@ -97,8 +110,12 @@ final class AuthMembership
                 throw new AuthException('BACKEND_UNAVAILABLE', 503, 'Account ID cannot be represented safely.');
             }
 
-            // The quota owner supplies this callback; it must share the account transaction.
-            $afterAccountCreated($this->db, $userId);
+            $now = $this->now();
+            $token = $this->newVerificationToken();
+            $this->insertVerificationToken($userId, $token, $now);
+            if (!$this->sendVerificationEmail($email, $token)) {
+                throw new AuthException('EMAIL_DELIVERY_UNAVAILABLE', 503, 'Verification email could not be queued.');
+            }
 
             if ($ownsTransaction) {
                 $this->db->commit();
@@ -107,16 +124,162 @@ final class AuthMembership
             if ($ownsTransaction && $this->db->inTransaction()) {
                 $this->db->rollBack();
             }
-            throw $error;
+            if ($error instanceof AuthException && $error->errorCode === 'VERIFICATION_REQUEST_ACCEPTED') {
+                return ['status' => 'verification_pending'];
+            }
+            if ($error instanceof AuthException) {
+                throw $error;
+            }
+            throw new AuthException('BACKEND_UNAVAILABLE', 503, 'Registration is unavailable.');
         }
 
-        return [
-            'user' => [
-                'id' => (string) $userId,
-                'email' => $email,
-            ],
-            'membership' => $this->freeMembership(),
-        ];
+        return ['status' => 'verification_pending'];
+    }
+
+    /**
+     * Resend is deliberately non-enumerating: missing, active, and cooling-down
+     * accounts all receive the same accepted result.
+     *
+     * @return array{status: 'accepted'}
+     */
+    public function resendVerification(string $email): array
+    {
+        $email = $this->normalizeEmail($email);
+        $this->requireVerificationSender();
+        $now = $this->now();
+        $ownsTransaction = !$this->db->inTransaction();
+
+        try {
+            if ($ownsTransaction) {
+                $this->db->beginTransaction();
+            }
+
+            $lockSuffix = $this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql'
+                ? ' FOR UPDATE'
+                : '';
+            $userQuery = $this->db->prepare(
+                'SELECT id, account_status FROM fc_v9_users WHERE email = :email LIMIT 1' . $lockSuffix
+            );
+            $userQuery->execute(['email' => $email]);
+            $user = $userQuery->fetch(PDO::FETCH_ASSOC);
+
+            if (!is_array($user) || ($user['account_status'] ?? '') !== 'pending_verification') {
+                if ($ownsTransaction) {
+                    $this->db->commit();
+                }
+                return ['status' => 'accepted'];
+            }
+
+            $userId = (int) $user['id'];
+            $tokenQuery = $this->db->prepare(
+                'SELECT sent_at FROM fc_v9_email_verifications WHERE user_id = :user_id LIMIT 1' . $lockSuffix
+            );
+            $tokenQuery->execute(['user_id' => $userId]);
+            $existing = $tokenQuery->fetch(PDO::FETCH_ASSOC);
+            if (is_array($existing) && (int) $existing['sent_at'] > $now - 300) {
+                if ($ownsTransaction) {
+                    $this->db->commit();
+                }
+                return ['status' => 'accepted'];
+            }
+
+            $token = $this->newVerificationToken();
+            $this->upsertVerificationToken($userId, $token, $now);
+            if (!$this->sendVerificationEmail($email, $token)) {
+                if ($ownsTransaction && $this->db->inTransaction()) {
+                    $this->db->rollBack();
+                }
+                return ['status' => 'accepted'];
+            }
+
+            if ($ownsTransaction) {
+                $this->db->commit();
+            }
+            return ['status' => 'accepted'];
+        } catch (\Throwable $error) {
+            if ($ownsTransaction && $this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            if ($error instanceof AuthException) {
+                throw $error;
+            }
+            throw new AuthException('BACKEND_UNAVAILABLE', 503, 'Verification resend is unavailable.');
+        }
+    }
+
+    /**
+     * Consumes the token, activates the account, and grants its default quota
+     * in one transaction. The callback must only perform server-side DB work.
+     */
+    public function verifyEmail(string $token, callable $afterEmailVerified): void
+    {
+        if (!preg_match('/\A[a-f0-9]{64}\z/D', $token)) {
+            throw $this->invalidVerificationToken();
+        }
+
+        $tokenHash = hash('sha256', $token);
+        $now = $this->now();
+        $ownsTransaction = !$this->db->inTransaction();
+
+        try {
+            if ($ownsTransaction) {
+                $this->db->beginTransaction();
+            }
+
+            $lockSuffix = $this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql'
+                ? ' FOR UPDATE'
+                : '';
+            $lookup = $this->db->prepare(
+                'SELECT user_id, expires_at
+                 FROM fc_v9_email_verifications
+                 WHERE token_hash = :token_hash
+                 LIMIT 1' . $lockSuffix
+            );
+            $lookup->execute(['token_hash' => $tokenHash]);
+            $verification = $lookup->fetch(PDO::FETCH_ASSOC);
+
+            if (!is_array($verification) || (int) $verification['expires_at'] <= $now) {
+                throw $this->invalidVerificationToken();
+            }
+
+            $userId = (int) $verification['user_id'];
+            $consume = $this->db->prepare(
+                'DELETE FROM fc_v9_email_verifications
+                 WHERE user_id = :user_id AND token_hash = :token_hash AND expires_at > :now'
+            );
+            $consume->execute([
+                'user_id' => $userId,
+                'token_hash' => $tokenHash,
+                'now' => $now,
+            ]);
+            if ($consume->rowCount() !== 1) {
+                throw $this->invalidVerificationToken();
+            }
+
+            $activate = $this->db->prepare(
+                "UPDATE fc_v9_users
+                 SET account_status = 'active'
+                 WHERE id = :user_id AND account_status = 'pending_verification'"
+            );
+            $activate->execute(['user_id' => $userId]);
+            if ($activate->rowCount() !== 1) {
+                throw $this->invalidVerificationToken();
+            }
+
+            $afterEmailVerified($this->db, $userId);
+
+            if ($ownsTransaction) {
+                $this->db->commit();
+            }
+        } catch (\Throwable $error) {
+            if ($ownsTransaction && $this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            if ($error instanceof AuthException) {
+                throw $error;
+            }
+            throw new AuthException('BACKEND_UNAVAILABLE', 503, 'Email verification is unavailable.');
+        }
     }
 
     public function login(string $email, string $password): array
@@ -227,6 +390,86 @@ final class AuthMembership
             'DELETE FROM fc_v9_sessions WHERE token_hash = :token_hash'
         );
         $statement->execute(['token_hash' => $this->tokenHash($token)]);
+    }
+
+    private function requireVerificationSender(): void
+    {
+        if ($this->verificationSender === null) {
+            throw new AuthException('EMAIL_DELIVERY_UNAVAILABLE', 503, 'Verification email is not configured.');
+        }
+    }
+
+    private function sendVerificationEmail(string $email, string $token): bool
+    {
+        if ($this->verificationSender === null) {
+            return false;
+        }
+        try {
+            return ($this->verificationSender)($email, $token) === true;
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    private function newVerificationToken(): string
+    {
+        return bin2hex(random_bytes(32));
+    }
+
+    private function insertVerificationToken(int $userId, string $token, int $now): void
+    {
+        $statement = $this->db->prepare(
+            'INSERT INTO fc_v9_email_verifications (user_id, token_hash, expires_at, sent_at)
+             VALUES (:user_id, :token_hash, :expires_at, :sent_at)'
+        );
+        $statement->execute([
+            'user_id' => $userId,
+            'token_hash' => hash('sha256', $token),
+            'expires_at' => $now + 86400,
+            'sent_at' => $now,
+        ]);
+    }
+
+    private function upsertVerificationToken(int $userId, string $token, int $now): void
+    {
+        $driver = (string) $this->db->getAttribute(PDO::ATTR_DRIVER_NAME);
+        if ($driver === 'sqlite') {
+            $sql = 'INSERT INTO fc_v9_email_verifications (user_id, token_hash, expires_at, sent_at)
+                    VALUES (:user_id, :token_hash, :expires_at, :sent_at)
+                    ON CONFLICT(user_id) DO UPDATE SET
+                        token_hash = :updated_token_hash,
+                        expires_at = :updated_expires_at,
+                        sent_at = :updated_sent_at';
+        } elseif ($driver === 'mysql') {
+            $sql = 'INSERT INTO fc_v9_email_verifications (user_id, token_hash, expires_at, sent_at)
+                    VALUES (:user_id, :token_hash, :expires_at, :sent_at)
+                    ON DUPLICATE KEY UPDATE
+                        token_hash = :updated_token_hash,
+                        expires_at = :updated_expires_at,
+                        sent_at = :updated_sent_at';
+        } else {
+            throw new RuntimeException('Unsupported email verification database driver.');
+        }
+
+        $statement = $this->db->prepare($sql);
+        $statement->execute([
+            'user_id' => $userId,
+            'token_hash' => hash('sha256', $token),
+            'expires_at' => $now + 86400,
+            'sent_at' => $now,
+            'updated_token_hash' => hash('sha256', $token),
+            'updated_expires_at' => $now + 86400,
+            'updated_sent_at' => $now,
+        ]);
+    }
+
+    private function invalidVerificationToken(): AuthException
+    {
+        return new AuthException(
+            'VERIFICATION_INVALID',
+            400,
+            'Verification token is invalid or expired.'
+        );
     }
 
     private function normalizeEmail(string $email): string
