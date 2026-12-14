@@ -246,8 +246,9 @@ test('returns immutable result, turn list and subtitle cues', () => {
 });
 
 test('module contains no provider, network, audio, browser or persistence hooks', () => {
-  const forbidden = /\b(?:fetch|XMLHttpRequest|WebSocket|WebTransport|EventSource|AudioContext|OfflineAudioContext|speechSynthesis|MediaRecorder|localStorage|sessionStorage|indexedDB|eval|Function|setTimeout|setInterval|document|window|apiKey|api_key|authorization|bearer|endpoint|providerUrl)\b|https?:\/\//i;
-  assert.equal(forbidden.test(source), false);
+  const forbidden = /\b(?:fetch|XMLHttpRequest|WebSocket|WebTransport|EventSource|AudioContext|OfflineAudioContext|speechSynthesis|MediaRecorder|localStorage|sessionStorage|indexedDB|eval|Function|setTimeout|setInterval|document|window)\b/;
+  const credentialBoundary = /\b(?:apiKey|api_key|authorization|bearer|endpoint|providerUrl)\b|https?:\/\//i;
+  assert.equal(forbidden.test(source) || credentialBoundary.test(source), false);
 });
 
 
