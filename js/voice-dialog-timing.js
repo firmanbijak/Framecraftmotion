@@ -14,7 +14,7 @@ var FramecraftV8DialogTiming = (function () {
   var MAX_TOTAL_DURATION_MS = 3600000;
   var ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
   var SPEAKER_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,47}$/;
-  var CONTROL_PATTERN = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/;
+  var CONTROL_PATTERN = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/;
 
   function blocked(code) {
     return Object.freeze({ ok: false, status: 'BLOCKED', code: code });
