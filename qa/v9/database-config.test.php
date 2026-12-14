@@ -41,4 +41,19 @@ putenv('FC_V9_DB_USER=test');
 putenv('FC_V9_DB_PASSWORD');
 $assertCode('BACKEND_NOT_CONFIGURED', 'reject missing database password before PDO');
 
-echo "V9 database configuration checks: 3/3 PASS\n";
+putenv('FC_V9_DB_DSN=mysql:unix_socket=/tmp/framecraft-v9-missing-db.sock;dbname=unused');
+putenv('FC_V9_DB_USER=test');
+putenv('FC_V9_DB_PASSWORD=test');
+try {
+    V9Database::connect();
+    fwrite(STDERR, "FAIL: failed PDO connection was not rejected\n");
+    exit(1);
+} catch (RuntimeException $error) {
+    if ($error->getMessage() !== 'BACKEND_UNAVAILABLE' || $error->getPrevious() !== null) {
+        fwrite(STDERR, "FAIL: PDO failure was not sanitized\n");
+        exit(1);
+    }
+    echo "PASS: failed PDO connection returns generic code without driver exception chain\n";
+}
+
+echo "V9 database configuration checks: 4/4 PASS\n";

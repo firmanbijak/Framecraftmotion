@@ -11,7 +11,7 @@ This is the small shared server-side PDO connection entrypoint for V9. It does n
 - Database settings are read only from the server process environment: `FC_V9_DB_DSN`, `FC_V9_DB_USER`, and `FC_V9_DB_PASSWORD`.
 - Only a MySQL DSN is accepted. Missing or invalid settings return `BACKEND_NOT_CONFIGURED`.
 - PDO uses exception mode, associative default fetches, and native prepared statements.
-- Connection failures are surfaced as the generic `BACKEND_UNAVAILABLE` code; callers must not return exception details to clients.
+- Connection failures throw only the generic `BACKEND_UNAVAILABLE` code. The raw PDO exception is not chained or returned; callers must never serialize exception traces into client responses.
 
 ## Boundaries
 
@@ -20,9 +20,10 @@ This is the small shared server-side PDO connection entrypoint for V9. It does n
 - No auth/session issuance, membership, admin/quota, project/style/character persistence, or user-facing UI.
 - No provider, paid API, checkout, billing, or payment. Paid/provider/backend activation remains OFF.
 - NO NOSE remains `REVIEW_REQUIRED`.
-- PRs #101, #103, #106 and #107 remain separate and are not modified by this change. #106 still has its own `FC_DB_*` auth contract; cross-PR session and configuration alignment is not claimed here.
-- The factory is a shared foundation only; existing endpoint branches are not silently rewritten to consume it.
+- PR #103 owns the shared security shell and hard-OFF activation flags. This PR owns only `V9Database::connect()` and the server-only `FC_V9_DB_*` connection contract.
+- PRs #101 and #106 consume this factory while retaining quota and auth/membership ownership. PR #107 remains the separate persistence owner and has not yet been changed to consume this factory. This PR does not modify those PRs.
+- The factory is a shared foundation only; it does not add or change endpoint behavior.
 
 ## Verification boundary
 
-The focused QA verifies that the disabled gate blocks before PDO construction and that invalid DSN/credential configuration is rejected before a connection attempt. It does not claim a live MySQL connection, schema compatibility, concurrency, hosting, or deployment acceptance.
+The focused QA verifies the disabled gate, invalid DSN/credential rejection, and generic sanitized handling of a failed local-socket/driver connection. It does not claim a live MySQL connection, schema compatibility, concurrency, hosting, or deployment acceptance.
