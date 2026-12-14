@@ -169,6 +169,18 @@ test('rejects C0, DEL and C1 control characters while preserving line breaks', (
   assert.equal(multiline.ok, true);
 });
 
+test('rejects unpaired UTF-16 surrogates but preserves valid supplementary characters', () => {
+  for (const malformed of ['\uD800', '\uDC00', 'a\uD800b', 'a\uDC00b', '\uD800\uD800']) {
+    const result = api.calculate({ turns: [turn('unicode', 'A', malformed)] });
+    assert.equal(result.code, 'INVALID_TURN');
+    assert.equal(Object.prototype.hasOwnProperty.call(result, 'turns'), false);
+  }
+
+  const valid = api.calculate({ turns: [turn('unicode', 'A', 'Halo 🌍')] });
+  assert.equal(valid.ok, true);
+  assert.equal(valid.turns[0].text, 'Halo 🌍');
+});
+
 test('rejects trailing line terminators in turn and speaker identifiers', () => {
   for (const terminator of ['\n', '\r', '\u2028', '\u2029']) {
     assert.equal(

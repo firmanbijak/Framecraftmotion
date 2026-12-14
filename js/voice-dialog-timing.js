@@ -16,6 +16,21 @@ var FramecraftV8DialogTiming = (function () {
   var SPEAKER_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,47}(?![\s\S])/;
   var CONTROL_PATTERN = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/;
 
+  function hasUnpairedSurrogate(value) {
+    for (var i = 0; i < value.length; i += 1) {
+      var code = value.charCodeAt(i);
+      if (code >= 0xD800 && code <= 0xDBFF) {
+        if (i + 1 >= value.length) return true;
+        var next = value.charCodeAt(i + 1);
+        if (next < 0xDC00 || next > 0xDFFF) return true;
+        i += 1;
+      } else if (code >= 0xDC00 && code <= 0xDFFF) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   function blocked(code) {
     return Object.freeze({ ok: false, status: 'BLOCKED', code: code });
   }
@@ -118,7 +133,7 @@ var FramecraftV8DialogTiming = (function () {
         if (typeof id !== 'string' || !ID_PATTERN.test(id) ||
             typeof speaker !== 'string' || !SPEAKER_PATTERN.test(speaker) ||
             typeof rawText !== 'string' || rawText.length > MAX_TEXT_LENGTH ||
-            CONTROL_PATTERN.test(rawText) || !isRate(rateWpm)) {
+            CONTROL_PATTERN.test(rawText) || hasUnpairedSurrogate(rawText) || !isRate(rateWpm)) {
           return blocked('INVALID_TURN');
         }
 
@@ -185,7 +200,7 @@ var FramecraftV8DialogTiming = (function () {
   }
 
   return Object.freeze({
-    version: '1.0.0',
+    version: '1.0.1',
     calculate: calculate
   });
 }());
