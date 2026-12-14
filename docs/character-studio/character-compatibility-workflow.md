@@ -300,3 +300,9 @@ NO NOSE = `REVIEW_REQUIRED` · fail-closed · paid/provider OFF · no merge.
 - Corrected the read-only source-policy expressions to use real regular-expression word boundaries and a literal dot for document.write. The prior doubled escaping matched literal backslash sequences instead of the intended token boundaries, allowing exact upload/network/persistence identifiers to evade the static scan.
 - Added positive and near-match negative self-tests for both upload identifiers and forbidden network/persistence APIs; the source scan now reuses those exact tested expressions.
 - M24 production remains v49; QA v74 (**77 test declarations**); documentation v61. Assembler v105 and distribution v95 remain unchanged because this is a QA-only correction. No upload, backend, network, or persistence behavior is enabled.
+
+## QA v75 — upload dependency family guard
+
+- Expanded the static upload deny pattern from exact identifier matching to family matching. `ScansUploadTransportAdapter`, versioned batch-runner variants and prefixed wrappers can no longer bypass the M24 source-policy guard.
+- Added positive regressions for adapter, versioned and prefixed variants, plus a benign near-match that remains allowed. The M24 runtime is unchanged.
+- M24 production remains v49; QA v75 (**77 test declarations**); documentation v62. Assembler v105 and distribution v95 remain unchanged. Upload, backend, network and persistence capabilities remain excluded from M24.
