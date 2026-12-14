@@ -149,3 +149,14 @@ test('V83-16 removing a turn keeps keyboard focus on the next turn or add action
   assert.equal(find(root, 'data-action', 'remove-turn').length, 0);
   assert.equal(doc.activeElement, controller.elements.addButton);
 });
+
+test('V83-17 M20, NO NOSE and storage policy remain fail-closed', () => {
+  const state = Editor.createModel().getState();
+  assert.equal(state.policy.m20Authority, 'DENY_ALL');
+  assert.equal(state.policy.noNose, 'REVIEW_REQUIRED');
+  assert.equal(state.policy.storage, 'MEMORY_ONLY');
+
+  const { controller } = mount();
+  assert.match(controller.elements.policyStatus.textContent, /M20: DENY_ALL/);
+  assert.match(controller.elements.policyStatus.textContent, /NO NOSE: REVIEW_REQUIRED/);
+});
