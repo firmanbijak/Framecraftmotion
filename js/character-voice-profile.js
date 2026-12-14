@@ -18,10 +18,11 @@
   const SCHEMA_VERSION = 1;
   const LIMITS = Object.freeze({
     rawBytes: 2048, aggregateStringBytes: 512, voiceNameBytes: 80,
-    languageBytes: 35, speedMin: 0.5, speedMax: 2, pitchMin: 0.5, pitchMax: 2
+    languageBytes: 35, namespaceBytes: 128, speedMin: 0.5, speedMax: 2, pitchMin: 0.5, pitchMax: 2
   });
   const BAD_KEYS = new Set(['__proto__', 'prototype', 'constructor']);
   const CHARACTER_ID = /^[a-z0-9][a-z0-9_-]{0,63}(?![\s\S])/;
+  const CHARACTER_NAMESPACE = /^[a-z0-9][a-z0-9._:-]{0,127}(?![\s\S])/i;
   const LANGUAGE = /^[A-Za-z]{2,3}(?:-[A-Za-z]{4})?(?:-(?:[A-Za-z]{2}|[0-9]{3}))?(?![\s\S])/;
 
   function fail(message) {
@@ -156,12 +157,17 @@
     return value;
   }
   function normalizeCharacterRef(value) {
-    const characterRef = record(value, ['id', 'assetVersion'], 'characterRef');
+    const characterRef = record(value, ['namespace', 'id', 'assetVersion'], 'characterRef');
+    if (typeof characterRef.namespace !== 'string' ||
+        utf8Bytes(characterRef.namespace) > LIMITS.namespaceBytes ||
+        !CHARACTER_NAMESPACE.test(characterRef.namespace)) {
+      fail('character namespace is invalid');
+    }
     if (typeof characterRef.id !== 'string' || !CHARACTER_ID.test(characterRef.id)) fail('character id is invalid');
     if (!Number.isSafeInteger(characterRef.assetVersion) || characterRef.assetVersion < 1) {
       fail('character assetVersion must be a positive safe integer');
     }
-    return { id: characterRef.id, assetVersion: characterRef.assetVersion };
+    return { namespace: characterRef.namespace, id: characterRef.id, assetVersion: characterRef.assetVersion };
   }
   function normalizeVoice(value) {
     const voice = record(value, ['voiceName', 'speed', 'pitch', 'language'], 'voice settings');
@@ -203,7 +209,8 @@
   function validateForCharacter(input, expectedCharacterRef) {
     const profile = validate(input);
     const expected = normalizeCharacterRef(expectedCharacterRef);
-    if (profile.characterRef.id !== expected.id ||
+    if (profile.characterRef.namespace !== expected.namespace ||
+        profile.characterRef.id !== expected.id ||
         profile.characterRef.assetVersion !== expected.assetVersion) {
       fail('profile does not match the requested character revision');
     }
