@@ -14,4 +14,22 @@ test('rejects duplicate JSON keys, including escaped-equivalent keys at nested l
 test('rejects malformed input, unknown fields, and empty dialogue',()=>{assert.throws(()=>Dialogue.validate('{bad',resolver),/malformed/);assert.throws(()=>Dialogue.validate(raw({...base,voice:'owned by V8-2'}),resolver),/unknown fields/);assert.throws(()=>Dialogue.validate(raw({...base,lines:[]}),resolver),/line count/);});
 test('validation is read-only and exposes no voice/audio surface',()=>{const before=raw(base),v=Dialogue.validate(before,resolver);assert.equal(raw(base),before);assert.deepEqual(Object.keys(Dialogue).sort(),['format','limits','schemaVersion','validate']);assert.equal(Object.hasOwn(v,'voice'),false);assert.equal(Object.hasOwn(v,'audio'),false);});
 
-test('rejects trailing line terminators in language and identifiers',()=>{for(const suffix of ['\n','\r','\u2028','\u2029']){const cases=[[{...base,language:base.language+suffix},/language is invalid/],[{...base,participants:[{characterRef:{...base.participants[0].characterRef,id:'char_a'+suffix}},base.participants[1]]},/Character ID is invalid/],[{...base,lines:base.lines.map((line,i)=>i===0?{...line,id:line.id+suffix}:line)},/Line ID is invalid/],[{...base,lines:base.lines.map((line,i)=>i===0?{...line,sceneId:line.sceneId+suffix}:line)},/Scene ID is invalid/],[{...base,lines:base.lines.map((line,i)=>i===0?{...line,speakerCharacterId:line.speakerCharacterId+suffix}:line)},/Speaker Character ID is invalid/]];for(const [value,error] of cases)assert.throws(()=>Dialogue.validate(raw(value),resolver),error);}});
+test('rejects trailing line terminators in language and identifiers',()=>{for(const suffix of ['\\n','\\r','\\u2028','\\u2029']){const cases=[[{...base,language:base.language+suffix},/language is invalid/],[{...base,participants:[{characterRef:{...base.participants[0].characterRef,id:'char_a'+suffix}},base.participants[1]]},/Character ID is invalid/],[{...base,lines:base.lines.map((line,i)=>i===0?{...line,id:line.id+suffix}:line)},/Line ID is invalid/],[{...base,lines:base.lines.map((line,i)=>i===0?{...line,sceneId:line.sceneId+suffix}:line)},/Scene ID is invalid/],[{...base,lines:base.lines.map((line,i)=>i===0?{...line,speakerCharacterId:line.speakerCharacterId+suffix}:line)},/Speaker Character ID is invalid/]];for(const [value,error] of cases)assert.throws(()=>Dialogue.validate(raw(value),resolver),error);}});
+
+test('enforces documented resource and pinned-version bounds',()=>{
+  const atRawLimit=raw(base)+' '.repeat(65536-raw(base).length);
+  assert.equal(Dialogue.validate(atRawLimit,resolver).lines.length,4);
+  assert.throws(()=>Dialogue.validate(atRawLimit+' ',resolver),/too large/);
+  const maxLines={...base,lines:Array.from({length:500},(_,i)=>({id:'line_'+(i+1),sceneId:'scene_1',order:i+1,speakerCharacterId:i%2?'char_b':'char_a',text:'x'}))};
+  assert.equal(Dialogue.validate(raw(maxLines),resolver).lines.length,500);
+  const overLines={...maxLines,lines:[...maxLines.lines,{id:'line_501',sceneId:'scene_1',order:501,speakerCharacterId:'char_a',text:'x'}]};
+  assert.throws(()=>Dialogue.validate(raw(overLines),resolver),/line count/);
+  const maxText={...base,lines:base.lines.map((line,i)=>i===0?{...line,text:'x'.repeat(2000)}:line)};
+  assert.equal(Dialogue.validate(raw(maxText),resolver).lines[0].text.length,2000);
+  const overText={...maxText,lines:maxText.lines.map((line,i)=>i===0?{...line,text:'x'.repeat(2001)}:line)};
+  assert.throws(()=>Dialogue.validate(raw(overText),resolver),/too long/);
+  for(const assetVersion of [0,-1,1.5,Number.MAX_SAFE_INTEGER+1]){
+    const invalid={...base,participants:[{characterRef:{...base.participants[0].characterRef,assetVersion}},base.participants[1]]};
+    assert.throws(()=>Dialogue.validate(raw(invalid),resolver),/positive integer/);
+  }
+});
