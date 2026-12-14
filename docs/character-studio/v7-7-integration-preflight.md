@@ -1,26 +1,26 @@
 # V7-7 — Integration contract preflight and E2E readiness map
 
-This is a bounded V7-7 integration-preflight increment on the existing PR #81 branch. It is not full product integration or E2E acceptance. The branch is synchronized with the current develop baseline after the V7-3 follow-up merge.
+This is a bounded V7-7 integration-preflight maintenance follow-up on the merged V7-7 baseline. It is not full product integration or E2E acceptance.
 
 ## Current baseline
 
-The current develop baseline is `5d06ce86e3e003d61c6497e30b42446351b23138`. It includes the V7-3 / PR #78 merge commit `1db119c469badd5da9d1272415889709bdded7c5` and the V7-3 follow-up / PR #84 merge, which corrected M22 exact-version serialization and tile cancellation. That follow-up does not enable actual-rig rendering. The merged character modules are:
+The current develop baseline is `a43d85394724caff13e02abba876bae240118fa8`, the merge commit for V7-7 PR #81 (merged by Firman). It includes the V7-3 / PR #78 merge commit `1db119c469badd5da9d1272415889709bdded7c5`, the V7-3 follow-up / PR #84 at `5d06ce86e3e003d61c6497e30b42446351b23138`, and the V7-2 / PR #83 M21 input-boundary follow-up at `aafc994b96e363dfe12133f9829e4f3c17df35e2`. The V7-2 follow-up advances M21 to v55, hardens panel publication with a captured native `Object.defineProperty` own data property, and clears only the exact active panel. M22 reads the panel through own data descriptors and rechecks panel identity and lifecycle revision during handoff; actual-rig rendering remains disabled. The current merged character modules are:
 
 - M20 — `js/character-model.js`.
-- M21 — `js/character-studio.js`, merged through V7-2 / PR #77 at `45f371d4a3adc4852cc426466df43966b1613604`.
+- M21 — `js/character-studio.js`, originally merged through V7-2 / PR #77 at `45f371d4a3adc4852cc426466df43966b1613604`, with v55 hardening merged through PR #83.
 - M22 — `js/character-preview.js`, introduced by V7-3 / PR #78 at `1db119c469badd5da9d1272415889709bdded7c5`; its latest merged follow-up is PR #84 at `5d06ce86e3e003d61c6497e30b42446351b23138`.
 
-M23 (V7-4), M24 (V7-5), and M25 (V7-6) are not present on this baseline. Their separate, unmerged branches/PRs are not imported into PR #81.
+M23 (V7-4), M24 (V7-5), and M25 (V7-6) are not present on this develop baseline. Their separate, unmerged branches/PRs are not imported into this follow-up.
 
 ## Implemented preflight checks
 
 - Parse the official Python assembler's actual `ORDER = (` declaration.
 - Check M20–M25 file presence, duplicate-free IDENTITY mapping and exactly one assembler ORDER registration.
 - Validate the merged M20 source global and its single distribution symbol. M21/M22 are accounted as merged files, but their registration remains `SCANS_REMAP_REQUIRED` until Scans publishes the authoritative post-merge dependency/classic-script map.
-- Inspect the merged M20–M22 API surfaces without executing source. M21 is a frozen CommonJS API; M22 publishes the `FramecraftCharacterPreview` UMD global using its captured `freezeValue` helper. The helper is accepted only when its captured `Object.freeze` call chain matches the reviewed shape; a same-named identity/lookalike helper is rejected.
+- Inspect the merged M20–M22 API surfaces without executing source. M21 is a frozen CommonJS API whose v55 `freezeValue` helper is accepted only when static inspection confirms that native `Object.freeze` is captured through own data descriptors and checked by the native-function provenance helper. M22 publishes the `FramecraftCharacterPreview` UMD global using its separately captured `Object.freeze`/`Reflect.apply` `freezeValue` helper. Same-named identity/lookalike helpers are rejected.
 - Count only statically declared data, method and shorthand properties in the frozen API object. Accessors, duplicate keys, computed keys and spread entries fail closed; they cannot be used to make a missing or overridden public API appear present.
 - Treat regular-expression literals after control-flow closing parentheses, `else`/`do` branches and known control-block closing braces as opaque, so regex source text cannot manufacture a public binding or frozen API declaration.
-- Check the M21-to-M22 candidate handoff structurally: `src/index.html` provides `#characterStudioMount`; M21 publishes `FramecraftCharacterStudioPanel` with `getPreviewCandidate()`; M22 reads that panel and its `assetJSON` handoff. This is static source evidence, not proof that candidate intake, authority, or rendering succeeds.
+- Check the M21-to-M22 candidate handoff structurally: `src/index.html` provides `#characterStudioMount`; M21 v55 publishes `FramecraftCharacterStudioPanel` as a non-enumerable own data property through its captured native `Object.defineProperty` helper (not assignment through a potentially inherited setter), exposes `getPreviewCandidate()`, and clears only the exact panel instance on teardown. M22 reads the panel with own-data-descriptor access and rechecks panel identity plus lifecycle revision around candidate validation. This is static source evidence, not proof that candidate intake, authority, or rendering succeeds.
 - M23/M25 method names remain observed candidate surfaces only, not approved API contracts. M24 has no reviewable source/API contract on the current baseline; its method names remain unspecified. If a V7-4/V7-6 PR head contains candidate files before merge, the preflight may inspect their observed shape but keeps them unregistered as `SCANS_REMAP_REQUIRED`; candidate presence never grants merged status or registration authority.
 - Record the observed M20/M21/M22 assembler sequence as informational only. The dependency/classic-script map remains `NOT_MAPPED`; observed source order or numeric module order cannot authorize registration.
 - Exercise M20 canonical project-reference, exact-version, duplicate-ID, mismatch, deny-only authority and NO NOSE boundaries. The report calls the real `noNoseStatus()` method on an in-memory fixture and requires `REVIEW_REQUIRED` with a reason.

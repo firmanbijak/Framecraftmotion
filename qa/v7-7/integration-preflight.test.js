@@ -125,6 +125,7 @@ test('module API probe recognizes merged M20-M22 contracts and leaves M24 unspec
     assert.equal(api.find(item => item.id === id).contractStatus, 'MERGED_BASELINE', id);
   }
   assert.equal(api.find(item => item.id === 'M21').binding, 'COMMONJS_MODULE_EXPORT');
+  assert.equal(api.find(item => item.id === 'M21').freezeStrategy, 'CAPTURED_FREEZE_HELPER');
   assert.equal(api.find(item => item.id === 'M22').binding, 'UMD_GLOBAL');
   assert.equal(api.find(item => item.id === 'M22').freezeStrategy, 'CAPTURED_FREEZE_HELPER');
   for (const id of ['M23', 'M25']) {
@@ -211,12 +212,39 @@ test('merged M21 panel exposes the immutable candidate handoff consumed by M22',
   const shell = fs.readFileSync(path.join(preflight.ROOT, 'src/index.html'), 'utf8');
   assert.match(shell, /id=["']characterStudioMount["']/);
   assert.match(studio, /getPreviewCandidate:\s*session\.getPreviewCandidate/);
-  assert.match(studio, /FramecraftCharacterStudioPanel\s*=\s*panel/);
-  assert.match(preview, /FramecraftCharacterStudioPanel/);
+  assert.match(studio, /const PANEL_HOST_PROPERTY = 'FramecraftCharacterStudioPanel'/);
+  assert.match(studio, /function publishPanel\(host, panel\)/);
+  assert.match(studio, /intrinsicObjectDefineProperty\(host, PANEL_HOST_PROPERTY, newDescriptor\)/);
+  assert.match(studio, /publishPanel\(host, panel\)/);
+  assert.match(studio, /function clearPublishedPanel\(host, panel\)/);
+  assert.match(studio, /clearPublishedPanel\(host, panel\)/);
+  assert.doesNotMatch(studio, /(?:root|host)\.FramecraftCharacterStudioPanel\s*=\s*panel/);
+  assert.match(preview, /readOwnDataField\(root, 'FramecraftCharacterStudioPanel'\)/);
   assert.match(preview, /getPreviewCandidate/);
   assert.match(preview, /assetJSON/);
 });
 
+
+test('M21 static API probe rejects a freezeValue lookalike without captured native freeze', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'framecraft-v7-7-m21-freeze-lookalike-'));
+  try {
+    fs.mkdirSync(path.join(root, 'js'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'js/character-studio.js'), [
+      '(function (root, factory) {',
+      '  const api = factory(root);',
+      '  if (typeof module !== "undefined" && module.exports) module.exports = api;',
+      '})(globalThis, function (root) {',
+      '  function freezeValue(value) { return value; }',
+      '  return freezeValue({ buildPrompt() {}, createSession() {}, mount() {} });',
+      '});'
+    ].join('\\n'));
+    const api = preflight.inspectModuleApis(root).find(item => item.id === 'M21');
+    assert.equal(api.binding, 'COMMONJS_MODULE_EXPORT');
+    assert.equal(api.status, 'API_EXPORT_NOT_FOUND');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
 
 test('candidate API inspection reads only a public UMD export and never executes candidate code', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'framecraft-v7-7-static-api-'));
