@@ -62,7 +62,7 @@
   playButton.className = 'small';
   playButton.textContent = '▶ Putar preview';
   playButton.setAttribute('aria-label', 'Putar narasi dengan suara bawaan browser');
-  playButton.setAttribute('title', 'Gratis · suara bawaan browser · tanpa provider');
+  playButton.setAttribute('title', 'Gratis · suara lokal bawaan browser · tanpa provider');
 
   var muteButton = document.createElement('button');
   muteButton.id = 'fcBrowserSpeechMute';
@@ -78,7 +78,7 @@
   status.setAttribute('role', 'status');
   status.setAttribute('aria-live', 'polite');
   status.setAttribute('data-state', 'ready');
-  status.textContent = 'Preview: suara browser siap';
+  status.textContent = 'Preview: cek suara lokal saat diputar';
 
   controls.appendChild(playButton);
   controls.appendChild(muteButton);
@@ -165,29 +165,47 @@
       utterance.pitch = 1;
       utterance.volume = 1;
 
+      var selectedVoice = null;
+      var languageMatch = null;
       try {
         var voices = typeof synthesis.getVoices === 'function' ? synthesis.getVoices() : [];
-        var languagePrefix = utterance.lang.toLowerCase().split('-')[0];
+        var requestedLanguage = utterance.lang.toLowerCase();
+        var languagePrefix = requestedLanguage.split('-')[0];
         for (var i = 0; i < voices.length; i += 1) {
-          var voiceLanguage = voices[i] && voices[i].lang ? voices[i].lang.toLowerCase() : '';
-          if (voiceLanguage === utterance.lang.toLowerCase() ||
-              voiceLanguage.indexOf(languagePrefix + '-') === 0) {
-            utterance.voice = voices[i];
+          var candidate = voices[i];
+          if (!candidate || candidate.localService !== true) continue;
+          var voiceLanguage = candidate.lang ? String(candidate.lang).toLowerCase() : '';
+          if (!voiceLanguage) continue;
+          if (voiceLanguage === requestedLanguage) {
+            selectedVoice = candidate;
             break;
           }
+          if (!languageMatch &&
+              (voiceLanguage === languagePrefix ||
+               voiceLanguage.indexOf(languagePrefix + '-') === 0)) {
+            languageMatch = candidate;
+          }
         }
+        if (!selectedVoice) selectedVoice = languageMatch;
       } catch (_) {
-        // Browser default voice remains a valid fallback.
+        selectedVoice = null;
       }
+
+      // Never let speechSynthesis silently fall back to a remote or unknown voice.
+      if (!selectedVoice) {
+        setStatus('Suara lokal tidak tersedia', 'unavailable');
+        return;
+      }
+      utterance.voice = selectedVoice;
 
       utterance.onstart = function () {
         if (token === playbackToken && !muted) {
-          setStatus('Sedang berbicara · suara browser', 'speaking');
+          setStatus('Sedang berbicara · suara lokal', 'speaking');
         }
       };
       utterance.onend = function () {
         if (token === playbackToken) {
-          setStatus(muted ? 'Mute aktif' : 'Selesai · suara browser', muted ? 'muted' : 'ready');
+          setStatus(muted ? 'Mute aktif' : 'Selesai · suara lokal', muted ? 'muted' : 'ready');
         }
       };
       utterance.onerror = function (event) {
@@ -197,7 +215,7 @@
         }
       };
 
-      setStatus('Memulai preview · suara browser', 'speaking');
+      setStatus('Memulai preview · suara lokal', 'speaking');
       synthesis.speak(utterance);
     } catch (_) {
       setStatus('Preview gagal · speechSynthesis tidak tersedia', 'error');
@@ -212,7 +230,7 @@
       try { synthesis.cancel(); } catch (_) {}
       setStatus('Mute aktif · suara dihentikan', 'muted');
     } else {
-      setStatus('Preview: suara browser siap', 'ready');
+      setStatus('Preview: cek suara lokal saat diputar', 'ready');
     }
   });
 
