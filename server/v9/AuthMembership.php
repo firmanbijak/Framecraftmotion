@@ -49,7 +49,7 @@ final class AuthMembership
         $this->sessionTtlSeconds = $sessionTtlSeconds;
     }
 
-    public function register(string $email, string $password, callable $ensureDefaultAssignment): array
+    public function register(string $email, string $password): array
     {
         $email = $this->normalizeEmail($email);
         $this->validatePassword($password);
@@ -86,11 +86,6 @@ final class AuthMembership
                 throw new AuthException('BACKEND_UNAVAILABLE', 503, 'Account ID cannot be represented safely.');
             }
 
-            // The quota owner supplies an idempotent regular-tier assignment using this same PDO transaction.
-            $assignmentResult = $ensureDefaultAssignment($this->db, $userId);
-            if ($assignmentResult === false) {
-                throw new RuntimeException('Default quota assignment failed.');
-            }
 
             if ($ownsTransaction) {
                 $this->db->commit();
