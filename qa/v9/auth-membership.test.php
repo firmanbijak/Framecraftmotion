@@ -351,7 +351,7 @@ check(str_contains($api, "getenv('FC_EMAIL_FROM')") && str_contains($api, 'mail(
 check(str_contains($api, 'str_contains($emailFrom, "\\r")') && str_contains($api, 'str_contains($emailFrom, "\\n")'), 'Email sender header must reject CR/LF injection.');
 check(str_contains($api, '$appOrigin . \'/api/v9/verify-email\''), 'Verification endpoint must derive from the configured HTTPS app origin.');
 check(str_contains($api, 'V9QuotaService::ensureDefaultAssignment'), 'Quota helper must run on verification, not registration.');
-$verifyRoutePosition = strpos($api, "if (\$route === '/verify-email')");
+$verifyRoutePosition = strrpos($api, "if (\$route === '/verify-email')");
 $registerRoutePosition = strpos($api, "if (\$route === '/register')");
 $quotaCallbackPosition = strrpos($api, 'V9QuotaService::ensureDefaultAssignment');
 check(
