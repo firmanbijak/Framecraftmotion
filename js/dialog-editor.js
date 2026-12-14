@@ -222,6 +222,7 @@
     function renderTurns() {
       const state = model.getState();
       if (!state || destroyed) return;
+      addButton.disabled = state.turns.length >= MAX_TURNS;
       const activeElement = doc.activeElement;
       const activeIsInTurnList = isWithinTurnList(activeElement);
       const activeTurnId = activeIsInTurnList && typeof activeElement.getAttribute === 'function'

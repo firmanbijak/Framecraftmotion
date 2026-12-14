@@ -9,7 +9,7 @@ Status: isolated draft candidate; not merged or released.
 - Plain-text dialogue field per turn.
 - Speaker labels are single-line, non-empty trimmed text with an 80 UTF-8 byte limit; Unicode control/format characters (Cc/Cf), line/paragraph separators, the combining grapheme joiner, markup, URI-like values, and URI schemes including scheme-only forms (for example, `http:`) are rejected. Ordinary descriptive labels such as "Voice: Warm" remain valid. Duplicate detection is case-insensitive after NFC normalization; the accepted display spelling is preserved.
 - Starts with one turn per character; new turns alternate speakers.
-- Resource bounds match V8-1: at most 500 turns and 2,000 characters per dialogue turn; over-limit updates are rejected without changing state.
+- Resource bounds match V8-1: at most 500 turns and 2,000 characters per dialogue turn; the add action is disabled at the turn limit and over-limit updates are rejected without changing state.
 
 The standalone page is `v8/dialog-editor.html`; its model and UI are in `js/dialog-editor.js`. It does not edit the main application shell, V6 assembler, or `dist/index.html`.
 
