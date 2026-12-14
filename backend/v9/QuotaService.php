@@ -9,12 +9,25 @@ require_once __DIR__ . '/QuotaPolicy.php';
  */
 final class V9QuotaService
 {
-    public static function requireAdmin(array $session): int
+    /**
+     * Consume only a positive integer identity from an existing trusted PHP session.
+     * This method does not issue sessions or authenticate credentials.
+     */
+    public static function requireAuthenticatedUser(array $session): int
     {
         $userId = $session['user_id'] ?? null;
+        if (!is_int($userId) || $userId < 1) {
+            throw new DomainException('AUTH_REQUIRED');
+        }
+        return $userId;
+    }
+
+    public static function requireAdmin(array $session): int
+    {
+        $userId = self::requireAuthenticatedUser($session);
         $role = $session['role'] ?? null;
 
-        if (!is_int($userId) || $userId < 1 || $role !== 'admin') {
+        if ($role !== 'admin') {
             throw new DomainException('ADMIN_REQUIRED');
         }
         return $userId;
