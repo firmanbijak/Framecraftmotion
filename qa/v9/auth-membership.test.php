@@ -143,8 +143,8 @@ foreach (['FC_SESSION_SECRET', 'FC_DB_PASSWORD', 'FC_DB_DSN', 'AuthMembership', 
 $api = file_get_contents($root . '/api/v9/index.php');
 check(is_string($api), 'Auth API source must be readable for the session contract guard.');
 check(str_contains($api, "session_name('PHPSESSID')"), 'Auth API must use the shared PHP session cookie name.');
-check(str_contains($api, "'user_id' => $userId"), 'Auth API must publish a typed user_id into the PHP session.');
-check(str_contains($api, "'csrf_token' => $result['csrfToken']"), 'Auth API must publish the shared CSRF session key.');
+check(str_contains($api, "'user_id' => \\$userId"), 'Auth API must publish a typed user_id into the PHP session.');
+check(str_contains($api, "'csrf_token' => \\$result['csrfToken']"), 'Auth API must publish the shared CSRF session key.');
 check(!str_contains($api, '__Host-fc_session'), 'Custom auth cookie must not remain beside the shared PHP session.');
 
 echo "V9 auth/membership tests passed.\n";
