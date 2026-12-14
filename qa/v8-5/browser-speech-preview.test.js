@@ -116,7 +116,11 @@ function render(options = {}) {
     cancelCalls: 0,
     speak(utterance) { this.utterances.push(utterance); },
     cancel() { this.cancelCalls += 1; },
-    getVoices() { return [{ name: 'Indonesian test voice', lang: 'id-ID' }]; }
+    getVoices() {
+      return options.voices ?? [
+        { name: 'Indonesian test voice', lang: 'id-ID', localService: true }
+      ];
+    }
   };
   function SpeechSynthesisUtterance(text) {
     this.text = text;
@@ -161,7 +165,7 @@ test('browser preview controls appear while paid/provider status remains disable
   assert.ok(document.getElementById('fcBrowserSpeechControls'));
   assert.equal(document.getElementById('fcBrowserSpeechPlay').disabled, false);
   assert.equal(document.getElementById('fcBrowserSpeechMute').textContent, 'Mute');
-  assert.equal(document.getElementById('fcBrowserSpeechStatus').textContent, 'Preview: suara browser siap');
+  assert.equal(document.getElementById('fcBrowserSpeechStatus').textContent, 'Preview: cek suara lokal saat diputar');
 });
 
 test('play uses current scene narration and reports start/end events', () => {
@@ -175,11 +179,48 @@ test('play uses current scene narration and reports start/end events', () => {
   assert.equal(utterance.rate, 1);
   assert.equal(utterance.pitch, 1);
   assert.equal(utterance.volume, 1);
+  assert.equal(utterance.voice.name, 'Indonesian test voice');
+  assert.equal(utterance.voice.localService, true);
 
   utterance.onstart();
   assert.equal(document.getElementById('fcBrowserSpeechStatus').textContent, 'Sedang berbicara · suara browser');
   utterance.onend();
   assert.equal(document.getElementById('fcBrowserSpeechStatus').textContent, 'Selesai · suara browser');
+});
+
+test('remote and unknown-locality voices are rejected without default fallback', () => {
+  const candidates = [
+    { name: 'Remote Indonesian voice', lang: 'id-ID', localService: false },
+    { name: 'Unknown Indonesian voice', lang: 'id-ID' }
+  ];
+
+  for (const voice of candidates) {
+    const { document, synthesis } = render({ voices: [voice] });
+    document.getElementById('fcBrowserSpeechPlay').click();
+
+    assert.equal(synthesis.utterances.length, 0);
+    assert.equal(
+      document.getElementById('fcBrowserSpeechStatus').textContent,
+      'Suara lokal tidak tersedia'
+    );
+  }
+});
+
+test('a matching local voice is selected even when remote and unknown voices are listed first', () => {
+  const localVoice = { name: 'Local Indonesian voice', lang: 'id-ID', localService: true };
+  const { document, synthesis } = render({
+    voices: [
+      { name: 'Remote Indonesian voice', lang: 'id-ID', localService: false },
+      { name: 'Unknown Indonesian voice', lang: 'id-ID' },
+      localVoice
+    ]
+  });
+
+  document.getElementById('fcBrowserSpeechPlay').click();
+
+  assert.equal(synthesis.utterances.length, 1);
+  assert.equal(synthesis.utterances[0].voice, localVoice);
+  assert.equal(synthesis.utterances[0].voice.localService, true);
 });
 
 test('mute cancels current playback and prevents a new utterance until unmuted', () => {
