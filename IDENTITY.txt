@@ -57,7 +57,7 @@ tests/rc66_compact_qa.py — v2
 .github/workflows/v7-2-character-studio-qa.yml — v3
 .github/workflows/v7-5-character-compatibility.yml — v1
 .github/workflows/v7-6-character-portability-qa.yml — v9
-.github/workflows/v8-2-character-voice-profile.yml — v2
+.github/workflows/v8-2-character-voice-profile.yml — v3
 .github/workflows/v8-1-dialogue-model.yml — v2
 
 qa/ss1/qa.html — v3
