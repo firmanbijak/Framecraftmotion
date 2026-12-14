@@ -348,7 +348,7 @@ try {
     $originHeader = 'Origin: ' . $origin;
 
     $authMeUrl = 'http://127.0.0.1:' . $httpsPort . '/api/v9/me';
-    foreach (['on', '1', 'ON'] as $acceptedHttpsValue) {
+    foreach (['on', 'On', 'oN', 'ON', '1'] as $acceptedHttpsValue) {
         $authMe = http_request(
             $authMeUrl,
             [$cookie, $originHeader, 'X-Test-HTTPS: ' . $acceptedHttpsValue],
