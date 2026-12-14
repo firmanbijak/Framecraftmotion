@@ -21,6 +21,7 @@
     languageBytes: 35, namespaceBytes: 128, speedMin: 0.5, speedMax: 2, pitchMin: 0.5, pitchMax: 2
   });
   const BAD_KEYS = new Set(['__proto__', 'prototype', 'constructor']);
+  const VALIDATION_ERRORS = new WeakSet();
   const CHARACTER_ID = /^[a-z0-9][a-z0-9_-]{0,63}(?![\s\S])/;
   const CHARACTER_NAMESPACE = /^[a-z0-9][a-z0-9._:-]{0,127}(?![\s\S])/i;
   const LANGUAGE = /^[A-Za-z]{2,3}(?:-[A-Za-z]{4})?(?:-(?:[A-Za-z]{2}|[0-9]{3}))?(?![\s\S])/;
@@ -28,6 +29,7 @@
   function fail(message) {
     const error = new Error('Character voice profile: ' + message);
     error.code = 'CHARACTER_VOICE_PROFILE_INVALID';
+    VALIDATION_ERRORS.add(error);
     throw error;
   }
   function utf8Bytes(value) {
@@ -144,7 +146,8 @@
       }
       return output;
     } catch (error) {
-      if (error && error.code === 'CHARACTER_VOICE_PROFILE_INVALID') throw error;
+      if (error && (typeof error === 'object' || typeof error === 'function') &&
+          VALIDATION_ERRORS.has(error)) throw error;
       fail(label + ' cannot be inspected safely');
     }
   }
@@ -161,7 +164,7 @@
     if (typeof characterRef.namespace !== 'string' ||
         utf8Bytes(characterRef.namespace) > LIMITS.namespaceBytes ||
         !CHARACTER_NAMESPACE.test(characterRef.namespace) ||
-        /(?:https?:|javascript:|data:|file:|blob:|ftp:|mailto:)/i.test(characterRef.namespace)) {
+        /^(?:https?|javascript|data|file|blob|ftp|mailto):/i.test(characterRef.namespace)) {
       fail('character namespace is invalid');
     }
     if (typeof characterRef.id !== 'string' || !CHARACTER_ID.test(characterRef.id)) fail('character id is invalid');
@@ -174,9 +177,11 @@
     const voice = record(value, ['voiceName', 'speed', 'pitch', 'language'], 'voice settings');
     const voiceName = boundedText(voice.voiceName, LIMITS.voiceNameBytes, 'voiceName');
     const descriptiveLabel = /^voice:\s+(.+)$/i.exec(voiceName);
+    const schemeCandidate = descriptiveLabel ? descriptiveLabel[1] : voiceName;
     const hasUriScheme = /^[a-z][a-z0-9+.-]*:/i;
-    if ((hasUriScheme.test(voiceName) && !(descriptiveLabel && !hasUriScheme.test(descriptiveLabel[1]))) ||
-        /<[^>]*>/.test(voiceName)) {
+    const embeddedUriScheme = /(?:^|\s)(?:https?|javascript|data|file|blob|ftp|mailto):/i;
+    if (hasUriScheme.test(schemeCandidate) || embeddedUriScheme.test(schemeCandidate) ||
+        /[<>]/.test(voiceName)) {
       fail('voiceName must be an inert name, not markup or a URL');
     }
     if (typeof voice.speed !== 'number' || !Number.isFinite(voice.speed) ||
