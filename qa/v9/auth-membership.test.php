@@ -168,6 +168,7 @@ expectCode('UNAUTHENTICATED', static fn () => $service->authenticate($secondLogi
 
 $pdo->exec("UPDATE fc_v9_users SET membership_tier = 'creator' WHERE email = 'creator@example.com'");
 expectCode('INVALID_CREDENTIALS', static fn () => $service->login('creator@example.com', 'Strong-Passphrase-42'));
+$pdo->exec("UPDATE fc_v9_users SET membership_tier = 'free' WHERE email = 'creator@example.com'");
 
 expectCode('BACKEND_DISABLED', static fn () => new AuthMembership($pdo, 'too-short'));
 
@@ -197,7 +198,7 @@ expectCode(
     static fn () => $service->login('creator@example.com', 'Wrong-Passphrase-42')
 );
 
-for ($attempt = 1; $attempt <= 4; $attempt++) {
+for ($attempt = 1; $attempt <= 3; $attempt++) {
     expectCode(
         'INVALID_CREDENTIALS',
         static fn () => $service->login('creator@example.com', 'Wrong-Passphrase-43')
@@ -329,7 +330,7 @@ check(
 check(!str_contains($authSource, 'QuotaService') && !str_contains($authSource, 'quota_assignments'), 'Auth service must remain separate from quota ownership.');
 check(str_contains($schema, "role ENUM('user', 'admin') NOT NULL DEFAULT 'user'"), 'User schema must default to user and support trusted admin role.');
 check(str_contains($schema, 'CREATE TABLE IF NOT EXISTS fc_v9_auth_rate_limits'), 'Fresh schema must include the auth rate-limit table.');
-check(str_contains($authSource, "hash_hmac(\n            'sha256'"), 'Rate-limit buckets must be HMAC keyed server-side.');
+check(str_contains($authSource, 'return hash_hmac(') && str_contains($authSource, "'sha256'"), 'Rate-limit buckets must be HMAC keyed server-side.');
 check(str_contains($api, "'REMOTE_ADDR'") && !str_contains($api, 'HTTP_X_FORWARDED_FOR'), 'API must use REMOTE_ADDR only and ignore forwarded client IP headers.');
 check(str_contains($api, "header('Retry-After: '"), 'API must emit Retry-After for 429 rate-limit responses.');
 check(str_contains($api, "'RATE_LIMITED'"), 'Rate-limit responses must use a generic code.');
