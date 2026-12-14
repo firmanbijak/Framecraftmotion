@@ -1,6 +1,6 @@
 'use strict';
 
-// QA v78 — reject browser transport, cross-context messaging and durable-storage API families.
+// QA v79 — reject dynamic code generation and string-based timer execution in addition to remote/storage APIs.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -14,6 +14,7 @@ const librarySource = fs.readFileSync(path.join(root, 'js/character-library.js')
 const source = fs.readFileSync(path.join(root, 'js/character-compatibility.js'), 'utf8');
 const FORBIDDEN_UPLOAD_DEPENDENCY = /ScansUpload(?:Transport|BatchRunner)/;
 const FORBIDDEN_REMOTE_OR_PERSISTENCE = /\b(?:innerHTML|outerHTML)\b|\bdocument\.(?:write|cookie)\b|\b(?:fetch|XMLHttpRequest|WebSocketStream|WebSocket|WebTransport|EventSource|RTCPeerConnection|BroadcastChannel|SharedWorker|Worker|MessageChannel|MessagePort|postMessage|onmessage|SharedArrayBuffer|Atomics|importScripts|sendBeacon|localStorage|sessionStorage|indexedDB|caches|CacheStorage|cookieStore|openDatabase|eval)\b|\bnavigator\s*\.\s*(?:storage|serviceWorker|locks)\b|\bimport\s*\(/;
+const FORBIDDEN_DYNAMIC_CODE = /\b(?:new\s+)?Function\s*\(|\b(?:globalThis|window)\s*\[\s*['"]Function['"]\s*\]\s*\(|\b(?:setTimeout|setInterval)\s*\(\s*(['"])/;
 
 function load(modelOverride = model, libraryOverride = null, prepareContext = null) {
   const context = {
@@ -449,6 +450,7 @@ test('M24 UI stays read-only and excludes upload, remote and persistence capabil
   assert.match(source, /textContent/);
   assert.doesNotMatch(source, FORBIDDEN_UPLOAD_DEPENDENCY);
   assert.doesNotMatch(source, FORBIDDEN_REMOTE_OR_PERSISTENCE);
+  assert.doesNotMatch(source, FORBIDDEN_DYNAMIC_CODE);
 });
 
 test('M24 source policy rejects browser transports, cross-context messaging and durable storage APIs', () => {
@@ -499,6 +501,31 @@ test('M24 source policy rejects browser transports, cross-context messaging and 
   ];
   for (const expression of allowed) {
     assert.equal(FORBIDDEN_REMOTE_OR_PERSISTENCE.test(expression), false, expression);
+  }
+});
+
+test('M24 source policy rejects dynamic-code constructors and string-based timers', () => {
+  const forbidden = [
+    'new Function("return 1")',
+    'Function("return 1")',
+    'globalThis.Function("return 1")',
+    'window["Function"]("return 1")',
+    'setTimeout("alert(1)", 0)',
+    "setInterval('alert(1)', 0)"
+  ];
+  for (const expression of forbidden) {
+    assert.equal(FORBIDDEN_DYNAMIC_CODE.test(expression), true, expression);
+  }
+
+  const allowed = [
+    'Function.prototype.toString.call(candidate)',
+    'window.Function.prototype.toString.call(candidate)',
+    'setTimeout(runApprovedCallback, 0)',
+    'setInterval(tick, 1000)',
+    'safeFunctionMetadata'
+  ];
+  for (const expression of allowed) {
+    assert.equal(FORBIDDEN_DYNAMIC_CODE.test(expression), false, expression);
   }
 });
 
