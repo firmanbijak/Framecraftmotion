@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v124)."""
+"""Assemble V6 source fragments and V8-2 main UI integration (assembler v125)."""
 import argparse
 from pathlib import Path
 
@@ -70,6 +70,12 @@ ROOT = Path(__file__).resolve().parents[1]
 # Each entry consumes the next N bytes from that source pack.
 # M25 is a candidate extension appended after the merged M20-M22 core packs.
 M25_SOURCE = ("js/character-portability.js", 53729)
+
+# V8-2 main UI: append the existing strict profile model and its fail-closed UI adapter.
+V8_2_SOURCES = (
+    ("js/character-voice-profile.js", 10780),
+    ("js/voice-profile-ui.js", 6013),
+)
 
 ORDER = (
     ("src/index.html", 193),
@@ -182,7 +188,7 @@ def assemble(root):
     sources = {path: (root / path).read_bytes() for path, _ in ORDER}
     cursors = dict.fromkeys(sources, 0)
     result = bytearray()
-    # Keep the final 130-byte HTML closing fragment last; M25 sits immediately before it.
+    # Keep the final 130-byte HTML closing fragment last; M25 and V8-2 modules precede it.
     for path, length in ORDER[:-1]:
         start = cursors[path]
         end = start + length
@@ -196,6 +202,11 @@ def assemble(root):
     if len(m25_data) != m25_length:
         raise ValueError(f"Incomplete source pack: {m25_path}")
     result.extend(m25_data)
+    for path, length in V8_2_SOURCES:
+        data = (root / path).read_bytes()
+        if len(data) != length:
+            raise ValueError(f"Incomplete source pack: {path}")
+        result.extend(data)
     for path, length in ORDER[-1:]:
         start = cursors[path]
         end = start + length

@@ -1,0 +1,61 @@
+name: V8-2 Main UI Integration QA
+
+on:
+  pull_request:
+    branches: [develop]
+    paths:
+      - 'js/character-voice-profile.js'
+      - 'js/voice-profile-ui.js'
+      - 'qa/v8-2/**'
+      - 'tools/assemble-v6-s1.py'
+      - 'dist/index.html'
+      - 'docs/character-studio/v8-2-main-ui-integration.md'
+      - '.github/workflows/v8-2-main-ui-integration.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: v8-2-main-ui-integration-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  main-ui-integration:
+    name: V8-2 main UI fail-closed checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout exact PR head
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set up pinned Node runtime
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '20.19.0'
+      - name: Verify exact checkout and Node
+        run: |
+          test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha }}"
+          test "$(node --version)" = "v20.19.0"
+      - name: Check JavaScript syntax
+        run: |
+          node --check js/character-voice-profile.js
+          node --check js/voice-profile-ui.js
+          node --check qa/v8-2/main-ui-integration.test.js
+      - name: Run V8-2 profile and main UI tests
+        run: |
+          node --test \
+            qa/v8-2/character-voice-profile/character-voice-profile.test.js \
+            qa/v8-2/main-ui-integration.test.js
+      - name: Run V7-7 integration preflight regression
+        run: node --test qa/v7-7/integration-preflight.test.js
+      - name: Rebuild and compare main UI distribution
+        run: |
+          python3 tools/assemble-v6-s1.py --output /tmp/framecraft-v8-2-dist.html
+          cmp /tmp/framecraft-v8-2-dist.html dist/index.html
+      - name: Check whitespace
+        run: git diff --check "${{ github.event.pull_request.base.sha }}...HEAD"
