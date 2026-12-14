@@ -22,10 +22,9 @@
     if (typeof rawText !== 'string' || rawText.length > MAX_INPUT_LENGTH) {
       return blocked('INPUT_LIMIT');
     }
-    var source = rawText.trim();
-    if (!source) return blocked('EMPTY_DIALOGUE');
-
-    var lines = source.split(/\r\n?|\n/);
+    // Preserve every authored line so leading/trailing blank turns are
+    // rejected by the timing engine instead of silently trimmed away.
+    var lines = rawText.split(/\r\n?|\n/);
     if (lines.length > MAX_TURNS) return blocked('TURN_LIMIT');
 
     return Object.freeze({
