@@ -288,6 +288,10 @@ test('raw JSON rejects duplicate and unsafe keys, malformed input, BOM, and over
   assert.throws(() => profileModel.parse('{"__proto__":{},"format":"framecraft.character-voice-profile"}'), /duplicate or unsafe/);
   assert.throws(() => profileModel.parse('{broken'), /malformed|invalid|expected/i);
   assert.throws(() => profileModel.parse('\uFEFF' + valid), /BOM/);
+  for (const escaped of ['Voice\\u2028Name', 'Voice\\u2029Name', 'Voice\\u202eName', 'Voice\\u000aName', 'Voice\\ud800']) {
+    const escapedControl = valid.replace('"Indonesian Warm"', `"${escaped}"`);
+    assert.throws(() => profileModel.parse(escapedControl));
+  }
   assert.throws(() => profileModel.parse(' '.repeat(profileModel.limits.rawBytes + 1)), /byte limit/);
 });
 
