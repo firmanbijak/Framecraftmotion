@@ -619,3 +619,43 @@ test('does not append an inter-turn gap after the final subtitle cue', () => {
   });
   assert.equal(result.totalDurationMs, 800);
 });
+
+
+test('uses exact integer ceiling division for non-divisible WPM durations', () => {
+  const result = api.calculate({
+    rateWpm: 137,
+    turns: [
+      turn('one-word', 'speaker-a', 'One'),
+      turn('two-words', 'speaker-b', 'One two'),
+      turn('three-words', 'speaker-a', 'One two three')
+    ]
+  });
+
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.turns.map((item) => ({
+    durationMs: item.durationMs,
+    startMs: item.startMs,
+    endMs: item.endMs,
+    subtitle: item.subtitle
+  })), [
+    {
+      durationMs: 438,
+      startMs: 0,
+      endMs: 438,
+      subtitle: { text: 'One', startMs: 0, endMs: 438 }
+    },
+    {
+      durationMs: 876,
+      startMs: 438,
+      endMs: 1314,
+      subtitle: { text: 'One two', startMs: 438, endMs: 1314 }
+    },
+    {
+      durationMs: 1314,
+      startMs: 1314,
+      endMs: 2628,
+      subtitle: { text: 'One two three', startMs: 1314, endMs: 2628 }
+    }
+  ]);
+  assert.equal(result.totalDurationMs, 2628);
+});
