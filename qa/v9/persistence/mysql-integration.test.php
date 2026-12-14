@@ -34,9 +34,17 @@ function mysql_expect(string $expected, callable $operation, string $message): v
 $dsn = getenv('FC_TEST_DB_DSN');
 $user = getenv('FC_TEST_DB_USER');
 $password = getenv('FC_TEST_DB_PASSWORD');
-if (!is_string($dsn) || !str_starts_with($dsn, 'mysql:') ||
-    !is_string($user) || !is_string($password)) {
-    throw new RuntimeException('A disposable MySQL test database is required.');
+// This test resets fixed V9 table names. It may run only against the
+// explicitly provisioned disposable GitHub Actions MySQL service.
+$expectedTestDsn = 'mysql:host=127.0.0.1;port=3306;dbname=framecraft_test;charset=utf8mb4';
+if (
+    getenv('GITHUB_ACTIONS') !== 'true' ||
+    getenv('CI') !== 'true' ||
+    getenv('FC_TEST_DB_DISPOSABLE') !== '1' ||
+    !is_string($dsn) || !hash_equals($expectedTestDsn, $dsn) ||
+    $user !== 'root' || $password !== 'root'
+) {
+    throw new RuntimeException('Refusing destructive MySQL setup outside the isolated GitHub Actions framecraft_test service.');
 }
 
 $pdo = new PDO($dsn, $user, $password, [
@@ -44,12 +52,18 @@ $pdo = new PDO($dsn, $user, $password, [
     PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
     PDO::ATTR_EMULATE_PREPARES => false,
 ]);
+if ($pdo->query('SELECT DATABASE()')->fetchColumn() !== 'framecraft_test') {
+    throw new RuntimeException('Refusing destructive MySQL setup: connected database is not framecraft_test.');
+}
 
 $pdo->exec('SET FOREIGN_KEY_CHECKS = 0');
-foreach (['fc_v9_persistence_records', 'fc_v9_asset_slots', 'fc_v9_quota_assignments', 'fc_v9_sessions', 'fc_v9_users'] as $table) {
-    $pdo->exec('DROP TABLE IF EXISTS ' . $table);
+try {
+    foreach (['fc_v9_persistence_records', 'fc_v9_asset_slots', 'fc_v9_quota_assignments', 'fc_v9_sessions', 'fc_v9_users'] as $table) {
+        $pdo->exec('DROP TABLE IF EXISTS ' . $table);
+    }
+} finally {
+    $pdo->exec('SET FOREIGN_KEY_CHECKS = 1');
 }
-$pdo->exec('SET FOREIGN_KEY_CHECKS = 1');
 
 $root = dirname(__DIR__, 3);
 foreach ([
@@ -149,6 +163,121 @@ for ($i = 1; $i <= 5; $i++) {
 mysql_check(count($records) === 5, 'five Reguler character reservations are persisted');
 mysql_check((int) $pdo->query("SELECT COUNT(*) FROM fc_v9_asset_slots WHERE user_id = $ownerId AND category = 'character' AND status = 'active'")->fetchColumn() === 5,
     'the actual quota ledger contains five active character slots');
+
+// Prove MySQL/InnoDB serializes two simultaneous creates competing for the
+// final Regular slot. Each worker uses a fresh PDO connection and the real
+// PersistenceStore + quota reservation path.
+if (!function_exists('pcntl_fork') || !function_exists('pcntl_waitpid')) {
+    throw new RuntimeException('pcntl is required for the MySQL final-slot concurrency test.');
+}
+$raceOwnerId = $registerUser('mysql-race@example.test');
+$raceStore = new PersistenceStore($pdo, $raceOwnerId);
+for ($i = 1; $i <= 4; $i++) {
+    $raceStore->saveRecord(
+        'character',
+        null,
+        json_encode($characterPayload('mysql_race_fill_' . $i), JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR),
+        $reserve
+    );
+}
+mysql_check(
+    (int) $pdo->query("SELECT COUNT(*) FROM fc_v9_asset_slots WHERE user_id = $raceOwnerId AND category = 'character' AND status = 'active'")->fetchColumn() === 4,
+    'concurrency fixture starts with exactly four active Regular slots'
+);
+
+$workers = [];
+for ($i = 1; $i <= 2; $i++) {
+    $pair = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+    if ($pair === false) {
+        throw new RuntimeException('Unable to create the MySQL concurrency worker barrier.');
+    }
+    $pid = pcntl_fork();
+    if ($pid === -1) {
+        fclose($pair[0]);
+        fclose($pair[1]);
+        throw new RuntimeException('Unable to fork the MySQL concurrency worker.');
+    }
+    if ($pid === 0) {
+        fclose($pair[0]);
+        foreach ($workers as $existingWorker) {
+            if (is_resource($existingWorker['socket'])) {
+                fclose($existingWorker['socket']);
+            }
+        }
+        // Do not reuse the parent's inherited connection after fork.
+        unset($store, $raceStore, $registerUser, $auth, $pdo);
+        $workerExit = 1;
+        $workerResult = ['result' => 'error'];
+        try {
+            $workerPdo = new PDO($dsn, $user, $password, [
+                PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+                PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+                PDO::ATTR_EMULATE_PREPARES => false,
+            ]);
+            $workerStore = new PersistenceStore($workerPdo, $raceOwnerId);
+            if (fread($pair[1], 1) !== 'G') {
+                throw new RuntimeException('Concurrency barrier was not released.');
+            }
+            $workerStore->saveRecord(
+                'character',
+                null,
+                json_encode($characterPayload('mysql_race_worker_' . $i), JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR),
+                $reserve
+            );
+            $workerResult = ['result' => 'created'];
+            $workerExit = 0;
+        } catch (DomainException $error) {
+            if ($error->getMessage() === 'QUOTA_EXCEEDED') {
+                $workerResult = ['result' => 'rejected'];
+                $workerExit = 0;
+            } else {
+                $workerResult = ['result' => 'error', 'type' => get_class($error)];
+            }
+        } catch (Throwable $error) {
+            $workerResult = ['result' => 'error', 'type' => get_class($error)];
+        }
+        fwrite($pair[1], json_encode($workerResult, JSON_THROW_ON_ERROR));
+        fclose($pair[1]);
+        exit($workerExit);
+    }
+    fclose($pair[1]);
+    $workers[] = ['pid' => $pid, 'socket' => $pair[0]];
+}
+
+foreach ($workers as $worker) {
+    if (fwrite($worker['socket'], 'G') !== 1) {
+        throw new RuntimeException('Unable to release a MySQL concurrency worker.');
+    }
+}
+$raceResults = [];
+foreach ($workers as $worker) {
+    $waited = pcntl_waitpid($worker['pid'], $status);
+    $output = stream_get_contents($worker['socket']);
+    fclose($worker['socket']);
+    $decoded = json_decode($output, true);
+    if (
+        $waited !== $worker['pid'] ||
+        !pcntl_wifexited($status) ||
+        pcntl_wexitstatus($status) !== 0 ||
+        !is_array($decoded)
+    ) {
+        throw new RuntimeException('A MySQL final-slot concurrency worker failed.');
+    }
+    $raceResults[] = $decoded['result'] ?? 'error';
+}
+sort($raceResults);
+mysql_check(
+    $raceResults === ['created', 'rejected'],
+    'two concurrent final-slot creates serialize: exactly one succeeds and one receives QUOTA_EXCEEDED'
+);
+mysql_check(
+    (int) $pdo->query("SELECT COUNT(*) FROM fc_v9_asset_slots WHERE user_id = $raceOwnerId AND category = 'character' AND status = 'active'")->fetchColumn() === 5,
+    'concurrent final-slot race leaves exactly five active quota slots'
+);
+mysql_check(
+    (int) $pdo->query("SELECT COUNT(*) FROM fc_v9_persistence_records WHERE user_id = $raceOwnerId AND kind = 'character'")->fetchColumn() === 5,
+    'concurrent final-slot race persists exactly five character records'
+);
 
 $updateReservationCalls = 0;
 $updateHandler = static function (PDO $transaction, int $userId, string $assetId, bool $creating) use (&$updateReservationCalls): array {

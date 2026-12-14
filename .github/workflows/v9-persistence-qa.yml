@@ -37,6 +37,7 @@ jobs:
       FC_TEST_DB_DSN: mysql:host=127.0.0.1;port=3306;dbname=framecraft_test;charset=utf8mb4
       FC_TEST_DB_USER: root
       FC_TEST_DB_PASSWORD: root
+      FC_TEST_DB_DISPOSABLE: '1'
     services:
       mysql:
         image: mysql:8.0
@@ -67,7 +68,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
-          php -r 'if (PHP_VERSION_ID < 80100 || !in_array("sqlite", PDO::getAvailableDrivers(), true) || !in_array("mysql", PDO::getAvailableDrivers(), true)) { exit(1); }'
+          php -r 'if (PHP_VERSION_ID < 80100 || !in_array("sqlite", PDO::getAvailableDrivers(), true) || !in_array("mysql", PDO::getAvailableDrivers(), true) || !function_exists("pcntl_fork") || !function_exists("pcntl_waitpid")) { exit(1); }'
       - name: Check PHP syntax
         run: |
           set -euo pipefail
