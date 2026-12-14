@@ -61,6 +61,7 @@ class MockElement {
 class MockDocument {
   constructor(options = {}) {
     this.elements = new Map();
+    this.listeners = {};
     this.documentElement = { lang: 'id' };
     this.head = new MockElement(this, 'head');
     this.headerActions = new MockElement(this, 'div');
@@ -97,6 +98,12 @@ class MockDocument {
     this.storyText.value = options.storyText ?? '';
     this.register(this.storyText);
   }
+  addEventListener(name, callback) {
+    (this.listeners[name] ||= []).push(callback);
+  }
+  dispatch(name, target) {
+    for (const callback of this.listeners[name] || []) callback({ type: name, target });
+  }
   createElement(tagName) {
     return new MockElement(this, tagName);
   }
@@ -113,9 +120,16 @@ function render(options = {}) {
   const document = new MockDocument(options);
   const synthesis = options.noSynthesis ? undefined : {
     utterances: [],
+    pending: [],
     cancelCalls: 0,
-    speak(utterance) { this.utterances.push(utterance); },
-    cancel() { this.cancelCalls += 1; },
+    speak(utterance) {
+      this.utterances.push(utterance);
+      this.pending.push(utterance);
+    },
+    cancel() {
+      this.cancelCalls += 1;
+      this.pending = [];
+    },
     getVoices() {
       return options.voices ?? [
         { name: 'Indonesian test voice', lang: 'id-ID', localService: true }
@@ -243,6 +257,62 @@ test('mute cancels current playback and prevents a new utterance until unmuted',
   assert.equal(mute.getAttribute('aria-pressed'), 'false');
   play.click();
   assert.equal(synthesis.utterances.length, 2);
+});
+
+test('dialogue edits stop active speech and ignore stale utterance callbacks', () => {
+  const { document, synthesis } = render();
+  const play = document.getElementById('fcBrowserSpeechPlay');
+
+  play.click();
+  const staleUtterance = synthesis.utterances[0];
+  assert.equal(synthesis.pending.length, 1);
+
+  document.dispatch('input', document.sceneNarration);
+  assert.equal(synthesis.cancelCalls, 2);
+  assert.equal(synthesis.pending.length, 0);
+
+  const stoppedStatus = document.getElementById('fcBrowserSpeechStatus').textContent;
+  assert.equal(stoppedStatus, 'Preview dihentikan · dialog/karakter berubah');
+  staleUtterance.onstart();
+  staleUtterance.onend();
+  assert.equal(document.getElementById('fcBrowserSpeechStatus').textContent, stoppedStatus);
+
+  play.click();
+  assert.equal(synthesis.utterances.length, 2);
+  assert.equal(synthesis.pending.length, 1);
+  assert.equal(synthesis.pending[0], synthesis.utterances[1]);
+});
+
+test('character selection changes cancel queued speech and prevent zombie audio', () => {
+  const { document, synthesis } = render();
+  const play = document.getElementById('fcBrowserSpeechPlay');
+
+  play.click();
+  const staleUtterance = synthesis.utterances[0];
+  const characterPicker = document.createElement('select');
+  characterPicker.id = 'characterPicker';
+  document.dispatch('change', characterPicker);
+
+  assert.equal(synthesis.cancelCalls, 2);
+  assert.equal(synthesis.pending.length, 0);
+  const stoppedStatus = document.getElementById('fcBrowserSpeechStatus').textContent;
+  assert.equal(stoppedStatus, 'Preview dihentikan · dialog/karakter berubah');
+
+  staleUtterance.onerror({ error: 'interrupted' });
+  staleUtterance.onend();
+  assert.equal(document.getElementById('fcBrowserSpeechStatus').textContent, stoppedStatus);
+});
+
+test('clicking a dialogue or character switch control also stops active speech', () => {
+  const { document, synthesis } = render();
+  document.getElementById('fcBrowserSpeechPlay').click();
+
+  const switchButton = document.createElement('button');
+  switchButton.id = 'dialogueSwitchButton';
+  document.dispatch('click', switchButton);
+
+  assert.equal(synthesis.pending.length, 0);
+  assert.equal(document.getElementById('fcBrowserSpeechStatus').textContent, 'Preview dihentikan · dialog/karakter berubah');
 });
 
 test('story mode uses the selected scene excerpt, then the full story when needed', () => {
