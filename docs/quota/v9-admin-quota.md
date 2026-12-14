@@ -1,6 +1,6 @@
 # V9 — Admin quota assignment and quota ledger
 
-Status: Integrated in develop (quota service PR #101 and auth/session PR #106 are merged). Backend, paid API, and provider remain OFF. No deployment, migration, or activation.
+Status: quota/auth/database foundations are merged; persistence integration candidate OPEN / DRAFT / NOT MERGED. Backend, paid API, and provider remain OFF. No deployment, migration, or activation.
 
 ## Scope
 
@@ -23,7 +23,7 @@ Status: Integrated in develop (quota service PR #101 and auth/session PR #106 ar
 - PR #106 owns registration, login, authentication/session issuance, logout, and Free membership.
 - PR #103 owns the shared server-security shell and the single backend kill switch.
 - PR #108 owns the shared server-side PDO factory.
-- PR #107 owns project/style/character persistence. It does not own quota policy or auth issuance.
+- The merged persistence foundation is being wired to the #106 auth/session contract, #108 database factory, and #101 quota ledger; each dependency retains its original ownership.
 - This PR does not create users, verify passwords, issue sessions, manage membership, expose membership status, or grant paid entitlements.
 
 ## Backend gate and database contract
@@ -33,7 +33,7 @@ Status: Integrated in develop (quota service PR #101 and auth/session PR #106 ar
 - Paid API and provider flags remain hard OFF. No legacy environment-variable activation switch or fallback is supported.
 - PR #108 owns V9Database::connect(). This endpoint delegates PDO creation to that factory; the factory reads only server environment variables FC_V9_DB_DSN, FC_V9_DB_USER, and FC_V9_DB_PASSWORD.
 - If the #108 factory or #106 auth class is not present on the integration base, this endpoint fails closed. It does not create a second PDO configuration path.
-- PR #107 currently uses the same FC_V9_DB_* names but still constructs PDO locally and uses a different auth integration path; its owner must align it separately. This PR does not change #107 or claim that #107 already consumes #108.
+- The persistence integration consumes the opaque #106 session principal, calls #108 V9Database::connect(), and invokes #101 quota reservation inside the asset-save transaction. No local PDO or native PHP session fallback remains.
 
 ## Auth/session consumption — no auth ownership
 
@@ -70,9 +70,9 @@ It creates or updates the quota assignment for an existing account. A missing ac
 - fc_v9_asset_slots tracks active/archived custom character and style slots.
 - Character and style are independent buckets: Reguler 5/5, Creator 15/15, Pro 30/30.
 - Reservation locks the quota-assignment row with InnoDB SELECT ... FOR UPDATE, counts active slots for the requested category, and inserts only when below that category's cap.
-- Reservation refuses to run without an active caller-owned database transaction. It never begins or commits a separate transaction. #107 must call it inside the same transaction as the related asset insert and roll back the whole transaction if reservation returns `ok=false` or throws.
+- Reservation refuses to run without an active caller-owned database transaction. It never begins or commits a separate transaction. The persistence save path invokes it before the new character insert on the same PDO transaction and rolls back if reservation returns `ok=false` or throws.
 - Archiving releases a quota slot without deleting the asset. Downgrades do not delete existing assets; new reservations are denied at or above the new cap.
-- #107 still needs its owner to call reserveCustomAssetSlot() in the same transaction as a new custom character/style insert. This PR does not edit #107 or claim end-to-end persistence quota enforcement.
+- New custom-character creation in the persistence save path calls reserveCustomAssetSlot() on the same PDO transaction before inserting the record. A rejected reservation or failed insert rolls back both writes; updates do not reserve a second slot. Style writes remain blocked by the unverified registry.
 
 ## Schema and release boundary
 
@@ -81,6 +81,6 @@ backend/v9/schema.sql is manual-only and creates only:
 - fc_v9_quota_assignments (with a foreign key to `fc_v9_users.id` from #106);
 - fc_v9_asset_slots.
 
-Apply the #106 user/session schema first, then this quota schema. No migration is executed. No user, credential, session, membership, payment, checkout, webhook, billing, marketplace, or payout table is created by this PR. No database provisioning, live MySQL concurrency acceptance, deployment, payment, provider call, or paid API is claimed.
+Apply the #106 user/session schema first, then the quota schema, then backend/v9/persistence-schema.sql so the persistence user foreign key can be created. No migration is executed. No user, credential, session, membership, payment, checkout, webhook, billing, marketplace, or payout table is created by this PR. No database provisioning, live MySQL concurrency acceptance, deployment, payment, provider call, or paid API is claimed.
 
-NO NOSE remains REVIEW_REQUIRED. PR #101 is merged into develop; this document records the integrated quota contract. Backend, paid API, and provider remain OFF. No deployment, migration, provisioning, or activation is authorized. PRs #85–#88 remain parked and untouched.
+NO NOSE remains REVIEW_REQUIRED. PR #101, #106, and #108 are merged into develop; this document records the quota foundations and the persistence integration candidate. Backend, paid API, and provider remain OFF. No deployment, migration, provisioning, or activation is authorized. PRs #85–#88 remain parked and untouched.

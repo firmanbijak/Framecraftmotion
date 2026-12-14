@@ -6,9 +6,21 @@ on:
     paths:
       - 'api/v9/persistence.php'
       - 'backend/v9/persistence-schema.sql'
+      - 'backend/v9/QuotaService.php'
+      - 'backend/v9/QuotaPolicy.php'
+      - 'backend/v9/schema.sql'
       - 'server/v9/persistence/**'
+      - 'server/v9/AuthMembership.php'
+      - 'server/v9/Database.php'
+      - 'server/v9/provider-config.php'
+      - 'server/v9/schema.sql'
       - 'qa/v9/persistence/**'
+      - 'qa/v9/auth-membership.test.php'
+      - 'qa/v9/database-disabled.test.php'
+      - 'qa/v9/database-config.test.php'
+      - 'backend/v9/tests/quota_policy_test.php'
       - 'docs/v9-persistence.md'
+      - 'docs/quota/v9-admin-quota.md'
       - '.github/workflows/v9-persistence-qa.yml'
 
 permissions:
@@ -45,8 +57,20 @@ jobs:
           set -euo pipefail
           php -l api/v9/persistence.php
           php -l server/v9/persistence/PersistenceStore.php
+          php -l backend/v9/QuotaService.php
+          php -l backend/v9/QuotaPolicy.php
+          php -l backend/v9/tests/quota_policy_test.php
+          php -l server/v9/AuthMembership.php
+          php -l server/v9/Database.php
+          php -l qa/v9/auth-membership.test.php
           php -l qa/v9/persistence/persistence-store.test.php
-      - name: Run persistence boundary tests
-        run: php qa/v9/persistence/persistence-store.test.php
+      - name: Run persistence, quota, auth and database boundary tests
+        run: |
+          set -euo pipefail
+          php qa/v9/persistence/persistence-store.test.php
+          php backend/v9/tests/quota_policy_test.php
+          php qa/v9/auth-membership.test.php
+          php qa/v9/database-disabled.test.php
+          php qa/v9/database-config.test.php
       - name: Check patch whitespace
         run: git diff --check "${{ github.event.pull_request.base.sha }}...HEAD"

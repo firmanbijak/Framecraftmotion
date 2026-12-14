@@ -3,11 +3,14 @@ declare(strict_types=1);
 
 namespace Framecraft\V9\Persistence;
 
+use DomainException;
 use InvalidArgumentException;
 use OutOfBoundsException;
 use PDO;
 use RuntimeException;
 use Throwable;
+
+require_once dirname(__DIR__, 3) . '/backend/v9/QuotaService.php';
 
 if (
     PHP_SAPI !== 'cli' &&
@@ -525,6 +528,17 @@ final class PersistenceStore
         try {
             if ($recordId === null) {
                 $recordId = 'rec_' . bin2hex(random_bytes(16));
+                if ($kind === 'character') {
+                    $reservation = \V9QuotaService::reserveCustomAssetSlot(
+                        $this->pdo,
+                        $this->userId,
+                        'character',
+                        $recordId
+                    );
+                    if (($reservation['ok'] ?? false) !== true) {
+                        throw new DomainException('QUOTA_EXCEEDED');
+                    }
+                }
                 $insert = $this->pdo->prepare(
                     'INSERT INTO ' . self::TABLE . '
                      (user_id, kind, record_id, status, raw_json)

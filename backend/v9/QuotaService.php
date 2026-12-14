@@ -154,8 +154,9 @@ final class V9QuotaService
 
         try {
             // Lock the quota assignment row so concurrent creates for one account serialize.
+            $lockSuffix = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
             $assignment = $pdo->prepare(
-                'SELECT plan_key FROM fc_v9_quota_assignments WHERE user_id = :user_id FOR UPDATE'
+                'SELECT plan_key FROM fc_v9_quota_assignments WHERE user_id = :user_id' . $lockSuffix
             );
             $assignment->execute(['user_id' => $userId]);
             $planKey = $assignment->fetchColumn();
