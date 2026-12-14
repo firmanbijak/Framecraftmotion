@@ -1,0 +1,52 @@
+name: V9 Persistence QA
+
+on:
+  pull_request:
+    branches: [develop]
+    paths:
+      - 'api/v9/persistence.php'
+      - 'backend/v9/persistence-schema.sql'
+      - 'server/v9/persistence/**'
+      - 'qa/v9/persistence/**'
+      - 'docs/v9-persistence.md'
+      - '.github/workflows/v9-persistence-qa.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: v9-persistence-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  persistence:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout exact candidate commit
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Install PHP CLI and SQLite test driver
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes php-cli php-sqlite3
+      - name: Verify exact candidate and PHP runtime
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          php -r 'if (PHP_VERSION_ID < 80100 || !in_array("sqlite", PDO::getAvailableDrivers(), true)) { exit(1); }'
+      - name: Check PHP syntax
+        run: |
+          set -euo pipefail
+          php -l api/v9/persistence.php
+          php -l server/v9/persistence/PersistenceStore.php
+          php -l qa/v9/persistence/persistence-store.test.php
+      - name: Run persistence boundary tests
+        run: php qa/v9/persistence/persistence-store.test.php
+      - name: Check patch whitespace
+        run: git diff --check "${{ github.event.pull_request.base.sha }}...HEAD"

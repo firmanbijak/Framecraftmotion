@@ -1,0 +1,164 @@
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/../../../server/v9/persistence/PersistenceStore.php';
+
+use Framecraft\V9\Persistence\PersistenceStore;
+use InvalidArgumentException;
+use PDO;
+
+function check(bool $condition, string $message): void
+{
+    if (!$condition) {
+        throw new RuntimeException('FAIL: ' . $message);
+    }
+}
+
+function rejects(callable $callback, string $message): void
+{
+    try {
+        $callback();
+    } catch (InvalidArgumentException $error) {
+        return;
+    }
+    throw new RuntimeException('FAIL: expected rejection — ' . $message);
+}
+
+check(in_array('sqlite', PDO::getAvailableDrivers(), true), 'pdo_sqlite is required by the focused test');
+
+$pdo = new PDO('sqlite::memory:');
+$pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+$pdo->exec(
+    'CREATE TABLE fc_v9_persistence_records (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL,
+        kind TEXT NOT NULL,
+        record_id TEXT NOT NULL,
+        status TEXT NOT NULL,
+        raw_json TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE (user_id, kind, record_id)
+    )'
+);
+
+$ownerA = new PersistenceStore($pdo, 41);
+$ownerB = new PersistenceStore($pdo, 42);
+
+$projectRaw = json_encode([
+    'version' => 4,
+    'scenes' => [['id' => 'scene-1', 'code' => '<script>inert text</script>']],
+], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+$project = $ownerA->saveRecord('project', null, $projectRaw);
+check($project['status'] === 'DRAFT', 'project must be stored as DRAFT');
+check(preg_match('/\Arec_[a-f0-9]{32}\z/D', $project['id']) === 1, 'server generates opaque record id');
+check($project['raw'] === $projectRaw, 'raw project JSON round-trips exactly');
+check($ownerA->readRecord('project', $project['id'])['raw'] === $projectRaw, 'owner can read own project');
+check($ownerB->readRecord('project', $project['id']) === null, 'other owner cannot read record');
+check($ownerB->listRecords('project') === [], 'other owner cannot list record');
+
+$updatedProjectRaw = json_encode([
+    'version' => 4,
+    'scenes' => [['id' => 'scene-1', 'code' => 'updated inert text']],
+], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+$updatedProject = $ownerA->saveRecord('project', $project['id'], $updatedProjectRaw);
+check($updatedProject['status'] === 'DRAFT', 'project status remains server-controlled');
+check($updatedProject['raw'] === $updatedProjectRaw, 'owner can update own record');
+
+$beforeInvalidUpdate = $ownerA->readRecord('project', $project['id'])['raw'];
+rejects(
+    static fn () => $ownerA->saveRecord('project', $project['id'], '{"version":5,"scenes":[{}]}'),
+    'unsupported project version'
+);
+check(
+    $ownerA->readRecord('project', $project['id'])['raw'] === $beforeInvalidUpdate,
+    'invalid update must leave prior record unchanged'
+);
+
+$styleRaw = json_encode([
+    'format' => 'framecraft.style',
+    'schemaVersion' => 1,
+    'id' => 'custom-blue',
+    'name' => 'Blue draft',
+    'sourceMode' => 'manual',
+    'prompt' => 'draft prompt',
+    'look' => (object) [],
+    'finish' => (object) [],
+    'colors' => [],
+    'pace' => (object) [],
+    'mascot' => (object) [],
+    'background' => (object) [],
+    'tags' => [],
+    'demo' => [],
+    'metadata' => (object) [],
+    'completionMarker' => '=== AKHIR PERINTAH ===',
+], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+$style = $ownerA->saveRecord('style', null, $styleRaw);
+check($style['status'] === 'REVIEW_REQUIRED', 'style draft must never be auto-approved');
+check($style['raw'] === $styleRaw, 'style draft round-trips as inert JSON');
+
+$characterRaw = json_encode([
+    'format' => 'framecraft.character',
+    'schemaVersion' => 1,
+    'id' => 'char_test_01',
+    'assetVersion' => 1,
+    'name' => 'Character draft',
+    'sourceClass' => 'custom',
+    'owner' => 'untrusted-client-claim',
+    'namespace' => 'untrusted-client-namespace',
+    'license' => (object) [],
+    'dna' => (object) [],
+    'rig' => (object) [],
+    'dependencies' => [],
+], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+$character = $ownerA->saveRecord('character', null, $characterRaw);
+check($character['status'] === 'REVIEW_REQUIRED', 'character draft must remain REVIEW_REQUIRED');
+check($character['raw'] === $characterRaw, 'character draft round-trips as inert JSON');
+
+rejects(
+    static fn () => PersistenceStore::validateRaw('project', '{"version":4,"version":4,"scenes":[{}]}'),
+    'duplicate JSON keys'
+);
+rejects(
+    static fn () => PersistenceStore::validateRaw('project', '{"version":4,"scenes":[{}],"__proto__":{}}'),
+    'prototype-sensitive JSON key'
+);
+rejects(
+    static fn () => PersistenceStore::validateRaw('project', '{"version":4,"scenes":[{}],"status":"APPROVED"}'),
+    'client-supplied project status'
+);
+rejects(
+    static fn () => PersistenceStore::validateRaw('style', '{"format":"framecraft.style","schemaVersion":1,"id":"x","reviewStatus":"APPROVED"}'),
+    'style review status injection / unexpected fields'
+);
+rejects(
+    static fn () => PersistenceStore::validateRaw('project', '{"version":4,"scenes":[]}'),
+    'empty project scenes'
+);
+rejects(
+    static fn () => PersistenceStore::validateRaw('unknown', '{}'),
+    'unknown record kind'
+);
+rejects(
+    static fn () => PersistenceStore::validateRaw('style', str_repeat('x', 327681)),
+    'oversized style'
+);
+
+$styleUpdate = $ownerA->saveRecord('style', $style['id'], $styleRaw);
+check($styleUpdate['status'] === 'REVIEW_REQUIRED', 'style update cannot change review status');
+check(count($ownerA->listRecords('project')) === 1, 'owner list is scoped by kind');
+check(count($ownerA->listRecords('style')) === 1, 'style record is listed');
+check(count($ownerA->listRecords('character')) === 1, 'character record is listed');
+
+$api = file_get_contents(__DIR__ . '/../../../api/v9/persistence.php');
+$privateRules = file_get_contents(__DIR__ . '/../../../server/v9/persistence/.htaccess');
+check(is_string($api), 'API source is available');
+check(str_contains($api, 'FRAMECRAFT_V9_BACKEND_ENABLED !== true'), 'shared backend flag gates API');
+check(str_contains($api, "getenv('FC_V9_DB_PASSWORD')"), 'DB password is server environment only');
+check(str_contains($api, 'HTTP_X_CSRF_TOKEN'), 'write endpoint requires CSRF token');
+check(str_contains($api, "\$_SESSION['user_id']"), 'owner comes from authenticated session');
+check(!str_contains($api, 'Access-Control-Allow-Origin'), 'no permissive CORS');
+check(!str_contains($api, 'FRAMECRAFT_V9_PROVIDER_API_KEY'), 'persistence does not read provider API key');
+check(is_string($privateRules) && str_contains($privateRules, 'Require all denied'), 'store source is not directly web-accessible');
+
+echo "V9 persistence tests: 22 assertions passed.\n";
