@@ -14,9 +14,18 @@ function v9_admin_json(int $status, array $payload): void
     exit;
 }
 
+function v9_backend_is_enabled(): bool
+{
+    return getenv('FC_V9_BACKEND_ENABLED') === '1';
+}
+
 if (PHP_SAPI !== 'cli') {
     if (!isset($_SERVER['HTTPS']) || strtolower((string) $_SERVER['HTTPS']) !== 'on') {
         v9_admin_json(403, ['ok' => false, 'code' => 'HTTPS_REQUIRED']);
+    }
+
+    if (!v9_backend_is_enabled()) {
+        v9_admin_json(503, ['ok' => false, 'code' => 'BACKEND_DISABLED']);
     }
 
     ini_set('session.use_strict_mode', '1');
