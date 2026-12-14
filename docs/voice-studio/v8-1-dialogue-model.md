@@ -17,6 +17,7 @@ Status: isolated data-model slice; draft review only.
 - If the second lookup throws after the first succeeds, the whole dialogue remains blocked; partial character authorization is never accepted.
 - Each of the two pinned references must independently resolve to its exact ID and asset version; resolving the first does not authorize the second.
 - A trusted read-only authority object must expose its resolver function as an own data property (not inherited or accessor-based), and the resolver must confirm exact ID and version. Each lookup receives a fresh frozen `{id, assetVersion}` request. Its result must expose own data fields for status, ID, and asset version; inherited, accessor-based, missing, unavailable, throwing, or mismatched authority/results return BLOCKED (DIALOGUE_AUTHORITY_UNAVAILABLE). No local substitute or silent version upgrade.
+- The resolver contract is synchronous; Promise/async results are rejected immediately and are never awaited or treated as authority.
 - Validation returns a detached, deeply frozen value and does not mutate input.
 
 ## Ownership boundary
