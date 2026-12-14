@@ -144,7 +144,7 @@ v9_check(is_string($membershipEndpointSource) &&
     strpos($membershipEndpointSource, 'HTTPS_REQUIRED') !== false &&
     strpos($membershipEndpointSource, "getenv('FC_V9_BACKEND_ENABLED') === '1'") !== false,
     'membership status requires HTTPS and explicit backend activation');
-v9_check(strpos($membershipEndpointSource, "V9QuotaService::requireAuthenticatedUser($_SESSION)") !== false,
+v9_check(strpos($membershipEndpointSource, 'V9QuotaService::requireAuthenticatedUser($_SESSION)') !== false,
     'membership status trusts only the server-side authenticated session');
 v9_check(strpos($membershipEndpointSource, "V9QuotaService::snapshotForUser") !== false,
     'membership status reads the authenticated user membership snapshot');
