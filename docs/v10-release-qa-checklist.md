@@ -7,11 +7,15 @@
 ## 1. Release boundary and current facts
 
 - PR #110 is merged to develop; this checklist is based on its exact merge commit.
+- Production domain is **64.saiba.id**. Firman reports that the static Framecraft page is installed and opens there; this is owner-reported live availability, not proof of backend/API/database/TLS readiness.
+- Firman has logged into cPanel himself. QA does not access cPanel or request/handle credentials.
+- The currently reported live page title is still **Framecraft Studio — V5 RC.6.6 Device Audit**. PR #116 is a separate draft branding cleanup and is not merged; no redeploy is performed by QA.
+- Independent live check attempted in this QA session: both https://64.saiba.id/ and http://64.saiba.id/ failed DNS resolution from the QA runner (curl: (6) Could not resolve host). The web fetcher also could not retrieve the URL. This is a runner-side BLOCKED result, not evidence that the owner-reported site is down. HTTPS/TLS and live browser/audio behavior are not independently verified.
 - server/v9/provider-config.php keeps backend, paid API, and provider flags hard OFF. No payment/provider call or production DB connection is authorized.
-- index.html and dist/index.html still identify as V5 RC.6.6; there is no approved V10 production package manifest. The setup-native.py --qa-only archive is explicitly internal QA only and must never be deployed.
-- The existing installation guide is a separate draft in PR #112. This PR adds QA evidence only.
+- index.html and dist/index.html on develop still identify as V5 RC.6.6; there is no approved V10 production package manifest. The setup-native.py --qa-only archive is internal QA only and must never be deployed.
+- The current index.html / dist/index.html contain no login/register form or login UI. Auth API contracts exist, but a user-facing login/register workflow is not yet present. Robert is expected to deliver this separately; QA must wait for that exact PR/HEAD.
+- Voice baseline: v8/voice-provider.js reports disabled / not_connected and returns audio: null; v8/voice-provider-status.js displays disabled/unavailable status. The current app entrypoints do not implement speechSynthesis or SpeechSynthesisUtterance. Owner/Scans report that the live page shows “Suara: status unavailable · not connected” and no audible preview. No sound is claimed as tested/heard by this QA runner because live DNS resolution failed. See Issue #40 checkpoint https://github.com/firmanbijak/Framecraftmotion/issues/40#issuecomment-7715876775.
 - The Master PRD defines V10 as Character & Style Marketplace. The current tree has no marketplace listing, moderation, purchase, entitlement, transaction, refund, revenue-share, or payout implementation. V10 marketplace acceptance is therefore NOT IMPLEMENTED / NOT TESTED.
-- The inspected app page has no login UI integration. Auth API contracts exist, but they are not a user-facing login workflow in the current index.html.
 
 Status vocabulary: PASS means the named test ran and met its oracle on the recorded SHA; FAIL means a test ran and failed; BLOCKED means a prerequisite or implementation is unavailable; NOT TESTED means no execution evidence exists. No hosting-dependent check may be promoted from BLOCKED/NOT TESTED to PASS by a local fixture.
 
@@ -19,20 +23,29 @@ Status vocabulary: PASS means the named test ran and met its oracle on the recor
 
 | ID | Flow | Local / CI test and PASS oracle | Current release status |
 |---|---|---|---|
-| PRJ-01 | Local project save/reload | tests/rc66_compact_qa.py: real browser storage on packaged dist/index.html; save, reload, import/export JSON, preserve project fields and character/style references, reject malformed imports without overwriting existing data. PASS only if the script completes on the exact CI SHA. | CI execution required; does not prove account sync. |
-| PRJ-02 | Server project persistence | qa/v9/persistence/persistence-store.test.php and qa/v9/persistence/http-integration.test.php: owner-scoped project create/read/update, exact Origin/CSRF/session, invalid input rejection, no quota consumption. | Isolated SQLite/MySQL CI only; live API BLOCKED while backend is OFF. |
-| AUTH-01 | Register/login/session/logout | qa/v9/auth-membership.test.php and qa/v9/persistence/http-integration.test.php: Free-only registration, login, server-derived principal, opaque __Host-fc_session, CSRF, /me, logout/revocation, invalid/expired/disabled session rejection. | API contract test only; no login UI and no live hosting test. |
-| STYLE-01 | Save/list personal style | qa/v9/persistence/persistence-store.test.php verifies style writes remain rejected; js/storage.js requires an authoritative account service and has no localStorage fallback. | BLOCKED for positive save/list: production pattern registry is empty/unapproved; endpoint rejects style writes. A policy test is not proof of a saved style. |
-| CHAR-01 | Save/read/update character | qa/v9/persistence/persistence-store.test.php, qa/v9/persistence/persistence-auth-quota.integration.test.php, and MySQL integration: schema validation, owner scoping, immutable character ID on update, atomic character slot reservation and rollback. | Isolated CI only. API-created characters remain REVIEW_REQUIRED; not visual/rig approval and not a live account UI test. |
-| QUOTA-01 | Tier policy | backend/v9/tests/quota_policy_test.php: independent character/style buckets and Reguler 5, Creator 15, Pro 30 limits. | Unit/policy test only; no paid entitlement is granted. |
-| QUOTA-02 | Character reservation | qa/v9/persistence/persistence-auth-quota.integration.test.php and disposable MySQL integration: exact cap, over-cap rejection, update without double reservation, insert-failure rollback, and concurrent final-slot race. | Isolated CI only; real-host DB locking/configuration BLOCKED. Style persistence remains blocked. |
-| EXP-01 | Native video export | tests/rc66_native_encoder_qa.py with webcodecs MP4/WebM: actual browser UI output, expected dimensions/FPS/frame count/PTS/duration, independent FFmpeg/FFprobe decode, project/settings preservation, cancel/retry, no partial output. | CI browser/desktop emulation only; physical devices and public HTTPS hosting NOT TESTED. |
-| EXP-02 | Quick Export | Same test with realtime MP4/WebM: explicit MediaRecorder path, browser-reported MIME/container disclosure, measured timing, decode, cancellation/retry and project preservation. | CI browser/desktop emulation only; not frame-exact and not physical-device certification. |
-| EXP-03 | Project JSON backup | Covered by tests/rc66_compact_qa.py: actual download/import roundtrip and preservation of project plus embedded character/style references. | Local browser CI only; not server backup/restore. |
-| HOST-01 | Real domain and TLS | Verify real domain, trusted certificate, HTTPS redirect, __Host-fc_session Secure/HttpOnly/SameSite=Strict/Path=/, exact FC_APP_ORIGIN, rewrite and deny rules. | BLOCKED — Firman has not specified domain or hosting. |
-| HOST-02 | Real PHP/MySQL deployment | Verify PHP 8.1+, PDO MySQL, InnoDB schemas, server environment, secret storage, owner isolation, live auth/persistence, backup/restore and approved migration plan. | BLOCKED — no hosting/database details; no provisioning or migration authorized. |
-| DEVICE-01 | Physical-device workflow/export | Actual Android/iPhone/iPad and desktop browsers; record model, OS, browser, codec, duration, memory/thermal and failures. | NOT TESTED — CI emulation is not hardware evidence. |
-| MKT-01..06 | V10 marketplace | Catalog, listing/moderation, purchase/entitlement, version/license, revenue ledger/refund/payout, admin moderation and audit. | NOT IMPLEMENTED / NOT TESTED in this baseline. No payments or provider activity. |
+| PRJ-01 | Local project save/reload | tests/rc66_compact_qa.py: real browser storage on packaged dist/index.html; save, reload, import/export JSON, preserve project fields and character/style references, reject malformed imports without overwriting existing data. | CI PASS 62/62 on exact QA HEAD; does not prove account sync. |
+| PRJ-02 | Server project persistence | qa/v9/persistence/persistence-store.test.php and qa/v9/persistence/http-integration.test.php: owner-scoped project create/read/update, exact Origin/CSRF/session, invalid input rejection, no quota consumption. | Isolated SQLite/MySQL CI PASS; live API BLOCKED while backend is OFF. |
+| AUTH-API-01 | Register/login/session/logout API | qa/v9/auth-membership.test.php and qa/v9/persistence/http-integration.test.php: Free-only registration, login, server-derived principal, opaque __Host-fc_session, CSRF, /me, logout/revocation, invalid/expired/disabled session rejection. | Isolated API contract CI PASS; not live UI or production login. |
+| AUTH-UI-01 | Register UI | On Robert's exact PR HEAD: visible registration screen, required-field/email/password validation, keyboard labels/focus, safe loading/error state, no password/token in logs or storage. Positive registration creates only server-assigned Free membership. | BLOCKED — UI PR not yet found/open; no registration screen in current app entrypoints. |
+| AUTH-UI-02 | Login UI | Valid synthetic account login; /me reflects server-derived account; no client-supplied owner/tier/quota authority; session cookie attributes verified on HTTPS staging. | BLOCKED — UI PR pending and backend OFF. |
+| AUTH-UI-03 | Logout UI | Logout revokes server session; reload and protected request no longer authenticated; stale tab/session cannot restore access. | BLOCKED — UI PR pending and backend OFF. |
+| AUTH-UI-04 | Login/register failure cases | Wrong password and unknown account produce safe non-enumerating error; duplicate email, malformed email, invalid password, CSRF/Origin mismatch, expired/revoked session, backend OFF/network/5xx all fail closed; no fake success or leaked secrets. | BLOCKED — execute when UI + approved staging backend are ready. |
+| STYLE-01 | Save/list personal style | qa/v9/persistence/persistence-store.test.php verifies style writes remain rejected; js/storage.js requires an authoritative account service and has no localStorage fallback. | BLOCKED for positive save/list: production pattern registry is empty/unapproved; endpoint rejects style writes. |
+| CHAR-01 | Save/read/update character | Persistence and quota integration: schema validation, owner scoping, immutable character ID on update, atomic slot reservation and rollback. | Isolated CI only. API-created characters remain REVIEW_REQUIRED; not visual/rig approval or live account UI save. |
+| QUOTA-01 | Tier policy | backend/v9/tests/quota_policy_test.php: independent character/style buckets and Reguler 5, Creator 15, Pro 30 limits. | CI PASS 63 checks; no paid entitlement granted. |
+| QUOTA-02 | Character reservation | SQLite and disposable MySQL integration: exact cap, over-cap rejection, update without double reservation, insert-failure rollback, concurrent final-slot race. | CI PASS; real-host DB locking/configuration BLOCKED. Style persistence remains blocked. |
+| EXP-01 | Native WebCodecs export | Browser MP4/WebM: actual output, dimensions/FPS/frame count/PTS/duration, FFmpeg/FFprobe inspection, project/settings preservation, cancel/retry, no partial output. | CI PASS on both formats; physical devices and public HTTPS hosting NOT TESTED. |
+| EXP-02 | Quick Export / MediaRecorder | Browser MP4/WebM: browser-reported MIME/container disclosure, observed timing, output inspection, cancellation/retry and project preservation. | CI PASS on both formats. MP4 disclosed browser codec mismatch warning; no claim of independent bitstream-profile verification. |
+| EXP-03 | Project JSON backup | Browser download/import roundtrip; preserve project plus embedded character/style references. | CI PASS 62/62 local browser checks; not server backup/restore. |
+| VOICE-BASE-01 | Current preview baseline | Inspect live status and source: provider disabled/not_connected, audio:null, no speechSynthesis/SpeechSynthesisUtterance integration. | BASELINE FAIL for audible preview / BLOCKED for independent live hearing: owner/Scans report unavailable/not_connected and no sound; QA runner could not resolve live domain. |
+| VOICE-UI-01 | Browser-native preview play | After Robert's PR: user gesture starts speechSynthesis; selected dialogue text, locale and character voice are correct; onstart/onend/onerror state is truthful. Human tester must confirm actual audible sound from speakers/headphones. | BLOCKED — no implementation PR found; do not claim sound PASS. |
+| VOICE-UI-02 | Mute / unmute / stop | Mute during speech immediately silences/cancels current utterance; no queued speech leaks; unmute permits a new user-triggered play; stop/scene change/navigation cancels pending utterance. | BLOCKED — pending Robert PR and audible browser test. |
+| VOICE-UI-03 | Change dialogue / character | Switching dialogue or character cancels stale utterance, speaks only new text with selected voice/language, does not overlap or replay prior dialogue; sequence/next uses one queue only. | BLOCKED — pending Robert PR. |
+| VOICE-UI-04 | Browser compatibility / fallback | Test Chrome, Edge, Firefox, Safari desktop; Android Chrome and iOS Safari where available. Wait for voiceschanged; record voice list/locale. If API or voices unavailable, show truthful unavailable state and no fake success. | BLOCKED — pending implementation and live browser access. |
+| HOST-01 | Live domain and TLS | Check DNS, HTTPS final response, certificate chain/expiry, HTTP→HTTPS redirect, HSTS if approved, exact FC_APP_ORIGIN, session cookie flags, rewrite/deny rules. | PARTIAL: domain assigned; static page reported accessible by Firman. Independent QA runner DNS failed for both HTTP and HTTPS; TLS and headers NOT VERIFIED. |
+| HOST-02 | Real PHP/MySQL deployment | Verify PHP 8.1+, PDO MySQL, InnoDB schemas, server environment, secret storage, owner isolation, live auth/persistence, backup/restore and approved migration plan. | BLOCKED — cPanel access by owner is known; runtime/database/config facts not yet evidenced. |
+| DEVICE-01 | Physical-device workflow/export/audio | Actual Android/iPhone/iPad and desktop browsers; record model, OS, browser, codec, duration, audio device and failures. | NOT TESTED — CI emulation is not hardware or audible-device evidence. |
+| MKT-01..06 | V10 marketplace | Catalog, listing/moderation, purchase/entitlement, version/license, revenue ledger/refund/payout, admin moderation and audit. | NOT IMPLEMENTED / NOT TESTED. No payments or provider activity. |
 
 ## 3. Repeatable local commands
 
@@ -46,7 +59,7 @@ The script runs syntax checks, auth/session tests, project/style/character persi
 
 ### Optional disposable MySQL + HTTP integration
 
-Only use a disposable local MySQL 8 database named framecraft_test bound to loopback, with test-only root credentials. The tests reject any other DSN/host/database. Never point these variables at production.
+Only use a disposable local MySQL 8 database named framecraft_test bound to loopback, with test-only credentials. Never point these variables at production.
 
     export FC_TEST_DB_DSN='mysql:host=127.0.0.1;port=3306;dbname=framecraft_test;charset=utf8mb4'
     export FC_TEST_DB_USER='root'
@@ -54,7 +67,7 @@ Only use a disposable local MySQL 8 database named framecraft_test bound to loop
     export FC_TEST_DB_DISPOSABLE='1'
     bash qa/v10/release-smoke.sh
 
-The HTTP integration harness uses a temporary copy of the server files to exercise enabled-route behavior. It does not change the tracked provider-config.php, production flags, or a live server.
+The HTTP integration harness uses a temporary copy of the server files. It does not change tracked production flags or a live server.
 
 ### Browser project and export smoke
 
@@ -69,19 +82,27 @@ Requires Python 3, Playwright 1.51.0, Chromium/Chrome, OpenSSL, and FFmpeg/FFpro
     .qa-venv/bin/playwright install chrome
     .qa-venv/bin/python tests/rc66_native_encoder_qa.py --engine webcodecs --format webm --browser chromium --root . --source-tree --out evidence/v10-webm
 
-CI runs the export script against the full checked-out source tree across WebCodecs and explicit realtime modes for MP4 and WebM. Source-tree mode serves the referenced js/ and v8/ modules and fails if a required app script returns HTTP 404. The separate setup-native.py --qa-only ZIP remains internal QA only (distribution_approved=false), not a release artifact; it is not used as a substitute for the full app tree.
+CI exact HEAD completed 6/6 jobs SUCCESS, including auth/persistence/quota/OFF gates, project localStorage/JSON, and WebCodecs + Quick Export MP4/WebM. This remains local/CI evidence, not live hosting or physical-device certification.
 
-## 4. Hosting acceptance still required
+### Voice preview test readiness
 
-When Firman supplies the domain and hosting and separately authorizes a staging test, repeat the API and browser flows against that exact trusted HTTPS origin. Record the exact deployed commit/package digest, PHP version/extensions, database engine/schema version, cookie headers, Origin/CSRF behavior, server-side logs, and rollback target. Use synthetic test accounts and synthetic data only.
+See qa/v10/live-site-voice-login-acceptance.md. Existing qa/v8-5/voice-provider.test.js proves the external provider shell remains disabled and does not invoke browser speech/network capabilities; it is not a positive test of built-in browser speech. Audible preview must be verified after Robert's UI PR exists, with actual human hearing on target browsers. Browser automation/event callbacks alone are not proof that sound was audible.
 
-Until then, these remain BLOCKED/NOT TESTED: live login, real project/character account persistence, style account save, actual domain TLS, hosting rewrite/deny behavior, PHP/MySQL configuration, database backup/restore, production migration, and physical-device validation.
+## 4. Live domain and hosting acceptance
+
+Target: https://64.saiba.id/. Firman reports static site installed and opening at the domain. Firman manages cPanel himself; QA does not access cPanel or handle credentials.
+
+Independent QA runner attempted HTTP and HTTPS but could not resolve 64.saiba.id; therefore DNS/TLS, status code, certificate, redirects, live title/assets, browser console and audible playback are NOT independently verified by this session. Do not interpret the runner DNS error as a definitive site outage. Owner/Scans report the static page currently opens over HTTP and shows V5 RC.6.6 with voice status unavailable/not_connected.
+
+When Firman authorizes a staging/live check and the QA runner can reach the host, record exact deployed commit/package digest, final URL/status, certificate, PHP version/extensions, database engine/schema version, cookie headers, Origin/CSRF behavior and server logs. Use synthetic accounts/data only. No cPanel credentials or secrets in QA artifacts.
+
+Until then, live login, real project/character account persistence, style account save, HTTPS/TLS, hosting rewrite/deny, PHP/MySQL config, database backup/restore, production migration and physical-device validation remain BLOCKED/NOT TESTED.
 
 ## 5. Non-negotiable safety and disposition
 
-- Backend, paid API, provider, payment, and external AI calls remain OFF.
+- Backend, paid API, provider, payment and external AI calls remain OFF.
 - Do not deploy, upload the QA ZIP, provision a database, apply migrations, create real user accounts, or store production secrets.
-- No credentials, session tokens, user projects, or private assets in CI artifacts.
+- No credentials, session tokens, user projects or private assets in CI artifacts.
 - NO NOSE remains REVIEW_REQUIRED.
-- CI PASS applies only to the exact tested PR SHA and only to the named synthetic/local test scope.
-- Release disposition: HOLD / NOT RELEASE-READY until the missing hosting, UI, style registry, V10 marketplace, device, security, and Founder approval gates are resolved.
+- CI PASS applies only to the exact tested PR SHA and named synthetic/local scope.
+- Release disposition: HOLD / NOT RELEASE-READY until login UI, audible browser preview, style registry, marketplace, live TLS/runtime/database, device, security and Founder approval gates are resolved.
