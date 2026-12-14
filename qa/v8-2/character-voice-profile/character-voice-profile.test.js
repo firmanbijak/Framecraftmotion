@@ -60,6 +60,39 @@ test('validateForCharacter accepts only the exact character ID and asset revisio
   assert.throws(() => profileModel.validateForCharacter(input, { id: 'char_alice_1', assetVersion: '2' }));
 });
 
+test('validateForCharacter rejects accessor-backed and inherited expected references without reading getters', () => {
+  const input = profile();
+  let getterCalls = 0;
+  const accessorRef = { id: 'char_alice_1', assetVersion: 2 };
+  Object.defineProperty(accessorRef, 'id', {
+    enumerable: true,
+    get() {
+      getterCalls += 1;
+      return 'char_alice_1';
+    }
+  });
+  assert.throws(
+    () => profileModel.validateForCharacter(input, accessorRef),
+    /data properties/
+  );
+  assert.equal(getterCalls, 0);
+
+  const inheritedRef = Object.assign(
+    Object.create({ owner: 'untrusted' }),
+    { id: 'char_alice_1', assetVersion: 2 }
+  );
+  assert.throws(
+    () => profileModel.validateForCharacter(input, inheritedRef),
+    /plain object/
+  );
+
+  const extendedRef = { id: 'char_alice_1', assetVersion: 2, fallback: true };
+  assert.throws(
+    () => profileModel.validateForCharacter(input, extendedRef),
+    /missing or unknown fields/
+  );
+});
+
 test('parse and serialize preserve the complete explicit profile without defaults', () => {
   const input = profile();
   const parsed = profileModel.parse(JSON.stringify(input));

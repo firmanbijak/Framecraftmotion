@@ -34,7 +34,7 @@ The character key uses the same ID + exact assetVersion reference as the V8-1 di
 
 ## API
 
-FramecraftCharacterVoiceProfile exposes validate(input), validateForCharacter(input, expectedCharacterRef), parse(json), and serialize(input). `validateForCharacter` accepts a profile only when both the Character DNA ID and exact `assetVersion` match the requested character revision; it never falls back to another revision. The returned profile and nested records are immutable. The module does not select a fallback voice when a named voice is unavailable.
+FramecraftCharacterVoiceProfile exposes validate(input), validateForCharacter(input, expectedCharacterRef), parse(json), and serialize(input). `validateForCharacter` accepts a profile only when both the Character DNA ID and exact `assetVersion` match the requested character revision; it never falls back to another revision. The expected reference must be a plain record with exactly `id` and `assetVersion`; accessor-backed, inherited, or extended references are rejected. This is a local identity-match guard, not a trusted Character DNA authority check: callers must still rely on V8-1's trusted resolver, and unavailable authority keeps runtime use blocked. The returned profile and nested records are immutable. The module does not select a fallback voice when a named voice is unavailable.
 
 ## Safety boundary
 
