@@ -236,6 +236,26 @@ test('measures dialogue and subtitle limits in UTF-16 code units', () => {
   assert.equal(Object.prototype.hasOwnProperty.call(subtitleTooLong, 'turns'), false);
 });
 
+
+test('enforces the documented ASCII turn and speaker identifier character sets', () => {
+  const accepted = api.calculate({
+    turns: [turn('A0._:-9', 'S0._-9', 'Hello')]
+  });
+  assert.equal(accepted.ok, true);
+
+  for (const id of ['-line', '.line', '_line', ':line', 'line/name', 'línea']) {
+    const result = api.calculate({ turns: [turn(id, 'speaker-a', 'Hello')] });
+    assert.equal(result.code, 'INVALID_TURN');
+    assert.equal(Object.prototype.hasOwnProperty.call(result, 'turns'), false);
+  }
+
+  for (const speaker of ['-speaker', '.speaker', '_speaker', 'speaker:1', 'speaker/name', 'spéaker']) {
+    const result = api.calculate({ turns: [turn('line-a', speaker, 'Hello')] });
+    assert.equal(result.code, 'INVALID_TURN');
+    assert.equal(Object.prototype.hasOwnProperty.call(result, 'turns'), false);
+  }
+});
+
 test('rejects accessor-backed turn fields without invoking the getter', () => {
   let getterCalls = 0;
   const badTurn = { id: 'a', speaker: 'A' };
