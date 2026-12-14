@@ -75,6 +75,10 @@ test('validateForCharacter accepts only the exact character namespace, ID and as
     /duplicate or unsafe/
   );
   assert.throws(
+    () => profileModel.validateForCharacter(input, { namespace: 'personal:bob', id: 'char_alice_1', assetVersion: 2 }),
+    /requested character revision/
+  );
+  assert.throws(
     () => profileModel.validateForCharacter(input, { namespace: 'personal:alice', id: 'char_bob_1', assetVersion: 2 }),
     /requested character revision/
   );
