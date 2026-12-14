@@ -128,7 +128,7 @@ test('browser build does not shadow an inherited global with the same name', () 
   const sandbox = { existing };
 
   vm.runInNewContext(
-    `Object.setPrototypeOf(globalThis, { FramecraftVoiceProvider: existing });\\n${source}`,
+    'Object.setPrototypeOf(globalThis, { FramecraftVoiceProvider: existing });' + source,
     sandbox
   );
 
