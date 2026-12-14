@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-use Framecraft\\V9\\AuthMembership;
+use Framecraft\V9\AuthMembership;
 
 require_once __DIR__ . '/../../../server/v9/AuthMembership.php';
 
@@ -32,7 +32,7 @@ function http_request(string $url, array $headers, string $body): array
     $context = stream_context_create([
         'http' => [
             'method' => 'POST',
-            'header' => implode("\\r\\n", $headers),
+            'header' => implode("\r\n", $headers),
             'content' => $body,
             'ignore_errors' => true,
             'timeout' => 8,
@@ -289,4 +289,4 @@ try {
     http_remove_tree($tempRoot);
 }
 
-echo 'V9 HTTP persistence security integration: ' . $GLOBALS['httpAssertions'] . " assertions passed.\\n";
+echo 'V9 HTTP persistence security integration: ' . $GLOBALS['httpAssertions'] . " assertions passed.\n";
