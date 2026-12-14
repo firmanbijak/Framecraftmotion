@@ -517,7 +517,7 @@ test('V83-36 add action disables at the turn limit and explains how to continue'
 });
 
 
-test('V83-37 live announcements are reserved for actions and validation, not every typed character', () => {
+test('V83-37 live announcements are limited to status actions, not editor rerenders', () => {
   const { root, controller } = mount();
   const turnList = find(root, 'aria-label', 'Daftar giliran bicara')[0];
   const status = controller.elements.message;
@@ -526,6 +526,7 @@ test('V83-37 live announcements are reserved for actions and validation, not eve
     .find(node => node.getAttribute('data-role') === 'dialogue');
 
   assert.equal(turnList.getAttribute('aria-live'), null);
+  assert.doesNotMatch(PAGE, /<main\b[^>]*\baria-live=/i);
   assert.equal(status.getAttribute('aria-live'), 'polite');
 
   dialogue.value = 'Halo';
