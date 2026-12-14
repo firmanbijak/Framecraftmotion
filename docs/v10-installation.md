@@ -1,78 +1,88 @@
 # Panduan instalasi Framecraft — rilis V10 (DRAFT)
 
-**Status dokumen:** panduan persiapan saja. Dokumen ini bukan persetujuan deploy, bukan perintah mengaktifkan backend, dan tidak mengubah konfigurasi produksi.
+**Status dokumen:** panduan langkah-langkah untuk Firman. Dokumen ini bukan persetujuan deploy atau aktivasi dan tidak mengubah konfigurasi produksi.
 
-**Basis pemeriksaan:** branch `develop`, commit merge PR #110 `4f6b3088e1c82110cce7d745a7775ea7150a4f33` (15 Desember 2026).
+**Status situs statis (15 Desember 2026):** Firman melaporkan situs statis sudah diunggah dan dapat dibuka di `64.saiba.id`. Status ini hanya mengonfirmasi situs statis; bukan bukti bahwa backend/API, database, konfigurasi PHP, HTTPS/SSL, atau login sudah siap.
 
-> **Peringatan sebelum mulai:** pada commit ini, kode server V9 sudah ada, tetapi `README.md`, `docs/SETUP.md`, `index.html`, dan `dist/index.html` masih menyebut V5 RC.6.6. Belum ditemukan paket rilis V10 yang disahkan atau manifest berkas instalasi V10. Jangan menganggap folder `dist/` atau ZIP QA sebagai paket produksi. Panduan ini sengaja menandai bagian yang belum dapat dipastikan.
+**Basis pemeriksaan repositori:** branch `develop`, merge PR #110 `4f6b3088e1c82110cce7d745a7775ea7150a4f33` (15 Desember 2026).
 
-## 0. Siapkan keputusan terlebih dahulu
+> **Penting:** file `README.md`, `docs/SETUP.md`, `index.html`, dan `dist/index.html` yang diperiksa masih berlabel V5 RC.6.6. Belum ada manifest paket produksi V10 yang disahkan. Situs statis yang sudah terbuka tidak membuktikan bahwa seluruh paket backend V10 sudah terpasang. Jangan menganggap folder `dist/` atau ZIP QA sebagai paket produksi.
 
-Yang sudah diketahui:
+## 0. Yang sudah diketahui dan yang perlu dicek
 
-- Domain rilis aplikasi: `64.saiba.id`.
-- Akses cPanel: Firman sudah login sendiri ke cPanel. Panduan ini tidak meminta kredensial dan tidak mengakses cPanel.
+**Sudah diketahui:**
 
-Yang masih perlu diperiksa langsung oleh Firman di cPanel (tanpa membagikan kredensial):
+- Domain aplikasi: `64.saiba.id`.
+- Situs statis sudah diunggah dan dapat dibuka — berdasarkan laporan Firman.
+- Firman sudah login sendiri ke cPanel. Panduan ini tidak meminta atau menangani kredensial dan tidak mengakses cPanel.
 
-- Penyedia dan paket hosting: `[HOSTING]`
-- Root folder web / document root untuk `64.saiba.id`: `[DOCUMENT_ROOT]`
-- Host database: `[DB_HOST]`
-- Nama database: `[DB_NAME]`
-- Pengguna database: `[DB_USER]`
+**Belum diverifikasi; Firman periksa sendiri melalui cPanel atau alat hosting terkait:**
 
-Hosting harus dikonfirmasi mendukung PHP **8.1 atau lebih baru**, ekstensi **PDO MySQL**, MySQL dengan tabel InnoDB, HTTPS, pengaturan environment variable untuk proses PHP, dan aturan rewrite/deny yang setara dengan berkas `.htaccess` di repositori. GitHub Pages tidak dapat menjalankan API PHP ini.
+- Detail penyedia/paket hosting, jenis web server, dan fitur hosting selain fakta bahwa akses cPanel tersedia.
+- Document root untuk `64.saiba.id`.
+- Record DNS dan target hosting yang dituju. Situs dapat dibuka, tetapi record/target DNS belum diperiksa.
+- Apakah HTTPS/SSL benar-benar aktif dan valid.
+- Dukungan PHP 8.1+, ekstensi PDO MySQL, MySQL/InnoDB, environment variable untuk proses PHP, dan aturan rewrite/deny.
+- Database, nama pengguna, serta konfigurasi server. Nilai `[DB_HOST]`, `[DB_NAME]`, dan `[DB_USER]` belum diketahui.
+- Apakah seluruh berkas backend V9 yang diperlukan sudah terpasang di hosting. Jangan simpulkan dari halaman statis yang terbuka.
 
-## 1. Upload berkas aplikasi
+## 1. Upload situs
 
-**Status sekarang: TUNDA.** Jangan upload atau deploy dari panduan draft ini.
+<badge-placeholder />
 
-Sebelum upload, Firman perlu menyetujui paket rilis dan lokasi document root. Repository belum menyediakan manifest paket V10 yang menyatakan berkas mana yang merupakan artefak produksi.
-
-Temuan struktur yang harus diperhatikan saat paket disetujui:
-
-- `index.html` adalah halaman aplikasi pada root dan saat ini masih berjudul **Framecraft Studio — V5 RC.6.6 Device Audit**. Halaman ini memuat berkas relatif di `js/` dan `v8/`; jangan upload `index.html` sendirian.
-- `dist/index.html` juga masih berjudul V5 RC.6.6 dan merujuk `../v8/voice-provider.js` serta `../v8/voice-provider-status.js`. Jangan memindahkannya ke root atau menganggapnya paket mandiri tanpa keputusan artefak yang eksplisit.
-- API autentikasi berada di `api/v9/index.php`; API persistence berada di `api/v9/persistence.php`.
-- Modul server-only berada di `server/v9/`. Berkas `server/v9/.htaccess` menolak akses HTTP langsung. Jika hosting bukan Apache, siapkan aturan deny yang setara. Penempatan di luar document root hanya boleh dilakukan jika jalur include relatif PHP tetap benar.
-- Komponen kuota dan skema berada di `backend/v9/`. Pertahankan struktur relatif yang dibutuhkan oleh include PHP.
-- `setup-native.py --qa-only` membuat `framecraft-v5-native-qa-only.zip` yang secara eksplisit **internal QA only / distribution_approved=false**. Jangan upload atau distribusikan ZIP tersebut.
-
-Checklist setelah paket rilis disetujui:
-
-- [ ] Domain rilis `64.saiba.id` sudah ditetapkan.
-- [ ] Firman memeriksa detail hosting dan document root `64.saiba.id` langsung di cPanel.
-- [ ] DNS `64.saiba.id` sudah mengarah ke hosting yang benar (perlu bukti live).
-- [ ] HTTPS/SSL `64.saiba.id` benar-benar aktif dan diuji (perlu bukti live).
-- [ ] Paket V10 dan manifest berkas produksinya disetujui.
-- [ ] Berkas diunggah sesuai manifest dengan struktur direktori tetap utuh.
-- [ ] `api/v9/.htaccess` atau aturan rewrite setara berfungsi.
-- [ ] `server/v9/` tidak dapat dibuka langsung melalui HTTP.
-- [ ] Domain sudah menggunakan HTTPS.
-
-## 2. Buat database
-
-Gunakan database MySQL khusus aplikasi dan pengguna database khusus dengan hak minimum yang diperlukan. Jangan memakai akun root database untuk aplikasi.
-
-Untuk **database baru/kosong**, skema bersih tersedia di repositori. Terapkan dalam urutan berikut:
-
-1. `server/v9/schema.sql` — membuat `fc_v9_users` dan `fc_v9_sessions`.
-2. `backend/v9/schema.sql` — membuat `fc_v9_quota_assignments` dan `fc_v9_asset_slots`; tabel ini bergantung pada `fc_v9_users`.
-3. `backend/v9/persistence-schema.sql` — membuat `fc_v9_persistence_records`; tabel ini juga bergantung pada `fc_v9_users`.
+**Status: SELESAI untuk situs statis saja.** Firman melaporkan situs statis sudah diunggah dan dapat dibuka di `64.saiba.id`. Tidak perlu mengulang upload situs statis hanya untuk mengikuti panduan ini.
 
 Checklist:
 
-- [ ] Database `[DB_NAME]` dibuat pada `[DB_HOST]`.
-- [ ] Pengguna `[DB_USER]` dibuat dan diberi hak hanya pada database aplikasi.
-- [ ] Ketiga skema bersih diterapkan dalam urutan di atas.
-- [ ] Tabel `fc_v9_users`, `fc_v9_sessions`, `fc_v9_quota_assignments`, `fc_v9_asset_slots`, dan `fc_v9_persistence_records` terlihat.
-- [ ] Tidak ada migrasi data lama yang dijalankan tanpa persetujuan terpisah.
+- [x] Situs statis sudah diunggah dan dapat dibuka — berdasarkan laporan Firman.
+- [ ] Firman memastikan document root yang digunakan untuk `64.saiba.id`.
+- [ ] Firman memastikan record DNS mengarah ke hosting yang dimaksud.
+- [ ] Firman menguji HTTPS/SSL secara langsung; situs yang dapat dibuka belum membuktikan sertifikat SSL aktif.
+- [ ] Paket backend/API dan manifest berkas produksi V10 dipastikan benar sebelum ada upload backend tambahan.
 
-**Jika database sudah berisi data:** berhenti dan minta pemeriksaan khusus. `CREATE TABLE IF NOT EXISTS` tidak menambahkan kolom `role` atau foreign key ke tabel yang sudah ada. Migrasi `backend/v9/migrations/20261215-persistence-user-fk.sql` bersifat manual saja: preflight harus bersih dan jendela migrasi harus disetujui operator. Jangan menjalankannya otomatis saat instalasi.
+Catatan struktur repositori:
 
-## 3. Isi konfigurasi server
+- `index.html` pada basis repositori masih berjudul **Framecraft Studio — V5 RC.6.6 Device Audit** dan memakai berkas relatif di `js/` serta `v8/`. Jangan menganggap satu file HTML itu sebagai paket lengkap.
+- `dist/index.html` juga masih berlabel V5 RC.6.6 dan memiliki referensi relatif. Jangan memindahkannya ke root atau menganggapnya paket mandiri.
+- API autentikasi berada di `api/v9/index.php`; modul server-only berada di `server/v9/`; skema database berada di `server/v9/` dan `backend/v9/`.
+- `server/v9/.htaccess` menolak akses HTTP langsung. Jika hosting bukan Apache, aturan deny yang setara harus disiapkan.
+- `setup-native.py --qa-only` menghasilkan ZIP internal QA dengan `distribution_approved=false`. Jangan upload atau distribusikan ZIP QA tersebut.
 
-Kode membaca konfigurasi database dan autentikasi melalui environment variable proses PHP, bukan dari JavaScript. `server/v9/Database.php` memakai `getenv()` untuk nama variabel berikut:
+## 2. Buat database
+
+Lakukan langkah ini setelah Firman memastikan hosting menyediakan MySQL dan PDO MySQL. Gunakan database khusus aplikasi dan pengguna database khusus dengan hak minimum; jangan gunakan akun root database untuk aplikasi.
+
+1. Buat database baru untuk Framecraft. Catat nama database dan host database secara privat.
+2. Buat pengguna database khusus. Beri hak yang diperlukan hanya pada database Framecraft.
+3. Jika database masih kosong, jalankan tiga file skema berikut **dalam urutan ini**:
+   - `server/v9/schema.sql`
+   - `backend/v9/schema.sql`
+   - `backend/v9/persistence-schema.sql`
+4. Periksa bahwa tabel berikut sudah ada:
+   - `fc_v9_users`
+   - `fc_v9_sessions`
+   - `fc_v9_quota_assignments`
+   - `fc_v9_asset_slots`
+   - `fc_v9_persistence_records`
+5. Pastikan pengguna database aplikasi dapat mengakses database tersebut. Jangan menaruh password database di GitHub, HTML, JavaScript, atau chat.
+
+Checklist database:
+
+- [ ] Database dibuat; nilai `[DB_HOST]` dan `[DB_NAME]` dicatat secara privat.
+- [ ] Pengguna dibuat; nilai `[DB_USER]` dicatat secara privat.
+- [ ] Hak pengguna dibatasi ke database aplikasi.
+- [ ] Ketiga skema dijalankan sesuai urutan di atas.
+- [ ] Kelima tabel terlihat.
+- [ ] Akses pengguna database diperiksa tanpa membagikan password.
+- [ ] Tidak ada migrasi data lama yang dijalankan.
+
+**Jika database sudah berisi data:** berhenti. Jangan menjalankan skema atau migrasi secara otomatis. Minta pemeriksaan khusus terlebih dahulu. Migrasi `backend/v9/migrations/20261215-persistence-user-fk.sql` hanya boleh dipertimbangkan setelah preflight bersih dan persetujuan operator.
+
+## 3. Isi konfigurasi/environment server
+
+Lakukan ini **setelah database dan pengguna database siap**. Kode PHP membaca environment variable melalui `getenv()`. Atur nilainya pada fasilitas environment server/PHP yang disediakan hosting.
+
+Gunakan nama dan pola nilai berikut. Ganti placeholder dengan nilai milik hosting; jangan masukkan rahasia asli ke dokumen atau GitHub.
 
 ```text
 FC_V9_DB_DSN=mysql:host=[DB_HOST];port=3306;dbname=[DB_NAME];charset=utf8mb4
@@ -82,117 +92,133 @@ FC_SESSION_SECRET=[RANDOM_SECRET_MINIMAL_32_BYTE]
 FC_APP_ORIGIN=https://64.saiba.id
 ```
 
-Keterangan:
+Periksa satu per satu:
 
-- `FC_V9_DB_DSN` harus memakai awalan DSN MySQL `mysql:`.
-- `FC_V9_DB_USER` dan `FC_V9_DB_PASSWORD` harus cocok dengan pengguna database yang dibuat.
-- `FC_SESSION_SECRET` harus berupa rahasia acak minimal 32 byte. Buat dan simpan melalui fasilitas rahasia milik hosting; jangan tulis nilai aslinya di GitHub, HTML, JavaScript, atau chat.
-- `FC_APP_ORIGIN` harus sama persis dengan origin aplikasi ber-HTTPS, misalnya pola `https://64.saiba.id`; jangan menambahkan path, query, atau fragment.
+1. `FC_V9_DB_DSN` memakai DSN MySQL dan nilai host/nama database yang benar.
+2. `FC_V9_DB_USER` dan `FC_V9_DB_PASSWORD` cocok dengan pengguna database yang dibuat.
+3. `FC_SESSION_SECRET` adalah nilai acak rahasia dengan panjang **minimal 32 byte**. Buat dan simpan langsung di fasilitas rahasia hosting.
+4. `FC_APP_ORIGIN` harus persis `https://64.saiba.id` — tanpa path, query, atau fragment.
+5. Pastikan environment variable benar-benar diteruskan ke proses PHP. Repositori tidak menyediakan pembaca file `.env`; membuat file `.env` saja tidak otomatis mengatur environment PHP.
+6. Pastikan koneksi database dapat diuji dari sisi server dengan aman. Jangan menampilkan atau mencatat password, DSN lengkap yang berisi rahasia, atau session secret.
 
-Atur variabel tersebut di konfigurasi environment server/PHP milik `[HOSTING]`. Repositori tidak menyediakan contoh `.env.example` dan kode ini tidak memuat pembaca file `.env`; jangan menganggap membuat file `.env` saja akan mengatur environment PHP. File `.env` diabaikan oleh Git.
+Checklist konfigurasi:
 
-Checklist:
+- [ ] Kelima environment variable diatur pada sisi server/PHP.
+- [ ] Nilai database cocok dengan database dan pengguna yang sudah dibuat.
+- [ ] Session secret acak, minimal 32 byte, dan hanya disimpan privat.
+- [ ] `FC_APP_ORIGIN=https://64.saiba.id`.
+- [ ] PHP dapat membaca environment variable tersebut.
+- [ ] Koneksi database dan hak akses pengguna sudah diperiksa secara aman.
+- [ ] Tidak ada secret yang dikirim ke browser atau disimpan di GitHub.
 
-- [ ] Kelima environment variable diatur di sisi server.
-- [ ] `FC_SESSION_SECRET` dibuat acak dan disimpan privat.
-- [ ] `FC_APP_ORIGIN` sama dengan origin HTTPS yang benar.
-- [ ] Tidak ada password, secret, atau database DSN di browser atau commit Git.
+Jika hosting tidak menyediakan cara yang aman untuk mengatur environment variable bagi proses PHP, **berhenti dulu** dan minta petunjuk penyedia hosting. Jangan menggantinya dengan menaruh secret di JavaScript atau membuat file `.env` dengan asumsi file itu otomatis dibaca.
 
-## 4. Nyalakan backend — BELUM DIIZINKAN
+## 4. Nyalakan backend — hanya setelah semua pemeriksaan lulus
 
-**Status: HOLD / OFF (`false`). Jangan nyalakan. Backend, Paid API, dan Provider wajib tetap OFF (`false`) sampai pemeriksaan hosting dilakukan langsung dan hasilnya diverifikasi.**
+**Status sekarang: OFF. Jangan aktifkan sekarang.** Backend, Paid API, dan Provider tetap `false`.
 
-`server/v9/provider-config.php` pada source yang diperiksa menetapkan:
+Source `server/v9/provider-config.php` saat ini menetapkan:
 
 - `FRAMECRAFT_V9_BACKEND_ENABLED = false`
 - `FRAMECRAFT_V9_PAID_API_ENABLED = false`
 - `FRAMECRAFT_V9_PROVIDER_ENABLED = false`
 
-Ini adalah nilai pada source repo, bukan bukti bahwa konfigurasi hosting sudah diperiksa live. Akses cPanel yang dimiliki Firman tidak membuktikan DNS, HTTPS/SSL, PHP, database, atau environment variable sudah siap. Tidak ada environment variable yang dapat menggantikan kill switch tersebut. Mengisi variabel database atau session tidak mengaktifkan backend. Jangan mengedit konstanta, jangan mengubah konfigurasi produksi, dan jangan mencoba melewati gate ini.
+Flag backend adalah konstanta di source PHP, bukan environment variable yang dapat dinyalakan dengan mengisi konfigurasi database di cPanel.
 
-Walaupun pemeriksaan live kelak selesai, aktivasi tetap memerlukan keputusan eksplisit Firman dan perubahan terpisah yang ditinjau serta disetujui. Panduan dan PR dokumentasi ini tidak mengaktifkan apa pun. Saat gate OFF, respons `BACKEND_DISABLED` adalah perilaku yang diharapkan.
+**Urutan wajib sebelum backend boleh ON:**
 
-Checklist untuk tahap mendatang:
+1. Situs statis tetap dapat dibuka di `64.saiba.id`.
+2. Database dan pengguna database sudah dibuat; tiga skema dijalankan dengan urutan yang benar; semua tabel wajib terlihat.
+3. Kelima environment variable sudah diatur dan dapat dibaca oleh proses PHP; koneksi database dan hak akses pengguna sudah diverifikasi secara aman.
+4. Firman sudah memastikan HTTPS/SSL benar-benar aktif, PHP 8.1+, PDO MySQL, aturan route/rewrite API, dan perlindungan akses langsung ke `server/v9/`.
+5. Firman memberi keputusan eksplisit untuk mempertimbangkan aktivasi backend.
+6. **Hanya setelah semua langkah di atas lulus dan ada persetujuan Firman**, aktivasi backend dilakukan melalui perubahan source terpisah yang ditinjau dan disetujui. Perubahan itu hanya boleh mengubah `FRAMECRAFT_V9_BACKEND_ENABLED` menjadi `true`.
+7. `FRAMECRAFT_V9_PAID_API_ENABLED` dan `FRAMECRAFT_V9_PROVIDER_ENABLED` harus tetap `false`. Paid API dan Provider tidak ikut diaktifkan.
 
-- [ ] Firman memverifikasi langsung DNS, HTTPS/SSL, document root, PHP 8.1+, PDO MySQL, dan dukungan environment variable PHP.
-- [ ] Firman memverifikasi koneksi database dan konfigurasi environment server tanpa membagikan secret.
-- [ ] Jika aktivasi kelak dipertimbangkan, Firman memberi persetujuan eksplisit dan perubahan ditangani melalui PR terpisah dengan review yang diwajibkan.
-- [ ] Backend, Paid API, dan Provider tetap OFF (`false`) sampai ada verifikasi live dan persetujuan terpisah.
+Checklist gate backend:
 
-## 5. Tes registrasi dan login
+- [ ] Database dan seluruh tabel terverifikasi.
+- [ ] Environment variable dan koneksi database terverifikasi.
+- [ ] HTTPS/SSL, versi PHP, PDO MySQL, routing API, dan perlindungan `server/v9/` terverifikasi.
+- [ ] Ada keputusan eksplisit Firman.
+- [ ] Perubahan aktivasi ditinjau dan disetujui secara terpisah.
+- [ ] Backend tetap OFF sampai seluruh syarat di atas terpenuhi.
+- [ ] Paid API tetap OFF (`false`).
+- [ ] Provider tetap OFF (`false`).
 
-**Jalankan hanya setelah hosting, domain, database, dan aktivasi backend disetujui.** Saat ini tes live tidak boleh dilakukan karena backend masih OFF.
+Panduan ini tidak mengubah konstanta, tidak menyalakan backend, dan tidak melakukan deploy. Saat backend masih OFF, respons API `BACKEND_DISABLED` adalah tanda bahwa gate masih menutup akses, bukan instruksi untuk melewatinya.
 
-Repositori menyediakan endpoint API, tetapi `index.html` yang diperiksa tidak memuat integrasi `/api/v9/login` atau layar login. Karena itu contoh di bawah menguji API melalui `curl`, bukan melalui tombol login di halaman aplikasi.
+## 5. Tes registrasi, login, dan sesi
 
-Registrasi menerima JSON dengan tepat dua field, `email` dan `password`. Password harus 12–72 byte. Registrasi membuat akun Free; role atau paket tidak boleh dikirim oleh browser.
+Tes ini **belum boleh dijalankan sekarang**. Jalankan hanya setelah Firman menyetujui aktivasi backend dan backend benar-benar ON melalui proses terpisah di atas.
 
-**A. Buat akun uji**
+Halaman statis `index.html` yang diperiksa belum memiliki UI login. Perintah berikut menguji endpoint API memakai `curl`, bukan tombol login di halaman.
+
+Gunakan akun uji. Registrasi menerima tepat dua field JSON: `email` dan `password`. Password harus 12–72 byte.
+
+**A. Registrasi**
 
 ```sh
-curl -i \
-  -H 'Content-Type: application/json' \
-  -H 'Origin: https://64.saiba.id' \
-  --data '{"email":"[EMAIL]","password":"[PASSWORD]"}' \
-  'https://64.saiba.id/api/v9/register'
+curl -i -H 'Content-Type: application/json' -H 'Origin: https://64.saiba.id' --data '{"email":"[EMAIL]","password":"[PASSWORD]"}' 'https://64.saiba.id/api/v9/register'
 ```
 
-Hasil yang diharapkan setelah backend diaktifkan: HTTP `201`, `ok: true`, user uji, dan membership `free`.
+Berhasil jika respons HTTP `201` dan JSON berisi `"ok": true`, data user, serta membership tier `free`.
 
 **B. Login dan simpan cookie sesi**
 
 ```sh
-curl -i -c cookies.txt \
-  -H 'Content-Type: application/json' \
-  -H 'Origin: https://64.saiba.id' \
-  --data '{"email":"[EMAIL]","password":"[PASSWORD]"}' \
-  'https://64.saiba.id/api/v9/login'
+curl -i -c cookies.txt -H 'Content-Type: application/json' -H 'Origin: https://64.saiba.id' --data '{"email":"[EMAIL]","password":"[PASSWORD]"}' 'https://64.saiba.id/api/v9/login'
 ```
 
-Hasil yang diharapkan: HTTP `200`, `ok: true`, data user, membership Free, `csrfToken`, dan cookie `__Host-fc_session` dengan atribut Secure, HttpOnly, SameSite=Strict, dan Path=/.
+Berhasil jika respons HTTP `200`, JSON berisi `"ok": true`, user, membership, `csrfToken`, dan cookie `__Host-fc_session`. Cookie harus memiliki atribut Secure, HttpOnly, SameSite=Strict, dan Path=/.
 
-**C. Periksa sesi**
+**C. Periksa sesi login**
 
 ```sh
 curl -i -b cookies.txt 'https://64.saiba.id/api/v9/me'
 ```
 
-Hasil yang diharapkan: HTTP `200`, `ok: true`, user yang sama dan membership Free. File `cookies.txt` berisi cookie sesi; simpan privat dan hapus setelah tes.
+Berhasil jika respons HTTP `200` dan JSON berisi `"ok": true`, user yang sama, serta membership. Jika cookie tidak ada atau sesi kedaluwarsa, hasil yang diharapkan adalah `UNAUTHENTICATED`.
 
-Checklist:
+Checklist tes:
 
 - [ ] Registrasi akun uji menghasilkan HTTP 201.
 - [ ] Login menghasilkan HTTP 200 dan cookie sesi aman.
 - [ ] `GET /api/v9/me` menghasilkan HTTP 200 untuk sesi yang sama.
-- [ ] Cookie uji dihapus setelah pengujian.
-- [ ] Tes tidak menggunakan akun admin atau kredensial produksi.
+- [ ] Cookie uji dihapus setelah tes.
+- [ ] Tidak menggunakan akun admin atau kredensial produksi.
 
-## Masalah umum
+**Tanda gagal yang perlu dikenali:**
 
-| Pesan / gejala | Arti dan pemeriksaan |
+| Respons / kode | Arti dan tindakan |
 | --- | --- |
-| `BACKEND_DISABLED` | Kill switch di `server/v9/provider-config.php` masih OFF. Ini kondisi sekarang; jangan mencoba mengatasinya dengan mengubah file atau environment variable. |
-| `BACKEND_NOT_CONFIGURED` | Environment database belum lengkap atau `FC_V9_DB_DSN` bukan DSN MySQL. |
-| `BACKEND_UNAVAILABLE` | Periksa koneksi database, host/port, hak pengguna, dan ekstensi PDO MySQL pada PHP. |
-| `HTTPS_REQUIRED` | API harus menerima request HTTPS; periksa sertifikat dan konfigurasi HTTPS yang diteruskan ke PHP. |
-| `ORIGIN_REJECTED` | `Origin` request tidak sama persis dengan `FC_APP_ORIGIN`. Periksa domain, skema HTTPS, dan port. |
-| `INVALID_CREDENTIALS` | Email/password salah atau akun tidak aktif. Password saat registrasi harus 12–72 byte. |
-| `EMAIL_UNAVAILABLE` | Email sudah terdaftar; gunakan akun uji lain atau proses akun yang sudah ada. |
-| Route login/register menghasilkan 404 | Periksa rewrite `api/v9/.htaccess`, mod_rewrite/AllowOverride Apache, atau aturan rewrite setara di hosting. |
-| Akses langsung ke `server/v9/` ditolak | Ini disengaja. Folder tersebut berisi modul include-only dan tidak boleh menjadi endpoint publik. |
+| HTTP 503 `BACKEND_DISABLED` | Backend masih OFF atau konfigurasi wajib belum siap. Saat ini ini memang kondisi yang diharapkan; jangan mencoba melewati gate. |
+| HTTP 503 `BACKEND_NOT_CONFIGURED` | DSN bukan MySQL atau `FC_V9_DB_DSN`, `FC_V9_DB_USER`, atau `FC_V9_DB_PASSWORD` belum terbaca/diisi benar. |
+| HTTP 503 `BACKEND_UNAVAILABLE` | Koneksi database atau layanan server gagal. Periksa host, port, hak pengguna, PDO MySQL, dan log server tanpa membocorkan secret. |
+| HTTP 503 `HTTPS_REQUIRED` | PHP tidak mendeteksi request sebagai HTTPS. Periksa SSL dan konfigurasi reverse proxy/hosting. |
+| HTTP 403 `ORIGIN_REJECTED` | Header Origin tidak sama persis dengan `FC_APP_ORIGIN`. |
+| HTTP 400 `INVALID_INPUT` | Email/password tidak valid atau field JSON tidak tepat. Password registrasi harus 12–72 byte. |
+| HTTP 409 `EMAIL_UNAVAILABLE` | Email akun uji sudah terdaftar; gunakan email uji lain. |
+| HTTP 401 `INVALID_CREDENTIALS` | Email atau password login salah, atau akun tidak aktif. |
+| HTTP 401 `UNAUTHENTICATED` | Cookie sesi tidak ada, tidak valid, atau sudah kedaluwarsa. |
+| HTTP 503 `SESSION_COOKIE_UNAVAILABLE` | Server gagal memasang cookie sesi; periksa dukungan cookie HTTPS pada hosting. |
+| HTTP 404 / `NOT_FOUND` | Route API tidak ditemukan. Periksa aturan rewrite untuk `api/v9/` dan lokasi berkas API. |
 
-## Yang masih belum diketahui / perlu diverifikasi langsung oleh Firman
+## 6. Yang masih belum diketahui / perlu diverifikasi Firman
 
-Firman sudah login sendiri ke cPanel. Hal itu hanya mengonfirmasi bahwa Firman memiliki akses ke panel; pengaturan di bawah belum dianggap diperiksa atau aktif. Saya tidak mengakses cPanel dan tidak meminta atau menangani kredensial.
+1. **Hosting:** penyedia, paket, jenis web server, dan fitur selain akses cPanel.
+2. **Document root:** lokasi folder web untuk `64.saiba.id`.
+3. **DNS:** record dan target yang dipakai. Situs statis sudah dapat dibuka, tetapi record/target DNS belum diperiksa.
+4. **HTTPS/SSL:** sertifikat dan HTTPS benar-benar aktif dan valid atau belum.
+5. **Runtime:** PHP 8.1+, PDO MySQL, MySQL/InnoDB, environment variable PHP, rewrite API, dan aturan deny untuk `server/v9/`.
+6. **Database:** `[DB_HOST]`, `[DB_NAME]`, `[DB_USER]`, database/tabel, dan hak akses pengguna belum diverifikasi.
+7. **Environment:** kelima variabel sudah diatur dan terbaca PHP atau belum; koneksi database belum diuji.
+8. **Backend di hosting:** keberadaan dan kelengkapan seluruh berkas backend/API V9 di hosting belum diverifikasi. Situs statis yang terbuka bukan bukti backend terpasang.
+9. **Aktivasi dan login:** backend masih OFF; registrasi, login, dan `/api/v9/me` belum diuji live.
+10. **UI login:** halaman statis yang diperiksa belum memiliki integrasi layar login. Tes API `curl` di atas bukan pengujian UI.
 
-1. **Detail hosting selain akses cPanel:** `[HOSTING]` — penyedia dan paket hosting, jenis web server, serta fitur hosting yang tersedia belum diverifikasi.
-2. **Document root:** lokasi document root untuk `64.saiba.id` (`[DOCUMENT_ROOT]`) belum diketahui.
-3. **DNS:** belum ada bukti live bahwa DNS `64.saiba.id` sudah menunjuk ke hosting yang benar.
-4. **HTTPS/SSL:** belum ada bukti live bahwa sertifikat SSL untuk `64.saiba.id` aktif dan HTTPS berfungsi.
-5. **Runtime hosting:** belum diverifikasi bahwa hosting mendukung PHP 8.1+, ekstensi PDO MySQL, MySQL/InnoDB, dukungan environment variable untuk proses PHP, serta aturan rewrite/deny yang diperlukan.
-6. **Database:** `[DB_HOST]`, `[DB_NAME]`, dan `[DB_USER]` belum diketahui/ditetapkan. Password database dan `FC_SESSION_SECRET` harus dibuat dan disimpan langsung di hosting, bukan di dokumen.
-7. **Artefak rilis:** artefak dan manifest V10 yang benar belum disahkan. File aplikasi yang terlihat masih berlabel V5 RC.6.6; jangan upload sampai paket dan manifest produksi yang benar ditetapkan.
-8. **Login UI:** endpoint backend tersedia, tetapi halaman `index.html` yang diperiksa belum memiliki integrasi login. Firman perlu memutuskan apakah tes API `curl` cukup untuk tahap awal atau UI login akan menjadi pekerjaan terpisah.
+Firman sudah login sendiri ke cPanel. Saya tidak mengakses cPanel dan tidak meminta atau menangani kredensial. Jangan mengirim password database, session secret, cookie, atau kredensial cPanel ke GitHub atau chat.
+
 ## Batas pekerjaan dokumen ini
 
-Dokumen ini hanya menjelaskan temuan repositori dan langkah bersyarat untuk persiapan. Firman sudah login sendiri ke cPanel; saya tidak mengakses cPanel dan tidak meminta atau menangani kredensial. Tidak ada file aplikasi, konfigurasi produksi, database, hosting, DNS, secret, atau backend yang diubah. Tidak ada upload, deploy, migrasi, aktivasi, registrasi/login live, atau merge yang dilakukan. Backend, Paid API, dan Provider tetap OFF (`false`).
+Perubahan ini hanya memperbarui panduan dokumentasi. Situs statis yang sudah live merupakan fakta yang dilaporkan Firman; tidak ada upload atau deploy yang dilakukan oleh Scans. Tidak ada database, hosting, DNS, secret, environment produksi, atau backend yang diubah. Tidak ada registrasi/login live, aktivasi, atau merge yang dilakukan. PR ini tetap DRAFT. Backend, Paid API, dan Provider tetap OFF (`false`).
