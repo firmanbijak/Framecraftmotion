@@ -82,6 +82,32 @@ test('trims subtitle edges but preserves internal text and does not mutate input
   assert.equal(JSON.stringify(input), before);
 });
 
+test('allows subtitle copy to differ from dialogue text without changing timing', () => {
+  const result = api.calculate({
+    rateWpm: 120,
+    turns: [turn('line', 'speaker-a', '  Spoken words here  ', { subtitleText: '  Caption copy  ' })]
+  });
+
+  assert.equal(result.ok, true);
+  assert.equal(result.turns[0].text, 'Spoken words here');
+  assert.equal(result.turns[0].wordCount, 3);
+  assert.equal(result.turns[0].durationMs, 1500);
+  assert.deepEqual(result.turns[0].subtitle, {
+    text: 'Caption copy', startMs: 0, endMs: 1500
+  });
+});
+
+test('rejects invalid subtitle text overrides atomically', () => {
+  for (const subtitleText of ['', '   ', 7, 'x'.repeat(4001), 'bad\u0000text', '\uD800']) {
+    const result = api.calculate({
+      turns: [turn('line', 'speaker-a', 'Spoken words', { subtitleText })]
+    });
+    assert.equal(result.ok, false);
+    assert.equal(result.status, 'BLOCKED');
+    assert.equal(Object.prototype.hasOwnProperty.call(result, 'turns'), false);
+  }
+});
+
 test('rejects empty, non-record, unknown-field and empty-turn inputs atomically', () => {
   for (const input of [null, [], {}, { turns: [] }, { turns: [turn('a', 'A', 'Hi')], audioUrl: 'x' }]) {
     const result = api.calculate(input);
