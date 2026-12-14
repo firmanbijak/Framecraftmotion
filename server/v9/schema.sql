@@ -3,7 +3,7 @@ CREATE TABLE IF NOT EXISTS fc_v9_users (
     email VARCHAR(254) NOT NULL,
     password_hash VARCHAR(255) NOT NULL,
     membership_tier ENUM('free') NOT NULL DEFAULT 'free',
-    account_status ENUM('active', 'disabled') NOT NULL DEFAULT 'active',
+    account_status ENUM('pending_verification', 'active', 'disabled') NOT NULL DEFAULT 'active',
     role ENUM('user', 'admin') NOT NULL DEFAULT 'user',
     created_at BIGINT UNSIGNED NOT NULL,
     PRIMARY KEY (id),
@@ -19,6 +19,19 @@ CREATE TABLE IF NOT EXISTS fc_v9_sessions (
     KEY idx_fc_v9_sessions_user (user_id),
     KEY idx_fc_v9_sessions_expiry (expires_at),
     CONSTRAINT fk_fc_v9_sessions_user
+        FOREIGN KEY (user_id) REFERENCES fc_v9_users (id)
+        ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS fc_v9_email_verifications (
+    user_id BIGINT UNSIGNED NOT NULL,
+    token_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    expires_at BIGINT UNSIGNED NOT NULL,
+    sent_at BIGINT UNSIGNED NOT NULL,
+    PRIMARY KEY (user_id),
+    UNIQUE KEY uq_fc_v9_email_verifications_token (token_hash),
+    KEY idx_fc_v9_email_verifications_expiry (expires_at),
+    CONSTRAINT fk_fc_v9_email_verifications_user
         FOREIGN KEY (user_id) REFERENCES fc_v9_users (id)
         ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
