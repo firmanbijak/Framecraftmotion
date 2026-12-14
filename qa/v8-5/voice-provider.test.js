@@ -214,3 +214,19 @@ test('browser build fails closed when existing-global inspection is blocked', ()
     false
   );
 });
+
+test('browser build fails closed when immutable shell creation is blocked', () => {
+  const sandbox = {
+    Object: {
+      freeze() {
+        throw new Error('object freezing blocked');
+      }
+    }
+  };
+
+  assert.throws(() => vm.runInNewContext(source, sandbox), /object freezing blocked/);
+  assert.equal(
+    Object.prototype.hasOwnProperty.call(sandbox, 'FramecraftVoiceProvider'),
+    false
+  );
+});
