@@ -1,6 +1,6 @@
 'use strict';
 
-/* M26 v1 — deterministic, text-only dialogue timing and subtitle cues. */
+/* M26 v1.0.2 — deterministic, text-only dialogue timing and subtitle cues. */
 var FramecraftV8DialogTiming = (function () {
   'use strict';
 
@@ -120,20 +120,24 @@ var FramecraftV8DialogTiming = (function () {
       for (var i = 0; i < rawTurns.length; i += 1) {
         var turn = rawTurns[i];
         if (!isPlainRecord(turn) ||
-            !hasOnlyOwnDataProperties(turn, ['id', 'speaker', 'text', 'rateWpm'], ['id', 'speaker', 'text'])) {
+            !hasOnlyOwnDataProperties(turn, ['id', 'speaker', 'text', 'subtitleText', 'rateWpm'], ['id', 'speaker', 'text'])) {
           return blocked('INVALID_TURN');
         }
 
         var id = Object.getOwnPropertyDescriptor(turn, 'id').value;
         var speaker = Object.getOwnPropertyDescriptor(turn, 'speaker').value;
         var rawText = Object.getOwnPropertyDescriptor(turn, 'text').value;
+        var subtitleTextDescriptor = Object.getOwnPropertyDescriptor(turn, 'subtitleText');
+        var rawSubtitleText = subtitleTextDescriptor ? subtitleTextDescriptor.value : rawText;
         var rateTurnDescriptor = Object.getOwnPropertyDescriptor(turn, 'rateWpm');
         var rateWpm = rateTurnDescriptor ? rateTurnDescriptor.value : defaultRate;
 
         if (typeof id !== 'string' || !ID_PATTERN.test(id) ||
             typeof speaker !== 'string' || !SPEAKER_PATTERN.test(speaker) ||
             typeof rawText !== 'string' || rawText.length > MAX_TEXT_LENGTH ||
-            CONTROL_PATTERN.test(rawText) || hasUnpairedSurrogate(rawText) || !isRate(rateWpm)) {
+            typeof rawSubtitleText !== 'string' || rawSubtitleText.length > MAX_TEXT_LENGTH ||
+            CONTROL_PATTERN.test(rawText) || CONTROL_PATTERN.test(rawSubtitleText) ||
+            hasUnpairedSurrogate(rawText) || hasUnpairedSurrogate(rawSubtitleText) || !isRate(rateWpm)) {
           return blocked('INVALID_TURN');
         }
 
@@ -141,10 +145,11 @@ var FramecraftV8DialogTiming = (function () {
           if (resultTurns[seen].id === id) return blocked('DUPLICATE_TURN_ID');
         }
 
-        var subtitleText = rawText.trim();
-        if (!subtitleText) return blocked('EMPTY_SUBTITLE');
+        var dialogueText = rawText.trim();
+        var subtitleText = rawSubtitleText.trim();
+        if (!dialogueText || !subtitleText) return blocked('EMPTY_SUBTITLE');
 
-        var wordCount = subtitleText.split(/\s+/u).length;
+        var wordCount = dialogueText.split(/\s+/u).length;
         if (wordCount < 1 || wordCount > MAX_WORDS_PER_TURN) return blocked('LIMIT_EXCEEDED');
 
         var durationMs = Math.ceil((wordCount * 60000) / rateWpm);
@@ -162,7 +167,7 @@ var FramecraftV8DialogTiming = (function () {
           id: id,
           order: i + 1,
           speaker: speaker,
-          text: subtitleText,
+          text: dialogueText,
           wordCount: wordCount,
           rateWpm: rateWpm,
           startMs: startMs,
@@ -200,7 +205,7 @@ var FramecraftV8DialogTiming = (function () {
   }
 
   return Object.freeze({
-    version: '1.0.1',
+    version: '1.0.2',
     calculate: calculate
   });
 }());
