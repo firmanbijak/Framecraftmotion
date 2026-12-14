@@ -1,6 +1,6 @@
 # V8-4 — Dialog timing and subtitle model
 
-**Module:** M26 — `js/voice-dialog-timing.js` v1.0.1
+**Module:** M26 — `js/voice-dialog-timing.js` v1.0.2
 **Status:** isolated deterministic estimate; review required.
 **Baseline:** `develop` at `62daf41a8840937dd45583ba7a7ed73f009bf937`.
 
@@ -17,7 +17,7 @@ The latest Founder instruction identifies this work as V8-4. An earlier V8 prepa
   rateWpm: 120, // optional; default 150, integer 60..300
   gapMs: 100,  // optional; default 0, integer 0..5000
   turns: [
-    { id: 'line-1', speaker: 'speaker-a', text: 'Halo dunia semua' },
+    { id: 'line-1', speaker: 'speaker-a', text: 'Halo dunia semua', subtitleText: 'Halo, dunia!' },
     { id: 'line-2', speaker: 'speaker-b', text: 'Apa kabar?', rateWpm: 120 }
   ]
 }
@@ -25,13 +25,14 @@ The latest Founder instruction identifies this work as V8-4. An earlier V8 prepa
 
 - `turns` must contain 1–100 dense entries in the authored array order.
 - Every turn requires a unique bounded `id`, a bounded opaque `speaker` identifier, and non-empty plain-text `text`.
+- Optional `subtitleText` overrides only the displayed cue copy; timing and word count continue to use `text`. If omitted, the trimmed `text` is used for the cue.
 - Optional per-turn `rateWpm` overrides the top-level rate.
 - Unknown fields, accessors, symbol properties, sparse arrays, non-plain turn records, invalid bounds, duplicate IDs, and unreadable input fail closed. No partial schedule is returned.
 - Text is trimmed at the edges for the subtitle; internal whitespace and line breaks are retained. Control characters and malformed UTF-16 surrogate sequences are rejected; valid supplementary Unicode characters are retained.
 
 ## Calculation
 
-Word count is the number of whitespace-delimited text tokens. This is a deterministic planning estimate, not language-aware phoneme analysis. Languages/scripts that do not separate words with whitespace need a later locale-aware contract and must not treat this estimate as measured speech duration.
+Word count is the number of whitespace-delimited tokens in trimmed dialogue `text`. The cue uses trimmed `subtitleText` when supplied, otherwise trimmed `text`. This is a deterministic planning estimate, not language-aware phoneme analysis. Languages/scripts that do not separate words with whitespace need a later locale-aware contract and must not treat this estimate as measured speech duration.
 
 For each turn:
 
@@ -57,6 +58,6 @@ A successful calculation returns `status: 'ESTIMATED'`, identifies its method, a
 
 ## Acceptance boundary
 
-The focused Node suite covers arithmetic, sequence/gap behavior, subtitle text, validation, atomic rejection, accessor avoidance, symbol and non-enumerable property rejection, sparse/decorated arrays, limits, immutability, and absence of provider/network/audio/browser/persistence hooks. CI is scoped to these new V8-4 paths.
+The focused Node suite covers arithmetic, sequence/gap behavior, independent subtitle copy, validation, atomic rejection, accessor avoidance, symbol and non-enumerable property rejection, sparse/decorated arrays, limits, immutability, and absence of provider/network/audio/browser/persistence hooks. CI is scoped to these new V8-4 paths.
 
 NO NOSE remains `REVIEW_REQUIRED`. Independent review is still required. Paid/provider/API/key/backend, audio generation/playback, persistence, project migration, renderer integration, and export integration remain OFF / NOT IMPLEMENTED. No merge is authorized by this document.
