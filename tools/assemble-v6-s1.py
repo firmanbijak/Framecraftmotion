@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v124)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v125)."""
 import argparse
 from pathlib import Path
 
@@ -184,7 +184,7 @@ def assemble(root):
     sources = {path: (root / path).read_bytes() for path, _ in ORDER}
     cursors = dict.fromkeys(sources, 0)
     result = bytearray()
-    # Keep the final 130-byte HTML closing fragment last; M25 sits immediately before it.
+    # Keep the final 130-byte HTML closing fragment last; M25 and V8-2 append before it.
     for path, length in ORDER[:-1]:
         start = cursors[path]
         end = start + length

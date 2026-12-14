@@ -49,7 +49,7 @@ jobs:
           import re
 
           html = Path('/tmp/framecraft-v8-2-dist.html').read_text(encoding='utf-8')
-          scripts = re.findall(r'<script(?:\\s[^>]*)?>(.*?)</script>', html, flags=re.IGNORECASE | re.DOTALL)
+          scripts = re.findall(r'<script(?:\s[^>]*)?>(.*?)</script>', html, flags=re.IGNORECASE | re.DOTALL)
           if len(scripts) != 1:
               raise SystemExit(f'expected exactly one inline script, found {len(scripts)}')
           Path('/tmp/framecraft-v8-2-inline.js').write_text(scripts[0], encoding='utf-8')
