@@ -327,3 +327,25 @@ test('V83-26 rerender scrubs retained references to replaced turn controls', () 
   assert.notEqual(currentArea, oldArea);
   assert.equal(currentArea.value, 'dialogue private');
 });
+
+
+test('V83-27 over-limit UI dialogue input is rejected and scrubbed', () => {
+  const { root, controller } = mount();
+  const originalArea = find(root, 'data-turn-id', 'turn-1')
+    .find(node => node.getAttribute('data-role') === 'dialogue');
+
+  originalArea.value = 'Valid dialogue';
+  originalArea.dispatch('input');
+  assert.equal(controller.getState().turns[0].text, 'Valid dialogue');
+
+  originalArea.value = 'x'.repeat(2001);
+  originalArea.dispatch('input');
+
+  assert.equal(controller.getState().turns[0].text, 'Valid dialogue');
+  assert.equal(originalArea.value, '');
+  const restoredArea = find(root, 'data-turn-id', 'turn-1')
+    .find(node => node.getAttribute('data-role') === 'dialogue');
+  assert.notEqual(restoredArea, originalArea);
+  assert.equal(restoredArea.value, 'Valid dialogue');
+  assert.match(controller.elements.message.textContent, /Teks dialog tidak valid/);
+});
