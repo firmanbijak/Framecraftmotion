@@ -21,6 +21,37 @@ final class V9QuotaService
         return $userId;
     }
 
+    /**
+     * Create the default Free quota row inside the caller's account-creation transaction.
+     * Existing admin-assigned tiers are validated and preserved, never overwritten.
+     */
+    public static function ensureDefaultAssignment(PDO $pdo, int $userId): void
+    {
+        if ($userId < 1) {
+            throw new InvalidArgumentException('INVALID_USER_ID');
+        }
+        if (!$pdo->inTransaction()) {
+            throw new LogicException('QUOTA_ASSIGNMENT_TRANSACTION_REQUIRED');
+        }
+
+        $existing = $pdo->prepare(
+            'SELECT plan_key FROM fc_v9_quota_assignments WHERE user_id = :user_id'
+        );
+        $existing->execute(['user_id' => $userId]);
+        $planKey = $existing->fetchColumn();
+
+        if (is_string($planKey)) {
+            V9QuotaPolicy::limitFor($planKey);
+            return;
+        }
+
+        $insert = $pdo->prepare(
+            "INSERT INTO fc_v9_quota_assignments (user_id, plan_key)
+             VALUES (:user_id, 'regular')"
+        );
+        $insert->execute(['user_id' => $userId]);
+    }
+
     public static function assignPlan(PDO $pdo, int $userId, string $planKey): void
     {
         if ($userId < 1) {
