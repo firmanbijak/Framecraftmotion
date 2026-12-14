@@ -43,7 +43,7 @@ tests/rc66_compact_guard.js — v2
 tests/rc66_compact_qa.py — v2
 
 .github/workflows/v7-2-character-studio-qa.yml — v3
-.github/workflows/v7-6-character-portability-qa.yml — v6
+.github/workflows/v7-6-character-portability-qa.yml — v7
 
 qa/ss1/qa.html — v3
 qa/ss1/candidate.html — v7

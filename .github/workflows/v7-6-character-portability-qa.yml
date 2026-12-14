@@ -1,4 +1,5 @@
 name: V7-6 Character Portability QA
+# V7-6 QA workflow v7: pin the post-merge M25 v77 source and synchronized artifacts.
 on:
   pull_request:
     branches: [develop]
@@ -96,14 +97,14 @@ jobs:
 
           identity = set(Path("IDENTITY.txt").read_text(encoding="utf-8").splitlines())
           expected = {
-              "tools/assemble-v6-s1.py — v122",
+              "tools/assemble-v6-s1.py — v123",
               "js/character-studio.js — v55",
               "js/character-preview.js — v45",
-              "js/character-portability.js — v71",
-              "dist/index.html — v109",
-              "docs/character-studio/character-portability.md — v90",
-              "qa/v7-6/character-portability/character-portability.test.js — v91",
-              ".github/workflows/v7-6-character-portability-qa.yml — v6",
+              "js/character-portability.js — v72",
+              "dist/index.html — v110",
+              "docs/character-studio/character-portability.md — v91",
+              "qa/v7-6/character-portability/character-portability.test.js — v92",
+              ".github/workflows/v7-6-character-portability-qa.yml — v7",
           }
           missing = sorted(expected - identity)
           if missing:
