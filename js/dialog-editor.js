@@ -70,7 +70,7 @@
       if (!next || utf8ByteLength(next) > MAX_SPEAKER_NAME_BYTES ||
           INVALID_SPEAKER_TEXT.test(value) ||
           /(?:^[a-z][a-z0-9+.-]*:(?:\/\/|[^\s]|$)|<[^>]*>)/i.test(next) ||
-          next.toLowerCase() === names[1 - index].toLowerCase()) return false;
+          next.normalize('NFC').toLowerCase() === names[1 - index].normalize('NFC').toLowerCase()) return false;
       names[index] = next;
       return true;
     }

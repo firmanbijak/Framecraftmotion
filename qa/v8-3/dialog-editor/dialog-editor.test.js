@@ -349,3 +349,18 @@ test('V83-27 over-limit UI dialogue input is rejected and scrubbed', () => {
   assert.equal(restoredArea.value, 'Valid dialogue');
   assert.match(controller.elements.message.textContent, /Teks dialog tidak valid/);
 });
+
+
+test('V83-28 speaker labels reject canonically equivalent Unicode duplicates', () => {
+  const model = Editor.createModel();
+  assert.equal(model.setSpeakerName(0, 'Café'), true);
+  assert.equal(model.getState().speakers[0].name, 'Café');
+
+  assert.equal(model.setSpeakerName(1, 'Cafe\u0301'), false);
+  assert.equal(model.getState().speakers[1].name, 'Karakter 2');
+  assert.equal(model.setSpeakerName(1, 'CAFÉ'), false);
+  assert.equal(model.getState().speakers[1].name, 'Karakter 2');
+
+  assert.equal(model.setSpeakerName(1, 'Bima'), true);
+  assert.equal(model.getState().speakers[1].name, 'Bima');
+});
