@@ -183,9 +183,9 @@ test('play uses current scene narration and reports start/end events', () => {
   assert.equal(utterance.voice.localService, true);
 
   utterance.onstart();
-  assert.equal(document.getElementById('fcBrowserSpeechStatus').textContent, 'Sedang berbicara · suara browser');
+  assert.equal(document.getElementById('fcBrowserSpeechStatus').textContent, 'Sedang berbicara · suara lokal');
   utterance.onend();
-  assert.equal(document.getElementById('fcBrowserSpeechStatus').textContent, 'Selesai · suara browser');
+  assert.equal(document.getElementById('fcBrowserSpeechStatus').textContent, 'Selesai · suara lokal');
 });
 
 test('remote and unknown-locality voices are rejected without default fallback', () => {
