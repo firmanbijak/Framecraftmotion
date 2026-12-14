@@ -281,6 +281,8 @@ if ($root === false || $target === false || !str_starts_with($target, $root . DI
 $testHttps = $_SERVER['HTTP_X_TEST_HTTPS'] ?? getenv('FC_TEST_HTTPS');
 if (!is_string($testHttps) || $testHttps === '__UNSET__') {
     unset($_SERVER['HTTPS']);
+} elseif ($testHttps === '__EMPTY__') {
+    $_SERVER['HTTPS'] = '';
 } elseif ($testHttps === '1') {
     $_SERVER['HTTPS'] = 'on';
 } else {
@@ -338,17 +340,21 @@ try {
     $csrf = 'X-CSRF-Token: ' . $csrfToken;
     $originHeader = 'Origin: ' . $origin;
 
+    $authMeUrl = 'http://127.0.0.1:' . $httpsPort . '/api/v9/me';
     foreach (['on', '1'] as $acceptedHttpsValue) {
-        http_expect(
-            http_request(
-                'http://127.0.0.1:' . $httpsPort . '/api/v9/me',
-                ['X-Test-HTTPS: ' . $acceptedHttpsValue],
-                '',
-                'GET'
-            ),
-            401,
-            'UNAUTHENTICATED',
-            'auth entrypoint accepts HTTPS=' . $acceptedHttpsValue
+        $authMe = http_request(
+            $authMeUrl,
+            [$cookie, $originHeader, 'X-Test-HTTPS: ' . $acceptedHttpsValue],
+            '',
+            'GET'
+        );
+        http_check(
+            ($authMe[0] ?? 0) === 200 &&
+            is_array($authMe[1]) &&
+            ($authMe[1]['ok'] ?? false) === true &&
+            (int) ($authMe[1]['user']['id'] ?? 0) === $userId &&
+            is_string($authMe[1]['csrfToken'] ?? null),
+            'auth entrypoint authenticates __Host-fc_session via AuthMembership under HTTPS=' . $acceptedHttpsValue
         );
     }
 
@@ -458,9 +464,11 @@ try {
     ], JSON_THROW_ON_ERROR);
     foreach ([
         ['unset', '__UNSET__'],
+        ['empty', '__EMPTY__'],
         ['off', 'off'],
         ['zero', '0'],
         ['false', 'false'],
+        ['unknown', 'yes'],
     ] as [$label, $httpsValue]) {
         http_expect(
             http_request(
