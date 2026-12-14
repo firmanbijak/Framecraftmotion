@@ -28,7 +28,6 @@
 
 ## 1. Upload situs
 
-<badge-placeholder />
 
 **Status: SELESAI untuk situs statis saja.** Firman melaporkan situs statis sudah diunggah dan dapat dibuka di `64.saiba.id`. Tidak perlu mengulang upload situs statis hanya untuk mengikuti panduan ini.
 
