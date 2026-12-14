@@ -362,18 +362,14 @@ test('browser global does not shadow an inherited module global', () => {
   const sandbox = { existing };
 
   vm.runInNewContext(
-    'Object.setPrototypeOf(globalThis, { FramecraftCharacterVoiceProfile: existing });' + source,
+    'Object.setPrototypeOf(globalThis, { FramecraftCharacterVoiceProfile: existing });' +
+      source +
+      "globalThis.__inheritedGlobalCheck = { value: FramecraftCharacterVoiceProfile, own: Object.prototype.hasOwnProperty.call(globalThis, 'FramecraftCharacterVoiceProfile') };",
     sandbox
   );
 
-  assert.equal(vm.runInNewContext('FramecraftCharacterVoiceProfile', sandbox), existing);
-  assert.equal(
-    vm.runInNewContext(
-      "Object.prototype.hasOwnProperty.call(globalThis, 'FramecraftCharacterVoiceProfile')",
-      sandbox
-    ),
-    false
-  );
+  assert.equal(sandbox.__inheritedGlobalCheck.value, existing);
+  assert.equal(sandbox.__inheritedGlobalCheck.own, false);
 });
 
 test('browser global is read-only, does not overwrite an existing global, and remains inert', () => {
