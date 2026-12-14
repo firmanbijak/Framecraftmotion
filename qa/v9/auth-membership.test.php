@@ -119,6 +119,7 @@ $userId = (int) $registered['user']['id'];
 check(preg_match('/\A[a-f0-9]{64}\z/D', $token) === 1, 'Session token must be opaque random hex.');
 check(preg_match('/\A[a-f0-9]{64}\z/D', $csrf) === 1, 'CSRF token must be bounded.');
 check(!array_key_exists('password_hash', $login['user']), 'Password hash must never leave the server.');
+check(!array_key_exists('role', $login['user']), 'Internal role must not be exposed in the public user response.');
 check($login['membership']['tier'] === 'free' && $login['membership']['paid'] === false, 'Login must return free-only membership.');
 check($login['principal']['user_id'] === $userId, 'Login must expose an integer server-side user_id principal.');
 check($login['principal']['role'] === 'user', 'New accounts must receive the default user role only.');
@@ -174,6 +175,16 @@ check(str_contains($api, 'require_once $securityConfig'), 'Auth API must load th
 check(str_contains($api, 'V9Database::connect()'), 'Auth API must use the shared V9 database factory.');
 check(!str_contains($api, "getenv('FC_DB_DSN')"), 'Legacy private DB configuration must be removed.');
 check(str_contains($api, '__Host-fc_session'), 'Auth API must use the canonical opaque session cookie.');
+check(
+    str_contains($api, "'path' => '/'") &&
+    str_contains($api, "'secure' => true") &&
+    str_contains($api, "'httponly' => true") &&
+    str_contains($api, "'samesite' => 'Strict'"),
+    'Opaque session cookie must be Secure, HttpOnly, SameSite Strict, and Path /.'
+);
+check(!str_contains($api, "'domain' =>"), 'Host-prefixed cookie must not set a Domain attribute.');
+check(!str_contains($api, "'sessionToken' =>"), 'Raw session token must never be returned in JSON.');
+check(!str_contains($api, 'new PDO'), 'Auth API must not create a parallel PDO connection.');
 check(!str_contains($api, 'session_start(') && !str_contains($api, '$_SESSION'), 'Auth API must not create or depend on native PHP sessions.');
 check(str_contains($api, 'V9QuotaService::ensureDefaultAssignment'), 'Registration must call the quota owner default-assignment contract.');
 check(str_contains($schema, "role ENUM('user', 'admin') NOT NULL DEFAULT 'user'"), 'User schema must default to user and support trusted admin role.');
