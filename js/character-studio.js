@@ -4,7 +4,8 @@
   if (root.document) {
     const mountNode = root.document.getElementById('characterStudioMount');
     if (mountNode && root.FramecraftCharacterDNA) {
-      api.mount(mountNode, root.FramecraftCharacterDNA, root.document, root);
+      const panel = api.mount(mountNode, root.FramecraftCharacterDNA, root.document, root);
+      if (panel) root.FramecraftCharacterStudioPanel = panel;
     }
   }
 })(globalThis, function(root) {
