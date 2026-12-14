@@ -20,8 +20,9 @@ Status: scoped draft only; backend OFF; not deployed, activated, or released.
 
 - This PR does not create users, register/login accounts, verify passwords, issue sessions, manage account membership, or expose a membership-status endpoint.
 - PR #106 owns authentication/session issuance and the free-account membership slice.
-- The admin endpoint here only consumes an already trusted server-side PHP admin session containing a positive integer `user_id`, `role=admin`, and a CSRF token. It does not authenticate or issue that session.
-- The current #106 opaque `__Host-fc_session` token is not yet adapted to this endpoint's native PHP `$_SESSION` contract. Integration is NOT TESTED; do not activate this endpoint until that contract is separately reviewed.
+- The admin endpoint only consumes an already-active, trusted server-side PHP session supplied by an upstream auth layer. It checks a positive integer `user_id`, `role=admin`, and a session-bound CSRF token.
+- This PR does not start or configure PHP sessions, set auth cookies, issue or rotate session tokens, authenticate users, or implement membership. If no trusted PHP session is active, the endpoint fails closed with `AUTH_CONTEXT_REQUIRED`.
+- PR #106 currently uses opaque `__Host-fc_session` tokens and has no reviewed adapter into PHP `$_SESSION`; integration remains NOT TESTED. Keep this endpoint disabled until an adapter is separately reviewed.
 - No user ID supplied by the quota request is treated as the caller's identity. It is only the target account for an admin assignment.
 
 ## Admin quota endpoint
