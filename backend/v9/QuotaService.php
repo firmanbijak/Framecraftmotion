@@ -10,10 +10,10 @@ require_once __DIR__ . '/QuotaPolicy.php';
 final class V9QuotaService
 {
 
-    public static function requireAdmin(array $session): int
+    public static function requireAdmin(array $principal): int
     {
-        $userId = $session['user_id'] ?? null;
-        $role = $session['role'] ?? null;
+        $userId = $principal['user_id'] ?? null;
+        $role = $principal['role'] ?? null;
 
         if (!is_int($userId) || $userId < 1 || $role !== 'admin') {
             throw new DomainException('ADMIN_REQUIRED');
