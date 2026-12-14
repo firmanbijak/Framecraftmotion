@@ -686,3 +686,9 @@ The dedicated workflow performs one exact-head pass: Node syntax, focused M25 te
 - M25 v76 moves all four pinned source constants above provider initialization. The admission path now compares the exact platform source after the constants are initialized; it retains the same strict source equality, constructor-prototype identity, provider descriptor identity and per-use revalidation.
 - QA v90 extends the genuine Node Web Crypto admission regression to assert the source constants appear before the provider initializer and that package SHA-256 inspection remains available on the pinned Node 20.19.0 runtime.
 - No trust relaxation: forged constructors/getters/digest methods remain rejected before invocation. M20 authorization remains deny-only; NO NOSE remains `REVIEW_REQUIRED`; export, import commit, dependency resolution, persistence and lifecycle writes remain disabled. Paid/add-on/payment/provider/backend remain OFF.
+
+## QA v91 — trigger coverage for upstream M20-M22 inputs
+
+- The M25 regression workflow now watches the M20 runtime source and the M20, M21 and M22 QA suites for both pull-request and branch-push events.
+- A regression test inspects both workflow path filters and fails if any upstream runtime or QA input is omitted.
+- This prevents an upstream-only change from silently bypassing the M25 compatibility/regression matrix. The test remains a CI-trigger guard; it does not grant authority or enable product writes.
