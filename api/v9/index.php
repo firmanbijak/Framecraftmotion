@@ -137,6 +137,20 @@ try {
         v9Respond(403, ['ok' => false, 'code' => 'ORIGIN_REJECTED']);
     }
 
+    // Registration must atomically create the default quota assignment owned by #101.
+    if ($route === '/register') {
+        $quotaRoot = dirname(__DIR__, 2) . '/backend/v9';
+        $quotaServicePath = $quotaRoot . '/QuotaService.php';
+        $quotaPolicyPath = $quotaRoot . '/QuotaPolicy.php';
+        if (!is_file($quotaServicePath) || !is_file($quotaPolicyPath)) {
+            v9Respond(503, ['ok' => false, 'code' => 'BACKEND_DISABLED']);
+        }
+        require_once $quotaServicePath;
+        if (!is_callable(['V9QuotaService', 'ensureDefaultAssignment'])) {
+            v9Respond(503, ['ok' => false, 'code' => 'BACKEND_DISABLED']);
+        }
+    }
+
     try {
         $pdo = V9Database::connect();
     } catch (RuntimeException $error) {
@@ -165,7 +179,13 @@ try {
         if (!is_string($body['email']) || !is_string($body['password'])) {
             throw new AuthException('INVALID_INPUT', 400, 'Email and password must be strings.');
         }
-        $result = $service->register($body['email'], $body['password']);
+        $result = $service->register(
+            $body['email'],
+            $body['password'],
+            static function (\PDO $transaction, int $userId): void {
+                V9QuotaService::ensureDefaultAssignment($transaction, $userId);
+            }
+        );
         v9Respond(201, ['ok' => true, 'user' => $result['user'], 'membership' => $result['membership']]);
     }
 
