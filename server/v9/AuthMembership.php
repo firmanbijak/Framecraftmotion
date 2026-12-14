@@ -261,6 +261,7 @@ final class AuthMembership
         $limit = $policies[$action]['limit'];
         $window = $policies[$action]['window'];
         $cutoff = max(0, $now - $window);
+        $windowExpired = $now >= $window ? '1' : '0';
         $driver = (string) $this->db->getAttribute(PDO::ATTR_DRIVER_NAME);
         $ownsTransaction = !$this->db->inTransaction();
 
@@ -275,13 +276,13 @@ final class AuthMembership
                     VALUES (:action_key, :bucket_hash, 1, :window_started_at, :updated_at)
                     ON CONFLICT(action_key, bucket_hash) DO UPDATE SET
                         attempts = CASE
-                            WHEN (:now_for_expiry >= :window_for_expiry
+                            WHEN (:window_expired_for_attempts = '1'
                                 AND window_started_at <= :cutoff_for_expiry) THEN 1
                             WHEN attempts < :attempt_cap THEN attempts + 1
                             ELSE attempts
                         END,
                         window_started_at = CASE
-                            WHEN (:now_for_reset >= :window_for_reset
+                            WHEN (:window_expired_for_reset = '1'
                                 AND window_started_at <= :cutoff_for_reset) THEN :new_window_started_at
                             ELSE window_started_at
                         END,
@@ -292,13 +293,13 @@ final class AuthMembership
                     VALUES (:action_key, :bucket_hash, 1, :window_started_at, :updated_at)
                     ON DUPLICATE KEY UPDATE
                         attempts = CASE
-                            WHEN (:now_for_expiry >= :window_for_expiry
+                            WHEN (:window_expired_for_attempts = '1'
                                 AND window_started_at <= :cutoff_for_expiry) THEN 1
                             WHEN attempts < :attempt_cap THEN attempts + 1
                             ELSE attempts
                         END,
                         window_started_at = CASE
-                            WHEN (:now_for_reset >= :window_for_reset
+                            WHEN (:window_expired_for_reset = '1'
                                 AND window_started_at <= :cutoff_for_reset) THEN :new_window_started_at
                             ELSE window_started_at
                         END,
@@ -313,12 +314,10 @@ final class AuthMembership
                 'bucket_hash' => $bucketHash,
                 'window_started_at' => $now,
                 'updated_at' => $now,
-                'now_for_expiry' => $now,
-                'window_for_expiry' => $window,
+                'window_expired_for_attempts' => $windowExpired,
                 'cutoff_for_expiry' => $cutoff,
                 'attempt_cap' => $limit + 1,
-                'now_for_reset' => $now,
-                'window_for_reset' => $window,
+                'window_expired_for_reset' => $windowExpired,
                 'cutoff_for_reset' => $cutoff,
                 'new_window_started_at' => $now,
                 'new_updated_at' => $now,
