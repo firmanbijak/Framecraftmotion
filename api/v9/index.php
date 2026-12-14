@@ -182,7 +182,7 @@ try {
         $verificationSender = static function (string $recipient, string $token) use ($emailFrom, $appOrigin): bool {
             if (
                 filter_var($recipient, FILTER_VALIDATE_EMAIL) === false ||
-                !preg_match('/\\A[a-f0-9]{64}\\z/D', $token) ||
+                !preg_match('/\A[a-f0-9]{64}\z/D', $token) ||
                 str_contains($emailFrom, "\r") ||
                 str_contains($emailFrom, "\n")
             ) {
