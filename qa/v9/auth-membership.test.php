@@ -194,8 +194,6 @@ try {
 }
 
 $now += 900;
-$debugRateRow = $pdo->query("SELECT attempts, window_started_at FROM fc_v9_auth_rate_limits WHERE action_key = 'login'")->fetch(PDO::FETCH_ASSOC);
-echo 'RATE_DEBUG now=' . $now . ' row=' . json_encode($debugRateRow) . PHP_EOL;
 expectCode(
     'INVALID_CREDENTIALS',
     static fn () => $service->login('creator@example.com', 'Wrong-Passphrase-42')
