@@ -1,8 +1,8 @@
 # V8-4 — Dialog timing and subtitle model
 
 **Module:** M26 — `js/voice-dialog-timing.js` v1.0.4
-**Status:** isolated deterministic estimate; review required.
-**Baseline:** `develop` at `a4cc34f010ee79dc330cb8a8cc7af1eed5484d0d`.
+**Status:** deterministic estimate integrated into the root main-UI candidate; review required.
+**Baseline:** `develop` at `97fa654c539343e0f4e5d3080360b30935c5408d`.
 
 ## Scope
 
@@ -62,3 +62,16 @@ A successful calculation returns `status: 'ESTIMATED'`, identifies its method, a
 The focused Node suite covers arithmetic, sequence/gap behavior, independent subtitle copy, validation, atomic rejection, accessor avoidance, symbol and non-enumerable property rejection, sparse/decorated arrays, limits, immutability, and absence of provider/network/audio/browser/persistence hooks. CI is scoped to these new V8-4 paths.
 
 NO NOSE remains `REVIEW_REQUIRED`. Independent review is still required. Paid/provider/API/key/backend, audio generation/playback, persistence, project migration, renderer integration, and export integration remain OFF / NOT IMPLEMENTED. No merge is authorized by this document.
+
+
+## Main UI integration (draft)
+
+- The root application `index.html` loads the existing timing model once and mounts a compact timing/subtitle panel in the **Scene & batch** page.
+- The timing panel reads ordered turns from the existing V8-3 two-character editor mounted at `#fc-dialog-editor` by PR #98. It does not create a second dialogue textarea or duplicate the editor.
+- The panel exposes only WPM and inter-turn gap controls, then displays the estimated timeline and subtitle cues from the existing M26 engine.
+- If the V8-3 editor is absent, a turn is blank, the editor structure is invalid, or the turn count exceeds 100, timing is BLOCKED and no partial schedule is displayed.
+- The UI is page-memory-only. It does not modify scene narration, project JSON, localStorage, IndexedDB or any server store. Recalculate after editing the existing editor.
+- The result remains `ESTIMATED`, not measured speech. No audio is generated, decoded, played, uploaded or synchronized; no provider is connected.
+- PR #102 is timing-only and relies on the separate V8-3 editor in PR #98 for its dialogue input. `dist/index.html` and the V6 assembler remain unchanged.
+
+The main-UI integration suite checks script order, single-load wiring, reuse of ordered editor turns, estimate arithmetic, subtitle output, missing-editor/blank/limit rejection, absence of a second dialogue field, and absence of network/audio/provider/storage/payment paths.
