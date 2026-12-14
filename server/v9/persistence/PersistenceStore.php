@@ -110,6 +110,7 @@ final class PersistenceStore
     private static function assertInertToken(mixed $value, bool $allowArticulated = false): string
     {
         $text = self::assertDescriptor($value, 16384);
+        self::assertNoNose($text);
         if ($allowArticulated && $text === '2d articulated') {
             return $text;
         }
@@ -254,7 +255,7 @@ final class PersistenceStore
             }
             self::assertShape($reference, ['kind', 'id', 'mimeType', 'sha256']);
             self::assertInertToken($reference->kind ?? null);
-            if (!is_string($reference->id ?? null) || !preg_match('/\\A[a-z0-9][a-z0-9_-]{0,63}\\z/D', $reference->id)) {
+            if (!is_string($reference->id ?? null) || !preg_match('/\\A[a-z0-9][a-z0-9_-]{0,63}\\z/D', $reference->id) || in_array($reference->id, ['prototype', 'constructor'], true)) {
                 throw new InvalidArgumentException('INVALID_CHARACTER_REFERENCE_ID');
             }
             if (!is_string($reference->mimeType ?? null) || !preg_match('/\\A(?:image\\/(?:jpeg|png|webp)|video\\/(?:mp4|webm))\\z/iD', $reference->mimeType)) {
@@ -270,10 +271,10 @@ final class PersistenceStore
             throw new InvalidArgumentException('INVALID_CHARACTER_RIG');
         }
         self::assertShape($rig, ['id', 'version', 'type', 'contractVersion', 'parameters']);
-        if (!is_string($rig->id ?? null) || !preg_match('/\\A[a-z0-9][a-z0-9_-]{0,63}\\z/D', $rig->id)) {
+        if (!is_string($rig->id ?? null) || !preg_match('/\\A[a-z0-9][a-z0-9_-]{0,63}\\z/D', $rig->id) || in_array($rig->id, ['prototype', 'constructor'], true)) {
             throw new InvalidArgumentException('INVALID_RIG_ID');
         }
-        if (!is_int($rig->version ?? null) || $rig->version < 1) {
+        if (!is_int($rig->version ?? null) || $rig->version < 1 || $rig->version > 9007199254740991) {
             throw new InvalidArgumentException('INVALID_RIG_VERSION');
         }
         self::assertInertToken($rig->type ?? null, true);
@@ -308,10 +309,10 @@ final class PersistenceStore
                 throw new InvalidArgumentException('INVALID_CHARACTER_DEPENDENCY');
             }
             self::assertShape($dependency, ['id', 'version', 'kind', 'namespace']);
-            if (!is_string($dependency->id ?? null) || !preg_match('/\\A[a-z0-9][a-z0-9_-]{0,63}\\z/D', $dependency->id)) {
+            if (!is_string($dependency->id ?? null) || !preg_match('/\\A[a-z0-9][a-z0-9_-]{0,63}\\z/D', $dependency->id) || in_array($dependency->id, ['prototype', 'constructor'], true)) {
                 throw new InvalidArgumentException('INVALID_DEPENDENCY_ID');
             }
-            if (!is_int($dependency->version ?? null) || $dependency->version < 1) {
+            if (!is_int($dependency->version ?? null) || $dependency->version < 1 || $dependency->version > 9007199254740991) {
                 throw new InvalidArgumentException('INVALID_DEPENDENCY_VERSION');
             }
             self::assertInertToken($dependency->kind ?? null);
