@@ -254,7 +254,7 @@ NO NOSE = `REVIEW_REQUIRED` · fail-closed · paid/provider OFF · no merge.
 - Same-name/same-arity JavaScript replacements and Proxy-wrapped methods are rejected before invocation. Accessor-backed methods remain rejected by descriptor-only lookup. If a host method is not admitted, the observational panel is skipped; project behavior is unaffected.
 - The automatic/global-document and DOMContentLoaded paths never use the explicit document override. The override remains available only as an isolated QA adapter so deterministic DOM behavior can be tested without treating mock functions as browser intrinsics.
 - QA v69 adds a production-path regression for same-name and Proxy-wrapped method replacements; existing panel behavior tests use the explicit adapter path.
-- Production M24 v47; QA v69 (**74 test declarations**); assembler v103; distribution v90.
+- Production M24 v47; QA v69 (**75 test declarations**); assembler v103; distribution v90.
 
 
 ## M24 v48 — isolated QA-only document override
@@ -263,3 +263,10 @@ NO NOSE = `REVIEW_REQUIRED` · fail-closed · paid/provider OFF · no merge.
 - Missing module context or replaced `module.exports` rejects the override before any caller-supplied DOM method is invoked. Automatic production mounting continues to resolve the global document and require native Web IDL methods.
 - QA v70 adds missing-module, replaced-exports, and positive isolated-module adapter regressions; the suite contains 75 test declarations. M24 source: 82502 UTF-8 bytes.
 - M24 remains read-only / fail-closed; no selection, scene/batch mutation, adaptation, persistence, provider, backend, payment or paid capability is enabled.
+
+
+## QA v71 — M24 v48 runtime assertion alignment
+
+- Updated the six retained API/state/publication version assertions to expect M24 v48 after the adapter-gate increment.
+- The production implementation remains unchanged in this QA-only correction; the suite remains at 75 test declarations.
+- QA registry is v71; documentation is v58. Assembler v104 and distribution v91 remain unchanged because M24 production source did not change.

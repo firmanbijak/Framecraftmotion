@@ -1,6 +1,6 @@
 'use strict';
 
-// QA v70 — verify isolated-module-only DOM adapters in M24 v48.
+// QA v71 — verify isolated-module-only DOM adapters in M24 v48 and synchronize runtime assertions.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -414,9 +414,9 @@ test('engine/runtime labels reject markup, control characters and executable URL
 test('M24 state keeps NO NOSE REVIEW_REQUIRED and all unavailable boundaries explicit', () => {
   const { api } = load();
   const state = api.getState();
-  assert.equal(api.version, 47);
+  assert.equal(api.version, 48);
 
-  assert.equal(state.version, 47);
+  assert.equal(state.version, 48);
   assert.equal(state.status, 'READ_ONLY_FAIL_CLOSED');
   assert.equal(state.compatibility, 'unknown');
   assert.equal(state.selection.status, 'blocked');
@@ -920,7 +920,7 @@ test('M24 reads global M20/M23 dependencies as own data values and publishes wit
   assert.equal(libraryGetterCalls, 0);
   assert.equal(publicationSetterCalls, 0);
   assert.equal(typeof published.value, 'object');
-  assert.equal(published.value.version, 47);
+  assert.equal(published.value.version, 48);
   assert.equal(published.value.getState().selection.status, 'blocked');
 });
 
@@ -2415,7 +2415,7 @@ test('M24 rejects a pre-load Reflect.apply replacement without self-authenticati
       'livingtoon-classic@2',
       'HTML5 Canvas 2D'
     );
-    assert.equal(api.version, 47);
+    assert.equal(api.version, 48);
     assert.equal(result.status, 'unknown');
     assert.equal(result.identity, null);
     assert.equal(result.evidence.referenceResolution, 'not-attempted');
@@ -2738,7 +2738,7 @@ test('M24 rejects unsupported Object.prototype.toJSON descriptors without invoki
       'HTML5 Canvas 2D'
     );
 
-    assert.equal(api.version, 47, entry.label);
+    assert.equal(api.version, 48, entry.label);
     assert.equal(result.status, 'unknown', entry.label);
     assert.equal(result.identity, null, entry.label);
     assert.equal(result.evidence.referenceResolution, 'not-attempted', entry.label);
@@ -2768,7 +2768,7 @@ test('M24 array snapshots ignore inherited Array.prototype.toJSON data functions
     'HTML5 Canvas 2D'
   );
 
-  assert.equal(api.version, 47);
+  assert.equal(api.version, 48);
   assert.equal(result.status, 'unknown');
   assert.equal(result.identity.id, 'char_official_1');
   assert.equal(context.toJSONFunctionCalls, 0);
