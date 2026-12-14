@@ -56,6 +56,24 @@ test('validateForCharacter accepts only the exact character namespace, ID and as
   assert.equal(validated.characterRef.id, expected.id);
   assert.equal(validated.characterRef.assetVersion, expected.assetVersion);
   assert.equal(Object.isFrozen(validated), true);
+  const rawInput = JSON.stringify(input);
+  const validatedRaw = profileModel.validateForCharacter(rawInput, expected);
+  assert.deepEqual(validatedRaw, validated);
+  assert.equal(Object.isFrozen(validatedRaw), true);
+  assert.throws(
+    () => profileModel.validateForCharacter(
+      rawInput.replace('"assetVersion":2', '"assetVersion":3'),
+      expected
+    ),
+    /requested character revision/
+  );
+  assert.throws(
+    () => profileModel.validateForCharacter(
+      rawInput.replace('"assetVersion":2', '"assetVersion":2,"assetVersion":2'),
+      expected
+    ),
+    /duplicate or unsafe/
+  );
   assert.throws(
     () => profileModel.validateForCharacter(input, { namespace: 'personal:alice', id: 'char_bob_1', assetVersion: 2 }),
     /requested character revision/
