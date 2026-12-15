@@ -234,12 +234,17 @@ def extended_matrix(browser,origin):
     assert p.evaluate("JSON.stringify([ideaRequest,storyRequest,copiedTarget,$('storyboardInput').value,$('storyboardStatus').textContent])")==request
     assert p.evaluate(view_expr)==view
     record("C4 failed preparation preserves review page and request context");c.close()
-    c,p=open_page(browser,origin);init(p)
-    p.evaluate("""()=>{project.scenes[0].code=demoCode(1);project.scenes[0].codeStamp='';refresh();save();deferImportedPreview=true;goStep(5,false);deferImportedPreview=false;qaWrites.length=0;window.qaLoads=0;const load=loadScene;loadScene=(...args)=>{qaLoads++;return load(...args);};Storage.prototype.setItem=function(k,v){if(k===qaStorageKey){qaWrites.push(v);throw new DOMException('QA quota','QuotaExceededError')}return qaNativeSet.call(this,k,v)};}""")
+    c,p=open_page(browser,origin);init(p,False)
+    fixture=fresh_project(p,"C4 deferred preview reset",1,4,[scene_html("#345678",extra_script="parent.postMessage({qaCycle98SceneExecuted:true}, '*');")],story_mode="story",story_text="Synthetic deferred preview reset.",storyboard_imported=True)
+    p.evaluate("window.qaSceneExecuted=false;window.addEventListener('message',e=>{if(e.data?.qaCycle98SceneExecuted)window.qaSceneExecuted=true})")
+    import_project(p,fixture);go_step(p,5)
+    assert p.locator("#stage iframe").count()==0 and not p.evaluate("qaSceneExecuted")
+    p.evaluate("qaWrites.length=0;Storage.prototype.setItem=function(k,v){if(k===qaStorageKey){qaWrites.push(v);throw new DOMException('QA quota','QuotaExceededError')}return qaNativeSet.call(this,k,v)}")
     before=snap(p);view=p.evaluate(view_expr)
     click_new_project(p)
     assert snap(p)==before and p.evaluate(view_expr)==view
-    assert p.evaluate("qaWrites.length===1&&qaLoads===0&&frame===null&&!playing&&storageLocked()")
+    assert p.evaluate("qaWrites.length===1") and p.locator("#stage iframe").count()==0 and not p.evaluate("qaSceneExecuted")
+    assert "belum tersimpan permanen" in p.locator("#saveState").inner_text().lower()
     record("C4 failed commit restores video view without passive scene execution");c.close()
     # U02: immutable null baseline as well as present raw.
     for present,hit in ((p,h) for p in (True,False) for h in (0,1,2,3)):
@@ -510,7 +515,7 @@ try:
             record("real same-origin cross-tab UI autosave conflict blocks stale autosave, actual pagehide and reset; explicit UI resolution",pagehide_persisted=pagehide["persisted"],pagehide_storage_writes=pagehide["writes"]);c.close()
             c,p=open_page(browser,origin);init(p)
             p.evaluate("""()=>{qaNativeSet.call(localStorage,qaStorageKey,JSON.stringify({...project,name:'External focus change'}));window.dispatchEvent(new Event('focus'));}""")
-            assert p.evaluate("storageConflict && qaWrites.length===0")
+            assert "Konflik" in p.locator("#saveState").inner_text() and p.evaluate("qaWrites.length===0")
             record("focus recheck detects raw mismatch without storage event");c.close()
             c,p=open_page(browser,origin);init(p);p.reload()
             assert "Proyek sebelumnya dibuka otomatis: QA active" in p.locator("#toast").inner_text()
@@ -539,7 +544,7 @@ try:
                 actual=q.evaluate("localStorage.getItem(qaStorageKey)");writes=p.evaluate("qaWrites")
                 same=actual==raw
                 assert same==(tag!="before") and (writes==0)==(tag!="before"),(tag,same,writes)
-                if tag!="before":assert p.evaluate("storageConflict&&storageLocked()")
+                if tag!="before":assert "Konflik" in p.locator("#saveState").inner_text() and p.evaluate("qaWrites===0")
                 record("R52-QA04 controlled queued autosave differential "+tag,expected_sha256=hashlib.sha256(raw.encode()).hexdigest(),actual_sha256=hashlib.sha256(actual.encode()).hexdigest(),rawEqual=same,oldWriterWrites=writes,expected_old_exposure=tag=="before")
                 c.close()
             extended_matrix(browser,origin)
