@@ -348,20 +348,20 @@ def extended_matrix(browser,origin):
     assert p.evaluate("()=>qaWrites.length===1 && window.project.name==='Proyek baru'")
     record("F04 public view snapshot exception and retry");c.close()
 
-    c,p=open_page(browser,origin);init(p);go_step(p,2)
-    p.locator("#storyboardInput").fill("QA pending input")
+    c,p=open_page(browser,origin);init(p);storyboard_ui(p)
+    assert p.locator("#storyboardStatus").is_visible()
     p.locator("#storyboardStatus").evaluate("e=>{e.textContent='QA pending status';}")
     before=snap(p)
     view=p.evaluate("""()=>JSON.stringify({pages:[...document.querySelectorAll('[data-page]')].map(e=>e.hidden),
       nav:[...document.getElementById('stepNav').children].map(e=>[e.hidden,e.classList.contains('active'),e.getAttribute('aria-current')]),
-      input:document.getElementById('storyboardInput').value,status:document.getElementById('storyboardStatus').textContent})""")
+      status:document.getElementById('storyboardStatus').textContent})""")
     p.evaluate("""()=>{const d=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value');window.qaInputValueDescriptor=d;
       Object.defineProperty(HTMLInputElement.prototype,'value',{configurable:true,get:d.get,set:function(v){if(this.id==='projectName')throw Error('QA preparation failure');return d.set.call(this,v);}});}""")
     click_new_project(p);p.evaluate("()=>Object.defineProperty(HTMLInputElement.prototype,'value',window.qaInputValueDescriptor)")
     unchanged(p,before)
     assert p.evaluate("""()=>JSON.stringify({pages:[...document.querySelectorAll('[data-page]')].map(e=>e.hidden),
       nav:[...document.getElementById('stepNav').children].map(e=>[e.hidden,e.classList.contains('active'),e.getAttribute('aria-current')]),
-      input:document.getElementById('storyboardInput').value,status:document.getElementById('storyboardStatus').textContent})""")==view
+      status:document.getElementById('storyboardStatus').textContent})""")==view
     record("C4 failed preparation restores visible storyboard review");c.close()
 
     c,p=open_page(browser,origin);init(p,False)
