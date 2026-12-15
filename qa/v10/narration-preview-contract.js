@@ -101,16 +101,38 @@ function fakeElement(id, registry) {
   return element;
 }
 
-function createSpeechRuntime(supported) {
+function createSpeechRuntime(supported, voices) {
   const elements = {};
   const providerStatus = fakeElement('voiceProviderStatus', elements);
-  const parent = fakeElement('headerActions');
-  parent.insertBefore = function (child) {
+  const header = fakeElement('headerActions');
+  header.insertBefore = function (child) {
     child.parentNode = this;
     this.children.push(child);
   };
-  providerStatus.parentNode = parent;
+  providerStatus.parentNode = header;
   elements.voiceProviderStatus = providerStatus;
+
+  const previewSection = fakeElement('previewSection');
+  const transport = fakeElement('transport');
+  const playAll = fakeElement('playBtn', elements);
+  const playScene = fakeElement('scenePlayBtn', elements);
+  const playBatch = fakeElement('playBatchBtn', elements);
+  transport.parentNode = previewSection;
+  transport.children.push(playAll, playScene, playBatch);
+  playAll.parentNode = transport;
+  playScene.parentNode = transport;
+  playBatch.parentNode = transport;
+  previewSection.children.push(transport);
+  previewSection.insertBefore = function (child, before) {
+    child.parentNode = this;
+    const index = this.children.indexOf(before);
+    if (index < 0) this.children.push(child);
+    else this.children.splice(index, 0, child);
+  };
+  elements.playBtn = playAll;
+  elements.scenePlayBtn = playScene;
+  elements.playBatchBtn = playBatch;
+
   const document = {
     getElementById: id => elements[id] || null,
     createElement: tag => fakeElement(tag, elements),
@@ -123,7 +145,7 @@ function createSpeechRuntime(supported) {
   const synthesis = supported ? {
     speak: utterance => utterances.push(utterance),
     cancel: () => cancellations.push(true),
-    getVoices: () => []
+    getVoices: () => voices || []
   } : null;
   function SpeechSynthesisUtterance(text) { this.text = text; }
   const root = {
@@ -141,28 +163,40 @@ function createSpeechRuntime(supported) {
     SpeechSynthesisUtterance: supported ? SpeechSynthesisUtterance : undefined
   };
   vm.runInNewContext(speechSource, { window: root });
-  return { root, elements, utterances, cancellations };
+  return { root, elements, utterances, cancellations, previewSection, transport };
 }
 
-const speechRuntime = createSpeechRuntime(true);
+const localVoice = { name: 'Indonesian Local', lang: 'id-ID', localService: true };
+const remoteVoice = { name: 'Indonesian Remote', lang: 'id-ID', localService: false };
+const unknownVoice = { name: 'Indonesian Unknown', lang: 'id-ID' };
+const speechRuntime = createSpeechRuntime(true, [localVoice]);
 const browserSpeech = speechRuntime.root.FramecraftBrowserSpeech;
 assert.ok(browserSpeech, 'Existing browser TTS must expose a preview bridge');
 assert.equal(browserSpeech.isSupported(), true);
 assert.equal(browserSpeech.isMuted(), false);
+assert.equal(browserSpeech.isConsentGranted(), false, 'Consent is unchecked by default');
+assert.equal(speechRuntime.elements.fcBrowserSpeechConsentCheckbox.checked, false);
+assert.ok(speechRuntime.elements.fcBrowserSpeechConsentDisclosure.textContent.includes('localService=true'));
+assert.ok(speechRuntime.previewSection.children[0].id === 'fcBrowserSpeechConsent',
+  'Consent disclosure is placed immediately before integrated preview controls');
+assert.equal(browserSpeech.speak('Narration before consent'), false);
+speechRuntime.elements.fcBrowserSpeechPlay.dispatch('click');
+assert.equal(speechRuntime.utterances.length, 0, 'Manual preview cannot speak before explicit consent');
+assert.equal(speechRuntime.elements.fcBrowserSpeechStatus.attributes['data-state'], 'consent');
+
+speechRuntime.elements.fcBrowserSpeechConsentCheckbox.checked = true;
+speechRuntime.elements.fcBrowserSpeechConsentCheckbox.dispatch('change');
+assert.equal(browserSpeech.isConsentGranted(), true);
 assert.equal(browserSpeech.speak('Narration one'), true);
 assert.equal(speechRuntime.utterances.length, 1);
 assert.equal(speechRuntime.utterances[0].text, 'Narration one');
+assert.equal(speechRuntime.utterances[0].voice, localVoice, 'Only the explicit local Indonesian voice is selected');
 assert.equal(browserSpeech.speak('Narration two'), true);
 assert.equal(speechRuntime.utterances.length, 2, 'New speech replaces rather than duplicates prior speech');
 assert.ok(speechRuntime.cancellations.length >= 2);
 assert.equal(browserSpeech.speak('   '), false);
 assert.equal(speechRuntime.utterances.length, 2);
-speechRuntime.elements.fcBrowserSpeechMute.dispatch('click');
-assert.equal(browserSpeech.isMuted(), true);
-assert.equal(browserSpeech.speak('Muted narration'), false);
-assert.equal(speechRuntime.utterances.length, 2, 'Mute prevents speech');
-speechRuntime.elements.fcBrowserSpeechMute.dispatch('click');
-assert.equal(browserSpeech.isMuted(), false);
+
 speechRuntime.elements.storyMode = { value: 'scene' };
 speechRuntime.elements.sceneNarration = { value: '' };
 speechRuntime.elements.autoStory = { textContent: 'Manual preview active auto part' };
@@ -172,10 +206,39 @@ assert.equal(speechRuntime.utterances[speechRuntime.utterances.length - 1].text,
 speechRuntime.elements.storyMode.value = 'off';
 speechRuntime.elements.fcBrowserSpeechPlay.dispatch('click');
 assert.equal(speechRuntime.utterances.length, 3, 'storyMode=off does not submit speech');
-browserSpeech.cancel();
-assert.ok(speechRuntime.cancellations.length >= 4);
 
-const unsupportedRuntime = createSpeechRuntime(false);
+speechRuntime.elements.fcBrowserSpeechMute.dispatch('click');
+assert.equal(browserSpeech.isMuted(), true);
+assert.equal(browserSpeech.isConsentGranted(), true, 'Mute is separate from consent');
+assert.equal(browserSpeech.speak('Muted narration'), false);
+assert.equal(speechRuntime.utterances.length, 3, 'Mute prevents speech');
+speechRuntime.elements.fcBrowserSpeechMute.dispatch('click');
+assert.equal(browserSpeech.isMuted(), false);
+
+const beforeRevoke = speechRuntime.utterances.length;
+speechRuntime.elements.fcBrowserSpeechConsentCheckbox.checked = false;
+speechRuntime.elements.fcBrowserSpeechConsentCheckbox.dispatch('change');
+assert.equal(browserSpeech.isConsentGranted(), false, 'Consent can be revoked');
+assert.equal(browserSpeech.speak('Narration after revoke'), false);
+assert.equal(speechRuntime.utterances.length, beforeRevoke, 'Revoked consent prevents new speech');
+assert.ok(speechRuntime.cancellations.length >= 5, 'Revoking consent cancels any active utterance');
+
+for (const [label, voices] of [
+  ['non-local', [remoteVoice]],
+  ['unknown locality', [unknownVoice]],
+  ['empty voice list/default browser voice', []],
+  ['non-Indonesian local voice', [{ name: 'English Local', lang: 'en-US', localService: true }]]
+]) {
+  const blockedRuntime = createSpeechRuntime(true, voices);
+  blockedRuntime.elements.fcBrowserSpeechConsentCheckbox.checked = true;
+  blockedRuntime.elements.fcBrowserSpeechConsentCheckbox.dispatch('change');
+  assert.equal(blockedRuntime.root.FramecraftBrowserSpeech.speak('Must stay local'), false,
+    label + ' voice is blocked fail-closed');
+  assert.equal(blockedRuntime.utterances.length, 0, label + ' voice is never submitted to speechSynthesis');
+  assert.ok(blockedRuntime.elements.fcBrowserSpeechStatus.textContent.includes('lokal tidak tersedia'));
+}
+
+const unsupportedRuntime = createSpeechRuntime(false, [localVoice]);
 assert.equal(unsupportedRuntime.root.FramecraftBrowserSpeech.isSupported(), false);
 assert.equal(unsupportedRuntime.root.FramecraftBrowserSpeech.speak('No browser speech'), false);
 assert.equal(unsupportedRuntime.utterances.length, 0);
@@ -184,7 +247,7 @@ const previewHelpers = sliceBetween(previewSource, 'let spokenPreviewScene=-1;',
 function previewHarness(mode, playIndex, options) {
   const calls = [];
   const cancellations = [];
-  const speech = {
+  const speech = options && options.bridge ? options.bridge : {
     speak: text => { calls.push(text); return true; },
     cancel: () => cancellations.push(true),
     isMuted: () => options && options.muted === true,
@@ -262,6 +325,34 @@ emptyPlayback.context.speakScene(0);
 assert.equal(emptyPlayback.calls.length, 0, 'Missing narration remains visual-only');
 assert.equal(emptyLookups, 1, 'Missing narration is checked once per scene, not every animation frame');
 
+// Integrated Play all / Play scene / Play batch use the same consent- and locality-gated bridge.
+const integratedNoConsentRuntime = createSpeechRuntime(true, [localVoice]);
+const integratedNoConsent = previewHarness('all', 0, {
+  bridge: integratedNoConsentRuntime.root.FramecraftBrowserSpeech
+});
+integratedNoConsent.context.speakScene(0);
+assert.equal(integratedNoConsentRuntime.utterances.length, 0,
+  'Integrated playback remains visual-only until explicit consent');
+
+for (const mode of ['all', 'scene', 'batch']) {
+  const integratedRuntime = createSpeechRuntime(true, [localVoice]);
+  integratedRuntime.elements.fcBrowserSpeechConsentCheckbox.checked = true;
+  integratedRuntime.elements.fcBrowserSpeechConsentCheckbox.dispatch('change');
+  const integrated = previewHarness(mode, mode === 'scene' ? 1 : 0, {
+    bridge: integratedRuntime.root.FramecraftBrowserSpeech
+  });
+  integrated.context.speakScene(0);
+  integrated.context.speakScene(1);
+  integrated.context.speakScene(2);
+  const expected = mode === 'scene' ? ['Scene two narration'] : [
+    'Scene one narration', 'Scene two narration', 'Scene three narration'
+  ];
+  assert.deepEqual(integratedRuntime.utterances.map(item => item.text), expected,
+    'Integrated ' + mode + ' playback speaks only after opt-in and uses local voice');
+  assert.ok(integratedRuntime.utterances.every(item => item.voice === localVoice),
+    'Integrated ' + mode + ' playback never selects a non-local/default voice');
+}
+
 assert.ok(previewSource.includes("$('playBtn').onclick=()=>play('all');$('scenePlayBtn').onclick=()=>play('scene');"),
   'Play all and Play scene buttons use the preview controller');
 assert.ok(previewSource.includes("$('playBatchBtn').onclick=()=>{if(playing&&mode==='batch'){pause();return;}startBatchPlayback();};"),
@@ -280,4 +371,4 @@ assert.ok(previewSource.includes('function play(m){if(playing&&mode===m){pause()
   previewSource.includes('showTime();raf=requestAnimationFrame(tick);'),
   'Replay starts from a clean speech state and keeps visual playback running');
 
-console.log('V10 narration preview contracts passed: scene/auto/story fallback, storyMode off, TTS mute/support, Play all/scene/batch, per-scene speech, pause/stop and replay deduplication.');
+console.log('V10 narration preview contracts passed: fallback, storyMode off, explicit consent, local-only Indonesian voice, non-local/unknown/default fail-closed, revocation, mute, manual and integrated Play all/scene/batch, pause/stop and replay deduplication.');
