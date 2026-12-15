@@ -132,6 +132,13 @@ try {
 
     $method = (string) ($_SERVER['REQUEST_METHOD'] ?? '');
     $origin = (string) ($_SERVER['HTTP_ORIGIN'] ?? '');
+    if (
+        ($method !== 'GET' && !hash_equals($appOrigin, $origin)) ||
+        ($method === 'GET' && $origin !== '' && !hash_equals($appOrigin, $origin))
+    ) {
+        v9Respond(403, ['ok' => false, 'code' => 'ORIGIN_REJECTED']);
+    }
+
     $path = parse_url((string) ($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH);
     if (!is_string($path) || !str_starts_with($path, '/api/v9')) {
         v9Respond(404, ['ok' => false, 'code' => 'NOT_FOUND']);
@@ -139,15 +146,6 @@ try {
     $route = substr($path, strlen('/api/v9'));
     if ($route === '' || $route === '/index.php') {
         $route = '/';
-    }
-
-    // Google is the only cross-site GET callback; state + nonce + PKCE protect this route.
-    $isGoogleCallback = $method === 'GET' && $route === '/oauth/google/callback';
-    if (
-        ($method !== 'GET' && !hash_equals($appOrigin, $origin)) ||
-        ($method === 'GET' && $origin !== '' && !hash_equals($appOrigin, $origin) && !$isGoogleCallback)
-    ) {
-        v9Respond(403, ['ok' => false, 'code' => 'ORIGIN_REJECTED']);
     }
 
     if ($route === '/oauth/google/status') {
@@ -158,7 +156,8 @@ try {
         v9Respond(200, ['ok' => true, 'enabled' => true]);
     }
 
-    if ($route === '/register') {
+    // Default quota is granted only after the email token is verified.
+    if ($route === '/verify-email') {
         $quotaRoot = dirname(__DIR__, 2) . '/backend/v9';
         $quotaServicePath = $quotaRoot . '/QuotaService.php';
         $quotaPolicyPath = $quotaRoot . '/QuotaPolicy.php';
@@ -181,7 +180,43 @@ try {
     } catch (Throwable) {
         v9Respond(503, ['ok' => false, 'code' => 'BACKEND_UNAVAILABLE']);
     }
-    $service = new AuthMembership($pdo, $sessionSecret);
+    $emailFrom = getenv('FC_EMAIL_FROM');
+    $verificationSender = null;
+    if (
+        is_string($emailFrom) &&
+        $emailFrom !== '' &&
+        !str_contains($emailFrom, "\r") &&
+        !str_contains($emailFrom, "\n") &&
+        filter_var($emailFrom, FILTER_VALIDATE_EMAIL) !== false
+    ) {
+        $verificationSender = static function (string $recipient, string $token) use ($emailFrom, $appOrigin): bool {
+            if (
+                filter_var($recipient, FILTER_VALIDATE_EMAIL) === false ||
+                !preg_match('/\A[a-f0-9]{64}\z/D', $token) ||
+                str_contains($emailFrom, "\r") ||
+                str_contains($emailFrom, "\n")
+            ) {
+                return false;
+            }
+            $endpoint = $appOrigin . '/api/v9/verify-email';
+            $payload = json_encode(['token' => $token], JSON_UNESCAPED_SLASHES);
+            if (!is_string($payload)) {
+                return false;
+            }
+            $message = "Verify your Framecraft email within 24 hours.\n\n" .
+                "Send an HTTPS POST request to {$endpoint} with this JSON body:\n{$payload}\n\n" .
+                "If you did not request this account, ignore this message.";
+            $headers = "From: Framecraft <{$emailFrom}>\r\nContent-Type: text/plain; charset=UTF-8";
+            return mail($recipient, 'Verify your Framecraft email', $message, $headers);
+        };
+    }
+    $remoteAddress = $_SERVER['REMOTE_ADDR'] ?? '';
+    $service = new AuthMembership(
+        $pdo,
+        $sessionSecret,
+        verificationSender: $verificationSender,
+        clientIp: is_string($remoteAddress) ? $remoteAddress : ''
+    );
 
     if ($route === '/oauth/google/start') {
         v9RequireMethod($method, 'GET');
@@ -235,7 +270,7 @@ try {
             if (!$store->allowIdentity($identity['sub'])) {
                 throw new AuthException('GOOGLE_OAUTH_FAILED', 401, 'Google sign-in could not be completed.');
             }
-            $result = $service->loginWithGoogleIdentity($identity['sub']);
+            $result = $service->loginWithGoogleIdentity($identity['sub'], $identity['email']);
             $sessionToken = $result['sessionToken'];
             if (!setcookie('__Host-fc_session', $sessionToken, [
                 'expires' => $result['expiresAt'], 'path' => '/', 'secure' => true,
@@ -259,14 +294,52 @@ try {
         if (!is_string($body['email']) || !is_string($body['password'])) {
             throw new AuthException('INVALID_INPUT', 400, 'Email and password must be strings.');
         }
-        $result = $service->register(
-            $body['email'],
-            $body['password'],
+        try {
+            $service->register($body['email'], $body['password']);
+        } catch (AuthException $error) {
+            if ($error->errorCode !== 'EMAIL_DELIVERY_UNAVAILABLE') {
+                throw $error;
+            }
+            // The transaction was rolled back. Do not disclose delivery failure
+            // only for new addresses; record an address-free operational signal.
+            error_log('V9 registration verification delivery unavailable');
+        }
+        v9Respond(202, [
+            'ok' => true,
+            'status' => 'verification_pending',
+            'message' => 'If this address can be verified, instructions will be sent.',
+        ]);
+    }
+
+    if ($route === '/resend-verification') {
+        v9RequireMethod($method, 'POST');
+        $body = v9ReadJsonObject();
+        v9RequireExactKeys($body, ['email']);
+        if (!is_string($body['email'])) {
+            throw new AuthException('INVALID_INPUT', 400, 'Email must be a string.');
+        }
+        $service->resendVerification($body['email']);
+        v9Respond(202, [
+            'ok' => true,
+            'status' => 'accepted',
+            'message' => 'If this address can be verified, instructions will be sent.',
+        ]);
+    }
+
+    if ($route === '/verify-email') {
+        v9RequireMethod($method, 'POST');
+        $body = v9ReadJsonObject();
+        v9RequireExactKeys($body, ['token']);
+        if (!is_string($body['token'])) {
+            throw new AuthException('VERIFICATION_INVALID', 400, 'Verification token is invalid or expired.');
+        }
+        $service->verifyEmail(
+            $body['token'],
             static function (\PDO $transaction, int $userId): void {
                 V9QuotaService::ensureDefaultAssignment($transaction, $userId);
             }
         );
-        v9Respond(201, ['ok' => true, 'user' => $result['user'], 'membership' => $result['membership']]);
+        v9Respond(200, ['ok' => true, 'status' => 'verified']);
     }
 
     if ($route === '/login') {
@@ -331,6 +404,9 @@ try {
 
     v9Respond(404, ['ok' => false, 'code' => 'NOT_FOUND']);
 } catch (AuthException $error) {
+    if ($error->httpStatus === 429 && $error->retryAfterSeconds > 0) {
+        header('Retry-After: ' . (string) $error->retryAfterSeconds);
+    }
     v9Respond($error->httpStatus, ['ok' => false, 'code' => $error->errorCode]);
 } catch (Throwable) {
     v9Respond(503, ['ok' => false, 'code' => 'BACKEND_UNAVAILABLE']);

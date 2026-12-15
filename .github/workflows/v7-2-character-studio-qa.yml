@@ -2,7 +2,7 @@ name: V7-2 Character Studio Draft QA
 
 on:
   pull_request:
-    branches: [develop]
+    branches: [develop, security/v9-auth-rate-limit-20261215]
   push:
     branches:
       - feature/40-v7-2-character-studio-draft

@@ -95,7 +95,7 @@ mysql_check(true, 'actual MySQL connection confirms framecraft_test on port 3306
 
 $pdo->exec('SET FOREIGN_KEY_CHECKS = 0');
 try {
-    foreach (['fc_v9_persistence_records', 'fc_v9_asset_slots', 'fc_v9_quota_assignments', 'fc_v9_sessions', 'fc_v9_users'] as $table) {
+    foreach (['fc_v9_persistence_records', 'fc_v9_asset_slots', 'fc_v9_quota_assignments', 'fc_v9_sessions', 'fc_v9_email_verifications', 'fc_v9_auth_rate_limits', 'fc_v9_users'] as $table) {
         $pdo->exec('DROP TABLE IF EXISTS ' . $table);
     }
 } finally {
@@ -248,24 +248,37 @@ foreach ([
 }
 
 $now = time();
+$verificationTokens = [];
 $auth = new AuthMembership(
     $pdo,
     str_repeat('mysql-test-session-secret-', 2),
     static function () use (&$now): int {
         return $now;
     },
-    3600
+    3600,
+    static function (string $recipient, string $token) use (&$verificationTokens): bool {
+        $verificationTokens[$recipient] = $token;
+        return true;
+    },
+    '127.0.0.1'
 );
 
-$registerUser = static function (string $email) use ($auth): int {
-    $registered = $auth->register(
-        $email,
-        'Strong-Passphrase-42',
-        static function (PDO $transaction, int $userId): void {
-            V9QuotaService::ensureDefaultAssignment($transaction, $userId);
+$registerUser = static function (string $email) use ($auth, $pdo, &$verificationTokens): int {
+    $auth->register($email, 'Strong-Passphrase-42');
+    $lookup = $pdo->prepare('SELECT id FROM fc_v9_users WHERE email = :email');
+    $lookup->execute(['email' => $email]);
+    $userId = (int) $lookup->fetchColumn();
+    $token = $verificationTokens[$email] ?? null;
+    if (!is_string($token)) {
+        throw new RuntimeException('Fake MySQL email sender did not capture the verification token.');
+    }
+    $auth->verifyEmail(
+        $token,
+        static function (PDO $transaction, int $verifiedUserId): void {
+            V9QuotaService::ensureDefaultAssignment($transaction, $verifiedUserId);
         }
     );
-    return (int) $registered['user']['id'];
+    return $userId;
 };
 
 $ownerId = $registerUser('mysql-owner@example.test');
@@ -461,18 +474,9 @@ $auth = new AuthMembership(
     static function () use (&$now): int {
         return $now;
     },
-    3600
+    3600,
+    clientIp: '127.0.0.1'
 );
-$registerUser = static function (string $email) use ($auth): int {
-    $registered = $auth->register(
-        $email,
-        'Strong-Passphrase-42',
-        static function (PDO $transaction, int $userId): void {
-            V9QuotaService::ensureDefaultAssignment($transaction, $userId);
-        }
-    );
-    return (int) $registered['user']['id'];
-};
 $store = new PersistenceStore($pdo, $ownerId);
 
 sort($raceResults);

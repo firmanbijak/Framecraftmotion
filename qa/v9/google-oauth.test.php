@@ -90,13 +90,13 @@ $claims = ['iss' => 'https://accounts.google.com', 'aud' => 'google-client-id-pl
     'exp' => $now + 3600, 'iat' => $now, 'nonce' => $flow['nonce'], 'sub' => 'linked-subject',
     'email_verified' => true, 'email' => 'linked@example.test'];
 $token = signJwt($claims, $key);
-googleCheck($oauth->finish('qa-code', $consumed) === ['sub' => 'linked-subject'], 'valid signed ID token exposes only subject');
+googleCheck($oauth->finish('qa-code', $consumed) === ['sub' => 'linked-subject', 'email' => 'linked@example.test'], 'valid signed ID token supplies server-only subject and verified email');
 googleCheck($calls[0][1] === 'https://oauth2.googleapis.com/token' && $calls[0][2]['code_verifier'] === $flow['verifier'], 'fixed token endpoint and server verifier');
 googleCheck($calls[1][1] === 'https://www.googleapis.com/oauth2/v3/certs', 'fixed JWKS endpoint');
 foreach ([
     ['iss' => 'https://evil.example'], ['aud' => 'wrong-client'], ['aud' => ['google-client-id-placeholder']],
     ['azp' => 'wrong-client'], ['exp' => $now], ['exp' => '1800000000'], ['iat' => $now + 61],
-    ['iat' => $now - 3661], ['iat' => null], ['nonce' => 'wrong-nonce'], ['email_verified' => false],
+    ['iat' => $now - 3661], ['iat' => null], ['nonce' => 'wrong-nonce'], ['email_verified' => false], ['email' => null], ['email' => 'not-an-email'],
     ['sub' => 'invalid subject'], ['nbf' => $now + 1],
 ] as $bad) {
     $token = signJwt(array_replace($claims, $bad), $key);
@@ -126,13 +126,17 @@ $now += 900;
 googleCheck($store->allowIp('start', '203.0.113.1') && $store->allowIdentity('linked-subject'), 'window resets');
 googleCheck(!str_contains(serialize($pdo->query('SELECT * FROM fc_v9_google_limits')->fetchAll()), 'linked-subject'), 'no raw subject in rate rows');
 $service = new AuthMembership($pdo, str_repeat('g', 32), $clock, 3600);
-$unlinked = googleExpectCode('GOOGLE_OAUTH_FAILED', static fn () => $service->loginWithGoogleIdentity('unlinked-subject'));
-$unknown = googleExpectCode('GOOGLE_OAUTH_FAILED', static fn () => $service->loginWithGoogleIdentity('unknown-subject'));
-$disabled = googleExpectCode('GOOGLE_OAUTH_FAILED', static fn () => $service->loginWithGoogleIdentity('disabled-subject'));
-googleCheck($unlinked === $unknown && $unknown === $disabled, 'identical generic failures');
+$unlinked = googleExpectCode('GOOGLE_OAUTH_FAILED', static fn () => $service->loginWithGoogleIdentity('unlinked-subject', 'unlinked@example.test'));
+$unknown = googleExpectCode('GOOGLE_OAUTH_FAILED', static fn () => $service->loginWithGoogleIdentity('unknown-subject', 'unknown@example.test'));
+$disabled = googleExpectCode('GOOGLE_OAUTH_FAILED', static fn () => $service->loginWithGoogleIdentity('disabled-subject', 'disabled@example.test'));
+$mismatch = googleExpectCode('GOOGLE_OAUTH_FAILED', static fn () => $service->loginWithGoogleIdentity('linked-subject', 'different@example.test'));
+$pdo->exec("UPDATE fc_v9_users SET account_status = 'pending_verification' WHERE id = 1");
+$pending = googleExpectCode('GOOGLE_OAUTH_FAILED', static fn () => $service->loginWithGoogleIdentity('linked-subject', 'linked@example.test'));
+$pdo->exec("UPDATE fc_v9_users SET account_status = 'active' WHERE id = 1");
+googleCheck($unlinked === $unknown && $unknown === $disabled && $disabled === $pending && $pending === $mismatch, 'identical generic failures');
 googleCheck((int) $pdo->query('SELECT COUNT(*) FROM fc_v9_sessions')->fetchColumn() === 0, 'no session for rejection');
 googleCheck((int) $pdo->query('SELECT COUNT(*) FROM fc_v9_users')->fetchColumn() === 3 && (int) $pdo->query('SELECT COUNT(*) FROM fc_v9_google_identities')->fetchColumn() === 2, 'no account creation or automatic link');
-$result = $service->loginWithGoogleIdentity('linked-subject');
+$result = $service->loginWithGoogleIdentity('linked-subject', 'linked@example.test');
 googleCheck(array_keys($result) === ['sessionToken', 'expiresAt'], 'only server session material, no email');
 googleCheck($service->authenticate($result['sessionToken'])['user']['id'] === '1', 'existing linked account receives real session');
 
@@ -149,7 +153,7 @@ $callbackStart = strpos($api, "if (\$route === '/oauth/google/callback')");
 $callbackEnd = strpos($api, "if (\$route === '/register')", $callbackStart);
 $callback = substr($api, $callbackStart, $callbackEnd - $callbackStart);
 googleCheck(substr_count($callback, "header('Location: '") === 1 && str_contains($callback, "'/?google=done', true, 303"), 'one fixed callback response');
-googleCheck(!str_contains($callback, 'email') && !str_contains($callback, 'v9Respond('), 'callback cannot emit email or per-account body');
+googleCheck(!str_contains($callback, 'v9Respond(') && !str_contains($callback, 'echo ') && !str_contains($callback, 'json_encode('), 'callback cannot emit email or per-account body');
 googleCheck(strpos($callback, '$store->consume(') < strpos($callback, '$oauth->finish(') && strpos($callback, '$store->allowIdentity(') < strpos($callback, '$service->loginWithGoogleIdentity('), 'consume before exchange, verified identity limit before lookup');
 googleCheck(str_contains($callback, "allowIp('callback'") && str_contains($api, "allowIp('start'"), 'both routes IP-limited');
 putenv('FC_GOOGLE_CLIENT_ID');

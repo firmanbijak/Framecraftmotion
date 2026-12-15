@@ -3,7 +3,7 @@ on:
   push:
     branches: [feat/v10-google-oauth]
   pull_request:
-    branches: [develop, feat/v10-auth-ui]
+    branches: [develop]
     paths:
       - 'api/v9/**'
       - 'server/v9/**'
@@ -57,7 +57,7 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
             base_ref="${{ github.event.pull_request.base.ref }}"
           else
-            base_ref="feat/v10-auth-ui"
+            base_ref="develop"
           fi
           base="$(git merge-base HEAD "origin/$base_ref")"
           test -n "$base"

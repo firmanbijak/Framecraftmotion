@@ -54,16 +54,24 @@ function integrationCharacterRaw(string $id, string $name = 'Character draft'): 
     ], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
 }
 
-function integrationRegister(AuthMembership $auth, string $email): array
+function integrationRegister(AuthMembership $auth, PDO $pdo, string $email): array
 {
-    return $auth->register(
-        $email,
-        'Strong-Passphrase-42',
-        static function (PDO $transaction, int $userId): void {
-            integrationCheck($transaction->inTransaction(), 'Registration quota callback shares the account transaction.');
-            V9QuotaService::ensureDefaultAssignment($transaction, $userId);
+    $auth->register($email, 'Strong-Passphrase-42');
+    $lookup = $pdo->prepare('SELECT id FROM fc_v9_users WHERE email = :email');
+    $lookup->execute(['email' => $email]);
+    $userId = (int) $lookup->fetchColumn();
+    $token = $GLOBALS['integrationVerificationTokens'][$email] ?? null;
+    if (!is_string($token)) {
+        throw new RuntimeException('Fake verification sender did not capture the test token.');
+    }
+    $auth->verifyEmail(
+        $token,
+        static function (PDO $transaction, int $verifiedUserId): void {
+            integrationCheck($transaction->inTransaction(), 'Quota callback shares the email-verification transaction.');
+            V9QuotaService::ensureDefaultAssignment($transaction, $verifiedUserId);
         }
     );
+    return ['user' => ['id' => (string) $userId, 'email' => $email]];
 }
 
 function integrationQuotaHandler(): callable
@@ -82,14 +90,27 @@ $pdo = new PDO('sqlite::memory:');
 $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 $pdo->exec('PRAGMA foreign_keys = ON');
 $pdo->exec("CREATE TABLE fc_v9_users (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL, membership_tier TEXT NOT NULL DEFAULT 'free', account_status TEXT NOT NULL DEFAULT 'active', role TEXT NOT NULL DEFAULT 'user', created_at INTEGER NOT NULL)");
+$pdo->exec('CREATE TABLE fc_v9_email_verifications (user_id INTEGER PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE, expires_at INTEGER NOT NULL, sent_at INTEGER NOT NULL, FOREIGN KEY (user_id) REFERENCES fc_v9_users(id) ON DELETE CASCADE)');
+$pdo->exec('CREATE TABLE fc_v9_auth_rate_limits (action_key TEXT NOT NULL, bucket_hash TEXT NOT NULL, attempts INTEGER NOT NULL, window_started_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY (action_key, bucket_hash))');
 $pdo->exec('CREATE TABLE fc_v9_sessions (token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL, expires_at INTEGER NOT NULL, created_at INTEGER NOT NULL, FOREIGN KEY (user_id) REFERENCES fc_v9_users(id) ON DELETE CASCADE)');
 $pdo->exec("CREATE TABLE fc_v9_quota_assignments (user_id INTEGER PRIMARY KEY, plan_key TEXT NOT NULL, FOREIGN KEY (user_id) REFERENCES fc_v9_users(id) ON DELETE RESTRICT)");
 $pdo->exec("CREATE TABLE fc_v9_asset_slots (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, category TEXT NOT NULL, asset_id TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'active', UNIQUE (user_id, category, asset_id), FOREIGN KEY (user_id) REFERENCES fc_v9_quota_assignments(user_id) ON DELETE RESTRICT)");
 $pdo->exec("CREATE TABLE fc_v9_persistence_records (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, kind TEXT NOT NULL, record_id TEXT NOT NULL, status TEXT NOT NULL, raw_json TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE (user_id, kind, record_id), FOREIGN KEY (user_id) REFERENCES fc_v9_users(id) ON DELETE RESTRICT ON UPDATE RESTRICT)");
 
 $now = 1700000000;
-$auth = new AuthMembership($pdo, str_repeat('s', 32), static function () use (&$now): int { return $now; }, 3600);
-$regularRegistration = integrationRegister($auth, 'regular@example.com');
+$GLOBALS['integrationVerificationTokens'] = [];
+$auth = new AuthMembership(
+    $pdo,
+    str_repeat('s', 32),
+    static function () use (&$now): int { return $now; },
+    3600,
+    static function (string $recipient, string $token): bool {
+        $GLOBALS['integrationVerificationTokens'][$recipient] = $token;
+        return true;
+    },
+    '203.0.113.10'
+);
+$regularRegistration = integrationRegister($auth, $pdo, 'regular@example.com');
 $regularId = (int) $regularRegistration['user']['id'];
 integrationCheck($pdo->query('SELECT plan_key FROM fc_v9_quota_assignments WHERE user_id = ' . $regularId)->fetchColumn() === 'regular', 'The real registration callback creates a default regular quota assignment.');
 $regularLogin = $auth->login('regular@example.com', 'Strong-Passphrase-42');
@@ -121,7 +142,7 @@ integrationCheck((int) $pdo->query("SELECT COUNT(*) FROM fc_v9_asset_slots WHERE
 $regularStore->saveRecord('character', $first['id'], integrationCharacterRaw('regular_char_01', 'Updated draft'), $handler);
 integrationCheck((int) $pdo->query("SELECT COUNT(*) FROM fc_v9_asset_slots WHERE user_id = {$regularId} AND category = 'character' AND status = 'active'")->fetchColumn() === 1, 'Character update verifies its existing owner slot and does not reserve a duplicate.');
 
-$creatorRegistration = integrationRegister($auth, 'creator@example.com');
+$creatorRegistration = integrationRegister($auth, $pdo, 'creator@example.com');
 $creatorId = (int) $creatorRegistration['user']['id'];
 $pdo->exec("UPDATE fc_v9_quota_assignments SET plan_key = 'creator' WHERE user_id = {$creatorId}");
 $creatorLogin = $auth->login('creator@example.com', 'Strong-Passphrase-42');
@@ -163,7 +184,7 @@ $quotaCases = [
     ['userId' => $regularId, 'store' => $regularStore, 'limit' => 5, 'prefix' => 'regular_limit'],
     ['userId' => $creatorId, 'store' => $creatorStore, 'limit' => 15, 'prefix' => 'creator_limit'],
 ];
-$proRegistration = integrationRegister($auth, 'pro@example.com');
+$proRegistration = integrationRegister($auth, $pdo, 'pro@example.com');
 $proId = (int) $proRegistration['user']['id'];
 $pdo->exec("UPDATE fc_v9_quota_assignments SET plan_key = 'pro' WHERE user_id = {$proId}");
 $proLogin = $auth->login('pro@example.com', 'Strong-Passphrase-42');
@@ -191,17 +212,29 @@ foreach ($quotaCases as $case) {
 }
 
 $callbackRollback = false;
+$auth->register('rollback-quota@example.com', 'Strong-Passphrase-42');
+$rollbackToken = $GLOBALS['integrationVerificationTokens']['rollback-quota@example.com'];
 try {
-    $auth->register('rollback-quota@example.com', 'Strong-Passphrase-42', static function (PDO $transaction, int $userId): void {
+    $auth->verifyEmail($rollbackToken, static function (PDO $transaction, int $userId): void {
         V9QuotaService::ensureDefaultAssignment($transaction, $userId);
         throw new RuntimeException('INJECTED_QUOTA_CALLBACK_FAILURE');
     });
-} catch (RuntimeException $error) {
-    $callbackRollback = $error->getMessage() === 'INJECTED_QUOTA_CALLBACK_FAILURE';
+} catch (AuthException $error) {
+    $callbackRollback = $error->errorCode === 'BACKEND_UNAVAILABLE';
 }
-integrationCheck($callbackRollback, 'Injected registration quota callback failure is surfaced.');
-integrationCheck((int) $pdo->query("SELECT COUNT(*) FROM fc_v9_users WHERE email = 'rollback-quota@example.com'")->fetchColumn() === 0, 'Registration callback failure rolls back the account row.');
-integrationCheck((int) $pdo->query("SELECT COUNT(*) FROM fc_v9_quota_assignments q INNER JOIN fc_v9_users u ON u.id = q.user_id WHERE u.email = 'rollback-quota@example.com'")->fetchColumn() === 0, 'Registration callback failure rolls back the quota assignment row.');
+integrationCheck($callbackRollback, 'Injected verification quota callback failure is surfaced fail-closed.');
+integrationCheck(
+    $pdo->query("SELECT account_status FROM fc_v9_users WHERE email = 'rollback-quota@example.com'")->fetchColumn() === 'pending_verification',
+    'Verification callback failure leaves the account pending.'
+);
+integrationCheck(
+    (int) $pdo->query("SELECT COUNT(*) FROM fc_v9_quota_assignments q INNER JOIN fc_v9_users u ON u.id = q.user_id WHERE u.email = 'rollback-quota@example.com'")->fetchColumn() === 0,
+    'Verification callback failure rolls back the quota assignment row.'
+);
+integrationCheck(
+    (int) $pdo->query("SELECT COUNT(*) FROM fc_v9_email_verifications WHERE token_hash = '" . hash('sha256', $rollbackToken) . "'")->fetchColumn() === 1,
+    'Verification callback failure restores the unconsumed token.'
+);
 
 $orphanRejected = false;
 try {
@@ -224,7 +257,7 @@ integrationCheck(
     'Persistence user foreign key uses explicit ON DELETE RESTRICT and ON UPDATE RESTRICT.'
 );
 
-$fkOwner = integrationRegister($auth, 'fk-owner@example.com');
+$fkOwner = integrationRegister($auth, $pdo, 'fk-owner@example.com');
 $fkOwnerId = (int) $fkOwner['user']['id'];
 $pdo->prepare(
     "INSERT INTO fc_v9_persistence_records (user_id, kind, record_id, status, raw_json)

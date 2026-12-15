@@ -232,8 +232,12 @@ final class GoogleOAuth
             !is_string($tokenNonce) || !hash_equals($nonce, $tokenNonce)) {
             throw self::invalidToken();
         }
-        // Email is never used as identity authority or returned from this adapter.
-        return ['sub' => $sub];
+        // Email is a verified additional constraint, never an identity lookup or public response.
+        $email = $claims['email'] ?? null;
+        if (!is_string($email) || strlen($email) > 254 || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+            throw self::invalidToken();
+        }
+        return ['sub' => $sub, 'email' => strtolower($email)];
     }
 
     private function request(string $method, string $url, ?array $form = null): array

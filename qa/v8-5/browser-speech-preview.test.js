@@ -179,7 +179,7 @@ test('browser preview controls appear while paid/provider status remains disable
   assert.ok(document.getElementById('fcBrowserSpeechControls'));
   assert.equal(document.getElementById('fcBrowserSpeechPlay').disabled, false);
   assert.equal(document.getElementById('fcBrowserSpeechMute').textContent, 'Mute');
-  assert.equal(document.getElementById('fcBrowserSpeechStatus').textContent, 'Preview: cek suara lokal saat diputar');
+  assert.equal(document.getElementById('fcBrowserSpeechStatus').textContent, 'Preview: cek suara browser saat diputar');
 });
 
 test('play uses current scene narration and reports start/end events', () => {
@@ -197,27 +197,48 @@ test('play uses current scene narration and reports start/end events', () => {
   assert.equal(utterance.voice.localService, true);
 
   utterance.onstart();
-  assert.equal(document.getElementById('fcBrowserSpeechStatus').textContent, 'Sedang berbicara · suara lokal');
+  assert.equal(document.getElementById('fcBrowserSpeechStatus').textContent, 'Sedang berbicara · Indonesian test voice (id-ID; lokal)');
   utterance.onend();
-  assert.equal(document.getElementById('fcBrowserSpeechStatus').textContent, 'Selesai · suara lokal');
+  assert.equal(document.getElementById('fcBrowserSpeechStatus').textContent, 'Selesai · Indonesian test voice (id-ID; lokal)');
 });
 
-test('remote and unknown-locality voices are rejected without default fallback', () => {
-  const candidates = [
+test('no local id-ID: uses Indonesian browser voices including non-local or unknown locality', () => {
+  for (const voice of [
     { name: 'Remote Indonesian voice', lang: 'id-ID', localService: false },
     { name: 'Unknown Indonesian voice', lang: 'id-ID' },
-    { name: 'Wrong-language local voice', lang: 'en-US', localService: true }
-  ];
-
-  for (const voice of candidates) {
+    { name: 'Other Indonesian voice', lang: 'id', localService: true }
+  ]) {
     const { document, synthesis } = render({ voices: [voice] });
     document.getElementById('fcBrowserSpeechPlay').click();
+    assert.equal(synthesis.utterances.length, 1);
+    assert.equal(synthesis.utterances[0].voice, voice);
+    assert.equal(synthesis.utterances[0].lang, 'id-ID');
+    assert.ok(document.getElementById('fcBrowserSpeechStatus').textContent.includes(voice.name));
+    if (voice.localService === false) assert.match(document.getElementById('fcBrowserSpeechStatus').textContent, /non-lokal/);
+  }
+});
 
-    assert.equal(synthesis.utterances.length, 0);
-    assert.equal(
-      document.getElementById('fcBrowserSpeechStatus').textContent,
-      'Suara lokal tidak tersedia'
-    );
+test('no Indonesian voice or empty list: delegates voice to browser with id-ID, mute and dialogue stop still work', () => {
+  for (const voices of [[], [{ name: 'English default', lang: 'en-US', default: true, localService: true }]]) {
+    const { document, synthesis } = render({ voices, sceneNarration: 'Halo, ini uji suara Framecraft.' });
+    const play = document.getElementById('fcBrowserSpeechPlay');
+    const mute = document.getElementById('fcBrowserSpeechMute');
+    play.click();
+    const utterance = synthesis.utterances[0];
+    assert.equal(utterance.text, 'Halo, ini uji suara Framecraft.');
+    assert.equal(utterance.lang, 'id-ID');
+    assert.equal(utterance.voice, undefined);
+    assert.match(document.getElementById('fcBrowserSpeechStatus').textContent, /default browser/);
+    utterance.onstart();
+    mute.click();
+    assert.equal(synthesis.pending.length, 0);
+    play.click();
+    assert.equal(synthesis.utterances.length, 1);
+    mute.click();
+    play.click();
+    document.dispatch('input', document.sceneNarration);
+    assert.equal(synthesis.pending.length, 0);
+    assert.equal(document.getElementById('fcBrowserSpeechStatus').textContent, 'Preview dihentikan · dialog/karakter berubah');
   }
 });
 
