@@ -11,9 +11,9 @@
 
 **Snapshot historis sebelum merge #125 (bukan status terkini):** PR #125 saat itu OPEN/DRAFT, HEAD `1446b5c36d28409f611d194dec1542df74d56965`, satu file `docs/v10-installation.md`, exact-HEAD CI **1/1 SUCCESS**. PR #125 kemudian MERGED oleh Firman 15 Desember 2026 12:08:07 WIB; final PR HEAD `d778600a926c81717fad3b33bf113813f48b8af7`; merge commit/develop pasca-merge `3756a0b6ba09b05bba88e320c8e5fed283be6ea6`. PR #122 sudah MERGED oleh Firman 11:52:07 WIB; pre-merge HEAD `82c1822278bdfb06857da4752fd92b84c981af8e`, merge commit #122 `a3c79f1d3b27f1d9a08da8e1f9cd31d9f2530868` (bukan HEAD develop terkini). #124 docs-only merge, bukan deploy.
 
-## Status terkini — 15 Desember 2026, 23:08 WIB
+## Basis dokumen — snapshot 15 Desember 2026, 23:08 WIB (bukan seluruhnya status live)
 
-- Develop live yang dipastikan oleh compare endpoint: `9f7c1bf1081ec8f67f5a266ead37a653533ab140`.
+- Develop pada snapshot basis 23:08 WIB yang dipastikan oleh compare endpoint: `9f7c1bf1081ec8f67f5a266ead37a653533ab140`.
 - PR #127 (dokumen ini): **OPEN / DRAFT / NOT MERGED**. HEAD sebelum putaran fix ini adalah `3caae2a84c8f676b997f1b0d1eff0ec69f27007f` (Beaked HOLD pada exact SHA tersebut). Perbaikan satu putaran ini hanya menyentuh dokumen ini; final HEAD adalah commit terbaru pada [tab Commits PR #127](https://github.com/firmanbijak/Framecraftmotion/pull/127/commits); SHA persis dicatat pada checkpoint Issue #40. Setelah commit ini, freeze tanpa push lanjutan.
 - Base kanonis #127: ref `develop`; PR API kini mengembalikan `base.sha=9f7c1bf1081ec8f67f5a266ead37a653533ab140` dan `changed_files=1`, sama dengan live develop dan compare satu effective path (`docs/v10-installation.md`). Nilai lama `3756a0b...` / `changed_files=18` sudah direkonsiliasi melalui refresh metadata base ref ke `develop`; tidak dilakukan rebase.
 - Compare HEAD PR #127 terhadap live develop: gunakan [compare view PR #127](https://github.com/firmanbijak/Framecraftmotion/compare/develop...docs/v10-install-current-state-20261215); jangan membawa angka ahead/behind atau additions/deletions dari HEAD sebelumnya ke commit baru.
@@ -21,11 +21,11 @@
 - Exact-HEAD CI untuk commit aktif PR #127 harus dibaca pada [tab Checks PR #127](https://github.com/firmanbijak/Framecraftmotion/pull/127/checks). Generic Character Studio Draft QA bukan docs-specific/security acceptance; jangan wariskan hasil CI atau review dari predecessor. Beaked HOLD pada HEAD pra-fix `3caae2a...` tidak berpindah; final SHA memerlukan fresh review.
 - Refresh ini memperbarui PR #127; informasi PR #137 dirujuk dinamis melalui halaman PR dan Checks agar tidak bergantung pada snapshot lama. Baris PR lain dalam tabel di bawah dibawa dari snapshot sebelumnya dan harus di-refresh lagi saat slot serial masing-masing dibuka.
 
-### Registry live — seluruh 20 PR OPEN
+### Registry historis — daftar dari snapshot 23:08 WIB; rujukan #127/#137 dinamis
 
 **Snapshot historis 23:08 WIB (bukan status live):** entri #127/#137 telah berubah sejak snapshot. Status terkini #137 harus dibaca melalui [PR #137](https://github.com/firmanbijak/Framecraftmotion/pull/137) dan [Checks](https://github.com/firmanbijak/Framecraftmotion/pull/137/checks); 18 entri PR lainnya berasal dari snapshot sebelumnya dan belum diverifikasi ulang pada putaran ini.
 
-| PR | Exact HEAD / branch tip | State | Base ref @ live tip | Exact-HEAD check-runs |
+| PR | Exact HEAD / branch tip pada snapshot | State pada snapshot | Base ref pada snapshot | Check-runs pada snapshot |
 |---:|---|---|---|---:|
 | #127 | [HEAD di PR #127](https://github.com/firmanbijak/Framecraftmotion/pull/127/commits) | OPEN/DRAFT | develop | exact-head CI: [Checks PR #127](https://github.com/firmanbijak/Framecraftmotion/pull/127/checks) |
 | #137 | [PR #137](https://github.com/firmanbijak/Framecraftmotion/pull/137) / [Checks](https://github.com/firmanbijak/Framecraftmotion/pull/137/checks) | dinamis — baca live | base/status via PR API | hasil CI via Checks |
@@ -438,7 +438,7 @@ Firman sudah login sendiri ke cPanel. Saya tidak mengakses cPanel dan tidak memi
 - **Prasyarat wajib sebelum aktivasi Google OAuth:** cron server-side cPanel harus sudah dikonfigurasi untuk berjalan setiap 5 menit; PHP CLI binary dan absolute path `server/v9/cleanup-google-oauth.php` wajib diverifikasi pada hosting; exit status/output setiap run harus dimonitor tanpa menekan kegagalan. Sebelum aktivasi, verifikasi setidaknya satu scheduled invocation ketika Backend/Google OAuth tetap OFF menghasilkan `SKIPPED: V9 backend or Google OAuth is disabled; no database connection opened.` dengan exit code `0`. Ini membuktikan scheduler memanggil script, **bukan** bahwa purge berhasil. Uji purge nyata hanya boleh dilakukan pada isolated disposable test environment/database; jangan menyalakan production flags untuk pengujian. Contoh perintah ada di `docs/v10-google-oauth.md`. **Jangan konfigurasi sekarang**; belum ada cron live dan Backend/Google OAuth tetap OFF. Cron cleanup adalah prasyarat sebelum aktivasi, bukan pekerjaan opsional setelah persetujuan aktivasi.
 - Setiap run membersihkan maksimal 500 baris per tabel secara transaksional: flow OAuth kedaluwarsa, jendela limiter OAuth, dan limiter link Google saja. Baris limiter login/registrasi tidak dihapus. Backend dan Google OAuth tetap OFF.
 
-### Urutan serial dan jalur terpisah — live control 15 Desember 2026, 23:08 WIB
+### Urutan serial dan jalur terpisah — aturan kontrol (snapshot 15 Desember 2026, 23:08 WIB)
 
 1. **#127 — slot pertama / PR Scans ini:** OPEN/DRAFT/NOT MERGED. Base kanonis `develop@9f7c1bf1081ec8f67f5a266ead37a653533ab140`; exact HEAD adalah commit terbaru pada [tab Commits PR #127](https://github.com/firmanbijak/Framecraftmotion/pull/127/commits). Bandingkan terhadap develop melalui [compare view](https://github.com/firmanbijak/Framecraftmotion/compare/develop...docs/v10-install-current-state-20261215); jangan gunakan angka compare dari HEAD sebelumnya. Exact-head CI harus dibaca pada [Checks PR #127](https://github.com/firmanbijak/Framecraftmotion/pull/127/checks) dan bukan dianggap sebagai docs/security acceptance. Beaked HOLD pada `3caae2a...` tidak dianggap cleared; fresh review pada final SHA wajib. Keep DRAFT/HOLD.
 2. **#137 — slot kedua:** status, exact HEAD, base, scope, dan CI harus direfresh langsung melalui [PR #137](https://github.com/firmanbijak/Framecraftmotion/pull/137) dan [Checks](https://github.com/firmanbijak/Framecraftmotion/pull/137/checks) saat slot dibuka. Jangan memakai pin atau angka CI lama dan jangan mewariskan verdict lintas-SHA. Tetap di belakang #127 dalam urutan serial.
