@@ -165,7 +165,7 @@ for ($i = 0; $i < 4; $i++) {
     $attemptService = new AuthMembership($pdo, str_repeat('g', 32), $clock, 3600, null, '203.0.113.' . (8 + $i), $reauthVerifier);
     googleExpectCode('GOOGLE_OAUTH_FAILED', static fn () => $attemptService->reauthenticateForGoogleLink($attemptToken, 'WrongPassword'));
 }
-$limitedAccountToken = str_repeat('g', 64);
+$limitedAccountToken = str_repeat('a', 64);
 $limitedAccountHash = hash_hmac('sha256', $limitedAccountToken, str_repeat('g', 32));
 $pdo->prepare('INSERT INTO fc_v9_sessions (token_hash,user_id,expires_at,created_at) VALUES (:hash,2,:expires,:created)')
     ->execute(['hash' => $limitedAccountHash, 'expires' => $now + 3600, 'created' => $now]);
@@ -174,7 +174,7 @@ googleExpectCode('RATE_LIMITED', static fn () => $accountLimitService->reauthent
 googleCheck($reauthVerifierCalls === 5, 'account budget survives session and IP rotation and rejects before verifier');
 $pdo->prepare('UPDATE fc_v9_users SET password_hash = :hash WHERE id = 1')
     ->execute(['hash' => password_hash('LinkPass12345', PASSWORD_DEFAULT)]);
-$otherAccountToken = str_repeat('z', 64);
+$otherAccountToken = str_repeat('9', 64);
 $otherAccountHash = hash_hmac('sha256', $otherAccountToken, str_repeat('g', 32));
 $pdo->prepare('INSERT INTO fc_v9_sessions (token_hash,user_id,expires_at,created_at) VALUES (:hash,1,:expires,:created)')
     ->execute(['hash' => $otherAccountHash, 'expires' => $now + 3600, 'created' => $now]);
@@ -184,7 +184,7 @@ googleExpectCode('GOOGLE_OAUTH_FAILED', static fn () => $otherAccountService->re
 $sessionBudgetPassword = 'SessionPass12345';
 $pdo->prepare('INSERT INTO fc_v9_users (id,email,password_hash,account_status,created_at) VALUES (4,:email,:hash,\'active\',:created)')
     ->execute(['email' => 'session-budget@example.test', 'hash' => password_hash($sessionBudgetPassword, PASSWORD_DEFAULT), 'created' => $now]);
-$sessionAToken = str_repeat('e', 64);
+$sessionAToken = str_repeat('8', 64);
 $sessionAHash = hash_hmac('sha256', $sessionAToken, str_repeat('g', 32));
 $pdo->prepare('INSERT INTO fc_v9_sessions (token_hash,user_id,expires_at,created_at) VALUES (:hash,4,:expires,:created)')
     ->execute(['hash' => $sessionAHash, 'expires' => $now + 3600, 'created' => $now]);
@@ -201,7 +201,7 @@ googleCheck($sessionVerifierCalls === 3, 'wrong passwords consume the per-sessio
 $rotatedIpSessionService = new AuthMembership($pdo, str_repeat('g', 32), $clock, 3600, null, '203.0.113.10', $sessionVerifier);
 googleExpectCode('RATE_LIMITED', static fn () => $rotatedIpSessionService->reauthenticateForGoogleLink($sessionAToken, $sessionBudgetPassword));
 googleCheck($sessionVerifierCalls === 3, 'session budget survives IP rotation and rejects before verifier');
-$sessionBToken = str_repeat('f', 64);
+$sessionBToken = str_repeat('0', 64);
 $sessionBHash = hash_hmac('sha256', $sessionBToken, str_repeat('g', 32));
 $pdo->prepare('INSERT INTO fc_v9_sessions (token_hash,user_id,expires_at,created_at) VALUES (:hash,4,:expires,:created)')
     ->execute(['hash' => $sessionBHash, 'expires' => $now + 3600, 'created' => $now]);
