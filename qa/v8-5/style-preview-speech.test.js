@@ -15,7 +15,9 @@ for (const path of ['index.html','dist/index.html']) {
 }
 assert.ok(source.includes("SYNCED — narasi Indonesia lokal + SFX mengikuti gerakan demo."),"source must expose the truthful full-sync state");
 assert.ok(source.includes("PARTIAL — SFX tersinkron; narasi menunggu suara Indonesia lokal di perangkat (tanpa TTS online)."),"source must expose the fail-closed no-local-voice state");
-function setup(voices=[]) {
+assert.ok(source.includes("PARTIAL — narasi Indonesia lokal tersedia; SFX Web Audio tidak tersedia di perangkat."),"source must report missing Web Audio honestly");
+assert.ok(source.includes("INCOMPLETE / WARNING — narasi lokal dan SFX Web Audio tidak tersedia di perangkat."),"source must report when both local audio paths are unavailable");
+function setup(voices=[],audioContext=true) {
  const nodes = new Map(), utterances = [], audioEvents = [], rafs = new Map();
  let rafId = 0;
  const speech = {active:null,cancels:0,getVoices:()=>voices,speak(u){utterances.push(u);this.active=u;},cancel(){this.cancels++;this.active=null;}};
@@ -39,9 +41,11 @@ function setup(voices=[]) {
   };
  }
  const $=id=>{if(!nodes.has(id))nodes.set(id,element());return nodes.get(id);};
+ const windowObject={speechSynthesis:speech,SpeechSynthesisUtterance:function(text){this.text=text;},addEventListener(){}};
+ if(audioContext)windowObject.AudioContext=FakeAudioContext;
  const context={
   document:{createElement:element,hidden:false,addEventListener(){}},
-  window:{AudioContext:FakeAudioContext,speechSynthesis:speech,SpeechSynthesisUtterance:function(text){this.text=text;},addEventListener(){}},
+  window:windowObject,
   $,matchMedia:()=>({matches:false,addEventListener(){}}),requestAnimationFrame:fn=>{const id=++rafId;rafs.set(id,fn);return id;},
   cancelAnimationFrame:id=>rafs.delete(id),styleRequested:()=> 'livingtoon-classic@2',STYLE_AUTO:'Otomatis',uxStep:0,
   styleActive:()=>true,gallery:{hidden:false},exportController:null,classicPreviewVideo:'classic',cinematicPreviewVideo:'cinematic',
@@ -93,6 +97,24 @@ test('cinematic timeline has character lines and movement SFX; mute and pause st
  h.$('sfPause').onclick();
  assert.equal(h.api.stylePreviewVideo.paused,true);
  assert.equal(h.speech.active,null,'pause cancels character voice');
+});
+test('local dialogue remains available but missing Web Audio is reported as partial',()=>{
+ const h=setup([localId],false);
+ h.api.showStylePreview('livingtoon-classic@2');
+ assert.match(h.$('sfAudioStatus').textContent,/narasi Indonesia lokal tersedia; SFX Web Audio tidak tersedia/);
+ h.$('sfPause').onclick();
+ advance(h,.8);
+ assert.equal(h.utterances[0].text,'Paketnya sudah siap!');
+ assert.equal(h.audioEvents.length,0,'missing Web Audio must not claim or emit SFX');
+});
+test('missing local speech and Web Audio reports incomplete rather than synced',()=>{
+ const h=setup([{lang:'id-ID',localService:false}],false);
+ h.api.showStylePreview('livingtoon-classic@2');
+ assert.match(h.$('sfAudioStatus').textContent,/INCOMPLETE \/ WARNING/);
+ h.$('sfPause').onclick();
+ advance(h,.8);
+ assert.equal(h.utterances.length,0);
+ assert.equal(h.audioEvents.length,0);
 });
 test('remote-only Indonesian voices are never used while provider/backend are OFF',()=>{
  const h=setup([{lang:'id-ID',localService:false}]);

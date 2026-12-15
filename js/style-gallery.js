@@ -182,18 +182,23 @@ function stylePreviewAudioMuted(){return stylePreviewVideo.muted||stylePreviewVi
 function stylePreviewAudioCues(id){return stylePreviewAudioTimelines[id]||[];}
 function stylePreviewLocalVoice(){
  const synth=window.speechSynthesis;
- if(!synth||typeof synth.getVoices!=='function')return null;
+ if(!synth||typeof synth.getVoices!=='function'||typeof window.SpeechSynthesisUtterance!=='function')return null;
  const voices=synth.getVoices();
  return voices.find(v=>v&&v.localService===true&&/^id(?:-|$)/i.test(v.lang||''))||null;
+}
+function stylePreviewHasSfxSupport(){
+ return typeof (window.AudioContext||window.webkitAudioContext)==='function';
 }
 function syncStylePreviewAudioStatus(){
  const status=$('sfAudioStatus');
  if(!status)return;
  const id=stylePreviewAudioStyleId||pendingStyleId;
  if(!styleHasVideo(id)){status.textContent='INCOMPLETE / WARNING — belum ada SFX terverifikasi.';return;}
- status.textContent=stylePreviewLocalVoice()
-  ?'SYNCED — narasi Indonesia lokal + SFX mengikuti gerakan demo.'
-  :'PARTIAL — SFX tersinkron; narasi menunggu suara Indonesia lokal di perangkat (tanpa TTS online).';
+ const hasLocalVoice=!!stylePreviewLocalVoice(),hasLocalSfx=stylePreviewHasSfxSupport();
+ if(hasLocalVoice&&hasLocalSfx)status.textContent='SYNCED — narasi Indonesia lokal + SFX mengikuti gerakan demo.';
+ else if(hasLocalSfx)status.textContent='PARTIAL — SFX tersinkron; narasi menunggu suara Indonesia lokal di perangkat (tanpa TTS online).';
+ else if(hasLocalVoice)status.textContent='PARTIAL — narasi Indonesia lokal tersedia; SFX Web Audio tidak tersedia di perangkat.';
+ else status.textContent='INCOMPLETE / WARNING — narasi lokal dan SFX Web Audio tidak tersedia di perangkat.';
 }
 function stopStylePreviewSpeech(){
  if(!stylePreviewSpeech)return;
@@ -233,6 +238,7 @@ function speakStylePreviewLine(text){
  // Provider/backend remain OFF: use only an installed local Indonesian voice.
  const voice=stylePreviewLocalVoice();
  if(!voice){syncStylePreviewAudioStatus();return;}
+ syncStylePreviewAudioStatus();
  try{
   if(stylePreviewSpeech)synth.cancel();
   const utterance=new Utterance(text);
