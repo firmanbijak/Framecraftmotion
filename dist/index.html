@@ -11748,6 +11748,7 @@ return Object.freeze({format:FORMAT,schemaVersion:SCHEMA_VERSION,limits:Object.f
     '    <button id="fcAuthClose" class="fc-auth-close" type="button" aria-label="Tutup">×</button>',
     '  </div>',
     '  <p id="fcAuthStatus" class="fc-auth-status" role="status" aria-live="polite">Login belum diperiksa.</p>',
+    '  <button id="fcAuthVerifyConfirm" class="primary fc-auth-submit" type="button" hidden>Verifikasi email</button>',
     '  <section id="fcAuthFormView">',
     '    <div class="fc-auth-tabs" role="group" aria-label="Pilihan akun">',
     '      <button id="fcAuthLoginTab" type="button" aria-pressed="true">Masuk</button>',
@@ -11777,6 +11778,8 @@ return Object.freeze({format:FORMAT,schemaVersion:SCHEMA_VERSION,limits:Object.f
   document.body.append(dialog);
 
   const statusNode = dialog.querySelector('#fcAuthStatus');
+  const verifyConfirmButton = dialog.querySelector('#fcAuthVerifyConfirm');
+  verifyConfirmButton.hidden = true;
   const formView = dialog.querySelector('#fcAuthFormView');
   const sessionView = dialog.querySelector('#fcAuthSession');
   const form = dialog.querySelector('#fcAuthForm');
@@ -11798,6 +11801,8 @@ return Object.freeze({format:FORMAT,schemaVersion:SCHEMA_VERSION,limits:Object.f
   let apiReady = false;
   let busy = false;
   let csrfToken = '';
+  let pendingVerificationToken = '';
+  let verificationSubmitting = false;
 
   function setStatus(message, kind) {
     statusNode.textContent = message;
@@ -11920,7 +11925,7 @@ return Object.freeze({format:FORMAT,schemaVersion:SCHEMA_VERSION,limits:Object.f
   }
 
 
-  async function verifyEmailFromFragment() {
+  function verifyEmailFromFragment() {
     const hash = typeof window.location.hash === 'string' ? window.location.hash : '';
     if (!hash.startsWith('#verify=')) return;
 
@@ -11949,7 +11954,21 @@ return Object.freeze({format:FORMAT,schemaVersion:SCHEMA_VERSION,limits:Object.f
       return;
     }
 
+    pendingVerificationToken = token;
     if (!dialog.open) dialog.showModal();
+    formView.hidden = true;
+    sessionView.hidden = true;
+    verifyConfirmButton.hidden = false;
+    verifyConfirmButton.disabled = false;
+    setStatus('Tautan siap diverifikasi. Klik tombol "Verifikasi email" untuk melanjutkan.', 'info');
+  }
+
+  async function submitEmailVerification() {
+    if (!pendingVerificationToken || verificationSubmitting || !secureOrigin) return;
+
+    verificationSubmitting = true;
+    const token = pendingVerificationToken;
+    verifyConfirmButton.disabled = true;
     setBusy(true);
     setStatus('Memverifikasi email…', 'info');
     try {
@@ -11967,6 +11986,8 @@ return Object.freeze({format:FORMAT,schemaVersion:SCHEMA_VERSION,limits:Object.f
 
       if (response.status === 200 && response.ok && payload &&
           payload.ok === true && payload.status === 'verified') {
+        pendingVerificationToken = '';
+        verifyConfirmButton.hidden = true;
         mode = 'login';
         passwordInput.value = '';
         showForm();
@@ -11974,6 +11995,9 @@ return Object.freeze({format:FORMAT,schemaVersion:SCHEMA_VERSION,limits:Object.f
         return;
       }
       if (response.status === 400 && payload && payload.code === 'VERIFICATION_INVALID') {
+        pendingVerificationToken = '';
+        verifyConfirmButton.hidden = true;
+        showForm();
         setStatus('Tautan verifikasi tidak valid atau kedaluwarsa. Minta tautan baru.', 'error');
       } else if (isUnavailable(response, payload)) {
         setStatus('Verifikasi email belum tersedia. Backend masih OFF; tidak ada sesi dibuat.', 'warning');
@@ -11983,9 +12007,15 @@ return Object.freeze({format:FORMAT,schemaVersion:SCHEMA_VERSION,limits:Object.f
     } catch {
       setStatus('Koneksi layanan akun gagal. Status verifikasi belum dapat dipastikan.', 'error');
     } finally {
+      verificationSubmitting = false;
       setBusy(false);
+      verifyConfirmButton.disabled = !pendingVerificationToken;
     }
   }
+
+  verifyConfirmButton.addEventListener('click', () => {
+    void submitEmailVerification();
+  });
 
   loginTab.addEventListener('click', () => {
     mode = 'login';
@@ -12199,11 +12229,13 @@ return Object.freeze({format:FORMAT,schemaVersion:SCHEMA_VERSION,limits:Object.f
 
   openButton.addEventListener('click', async () => {
     if (!dialog.open) dialog.showModal();
+    if (pendingVerificationToken) {
+      setStatus('Tautan siap diverifikasi. Klik tombol "Verifikasi email" untuk melanjutkan.', 'info');
+      return;
+    }
     await refreshSession();
     const search = typeof window.location.search === 'string' ? window.location.search : '';
-    if (search.includes('google=linked')) {
-      setStatus('Akun Google berhasil dihubungkan.', 'success');
-    } else if (search.includes('google=done')) {
+    if (search.includes('google=done')) {
       setStatus('Proses Google selesai. Gunakan status sesi akun untuk melanjutkan.', 'info');
     }
   });
