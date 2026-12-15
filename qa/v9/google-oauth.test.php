@@ -3,220 +3,157 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../../server/v9/AuthMembership.php';
 require_once __DIR__ . '/../../server/v9/GoogleOAuth.php';
-require_once __DIR__ . '/../../backend/v9/QuotaService.php';
 
 use Framecraft\V9\AuthException;
 use Framecraft\V9\AuthMembership;
 use Framecraft\V9\GoogleOAuth;
+use Framecraft\V9\GoogleOAuthStore;
 
+$count = 0;
 function googleCheck(bool $condition, string $message): void
 {
-    if (!$condition) {
-        throw new RuntimeException($message);
-    }
+    $GLOBALS['count']++;
+    if (!$condition) throw new RuntimeException($message);
 }
-
-function googleExpectCode(string $expected, callable $operation): void
+function googleExpectCode(string $expected, callable $operation): array
 {
     try {
         $operation();
     } catch (AuthException $error) {
         googleCheck($error->errorCode === $expected, 'Expected ' . $expected . ', received ' . $error->errorCode);
-        return;
+        return [$error->httpStatus, $error->errorCode, $error->getMessage()];
     }
-    throw new RuntimeException('Expected AuthException ' . $expected . '.');
+    throw new RuntimeException('Expected AuthException ' . $expected);
 }
-
+function b64(string $bytes): string
+{
+    return rtrim(strtr(base64_encode($bytes), '+/', '-_'), '=');
+}
+function signJwt(array $claims, $key, array $header = ['alg' => 'RS256', 'kid' => 'qa-key']): string
+{
+    $data = b64(json_encode($header, JSON_THROW_ON_ERROR)) . '.' . b64(json_encode($claims, JSON_THROW_ON_ERROR));
+    if (!openssl_sign($data, $signature, $key, OPENSSL_ALGO_SHA256)) throw new RuntimeException('QA signing failed');
+    return $data . '.' . b64($signature);
+}
+function fixtureDb(PDO $pdo): void
+{
+    $pdo->exec("CREATE TABLE fc_v9_users (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL, membership_tier TEXT NOT NULL DEFAULT 'free', account_status TEXT NOT NULL DEFAULT 'active', role TEXT NOT NULL DEFAULT 'user', created_at INTEGER NOT NULL)");
+    $pdo->exec('CREATE TABLE fc_v9_sessions (token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL, expires_at INTEGER NOT NULL, created_at INTEGER NOT NULL)');
+    $pdo->exec('CREATE TABLE fc_v9_google_identities (google_sub TEXT PRIMARY KEY, user_id INTEGER NOT NULL UNIQUE, created_at INTEGER NOT NULL)');
+    $pdo->exec('CREATE TABLE fc_v9_google_flows (state_hash TEXT PRIMARY KEY, binding_hash TEXT NOT NULL, verifier TEXT NOT NULL, nonce TEXT NOT NULL, expires_at INTEGER NOT NULL)');
+    $pdo->exec('CREATE TABLE fc_v9_google_limits (bucket_hash TEXT NOT NULL, window_start INTEGER NOT NULL, attempts INTEGER NOT NULL, PRIMARY KEY (bucket_hash, window_start))');
+    $pdo->exec("INSERT INTO fc_v9_users (id,email,password_hash,account_status,created_at) VALUES (1,'linked@example.test','unused','active',1),(2,'unlinked@example.test','unused','active',1),(3,'disabled@example.test','unused','disabled',1)");
+    $pdo->exec("INSERT INTO fc_v9_google_identities VALUES ('linked-subject',1,1),('disabled-subject',3,1)");
+}
+$key = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+$wrongKey = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+if ($key === false || $wrongKey === false) throw new RuntimeException('QA RSA generation failed');
+$details = openssl_pkey_get_details($key);
+$jwk = ['kid' => 'qa-key', 'kty' => 'RSA', 'alg' => 'RS256', 'use' => 'sig',
+    'n' => b64($details['rsa']['n']), 'e' => b64($details['rsa']['e'])];
 $now = 1700000000;
-$transportCalls = [];
-$oauth = new GoogleOAuth(
-    'google-client-id-placeholder',
-    'google-client-secret-placeholder',
+$clock = static function () use (&$now): int { return $now; };
+$token = '';
+$calls = [];
+$keys = [$jwk];
+$oauth = new GoogleOAuth('google-client-id-placeholder', 'google-client-secret-placeholder',
     'https://64.saiba.id/api/v9/oauth/google/callback',
-    static function (string $method, string $url, ?array $form) use (&$transportCalls, &$flow, &$now): array {
-        $transportCalls[] = [$method, $url, $form];
-        if ($method === 'POST') {
-            return ['status' => 200, 'body' => ['id_token' => 'mock-id-token']];
-        }
-        return [
-            'status' => 200,
-            'body' => [
-                'aud' => 'google-client-id-placeholder',
-                'iss' => 'https://accounts.google.com',
-                'exp' => (string) ($now + 3600),
-                'email_verified' => 'true',
-                'sub' => 'google-sub-123456',
-                'email' => 'google-new@example.com',
-                'nonce' => $flow['nonce'],
-            ],
-        ];
-    },
-    static function () use (&$now): int {
-        return $now;
-    }
-);
-$flow = $oauth->start();
-$query = [];
-parse_str((string) parse_url($flow['authorizationUrl'], PHP_URL_QUERY), $query);
-googleCheck(str_starts_with($flow['authorizationUrl'], 'https://accounts.google.com/o/oauth2/v2/auth?'), "Authorization URL must target Google's HTTPS endpoint.");
-googleCheck(($query['redirect_uri'] ?? '') === 'https://64.saiba.id/api/v9/oauth/google/callback', 'Callback URI must be the approved HTTPS route.');
-googleCheck(($query['scope'] ?? '') === 'openid email', 'OAuth must request only OpenID and verified email.');
-googleCheck(($query['code_challenge_method'] ?? '') === 'S256', 'OAuth must use PKCE S256.');
-googleCheck(isset($query['state'], $query['nonce'], $query['code_challenge']), 'OAuth must include state, nonce and PKCE challenge.');
-googleCheck(strlen($flow['state']) === 43 && strlen($flow['verifier']) === 43 && strlen($flow['nonce']) === 43, 'State, verifier and nonce must be high-entropy base64url values.');
-
-$badState = $flow['state'] === str_repeat('A', 43) ? str_repeat('B', 43) : str_repeat('A', 43);
-googleExpectCode('OAUTH_STATE_REJECTED', static fn () => $oauth->finish(
-    'mock-code',
-    $badState,
-    $flow['state'],
-    $flow['verifier'],
-    $flow['nonce'],
-    $flow['nonce']
-));
-googleCheck(count($transportCalls) === 0, 'State mismatch must stop before any Google token request.');
-
-$identity = $oauth->finish(
-    'mock-code',
-    $flow['state'],
-    $flow['state'],
-    $flow['verifier'],
-    $flow['nonce'],
-    $flow['nonce']
-);
-googleCheck($identity['sub'] === 'google-sub-123456', 'Verified Google subject must be returned server-side.');
-googleCheck($identity['email'] === 'google-new@example.com', 'Verified Google email must be returned server-side.');
-googleCheck(count($transportCalls) === 2, 'Successful OAuth completion must exchange the code and verify the ID token.');
-googleCheck(($transportCalls[0][2]['code_verifier'] ?? '') === $flow['verifier'], 'Token exchange must include the server-held PKCE verifier.');
-
-$badAudienceOAuth = new GoogleOAuth(
-    'google-client-id-placeholder',
-    'google-client-secret-placeholder',
-    'https://64.saiba.id/api/v9/oauth/google/callback',
-    static function (string $method, string $url, ?array $form) use (&$flow, &$now): array {
-        if ($method === 'POST') {
-            return ['status' => 200, 'body' => ['id_token' => 'mock-id-token']];
-        }
-        return [
-            'status' => 200,
-            'body' => [
-                'aud' => 'wrong-client',
-                'iss' => 'https://accounts.google.com',
-                'exp' => (string) ($now + 3600),
-                'email_verified' => 'true',
-                'sub' => 'google-sub-123456',
-                'email' => 'google-new@example.com',
-                'nonce' => $flow['nonce'],
-            ],
-        ];
-    },
-    static function () use (&$now): int {
-        return $now;
-    }
-);
-googleExpectCode('GOOGLE_ID_TOKEN_INVALID', static fn () => $badAudienceOAuth->finish(
-    'mock-code',
-    $flow['state'],
-    $flow['state'],
-    $flow['verifier'],
-    $flow['nonce'],
-    $flow['nonce']
-));
-
-putenv('FC_GOOGLE_CLIENT_ID');
-putenv('FC_GOOGLE_CLIENT_SECRET');
-googleCheck(!GoogleOAuth::isConfigured('https://64.saiba.id'), 'Missing server-only Google keys must leave OAuth unconfigured.');
-
+    static function (string $method, string $url, ?array $form) use (&$token, &$calls, &$keys): array {
+        $calls[] = [$method, $url, $form];
+        return ['status' => 200, 'body' => $method === 'POST' ? ['id_token' => $token] : ['keys' => $keys]];
+    }, $clock);
 $pdo = new PDO('sqlite::memory:');
-$pdo->exec(
-    "CREATE TABLE fc_v9_users (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        email TEXT NOT NULL UNIQUE,
-        password_hash TEXT NOT NULL,
-        membership_tier TEXT NOT NULL DEFAULT 'free',
-        account_status TEXT NOT NULL DEFAULT 'active',
-        role TEXT NOT NULL DEFAULT 'user',
-        created_at INTEGER NOT NULL
-    )"
-);
-$pdo->exec(
-    'CREATE TABLE fc_v9_sessions (
-        token_hash TEXT PRIMARY KEY,
-        user_id INTEGER NOT NULL,
-        expires_at INTEGER NOT NULL,
-        created_at INTEGER NOT NULL
-    )'
-);
-$pdo->exec(
-    'CREATE TABLE fc_v9_google_identities (
-        google_sub TEXT PRIMARY KEY,
-        user_id INTEGER NOT NULL UNIQUE,
-        created_at INTEGER NOT NULL,
-        FOREIGN KEY (user_id) REFERENCES fc_v9_users (id) ON DELETE CASCADE
-    )'
-);
-$pdo->exec(
-    'CREATE TABLE fc_v9_quota_assignments (
-        user_id INTEGER PRIMARY KEY,
-        plan_key TEXT NOT NULL
-    )'
-);
-$service = new AuthMembership(
-    $pdo,
-    str_repeat('g', 32),
-    static function () use (&$now): int {
-        return $now;
-    },
-    3600
-);
-$assignDefaultQuota = static function (PDO $transaction, int $userId): void {
-    googleCheck($transaction->inTransaction(), 'Google account quota must share the account transaction.');
-    V9QuotaService::ensureDefaultAssignment($transaction, $userId);
-};
+fixtureDb($pdo);
+$store = new GoogleOAuthStore($pdo, str_repeat('g', 32), $clock);
+$flow = $oauth->start();
+parse_str((string) parse_url($flow['authorizationUrl'], PHP_URL_QUERY), $query);
+googleCheck(str_starts_with($flow['authorizationUrl'], 'https://accounts.google.com/o/oauth2/v2/auth?'), 'fixed Google URL');
+googleCheck($query['redirect_uri'] === 'https://64.saiba.id/api/v9/oauth/google/callback', 'fixed callback');
+googleCheck($query['code_challenge_method'] === 'S256' && $query['code_challenge'] === b64(hash('sha256', $flow['verifier'], true)), 'PKCE S256');
+googleCheck($query['nonce'] === $flow['nonce'] && $query['state'] === $flow['state'], 'nonce and state');
+$binding = $store->save($flow);
+$row = $pdo->query('SELECT * FROM fc_v9_google_flows')->fetch(PDO::FETCH_ASSOC);
+googleCheck($row['state_hash'] !== $flow['state'] && $row['binding_hash'] !== $binding && $row['verifier'] === $flow['verifier'] && $row['nonce'] === $flow['nonce'], 'DB stores hashed state/binding and server-only verifier/nonce');
+googleExpectCode('GOOGLE_OAUTH_FAILED', static fn () => $store->consume($flow['state'], str_repeat('0', 64)));
+googleCheck(count($calls) === 0, 'wrong binding stops before upstream');
+$consumed = $store->consume($flow['state'], $binding);
+googleCheck($consumed === ['verifier' => $flow['verifier'], 'nonce' => $flow['nonce']], 'server state recovered');
+googleExpectCode('GOOGLE_OAUTH_FAILED', static fn () => $store->consume($flow['state'], $binding));
+googleCheck((int) $pdo->query('SELECT COUNT(*) FROM fc_v9_google_flows')->fetchColumn() === 0, 'state deleted before exchange');
+$expired = $oauth->start();
+$expiredBinding = $store->save($expired);
+$now += 300;
+googleExpectCode('GOOGLE_OAUTH_FAILED', static fn () => $store->consume($expired['state'], $expiredBinding));
+googleExpectCode('GOOGLE_OAUTH_FAILED', static fn () => $store->consume($expired['state'], $expiredBinding));
 
-$googleLogin = $service->loginWithGoogleIdentity('google-sub-123456', 'Google-New@Example.com', $assignDefaultQuota);
-googleCheck($googleLogin['user']['email'] === 'google-new@example.com', 'Google account email must be normalized.');
-googleCheck($googleLogin['membership']['tier'] === 'free', 'Google-created account must be Free.');
-googleCheck($googleLogin['membership']['paid'] === false && $googleLogin['membership']['entitlements'] === [], 'Google login must never grant paid entitlement.');
-$googleUserId = (int) $googleLogin['user']['id'];
-googleCheck(
-    $pdo->query('SELECT plan_key FROM fc_v9_quota_assignments WHERE user_id = ' . $googleUserId)->fetchColumn() === 'regular',
-    'Google-created account must receive the default Free quota assignment.'
-);
-googleCheck($service->authenticate($googleLogin['sessionToken'])['user']['id'] === (string) $googleUserId, 'Google login must issue the existing V9 session format.');
-
-$repeatLogin = $service->loginWithGoogleIdentity('google-sub-123456', 'google-new@example.com', $assignDefaultQuota);
-googleCheck($repeatLogin['user']['id'] === (string) $googleUserId, 'A known Google subject must resolve to the same account.');
-
-$existing = $service->register('existing@example.com', 'Existing-Strong-Passphrase-42', $assignDefaultQuota);
-googleExpectCode(
-    'GOOGLE_ACCOUNT_LINK_REQUIRED',
-    static fn () => $service->loginWithGoogleIdentity('google-sub-existing-123', 'existing@example.com', $assignDefaultQuota)
-);
-googleCheck(
-    (int) $pdo->query("SELECT COUNT(*) FROM fc_v9_google_identities WHERE google_sub = 'google-sub-existing-123'")->fetchColumn() === 0,
-    'An existing email account must never be auto-linked by email alone.'
-);
+$claims = ['iss' => 'https://accounts.google.com', 'aud' => 'google-client-id-placeholder',
+    'exp' => $now + 3600, 'iat' => $now, 'nonce' => $flow['nonce'], 'sub' => 'linked-subject',
+    'email_verified' => true, 'email' => 'linked@example.test'];
+$token = signJwt($claims, $key);
+googleCheck($oauth->finish('qa-code', $consumed) === ['sub' => 'linked-subject'], 'valid signed ID token exposes only subject');
+googleCheck($calls[0][1] === 'https://oauth2.googleapis.com/token' && $calls[0][2]['code_verifier'] === $flow['verifier'], 'fixed token endpoint and server verifier');
+googleCheck($calls[1][1] === 'https://www.googleapis.com/oauth2/v3/certs', 'fixed JWKS endpoint');
+foreach ([
+    ['iss' => 'https://evil.example'], ['aud' => 'wrong-client'], ['aud' => ['google-client-id-placeholder']],
+    ['azp' => 'wrong-client'], ['exp' => $now], ['exp' => '1800000000'], ['iat' => $now + 61],
+    ['iat' => $now - 3661], ['iat' => null], ['nonce' => 'wrong-nonce'], ['email_verified' => false],
+    ['sub' => 'invalid subject'], ['nbf' => $now + 1],
+] as $bad) {
+    $token = signJwt(array_replace($claims, $bad), $key);
+    googleExpectCode('GOOGLE_ID_TOKEN_INVALID', static fn () => $oauth->finish('qa-code', $consumed));
+}
+$token = signJwt($claims, $wrongKey);
+googleExpectCode('GOOGLE_ID_TOKEN_INVALID', static fn () => $oauth->finish('qa-code', $consumed));
+foreach ([['alg' => 'none', 'kid' => 'qa-key'], ['alg' => 'HS256', 'kid' => 'qa-key'],
+    ['alg' => 'RS256', 'kid' => 'unknown'], ['alg' => 'RS256', 'kid' => 'qa-key', 'jku' => 'https://evil.example']] as $header) {
+    $token = signJwt($claims, $key, $header);
+    googleExpectCode('GOOGLE_ID_TOKEN_INVALID', static fn () => $oauth->finish('qa-code', $consumed));
+}
+$token = signJwt($claims, $key);
+$keys = [$jwk, $jwk];
+googleExpectCode('GOOGLE_ID_TOKEN_INVALID', static fn () => $oauth->finish('qa-code', $consumed));
+$keys = [$jwk];
+for ($i = 0; $i < 10; $i++) {
+    googleCheck($store->allowIp('start', '203.0.113.1'), 'start allowed below cap');
+    googleCheck($store->allowIp('callback', '203.0.113.1'), 'callback allowed below cap');
+}
+googleCheck(!$store->allowIp('start', '::ffff:203.0.113.1') && !$store->allowIp('callback', '203.0.113.1'), 'IP limits and mapped IPv4 enforced');
+googleCheck($store->allowIp('start', '203.0.113.2'), 'different IP separate');
+for ($i = 0; $i < 5; $i++) googleCheck($store->allowIdentity('linked-subject'), 'identity allowed below cap');
+googleCheck(!$store->allowIdentity('linked-subject'), 'identity limit independent of IP');
+googleCheck($store->allowIdentity('unlinked-subject'), 'other identity separate');
+$now += 900;
+googleCheck($store->allowIp('start', '203.0.113.1') && $store->allowIdentity('linked-subject'), 'window resets');
+googleCheck(!str_contains(serialize($pdo->query('SELECT * FROM fc_v9_google_limits')->fetchAll()), 'linked-subject'), 'no raw subject in rate rows');
+$service = new AuthMembership($pdo, str_repeat('g', 32), $clock, 3600);
+$unlinked = googleExpectCode('GOOGLE_OAUTH_FAILED', static fn () => $service->loginWithGoogleIdentity('unlinked-subject'));
+$unknown = googleExpectCode('GOOGLE_OAUTH_FAILED', static fn () => $service->loginWithGoogleIdentity('unknown-subject'));
+$disabled = googleExpectCode('GOOGLE_OAUTH_FAILED', static fn () => $service->loginWithGoogleIdentity('disabled-subject'));
+googleCheck($unlinked === $unknown && $unknown === $disabled, 'identical generic failures');
+googleCheck((int) $pdo->query('SELECT COUNT(*) FROM fc_v9_sessions')->fetchColumn() === 0, 'no session for rejection');
+googleCheck((int) $pdo->query('SELECT COUNT(*) FROM fc_v9_users')->fetchColumn() === 3 && (int) $pdo->query('SELECT COUNT(*) FROM fc_v9_google_identities')->fetchColumn() === 2, 'no account creation or automatic link');
+$result = $service->loginWithGoogleIdentity('linked-subject');
+googleCheck(array_keys($result) === ['sessionToken', 'expiresAt'], 'only server session material, no email');
+googleCheck($service->authenticate($result['sessionToken'])['user']['id'] === '1', 'existing linked account receives real session');
 
 $root = dirname(__DIR__, 2);
 $api = file_get_contents($root . '/api/v9/index.php');
 $config = file_get_contents($root . '/server/v9/provider-config.php');
-$dist = file_get_contents($root . '/dist/index.html');
 $ui = file_get_contents($root . '/js/auth-ui.js');
-googleCheck(is_string($api) && is_string($config) && is_string($dist) && is_string($ui), 'Google OAuth sources must be readable.');
-$gate = strpos($api, 'FRAMECRAFT_V9_BACKEND_ENABLED !== true');
-$googleInclude = strpos($api, "require_once __DIR__ . '/../../server/v9/GoogleOAuth.php'");
-googleCheck(is_int($gate) && is_int($googleInclude) && $gate < $googleInclude, 'The shared hard-OFF gate must run before Google OAuth code is loaded.');
-googleCheck(str_contains($api, 'GoogleOAuth::isConfigured($appOrigin)'), 'Google status must be derived from server-side configuration.');
-googleCheck(str_contains($api, "setcookie('__Host-fc_google_state'"), 'OAuth state must be held in a server-issued HttpOnly cookie.');
-googleCheck(str_contains($api, "setcookie('__Host-fc_google_verifier'"), 'PKCE verifier must be held in a server-issued HttpOnly cookie.');
-googleCheck(str_contains($api, "setcookie('__Host-fc_google_nonce'"), 'OIDC nonce must be held in a server-issued HttpOnly cookie.');
-googleCheck(str_contains($api, "'httponly' => true") && str_contains($api, "'secure' => true"), 'OAuth and session cookies must be Secure and HttpOnly.');
-googleCheck(str_contains($api, "header('Location: ' . \$appOrigin . '/', true, 303)"), 'Successful OAuth must return to the exact app origin.');
-googleCheck(str_contains($config, 'const FRAMECRAFT_V9_BACKEND_ENABLED = false;'), 'Backend must remain hard OFF.');
-googleCheck(str_contains($config, 'const FRAMECRAFT_V9_PAID_API_ENABLED = false;'), 'Paid API must remain hard OFF.');
-googleCheck(str_contains($config, 'const FRAMECRAFT_V9_PROVIDER_ENABLED = false;'), 'Provider must remain hard OFF.');
-googleCheck(!str_contains($dist, 'FC_GOOGLE_CLIENT_SECRET') && !str_contains($dist, 'google-client-secret'), 'No Google secret may enter the browser distribution.');
-googleCheck(!str_contains($ui, 'accounts.google.com') && !str_contains($ui, 'client_secret'), 'Browser code must not call Google or contain secrets.');
+$dist = file_get_contents($root . '/dist/index.html');
+googleCheck(strpos($api, 'FRAMECRAFT_V9_BACKEND_ENABLED !== true') < strpos($api, "require_once __DIR__ . '/../../server/v9/GoogleOAuth.php'"), 'hard OFF before OAuth');
+foreach (['BACKEND', 'PAID_API', 'PROVIDER'] as $flag) googleCheck(str_contains($config, 'const FRAMECRAFT_V9_' . $flag . '_ENABLED = false;'), 'hard OFF ' . $flag);
+googleCheck(!str_contains($ui, 'google=link_required') && !str_contains($dist, 'google=link_required'), 'no existence hint in canonical or dist');
+googleCheck(!str_contains($dist, 'FC_GOOGLE_CLIENT_SECRET') && !str_contains($dist, 'google-client-secret'), 'no Google secret in dist');
+$callbackStart = strpos($api, "if (\$route === '/oauth/google/callback')");
+$callbackEnd = strpos($api, "if (\$route === '/register')", $callbackStart);
+$callback = substr($api, $callbackStart, $callbackEnd - $callbackStart);
+googleCheck(substr_count($callback, "header('Location: '") === 1 && str_contains($callback, "'/?google=done', true, 303"), 'one fixed callback response');
+googleCheck(!str_contains($callback, 'email') && !str_contains($callback, 'v9Respond('), 'callback cannot emit email or per-account body');
+googleCheck(strpos($callback, '$store->consume(') < strpos($callback, '$oauth->finish(') && strpos($callback, '$store->allowIdentity(') < strpos($callback, '$service->loginWithGoogleIdentity('), 'consume before exchange, verified identity limit before lookup');
+googleCheck(str_contains($callback, "allowIp('callback'") && str_contains($api, "allowIp('start'"), 'both routes IP-limited');
+putenv('FC_GOOGLE_CLIENT_ID');
+putenv('FC_GOOGLE_CLIENT_SECRET');
+googleCheck(!GoogleOAuth::isConfigured('https://64.saiba.id'), 'missing credentials fail closed');
 
-echo "V9 Google OAuth tests passed (mock transport; no live Google call).\\n";
+echo "V9 Google OAuth tests: {$count} assertions passed (generated RSA, SQLite, mock transport; no live Google call).\n";
