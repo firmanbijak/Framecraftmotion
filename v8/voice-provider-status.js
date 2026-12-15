@@ -213,6 +213,16 @@
     document.addEventListener('change', onSpeechContextChange);
     document.addEventListener('click', onSpeechContextChange);
   }
+  function onPageHide() {
+    consentGranted = false;
+    consentCheckbox.checked = false;
+    cancelActiveSpeech();
+    setStatus('Izin diakhiri · halaman ditinggalkan', 'consent');
+  }
+
+  if (typeof root.addEventListener === 'function') {
+    root.addEventListener('pagehide', onPageHide);
+  }
 
   function narrationText() {
     var storyMode = document.getElementById('storyMode');
