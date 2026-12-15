@@ -70,9 +70,10 @@ assert.equal(readNarrationText('manual', ' ', ' Auto input ', 'Story input'), 'A
 assert.equal(readNarrationText('scene', ' ', ' ', ' Story input '), 'Story input');
 assert.equal(readNarrationText('off', 'Scene input', 'Auto input', 'Story input'), '');
 
-function fakeElement(id) {
-  return {
-    id: id || '',
+function fakeElement(id, registry) {
+  let currentId = id || '';
+  const element = {
+    id: currentId,
     attributes: {},
     children: [],
     listeners: {},
@@ -92,11 +93,17 @@ function fakeElement(id) {
       for (const callback of this.listeners[name] || []) callback({ target: this });
     }
   };
+  Object.defineProperty(element, 'id', {
+    get() { return currentId; },
+    set(value) { currentId = value; if (registry) registry[value] = element; }
+  });
+  if (registry && currentId) registry[currentId] = element;
+  return element;
 }
 
 function createSpeechRuntime(supported) {
   const elements = {};
-  const providerStatus = fakeElement('voiceProviderStatus');
+  const providerStatus = fakeElement('voiceProviderStatus', elements);
   const parent = fakeElement('headerActions');
   parent.insertBefore = function (child) {
     child.parentNode = this;
@@ -106,7 +113,7 @@ function createSpeechRuntime(supported) {
   elements.voiceProviderStatus = providerStatus;
   const document = {
     getElementById: id => elements[id] || null,
-    createElement: tag => fakeElement(tag),
+    createElement: tag => fakeElement(tag, elements),
     addEventListener() {},
     head: fakeElement('head'),
     documentElement: fakeElement('html')
@@ -202,7 +209,7 @@ function previewHarness(mode, playIndex, options) {
   };
   vm.createContext(context);
   vm.runInContext(
-    ['let spokenPreviewScene=-1;', previewHelpers,
+    [previewHelpers,
       'globalThis.speakScene=speakPreviewScene;',
       'globalThis.stopSpeech=stopPreviewSpeech;'].join(String.fromCharCode(10)),
     context

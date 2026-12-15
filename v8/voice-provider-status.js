@@ -178,58 +178,27 @@
   }
 
   function narrationText() {
-    var sceneWrap = document.getElementById('sceneStoryWrap');
-    var sceneNarration = document.getElementById('sceneNarration');
-    if (sceneNarration && (!sceneWrap || !sceneWrap.hidden) &&
-        typeof sceneNarration.value === 'string' && sceneNarration.value.trim()) {
-      return sceneNarration.value.trim();
-    }
-
     var storyMode = document.getElementById('storyMode');
-    if (storyMode && storyMode.value === 'story') {
-      var autoStory = document.getElementById('autoStory');
-      if (autoStory && typeof autoStory.textContent === 'string' && autoStory.textContent.trim()) {
-        return autoStory.textContent.trim();
-      }
-      var storyText = document.getElementById('storyText');
-      if (storyText && typeof storyText.value === 'string' && storyText.value.trim()) {
-        return storyText.value.trim();
-      }
-    }
+    if (storyMode && storyMode.value === 'off') return '';
+    var sceneNarration = document.getElementById('sceneNarration');
+    if (sceneNarration && typeof sceneNarration.value === 'string' && sceneNarration.value.trim()) return sceneNarration.value.trim();
+    var autoStory = document.getElementById('autoStory');
+    if (autoStory && typeof autoStory.textContent === 'string' && autoStory.textContent.trim()) return autoStory.textContent.trim();
+    var storyText = document.getElementById('storyText');
+    if (storyText && typeof storyText.value === 'string' && storyText.value.trim()) return storyText.value.trim();
     return '';
   }
 
-  if (!supported) {
-    playButton.disabled = true;
-    muteButton.disabled = true;
-    setStatus('Browser tidak mendukung speechSynthesis', 'unavailable');
-    return;
-  }
-
-  playButton.addEventListener('click', function () {
-    if (muted) {
-      setStatus('Mute aktif · suara tidak diputar', 'muted');
-      return;
-    }
-
+  function speakText(value) {
+    if (muted) { cancelActiveSpeech(); setStatus('Mute aktif · suara tidak diputar', 'muted'); return false; }
+    var text = typeof value === 'string' ? value.trim() : '';
     var token = cancelActiveSpeech();
-    var text = narrationText();
-    if (!text) {
-      setStatus('Isi narasi scene atau cerita dahulu', 'empty');
-      return;
-    }
-
+    if (!supported) { setStatus('Browser tidak mendukung speechSynthesis', 'unavailable'); return false; }
+    if (!text) { setStatus('Isi narasi scene atau cerita dahulu', 'empty'); return false; }
     try {
       var utterance = new Utterance(text);
-      utterance.lang = 'id-ID';
-      utterance.rate = 1;
-      utterance.pitch = 1;
-      utterance.volume = 1;
-
-      var localExact = null;
-      var otherExact = null;
-      var otherIndonesian = null;
-      var selectedVoice = null;
+      utterance.lang = 'id-ID'; utterance.rate = 1; utterance.pitch = 1; utterance.volume = 1;
+      var localExact = null, otherExact = null, otherIndonesian = null, selectedVoice = null;
       try {
         var voices = typeof synthesis.getVoices === 'function' ? synthesis.getVoices() : [];
         for (var i = 0; i < voices.length; i += 1) {
@@ -239,29 +208,18 @@
           if (voiceLanguage === 'id-id') {
             if (candidate.localService === true && !localExact) localExact = candidate;
             if (!otherExact) otherExact = candidate;
-          } else if ((voiceLanguage === 'id' || voiceLanguage.indexOf('id-') === 0) && !otherIndonesian) {
-            otherIndonesian = candidate;
-          }
+          } else if ((voiceLanguage === 'id' || voiceLanguage.indexOf('id-') === 0) && !otherIndonesian) otherIndonesian = candidate;
         }
         selectedVoice = localExact || otherExact || otherIndonesian;
-      } catch (_) {
-        selectedVoice = null;
-      }
-
-      // An unset voice delegates to the browser; id-ID remains the requested language.
+      } catch (_) { selectedVoice = null; }
       var voiceLabel = 'default browser (id-ID diminta; suara aktual ditentukan browser)';
       if (selectedVoice) {
         utterance.voice = selectedVoice;
-        var locality = selectedVoice.localService === true ? 'lokal' :
-          selectedVoice.localService === false ? 'non-lokal; mungkin memakai jaringan' : 'lokasi tidak diketahui';
-        voiceLabel = String(selectedVoice.name || 'suara browser') + ' (' +
-          String(selectedVoice.lang || 'id') + '; ' + locality + ')';
+        var locality = selectedVoice.localService === true ? 'lokal' : selectedVoice.localService === false ? 'non-lokal; mungkin memakai jaringan' : 'lokasi tidak diketahui';
+        voiceLabel = String(selectedVoice.name || 'suara browser') + ' (' + String(selectedVoice.lang || 'id') + '; ' + locality + ')';
       }
-
       utterance.onstart = function () {
-        if (token === playbackToken && !muted && activeUtterance === utterance) {
-          setStatus('Sedang berbicara · ' + voiceLabel, 'speaking');
-        }
+        if (token === playbackToken && !muted && activeUtterance === utterance) setStatus('Sedang berbicara · ' + voiceLabel, 'speaking');
       };
       utterance.onend = function () {
         if (token === playbackToken && activeUtterance === utterance) {
@@ -276,17 +234,33 @@
           setStatus('Preview gagal · ' + reason, 'error');
         }
       };
-
       activeUtterance = utterance;
       setStatus('Memulai preview · ' + voiceLabel, 'speaking');
       synthesis.speak(utterance);
+      return true;
     } catch (_) {
-      if (token === playbackToken) {
-        activeUtterance = null;
-        setStatus('Preview gagal · speechSynthesis tidak tersedia', 'error');
-      }
+      if (token === playbackToken) { activeUtterance = null; setStatus('Preview gagal · speechSynthesis tidak tersedia', 'error'); }
+      return false;
     }
-  });
+  }
+  function stopSpeech() { cancelActiveSpeech(); if (!muted) setStatus('Preview dihentikan', 'ready'); }
+  var browserSpeechApi = {
+    speak: speakText,
+    cancel: stopSpeech,
+    isMuted: function () { return muted; },
+    isSupported: function () { return supported; }
+  };
+  try { root.FramecraftBrowserSpeech = Object.freeze(browserSpeechApi); }
+  catch (_) { root.FramecraftBrowserSpeech = browserSpeechApi; }
+
+  if (!supported) {
+    playButton.disabled = true;
+    muteButton.disabled = true;
+    setStatus('Browser tidak mendukung speechSynthesis', 'unavailable');
+    return;
+  }
+
+  playButton.addEventListener('click', function () { speakText(narrationText()); });
 
   muteButton.addEventListener('click', function () {
     muted = !muted;
