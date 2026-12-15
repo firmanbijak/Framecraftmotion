@@ -269,8 +269,8 @@ def run_entry(browser, base_url: str, entry: str) -> None:
     assert page.evaluate("window.__fcLifecycleAudit.pagehide.includes(true)") is True
     assert page.evaluate("window.FramecraftBrowserSpeech.isConsentGranted()") is False
     page.evaluate("document.getElementById('fcBrowserSpeechPlay').click()")
-    assert page.evaluate("window.__fcSpeechAudit.speakCalls") == 0, (
-        f"{entry}: BFCache restore must require fresh explicit consent"
+    assert page.evaluate("window.__fcSpeechAudit.speakCalls") == first_audit.get("speakCalls"), (
+        f"{entry}: BFCache restore must not speak again without fresh explicit consent"
     )
 
     second = "FC_BFCACHE_AUTOSAVE_ROUND2_" + entry.replace("/", "_").replace(".", "_")
