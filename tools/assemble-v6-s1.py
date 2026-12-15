@@ -84,7 +84,7 @@ ORDER = (
     ("css/host.css", 1498),
     ("src/index.html", 1),
     ("css/host.css", 9781),
-    ("src/index.html", 36881),
+    ("src/index.html", 37267),
     ("css/host.css", 257),
     ("src/index.html", 6),
     ("css/host.css", 1806),
