@@ -327,6 +327,12 @@ Firman sudah login sendiri ke cPanel. Saya tidak mengakses cPanel dan tidak memi
 
 **Pin lama telah bergeser:** HEAD `5382582` tidak lagi menjadi HEAD live; branch sempat bergerak melalui `832b3e52` dan kini berada di `a87512b2`. HEAD `a87512b2` adalah **2 commit di atas** `5382582`; perbandingan menunjukkan 4 file berubah: `api/v9/index.php`, `qa/v9/google-oauth-http.fixture.php`, `qa/v9/google-oauth.test.php`, dan `server/v9/AuthMembership.php`. Jangan memakai CI atau verdict reviewer dari SHA lama sebagai verdict final SHA baru.
 
+**Gate reviewer pada HEAD sebelumnya `5382582` — Issue #40 [checkpoint #7717820706](https://github.com/firmanbijak/Framecraftmotion/issues/40#issuecomment-7717820706):**
+- **Jessica: FAIL.** Callback linking menerima Google verified email yang berbeda dari email akun Framecraft, sementara login berikutnya mensyaratkan email sama; fixture/test menutupi mismatch itu. Perlu kontrak identitas konsisten (atau tolak mismatch), regresi HTTP link → logout → login dengan identitas yang sama, serta tes negatif CSRF dan sesi yang dicabut.
+- **Beaked: HOLD.** Re-auth password yang gagal saat link Google belum dibatasi sebelum `password_verify`; belum ada global OAuth budget dan cleanup job. Bukti produksi MySQL concurrency, redaksi request-body/access-log callback, cleanup flow/rate rows, Google nyata, dan hosting/browser juga belum tersedia.
+
+**Disposisi HEAD sekarang `a87512b`:** perubahan empat file dan CI 20/20 SUCCESS belum membuktikan seluruh temuan di atas sudah tertutup. Scans dapat mencatat pin/CI, tetapi Jessica dan Beaked tetap harus re-review pada exact HEAD `a87512b2ddb76ac96af1a15bb959d403d10d8c1c`; jangan mewariskan FAIL/HOLD lama sebagai verdict baru atau menganggapnya cleared. Sampai dua gate itu dinyatakan ulang pada SHA yang sama, #122 tetap **HOLD / DRAFT**.
+
 **Integrasi kode kandidat:** `js/auth-ui.js` dan `api/v9/index.php` pada branch #122 memakai route yang selaras di `/api/v9/auth/google/*`; ini memperbaiki keterangan mismatch lama pada panduan. Callback kandidat adalah `https://64.saiba.id/api/v9/auth/google/callback` dengan POST `form_post`. Tombol `Lanjutkan dengan Google` juga hanya ada pada bundle draft #122. Semua ini hanya keadaan kode di branch draft, bukan route, tombol, atau callback yang sudah tersedia di hosting.
 
 ### Informasi kode kandidat #122 — bukan konfigurasi live
