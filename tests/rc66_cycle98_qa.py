@@ -24,7 +24,7 @@ def storyboard_ui(page, full=False):
         page.locator("#ratio").select_option("9:16")
         page.locator("#contentType").select_option("Motivasi")
         page.locator("#palette").select_option("Pastel soft")
-        page.locator("#creativeAdvanced summary").click()
+        open_advanced_settings(page)
         page.locator("#projectName").fill("Storyboard QA")
         page.locator("#template").select_option("Storytelling")
         page.locator("#character").select_option("Tanpa karakter")
@@ -93,6 +93,13 @@ def close_style_picker(page):
         if search.is_visible():search.focus()
         page.keyboard.press("Escape")
         gallery.wait_for(state="hidden",timeout=5000)
+
+def open_advanced_settings(page):
+    details=page.locator("#creativeAdvanced")
+    if not details.evaluate("(el)=>el.open"):
+        details.locator("summary").click()
+    page.locator("#projectName").wait_for(state="visible",timeout=5000)
+
 
 def click_new_project(page):
     close_style_picker(page)
@@ -237,6 +244,7 @@ def extended_matrix(browser,origin):
     for blank in (False,True):
         c,p=open_page(browser,origin);init(p)
         durable=p.evaluate("()=>localStorage.getItem(qaStorageKey)")
+        open_advanced_settings(p)
         p.locator("#projectName").fill("Proyek baru" if blank else "Unsaved active")
         active=p.evaluate("()=>JSON.stringify(window.project,null,2)")
         items=[];p.on("download",lambda d:items.append(d));click_new_project(p)
@@ -278,8 +286,7 @@ def extended_matrix(browser,origin):
         c,p=open_page(browser,origin);init(p)
         p.evaluate("""()=>{const native=window.setTimeout;window.qaNativeTimeout=native;
           window.setTimeout=function(fn,ms,...args){if(ms===250){window.qaHeldSave=fn;return 987654;}return native(fn,ms,...args);};}""")
-        advanced=p.locator("#creativeAdvanced")
-        if not advanced.evaluate("(el)=>el.open"):advanced.locator("summary").click()
+        open_advanced_settings(p)
         p.locator("#projectName").fill("Unsaved active");before=snap(p)
         p.evaluate("""kind=>{
           if(kind==='second-download'){const native=URL.createObjectURL.bind(URL);let n=0;URL.createObjectURL=b=>{if(++n===2)throw Error('QA second download');return native(b);};}
@@ -312,7 +319,7 @@ def extended_matrix(browser,origin):
         record("U01/C2/C4 browser fault "+kind);c.close()
 
     for second in (False,True):
-        c,p=open_page(browser,origin);init(p);p.locator("#projectName").fill("Unsaved active")
+        c,p=open_page(browser,origin);init(p);open_advanced_settings(p);p.locator("#projectName").fill("Unsaved active")
         p.wait_for_function("()=>document.getElementById('saveState').textContent==='Menyimpan…'")
         p.evaluate("""second=>{window.confirm=msg=>{qaConfirms.push(msg);return second&&qaConfirms.length===1;};}""",second)
         close=p.locator("#sfClose")
@@ -506,7 +513,7 @@ def extended_matrix(browser,origin):
     record("C4 clipboard fallback dialog blocks reset until closed");c.close()
 
     for name in ("Proyek baru","<img src=x onerror=alert(1)>"):
-        c,p=open_page(browser,origin);init(p);p.locator("#projectName").fill(name)
+        c,p=open_page(browser,origin);init(p);open_advanced_settings(p);p.locator("#projectName").fill(name)
         p.wait_for_function("()=>document.getElementById('saveState').textContent==='Tersimpan lokal'",timeout=10000)
         p.reload();toast=p.locator("#toast")
         expected="Proyek sebelumnya dibuka otomatis." if name=="Proyek baru" else "Proyek sebelumnya dibuka otomatis: "+name+"."
@@ -636,8 +643,7 @@ try:
             q=c.new_page();q.goto(origin+"/after/index.html");set_storage_key(q)
             h=c.new_page();h.on("pageerror",lambda e:r["page_errors"].append(str(e)));h.goto(origin+"/after/index.html");set_storage_key(h)
             for tab in (p,q,h):
-                if not tab.locator("#creativeAdvanced").evaluate("(el)=>el.open"):
-                    tab.locator("#creativeAdvanced > summary").click()
+                open_advanced_settings(tab)
             h.evaluate("""()=>{window.qaPagehideWrites=0;const native=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k===qaStorageKey)qaPagehideWrites++;return native.call(this,k,v);};window.addEventListener('pagehide',event=>{sessionStorage.setItem('qaCycle98PagehideEvidence',JSON.stringify({writes:qaPagehideWrites,raw:localStorage.getItem(qaStorageKey),persisted:event.persisted}));},{once:true});}""")
             q.locator("#projectName").fill("Other tab")
             q.wait_for_function("""()=>{try{return JSON.parse(localStorage.getItem(qaStorageKey)).name==='Other tab'&&document.getElementById('saveState').textContent==='Tersimpan lokal';}catch(e){return false;}}""")
@@ -705,12 +711,14 @@ try:
                 p.evaluate("""()=>{window.qaWrites=0;const native=Storage.prototype.setItem;
                   Storage.prototype.setItem=function(k,v){if(k===qaStorageKey)qaWrites++;return native.call(this,k,v)};
                   addEventListener('storage',e=>e.stopImmediatePropagation(),true);}""")
+                open_advanced_settings(p)
                 p.locator("#projectName").fill("QA previous writer")
                 p.wait_for_function("""()=>{try{return JSON.parse(localStorage.getItem(qaStorageKey)).name==='QA previous writer'}catch{return false}}""",timeout=5000)
                 assert p.evaluate("qaWrites===1")
                 p.evaluate("qaWrites=0")
                 q=c.new_page();q.on("pageerror",lambda e:r["page_errors"].append(str(e)));q.goto(origin+"/"+tag+"/index.html");set_storage_key(q)
                 p.bring_to_front()
+                open_advanced_settings(p)
                 p.locator("#projectName").fill("QA stale timer")
                 assert p.locator("#saveState").inner_text()=="Menyimpan…"
                 raw='{"synthetic-broken":'
