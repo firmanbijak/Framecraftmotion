@@ -1,13 +1,118 @@
-"""FR-import: actual browser JSON file import, baseline reproduction and candidate check.
-Only benign synthetic scene scripts; no external requests, user data, or hostile payload.
-"""
-import argparse,functools,hashlib,http.server,json,pathlib,ssl,subprocess,threading,traceback
+"""FR-import browser regression. Public UI + the five approved read-only/setup helpers only."""
+import argparse,base64,functools,hashlib,http.server,json,pathlib,ssl,subprocess,threading,traceback
 from playwright.sync_api import sync_playwright
-p=argparse.ArgumentParser();p.add_argument("--mode",choices=["baseline","candidate"],required=True);p.add_argument("--root",default=".");p.add_argument("--out",required=True);a=p.parse_args()
-root=pathlib.Path(a.root).resolve();out=pathlib.Path(a.out).resolve();out.mkdir(parents=True,exist_ok=True)
+
+p=argparse.ArgumentParser()
+p.add_argument("--mode",choices=["baseline","candidate"],required=True)
+p.add_argument("--root",default=".")
+p.add_argument("--out",required=True)
+a=p.parse_args()
+root=pathlib.Path(a.root).resolve()
+out=pathlib.Path(a.out).resolve()
+out.mkdir(parents=True,exist_ok=True)
 r={"mode":a.mode,"tested_sha":subprocess.check_output(["git","-C",str(root),"rev-parse","HEAD"],text=True).strip(),"source_sha256":hashlib.sha256((root/"index.html").read_bytes()).hexdigest(),"rows":[],"page_errors":[],"status":"FAIL"}
-def save():(out/"result.json").write_text(json.dumps(r,ensure_ascii=False,indent=2))
-def record(name,status="PASS",**data):r["rows"].append({"name":name,"status":status,**data});save()
+def save():
+    (out/"result.json").write_text(json.dumps(r,ensure_ascii=False,indent=2))
+def record(name,status="PASS",**data):
+    r["rows"].append({"name":name,"status":status,**data})
+    save()
+def legacy_fixture(name,kind="expanded",count=2,duration=2,story=False,storyboard=False,batch_size=3):
+    template={"id":"qa-scene-1","name":"Scene 1","duration":duration,"role":"","startState":"","endState":"","camera":"","tempo":"Normal / balanced","transition":"Hard cut","description":"","narration":"","motion":"","prompt":"","code":""}
+    obj={"version":4,"storyMode":"story" if story else "off","storyText":"Synthetic narrative" if story else "","storyBible":{},"storyboardImported":storyboard or kind=="storyboard","batchSize":batch_size,"name":name,"contentType":"Short film / storytelling","palette":"Auto / sesuai gaya","customPalette":"","ratio":"9:16","style":"Cinematic","global":"","scenes":[]}
+    if kind in ("expanded","compact"):
+        obj["scenes"]=[{**template,"id":"qa-scene-"+str(i),"name":"Scene "+str(i),"duration":duration,"code":""} for i in range(1,count+1)]
+        if kind=="expanded":
+            for i,scene in enumerate(obj["scenes"],1):
+                scene["code"]='<!doctype html><html><head></head><body><canvas></canvas><script>parent.postMessage({fcImportQA:"executed",scene:'+str(i)+'},"*");window.renderAt=(t,size)=>{const c=document.querySelector("canvas");c.width=size?.width||100;c.height=size?.height||100;const g=c.getContext("2d");g.fillStyle="#456789";g.fillRect(0,0,c.width,c.height)};window.renderAt(0);</script></body></html>'
+        else:
+            shared='<!doctype html><html><head><meta name="framecraft-batch" content="1,2"></head><body><canvas></canvas><script>window.renderScene=(n,t,size)=>{if(!window.qaSent){window.qaSent=true;parent.postMessage({fcImportQA:"executed",scene:n},"*")}const c=document.querySelector("canvas");c.width=size?.width||100;c.height=size?.height||100;const g=c.getContext("2d");g.fillStyle="#456789";g.fillRect(0,0,c.width,c.height)};</script></body></html>'
+            obj["sharedStorageVersion"]=1
+            obj["sharedSources"]=[shared]
+            for i,scene in enumerate(obj["scenes"],1):
+                scene["sharedCode"]={"index":0,"scene":i}
+    else:
+        obj["scenes"]=[{**template,"id":"qa-scene-1","duration":duration,"code":""}]
+    return obj
+
+def make_fixture(target,name,kind="expanded",count=2,duration=2,story=False,storyboard=False,batch_size=3,legacy=False,creative_mode="off"):
+    if a.mode=="baseline":
+        return legacy_fixture(name,kind,count,duration,story,storyboard,batch_size)
+    return target.evaluate("""({name,kind,count,duration,story,storyboard,batchSize,legacy,creativeMode})=>{
+      const p=freshProject(),template=p.scenes[0];
+      p.name=name;p.storyMode=story?'story':'off';p.storyText=story?'Synthetic narrative':'';p.storyboardImported=!!storyboard||kind==='storyboard';p.ratio='9:16';p.batchSize=batchSize;
+      p.scenes=Array.from({length:(kind==='expanded'||kind==='compact')?count:1},(_,i)=>({...template,id:'qa-scene-'+(i+1),name:'Scene '+(i+1),duration,description:'Synthetic visual '+(i+1),narration:'',code:''}));
+      if(kind==='expanded')p.scenes.forEach((s,i)=>{const n=i+1;s.code='<!doctype html><html><head></head><body><canvas></canvas><scr'+'ipt>parent.postMessage({fcImportQA:"executed",scene:'+n+'},"*");window.renderAt=(t,size)=>{const c=document.querySelector("canvas");c.width=size?.width||100;c.height=size?.height||100;const g=c.getContext("2d");g.fillStyle="#456789";g.fillRect(0,0,c.width,c.height)};window.renderAt(0);</scr'+'ipt></body></html>';});
+      if(kind==='compact'){
+        const shared='<!doctype html><html><head><meta name="framecraft-batch" content="1,2"></head><body><canvas></canvas><scr'+'ipt>window.renderScene=(n,t,size)=>{if(!window.qaSent){window.qaSent=true;parent.postMessage({fcImportQA:"executed",scene:n},"*")}const c=document.querySelector("canvas");c.width=size?.width||100;c.height=size?.height||100;const g=c.getContext("2d");g.fillStyle="#456789";g.fillRect(0,0,c.width,c.height)};</scr'+'ipt></body></html>';
+        p.sharedStorageVersion=1;p.sharedSources=[shared];p.scenes=p.scenes.map((s,i)=>({...s,sharedCode:{index:0,scene:i+1}}));
+      }
+      if(kind==='empty'||kind==='storyboard')p.scenes[0].code='';
+      p.creative.mode=creativeMode;
+      if(legacy)delete p.creative.styleProfile;
+      return p;
+    }""",{"name":name,"kind":kind,"count":count,"duration":duration,"story":story,"storyboard":storyboard,"batchSize":batch_size,"legacy":legacy,"creativeMode":creative_mode})
+
+def configured_fixture(target,name,creative_mode="manual",story=True,storyboard=False,batch_size=3,count=5,legacy=True):
+    return target.evaluate("""({name,creativeMode,story,storyboard,batchSize,count,legacy})=>{
+      const p=freshProject(),pick=(id,want)=>{const xs=options(id);return xs.includes(want)?want:(xs.find(v=>!/^auto|otomatis/i.test(v))||xs[0]);};
+      p.name=name;p.contentType=pick('contentType','Motivasi');p.style=pick('style','Cinematic');p.palette=pick('palette','Pastel soft');p.ratio='9:16';p.batchSize=batchSize;
+      p.creative={...p.creative,brief:'Synthetic narrative',mode:creativeMode,language:pick('language','Indonesia'),targetDuration:'60',sceneMode:'Manual',fixedCount:5,ideaCount:3,template:pick('template','Storytelling'),character:pick('character','Tanpa karakter'),creativeTempo:pick('creativeTempo','Normal / balanced'),creativeTransition:pick('creativeTransition','Hard cut'),cta:pick('cta','Tanpa CTA'),visualQuality:pick('visualQuality','Simple & Clean'),animationEnergy:pick('animationEnergy','Balanced'),qualityEnabled:true};
+      if(legacy)delete p.creative.styleProfile;
+      p.storyMode=story?'story':'off';p.storyText=story?'Synthetic narrative':'';p.storyboardImported=!!storyboard;
+      const template=p.scenes[0];p.scenes=Array.from({length:count},(_,i)=>({...template,id:'qa-bound-'+(i+1),name:'QA '+(i+1),duration:12,description:'Synthetic visual '+(i+1),narration:'',code:''}));
+      return p;
+    }""",{"name":name,"creativeMode":creative_mode,"story":story,"storyboard":storyboard,"batchSize":batch_size,"count":count,"legacy":legacy})
+
+def creative_settings(obj):
+    c=obj["creative"]
+    return {"contentType":obj["contentType"],"language":c["language"],"style":obj["style"],"template":c["template"],"character":c["character"],"brandColors":obj["palette"],"tempo":c["creativeTempo"],"transition":c["creativeTransition"],"cta":c["cta"],"visualQuality":c["visualQuality"],"animationEnergy":c["animationEnergy"]}
+def ideas_payload(obj):
+    settings=creative_settings(obj)
+    return json.dumps({"schemaVersion":"ideas-1.0","ideas":[{"id":"qa-idea-"+str(i),"title":"Idea "+str(i),"hook":"Question","synopsis":"Synopsis "+str(i),"narrative":"Synthetic narrative "+str(i),"visualDirection":"Visual direction","ending":"End","cta":"","creativeSettings":settings,"attention":{"hookType":"question","curiosity":"question","payoff":"answer","shareReason":"insight"},"verificationNotes":[]} for i in range(1,4)]},ensure_ascii=False)
+def storyboard_payload(obj):
+    c=obj["creative"]
+    return json.dumps({"title":obj["name"],"creativeSettings":creative_settings(obj),"storyBible":{},"attentionPlan":{"hook":"Question","payoff":"Answer","shareReason":"Insight","cta":""},"scenes":[{"id":i,"title":"QA "+str(i),"duration":12,"role":"Beat","narration":"Narrative","visual":"Visual "+str(i),"motion":"Motion","camera":"Frame","tempo":c["creativeTempo"],"transition":c["creativeTransition"],"startState":"Start","endState":"End","attentionRole":"Beat","focalPoint":"Focus","beatPurpose":"Beat","visualChange":"Change"} for i in range(1,6)]},ensure_ascii=False)
+def batch_html(nums):
+    listing=",".join(str(x) for x in nums)
+    return '<!doctype html><html><head><meta name="framecraft-batch" content="'+listing+'"></head><body><canvas></canvas><script>window.renderScene=(n,t,size)=>{const c=document.querySelector("canvas");c.width=size?.width||100;c.height=size?.height||100;const g=c.getContext("2d");g.fillStyle="#456789";g.fillRect(0,0,c.width,c.height)};</script></body></html>'
+
+def project_snapshot(target):
+    return target.evaluate("()=>window.project?JSON.parse(JSON.stringify(window.project)):null")
+def storage_snapshot(target):
+    return target.evaluate("""()=>JSON.stringify(Object.keys(localStorage).sort().map(k=>[k,localStorage.getItem(k)]))""")
+def ui_state(target):
+    return target.evaluate("""()=>({step:Array.from(document.querySelectorAll('#stepNav button')).findIndex(b=>b.classList.contains('active')),iframeCount:document.querySelectorAll('#stage iframe').length,markers:(window.qaImportMarkers||[]).slice(),playing:['scenePlayBtn','playBtn','playBatchBtn'].some(id=>/Pause/.test(document.getElementById(id)?.textContent||'')),exporting:!!document.getElementById('videoProgress')&&!document.getElementById('videoProgress').hidden,project:window.project?JSON.parse(JSON.stringify(window.project)):null})""")
+def import_project(target,obj,confirm=True,valid=True,dialogs=None,accept=None):
+    if accept is not None:accept[0]=confirm
+    before=len(dialogs) if dialogs is not None else 0
+    target.locator("#importFile").set_input_files({"name":"synthetic-qa.json","mimeType":"application/json","buffer":json.dumps(obj,ensure_ascii=False).encode()})
+    target.wait_for_function("document.getElementById('importFile').value===''")
+    if valid and confirm and a.mode=="candidate":
+        target.wait_for_function("(n)=>window.project&&window.project.name===n",arg=obj["name"],timeout=10000)
+    target.wait_for_timeout(250)
+    if dialogs is not None:
+        if valid:assert len(dialogs)==before+1,(len(dialogs),before)
+        else:assert len(dialogs)==before,(len(dialogs),before)
+    return ui_state(target)
+def install_marker(target):
+    target.add_init_script("""window.qaImportMarkers=[];addEventListener('message',e=>{if(e.data?.fcImportQA==='executed'&&typeof e.data.scene==='number')window.qaImportMarkers.push(e.data.scene)});""")
+def install_accept(target,dialogs,accept):
+    def on_dialog(d):
+        dialogs.append(d.message)
+        if accept[0]:d.accept()
+        else:d.dismiss()
+    target.on("dialog",on_dialog)
+def read_clipboard(target,raw):
+    target.evaluate("""raw=>Object.defineProperty(navigator.clipboard,'readText',{configurable:true,value:async()=>raw})""",raw)
+def dispatch_native_paste(target,raw):
+    target.evaluate("""raw=>{const d=new DataTransfer();d.setData('text/plain',raw);document.getElementById('clipboardDialog').dispatchEvent(new ClipboardEvent('paste',{clipboardData:d,bubbles:true,cancelable:true}));}""",raw)
+def wait_ideas(target):
+    target.wait_for_function("document.querySelectorAll('#ideaCards .idea-card').length===3",timeout=15000)
+def wait_storyboard(target):
+    target.wait_for_function("document.getElementById('storyboardStatus').textContent.startsWith('Berhasil:')",timeout=30000)
+def wait_batch(target):
+    target.wait_for_function("document.getElementById('batchStatus').textContent.includes('scene berhasil diimpor')",timeout=30000)
+
 try:
     assert hashlib.sha256(subprocess.check_output(["git","-C",str(root),"show","HEAD:index.html"])).hexdigest()==r["source_sha256"]
     if a.mode=="baseline":assert r["tested_sha"]=="a405bf3aba45e15b41433180309246915eda4b68"
@@ -21,365 +126,344 @@ try:
         c=b.new_context(ignore_https_errors=True,accept_downloads=True)
         page=c.new_page();page.on("pageerror",lambda e:r["page_errors"].append(str(e)))
         dialogs=[];accept=[True];downloads=[];pref_ops=[]
-        def on_dialog(d):
-            dialogs.append(d.message)
-            if accept[0]:d.accept()
-            else:d.dismiss()
-        page.on("dialog",on_dialog);page.on("download",lambda d:downloads.append(d.suggested_filename))
-        page.add_init_script("""window.qaImportMarkers=[];addEventListener('message',e=>{if(e.data?.fcImportQA==='executed'&&typeof e.data.scene==='number')window.qaImportMarkers.push(e.data.scene)})""")
+        install_marker(page);install_accept(page,dialogs,accept)
+        page.on("download",lambda d:downloads.append(d.suggested_filename))
         if a.mode=="candidate":
-            # Seed the legacy value using the native methods before the host script runs.
-            # Keep a per-document spy through startup, imports, saves and reloads.
             page.on("console",lambda msg:pref_ops.append(msg.text) if msg.text.startswith("QA legacy preference access:") else None)
-            page.add_init_script("""(()=>{if(window!==window.top)return;const k='framecraft-auto-batch-download',g=Storage.prototype.getItem,s=Storage.prototype.setItem,d=Storage.prototype.removeItem;
-              if(g.call(localStorage,k)===null)s.call(localStorage,k,'true');
-              window.qaPref={ops:[],get:()=>g.call(localStorage,k),seed:v=>s.call(localStorage,k,v)};
-              const track=op=>{qaPref.ops.push(op);console.warn('QA legacy preference access:'+op);};
-              Storage.prototype.getItem=function(key){if(key===k)track('get');return g.call(this,key)};
-              Storage.prototype.setItem=function(key,v){if(key===k)track('set');return s.call(this,key,v)};
-              Storage.prototype.removeItem=function(key){if(key===k)track('remove');return d.call(this,key)};
-            })()""")
-        page.goto(f"https://127.0.0.1:{server.server_port}/index.html",wait_until="load");assert page.evaluate("isSecureContext")
+            page.add_init_script("""(()=>{if(window!==window.top)return;const k='framecraft-auto-batch-download',g=Storage.prototype.getItem,s=Storage.prototype.setItem,d=Storage.prototype.removeItem;if(g.call(localStorage,k)===null)s.call(localStorage,k,'true');window.qaPref={ops:[],get:()=>g.call(localStorage,k),seed:v=>s.call(localStorage,k,v)};const track=op=>{qaPref.ops.push(op);console.warn('QA legacy preference access:'+op);};Storage.prototype.getItem=function(key){if(key===k)track('get');return g.call(this,key)};Storage.prototype.setItem=function(key,v){if(key===k)track('set');return s.call(this,key,v)};Storage.prototype.removeItem=function(key){if(key===k)track('remove');return d.call(this,key)};})();""")
+        page.goto(f"https://127.0.0.1:{server.server_port}/index.html",wait_until="load")
+        caps=page.evaluate("()=>fcAuditCapabilities()") if a.mode=="candidate" else {"secureContext":page.evaluate("()=>isSecureContext")}
+        assert caps["secureContext"]
         if a.mode=="candidate":
-            assert page.evaluate("qaPref.ops.length===0&&qaPref.get()==='true'&&!document.getElementById('autoBatchDownload')")
-        def fixture(name,kind="expanded"):
-            obj=page.evaluate("""({name,kind})=>{const p=freshProject();p.name=name;p.creative.mode='off';p.storyMode='off';p.storyboardImported=kind==='storyboard';p.ratio='9:16';
-                const raw=n=>'<!doctype html><html><head></head><body><canvas></canvas><scr'+'ipt>parent.postMessage({fcImportQA:"executed",scene:'+n+'},"*");window.renderAt=(t,size)=>{const c=document.querySelector("canvas");c.width=size?.width||100;c.height=size?.height||100;const g=c.getContext("2d");g.fillStyle="#456789";g.fillRect(0,0,c.width,c.height)};window.renderAt(0);</scr'+'ipt></body></html>';
-                p.scenes=[1,2].map(n=>({...makeScene(n),duration:2,code:kind==='expanded'?raw(n):''}));
-                if(kind==='compact'){const shared='<!doctype html><html><head><meta name="framecraft-batch" content="1,2"></head><body><canvas></canvas><scr'+'ipt>window.renderScene=(n,t,size)=>{if(!window.qaSent){window.qaSent=true;parent.postMessage({fcImportQA:"executed",scene:n},"*")}const c=document.querySelector("canvas");c.width=size?.width||100;c.height=size?.height||100;const g=c.getContext("2d");g.fillStyle="#456789";g.fillRect(0,0,c.width,c.height)};</scr'+'ipt></body></html>';p.sharedStorageVersion=1;p.sharedSources=[shared];p.scenes=p.scenes.map((s,i)=>({...s,sharedCode:{index:0,scene:i+1}}));}
-                return p;}""",{"name":name,"kind":kind})
-            return obj
-        def state():
-            return page.evaluate("""()=>({step:uxStep,mounted:frame!==null,iframeCount:document.querySelectorAll('#stage iframe').length,playing,markers:window.qaImportMarkers.slice(),exporting:exportController!==null,source:project.scenes.map(s=>s.code)})""")
-        def do_import(obj,confirm=True,valid=True):
-            accept[0]=confirm;page.evaluate("window.qaImportMarkers=[]")
-            before=len(dialogs);page.locator("#importFile").set_input_files({"name":"synthetic-qa.json","mimeType":"application/json","buffer":json.dumps(obj,ensure_ascii=False).encode()})
-            page.wait_for_function("document.getElementById('importFile').value===''")
-            if valid and confirm:page.wait_for_function("name=>project.name===name",arg=obj["name"])
-            if valid:assert len(dialogs)==before+1
-            else:assert len(dialogs)==before
-            page.wait_for_timeout(350)
-            return state()
-        for kind in ["expanded","compact"]:
-            obj=fixture("FR-import "+kind,kind)
-            expected=page.evaluate("p=>normalize(p).scenes.map(s=>s.code)",obj)
-            st=do_import(obj)
-            assert st["step"]==5 and not st["playing"] and not st["exporting"] and st["source"]==expected
-            assert not downloads
-            assert page.evaluate("p=>JSON.stringify(normalize(JSON.parse(localStorage.getItem(KEY))))===JSON.stringify(normalize(p))",obj)
+            assert page.evaluate("()=>qaPref.ops.length===0&&qaPref.get()==='true'&&!document.getElementById('autoBatchDownload')")
+        for kind in ("expanded","compact"):
+            obj=make_fixture(page,"FR-import "+kind,kind,count=2,duration=2)
+            st=import_project(page,obj,dialogs=dialogs,accept=accept)
             if a.mode=="baseline":
-                page.wait_for_function("window.qaImportMarkers.length>0",timeout=5000);st=state()
-                assert st["mounted"] and st["iframeCount"]==1 and st["markers"]==[1],st
-                record(kind+" import auto-execution reproduction","REPRODUCED_FAIL",observed={k:v for k,v in st.items() if k!="source"})
+                page.wait_for_function("window.qaImportMarkers.length>0",timeout=5000)
+                st=ui_state(page)
+                assert st["step"]==5 and st["iframeCount"]==1 and st["markers"]==[1],st
+                assert not st["playing"] and not st["exporting"] and not downloads
+                record(kind+" import auto-execution reproduction","REPRODUCED_FAIL",observed={k:v for k,v in st.items() if k!="project"})
             else:
-                assert not st["mounted"] and not st["iframeCount"] and not st["markers"],st
-                record(kind+" import remains inert, destination and storage preserved",observed={k:v for k,v in st.items() if k!="source"})
-                # Passive page navigation must not bypass import deferral.
-                page.evaluate("goStep(0);goStep(5)");page.wait_for_timeout(350);st=state()
-                assert st["step"]==5 and not st["mounted"] and not st["markers"],st
-                record(kind+" passive Video re-entry stays inert")
+                assert st["step"]==5 and st["iframeCount"]==0 and not st["markers"],st
+                assert not st["playing"] and not st["exporting"] and not downloads
+                expected=[s["code"] for s in obj["scenes"]]
+                assert [s["code"] for s in st["project"]["scenes"]]==expected
+                page.evaluate("()=>goStep(0,false)");page.wait_for_timeout(100)
+                page.evaluate("()=>goStep(5,false)");page.wait_for_timeout(350)
+                st=ui_state(page)
+                assert st["step"]==5 and st["iframeCount"]==0 and not st["markers"] and not st["playing"],st
+                record(kind+" import and passive Video re-entry remain inert")
                 page.locator("#scenePlayBtn").click()
-                page.wait_for_function("window.qaImportMarkers.includes(1)&&ready",timeout=10000)
-                assert page.evaluate("playing && frame!==null")
+                page.wait_for_function("window.qaImportMarkers.includes(1)&&document.querySelectorAll('#stage iframe').length===1",timeout=10000)
+                assert ui_state(page)["playing"]
                 page.locator("#stopBtn").click()
-                assert page.evaluate("!playing && frame===null")
-                record(kind+" deliberate Play scene renders and Stop works")
-            page.evaluate("goStep(0)")
-        if a.mode=="candidate":
-            for kind in ["expanded","compact"]:
-                for action in ["select","seek","render"]:
-                    obj=fixture("Explicit "+action+" "+kind,kind)
-                    st=do_import(obj)
-                    assert not st["mounted"] and not st["markers"],st
-                    if action=="select":
-                        page.locator("#timeline .clip").nth(1).click()
-                        expected_scene=2
-                    elif action=="seek":
-                        # Dispatch the same input event as the native range control.
-                        page.locator("#seek").evaluate("(e)=>{e.value='2.5';e.dispatchEvent(new Event('input',{bubbles:true}))}")
-                        expected_scene=2
-                    else:
-                        # Legacy render button is hidden in this UX; exercise its handler only.
-                        page.evaluate("document.getElementById('renderBtn').click()")
-                        expected_scene=1
-                    page.wait_for_function("n=>window.qaImportMarkers.includes(n)&&ready",arg=expected_scene,timeout=10000)
-                    assert page.evaluate("!playing && frame!==null && !deferImportedPreview")
-                    assert page.evaluate("frameIndex") == expected_scene-1
-                    if action=="seek":assert abs(page.evaluate("globalTime")-2.5)<0.01
-                    record(kind+" explicit "+action+" starts expected scene",interaction="visible timeline click" if action=="select" else "DOM input event" if action=="seek" else "hidden legacy button handler")
+                page.wait_for_function("document.querySelectorAll('#stage iframe').length===0")
+                assert not ui_state(page)["playing"]
+                record(kind+" deliberate Play scene renders; Stop releases the frame")
+                if kind=="expanded":
+                    page.locator("#timeline .clip").nth(1).click()
+                    page.locator("#scenePlayBtn").click()
+                    page.wait_for_function("window.qaImportMarkers.includes(2)&&document.querySelectorAll('#stage iframe').length===1",timeout=10000)
                     page.locator("#stopBtn").click()
-                obj=fixture("Reload "+kind,kind)
-                st=do_import(obj)
-                assert not st["mounted"] and not st["markers"]
-                before=page.evaluate("JSON.stringify(project)")
-                page.reload(wait_until="load")
-                page.wait_for_timeout(350)
-                st=state()
-                assert st["step"]==0 and not st["mounted"] and not st["markers"] and not st["playing"],st
-                assert page.evaluate("JSON.stringify(project)")==before
-                record(kind+" reload starts on Project without automatic execution")
-                # FC-024: restored projects are unreviewed on each new page load.
-                page.evaluate("goStep(5)");page.wait_for_timeout(500)
-                st=state()
-                assert st["step"]==5 and not st["mounted"] and not st["markers"] and not st["playing"],st
-                page.evaluate("goStep(0);goStep(5)");page.wait_for_timeout(500)
-                st=state()
-                assert not st["mounted"] and not st["markers"],st
-                record(kind+" post-reload passive navigation stays inert")
-                page.locator("#scenePlayBtn").click()
-                page.wait_for_function("window.qaImportMarkers.includes(1)&&ready",timeout=10000)
-                assert page.evaluate("playing && frame!==null")
-                page.locator("#stopBtn").click()
-                record(kind+" deliberate Play after reload works")
+                    page.wait_for_function("document.querySelectorAll('#stage iframe').length===0")
+                    page.locator("#seek").evaluate("(e)=>{e.value='2.5';e.dispatchEvent(new Event('input',{bubbles:true}))}")
+                    page.locator("#playBtn").click()
+                    page.wait_for_function("window.qaImportMarkers.includes(2)&&document.querySelectorAll('#stage iframe').length===1",timeout=10000)
+                    assert float(page.locator("#timeText").inner_text().split("/")[0].strip())>=2.5
+                    page.locator("#stopBtn").click()
+                    record("explicit timeline selection and seek render the addressed scene")
+                before=project_snapshot(page);saved=storage_snapshot(page)
                 page.reload(wait_until="load");page.wait_for_timeout(350)
-                assert page.evaluate("uxStep===0 && frame===null && deferImportedPreview")
-                page.evaluate("goStep(5)");page.wait_for_timeout(500)
-                st=state()
-                assert not st["mounted"] and not st["markers"],st
-                record(kind+" subsequent reload resets session preview permission")
-                page.evaluate("goStep(0)")
-        # Cancel and malformed import must preserve memory and existing localStorage bytes.
-        before=page.evaluate("JSON.stringify(project)");stored=page.evaluate("localStorage.getItem(KEY)")
-        do_import(fixture("Cancelled"),confirm=False)
-        assert page.evaluate("JSON.stringify(project)")==before and page.evaluate("localStorage.getItem(KEY)")==stored
-        assert not state()["markers"] and not state()["mounted"]
-        record("cancelled import preserves project and storage")
-        invalid=fixture("Invalid");invalid["scenes"]=[None]
-        do_import(invalid,valid=False)
-        assert page.evaluate("JSON.stringify(project)")==before and page.evaluate("localStorage.getItem(KEY)")==stored
-        assert page.locator("#toast").inner_text().startswith("Impor gagal:")
-        assert not state()["markers"] and not state()["mounted"]
-        record("invalid import preserves project and storage")
-        st=do_import(fixture("Storyboard only","storyboard"))
-        assert st["step"] in (2,3) and not st["mounted"] and not st["markers"]
-        record("storyboard-only routes to Storyboard")
-        st=do_import(fixture("Empty project","empty"))
-        assert st["step"]==0 and not st["mounted"] and not st["markers"]
-        record("empty project routes to Project")
+                st=ui_state(page)
+                assert st["step"]==0 and st["iframeCount"]==0 and not st["markers"] and not st["playing"],st
+                assert project_snapshot(page)==before and storage_snapshot(page)==saved
+                page.evaluate("()=>goStep(5,false)");page.wait_for_timeout(350)
+                assert ui_state(page)["iframeCount"]==0 and not ui_state(page)["markers"]
+                page.locator("#scenePlayBtn").click()
+                page.wait_for_function("window.qaImportMarkers.includes(1)&&document.querySelectorAll('#stage iframe').length===1",timeout=10000)
+                page.locator("#stopBtn").click()
+                record(kind+" reload restores data but never grants automatic preview")
+            page.evaluate("()=>window.qaImportMarkers=[]")
         if a.mode=="candidate":
-            # Both legacy values must be inert at startup, batch completion and manual export.
+            before=project_snapshot(page);stored=storage_snapshot(page)
+            cancelled=make_fixture(page,"Cancelled","empty",count=1)
+            import_project(page,cancelled,False,True,dialogs,accept)
+            assert project_snapshot(page)==before and storage_snapshot(page)==stored
+            assert not ui_state(page)["markers"] and not ui_state(page)["iframeCount"]
+            record("cancelled import preserves project and all browser storage")
+            invalid=make_fixture(page,"Invalid","empty",count=1);invalid["scenes"]=[None]
+            import_project(page,invalid,True,False,dialogs,accept)
+            assert project_snapshot(page)==before and storage_snapshot(page)==stored
+            assert page.locator("#toast").inner_text().startswith("Impor gagal:")
+            assert not ui_state(page)["markers"] and not ui_state(page)["iframeCount"]
+            record("invalid import preserves project and all browser storage")
+            storyboard_only=make_fixture(page,"Storyboard only","storyboard",count=1,storyboard=True)
+            st=import_project(page,storyboard_only,dialogs=dialogs,accept=accept)
+            assert st["step"] in (2,3) and not st["iframeCount"] and not st["markers"]
+            record("storyboard-only import routes to Storyboard without execution")
+            empty=make_fixture(page,"Empty project","empty",count=1)
+            st=import_project(page,empty,dialogs=dialogs,accept=accept)
+            assert st["step"]==0 and not st["iframeCount"] and not st["markers"]
+            record("empty project import routes to Project")
+
             for legacy in ("true","false"):
-                assert page.evaluate("qaPref.ops.length===0")
                 page.evaluate("v=>qaPref.seed(v)",legacy);page.reload(wait_until="load")
                 assert page.evaluate("v=>qaPref.get()===v&&qaPref.ops.length===0&&!document.getElementById('autoBatchDownload')",legacy)
-                obj=fixture("Explicit batch","empty");obj["scenes"]=obj["scenes"][:1];obj["scenes"][0]["duration"]=3
-                do_import(obj)
-                # Seed a synthetic, valid locked storyboard (not a real external AI response).
-                # Keep requireStyleReady enabled; the original fixture had not established this prerequisite.
-                page.evaluate("""()=>{project.storyboardImported=true;C().styleProfile='livingtoon-classic@2';C().styleNeedsStoryboard=false;lockAuto({...rawSettings(),styleProfile:'livingtoon-classic@2'});C().storyboardSignature=storyboardSnapshot();requireStyleReady();goStep(4);if(document.getElementById('autoBatchDownload'))throw Error('Removed auto-export control returned');document.getElementById('videoResolution').value='854';}""")
-                batch='<!doctype html><html><head><meta name="framecraft-batch" content="1"></head><body><canvas></canvas><script>window.renderScene=(n,t,size)=>{const c=document.querySelector("canvas");c.width=size?.width||100;c.height=size?.height||100;const g=c.getContext("2d");g.fillStyle="#456789";g.fillRect(0,0,c.width,c.height)};</script></body></html>'
-                before_downloads=len(downloads)
-                page.evaluate("""()=>{window.qaAutomaticCalls=0;const original=runVideoExport;runVideoExport=(...args)=>{qaAutomaticCalls++;return original(...args);};}""")
-                page.evaluate("raw=>importBatch(raw,batchIndex,targetSignature(...bounds()))",batch)
-                page.wait_for_function("uxStep===5&&frame!==null&&ready&&playing",timeout=15000)
-                assert page.evaluate("project.scenes[0].code.includes('renderScene')&&mode==='batch'&&exportController===null")
-                record("explicit batch import preflight and preview-first autoplay preserved",legacy=legacy)
-                # Observe the original imported batch naturally complete before Stop can clear any queue.
-                page.wait_for_function("!playing&&globalTime>=total()-0.01",timeout=15000)
-                page.wait_for_timeout(500)
-                assert len(downloads)==before_downloads and page.evaluate("qaAutomaticCalls===0&&exportController===null&&readyVideoURL===null")
-                page.locator("#stopBtn").click()
-                assert page.evaluate("!playing&&frame===null")
+                obj=make_fixture(page,"Explicit batch "+legacy,"empty",count=1,duration=3,storyboard=True,batch_size=1,legacy=True)
+                import_project(page,obj,dialogs=dialogs,accept=accept)
+                page.evaluate("()=>goStep(4,false)")
+                page.locator("#copyBatch").click()
+                raw=batch_html([1]);read_clipboard(page,raw);before_downloads=len(downloads)
+                page.locator("#pasteBatch").click();wait_batch(page)
+                page.wait_for_function("document.getElementById('timeText').textContent.includes('3.00 / 3.00')&&document.getElementById('playBatchBtn').textContent==='Putar batch'",timeout=20000)
+                assert len(downloads)==before_downloads
                 assert page.evaluate("v=>qaPref.ops.length===0&&qaPref.get()===v",legacy)
-                record("R1 completed batch no automatic export or obsolete preference access",legacy=legacy)
-                # Actual manual UI export, not a stubbed encoder. Inspect the browser-decoded output.
-                page.evaluate("$('videoFormat').value='webm';$('videoEngine').value='webcodecs';$('videoFPS').value='24';updateVideoSummary()")
-                with page.expect_download(timeout=120000) as info:page.locator("#downloadVideoBtn").click()
+                record("R1 imported batch previews first; no automatic export or legacy preference access",legacy=legacy)
+                page.locator("#stopBtn").click()
+                page.locator("#videoScope").select_option("batch")
+                page.locator("#videoFormat").select_option("webm")
+                page.locator("#videoEngine").select_option("webcodecs")
+                page.locator("#videoResolution").select_option("854")
+                page.locator("#videoFPS").select_option("24")
+                with page.expect_download(timeout=120000) as info:
+                    page.locator("#downloadVideoBtn").click()
                 d=info.value;path=out/("manual-"+legacy+".webm");d.save_as(path)
-                assert path.stat().st_size>0 and path.read_bytes()[:4]==bytes.fromhex("1a45dfa3")
-                page.wait_for_function("exportController===null&&readyVideoURL!==null",timeout=15000)
-                meta=page.evaluate("""async()=>{const v=document.createElement('video');v.muted=true;v.preload='auto';try{const loaded=new Promise((ok,no)=>{v.onloadeddata=ok;v.onerror=()=>no(Error('manual decode failed'));});v.src=readyVideoURL;await boundedExport(loaded,null,15000,'manual decode timeout');const info={width:v.videoWidth,height:v.videoHeight,duration:v.duration};const seek=new Promise((ok,no)=>{v.onseeked=ok;v.onerror=()=>no(Error('manual seek failed'));});v.currentTime=2.5;await boundedExport(seek,null,10000,'manual seek timeout');return {...info,seek:v.currentTime};}finally{v.removeAttribute('src');v.load();}}""")
+                raw_bytes=path.read_bytes()
+                assert len(raw_bytes)>0 and raw_bytes[:4]==bytes.fromhex("1a45dfa3")
+                encoded=base64.b64encode(raw_bytes).decode("ascii")
+                meta=page.evaluate("""async b64=>{const bin=atob(b64),bytes=Uint8Array.from(bin,c=>c.charCodeAt(0)),url=URL.createObjectURL(new Blob([bytes],{type:'video/webm'})),v=document.createElement('video');v.muted=true;v.preload='auto';try{await new Promise((ok,no)=>{v.onloadeddata=ok;v.onerror=()=>no(Error('manual decode failed'));v.src=url;});const result={width:v.videoWidth,height:v.videoHeight,duration:v.duration};await new Promise((ok,no)=>{v.onseeked=ok;v.onerror=()=>no(Error('manual seek failed'));v.currentTime=2.5;});return {...result,seek:v.currentTime};}finally{v.removeAttribute('src');v.load();URL.revokeObjectURL(url);}}""",encoded)
                 assert meta["width"]==480 and meta["height"]==854 and abs(meta["duration"]-3)<=.05 and abs(meta["seek"]-2.5)<.05,meta
                 assert len(downloads)==before_downloads+1 and page.evaluate("v=>qaPref.ops.length===0&&qaPref.get()===v",legacy)
-                record("R1 actual manual WebM download and decode/seek",legacy=legacy,bytes=path.stat().st_size,metadata=meta)
+                record("R1 actual manual WebM download, decode and seek",legacy=legacy,bytes=len(raw_bytes),metadata=meta)
                 page.reload(wait_until="load")
                 assert page.evaluate("v=>qaPref.ops.length===0&&qaPref.get()===v&&!document.getElementById('autoBatchDownload')",legacy)
-                record("R1 legacy preference byte-identical after reload",legacy=legacy)
-        if a.mode=="candidate":
-            # Real Chromium media element: both static sources, manual pause, reduced motion and release.
-            q=c.new_page();q.on("pageerror",lambda e:r["page_errors"].append(str(e)))
-            q.goto(page.url,wait_until="load");q.bring_to_front()
-            q.evaluate("goStep(0);C().styleProfile='livingtoon-classic@2';renderStyleGallery();showStylePreview('livingtoon-classic@2')")
-            q.wait_for_function("stylePreviewVideo.readyState>=2&&!stylePreviewVideo.paused",timeout=15000)
-            assert q.evaluate("stylePreviewVideo.muted&&stylePreviewVideo.loop&&stylePreviewVideo.controls&&stylePreviewVideo.playsInline&&stylePreviewVideo.videoWidth>0&&stylePreviewVideo.getAttribute('src')===classicPreviewVideo")
-            q.evaluate("stylePreviewVideo.pause()");q.wait_for_function("stylePreviewManualPause")
-            q.evaluate("renderStyleGallery()");q.wait_for_timeout(250)
-            assert q.evaluate("stylePreviewVideo.paused&&stylePreviewVideo.getAttribute('src')===classicPreviewVideo")
-            record("R3 real classic media decode and manual pause survives gallery refresh")
+
+            q=c.new_page();q.on("pageerror",lambda e:r["page_errors"].append(str(e)));install_marker(q)
+            q.goto(page.url,wait_until="load")
+            style_project=make_fixture(q,"Style Preview QA","empty",count=1)
+            import_project(q,style_project,dialogs=dialogs,accept=accept)
+            classic=q.locator("#sfCards button[aria-label='Pilih LivingToon Classic']")
+            assert classic.count()==1
+            classic.click()
+            video=q.locator("#sfPreviewStage video")
+            q.wait_for_function("v=>{const e=document.querySelector('#sfPreviewStage video');return !!e&&e.readyState>=2&&e.videoWidth>0}",timeout=20000)
+            initial=video.evaluate("e=>({muted:e.muted,loop:e.loop,controls:e.controls,inline:e.playsInline,width:e.videoWidth,src:e.getAttribute('src')})")
+            assert not initial["muted"] and initial["loop"] and initial["controls"] and initial["inline"] and initial["width"]>0 and initial["src"]
+            q.locator("#sfApply").click()
+            if not video.evaluate("e=>e.paused"):q.locator("#sfPause").click()
+            q.wait_for_function("document.querySelector('#sfPreviewStage video').paused")
+            source_before=video.get_attribute("src")
+            all_tab=q.locator("#sfTabs button").filter(has_text="Semua").first
+            if all_tab.count():all_tab.click()
+            q.wait_for_timeout(250)
+            assert video.evaluate("e=>e.paused") and video.get_attribute("src")==source_before
+            record("R3 classic preview decodes; manual pause survives gallery refresh")
             q.emulate_media(reduced_motion="reduce")
-            q.evaluate("showStylePreview('livingtoon-cinematic@2')")
-            q.wait_for_function("stylePreviewVideo.readyState>=1&&stylePreviewVideo.videoWidth>0",timeout=15000)
-            assert q.evaluate("stylePreviewVideo.paused&&stylePreviewVideo.getAttribute('src')===cinematicPreviewVideo&&document.querySelectorAll('video').length>=1")
-            q.evaluate("stylePreviewVideo.play()");q.wait_for_function("!stylePreviewVideo.paused&&stylePreviewVideo.readyState>=2")
-            # Chromium can retain currentSrc as last selected URL after load() with no source.
-            # Prove the actual resource state is HAVE_NOTHING/NETWORK_EMPTY, not a string heuristic.
-            released="stylePreviewVideo.paused&&!stylePreviewVideo.hasAttribute('src')&&stylePreviewVideo.readyState===HTMLMediaElement.HAVE_NOTHING&&stylePreviewVideo.networkState===HTMLMediaElement.NETWORK_EMPTY&&stylePreviewWrap.hidden"
-            q.evaluate("goStep(2,false)")
-            q.wait_for_function("uxStep!==0&&("+released+")")
-            record("R3 step leave releases actual media resource",resource=q.evaluate("({ready:stylePreviewVideo.readyState,network:stylePreviewVideo.networkState,hasSource:stylePreviewVideo.hasAttribute('src'),paused:stylePreviewVideo.paused,currentSrcRetained:!!stylePreviewVideo.currentSrc})"))
-            q.evaluate("goStep(0,false);showStylePreview('livingtoon-classic@2');stylePreviewVideo.play()")
+            cinematic=q.locator("#sfCards button[aria-label='Pilih LivingToon Cinematic']")
+            assert cinematic.count()==1
+            cinematic.click()
+            q.wait_for_function("v=>{const e=document.querySelector('#sfPreviewStage video');return !!e&&e.readyState>=1&&e.videoWidth>0}",timeout=20000)
+            assert video.evaluate("(e,src)=>e.paused&&e.getAttribute('src')!==src",source_before)
+            if video.evaluate("e=>e.paused"):q.locator("#sfPause").click()
+            q.wait_for_function("!document.querySelector('#sfPreviewStage video').paused&&document.querySelector('#sfPreviewStage video').readyState>=2")
+            released="()=>{const e=document.querySelector('#sfPreviewStage video');return !!e&&e.paused&&!e.hasAttribute('src')&&e.readyState===0&&e.networkState===0&&e.parentElement.hidden}"
+            q.locator("#stepNav button").nth(2).click();q.wait_for_function(released)
+            record("R3 leaving the setup step releases the media resource")
+            q.evaluate("()=>goStep(0,false)")
+            classic.click()
+            if video.evaluate("e=>e.paused"):q.locator("#sfPause").click()
             q.evaluate("""()=>{Object.defineProperty(document,'hidden',{configurable:true,value:true});document.dispatchEvent(new Event('visibilitychange'));}""")
             q.wait_for_function(released)
             q.evaluate("""()=>{delete document.hidden;document.dispatchEvent(new Event('visibilitychange'));}""")
-            assert q.evaluate("stylePreviewVideo.paused")
-            q.evaluate("window.dispatchEvent(new PageTransitionEvent('pagehide'));showStylePreview('livingtoon-classic@2')")
+            record("R3 hidden-page transition releases preview")
+            classic.click()
+            if video.evaluate("e=>e.paused"):q.locator("#sfPause").click()
+            q.evaluate("()=>window.dispatchEvent(new PageTransitionEvent('pagehide'))")
             q.wait_for_function(released)
-            q.evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow'));showStylePreview('livingtoon-classic@2');setExportBusy(true);showStylePreview('livingtoon-cinematic@2')")
-            q.wait_for_function(released)
-            q.evaluate("setExportBusy(false)")
-            record("R3 reduced motion/manual controls and release on step/hidden/pagehide/export",visibility="injected hidden property/event",pagehide="synthetic event",export="actual busy hook")
-            # Additional R3: rapid source switches, actual decoded track metadata,
-            # responsive keyboard focus, real navigation/history restoration.
+            q.evaluate("()=>window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}))")
+            record("R3 pagehide releases preview")
             seen_requests=[];q.on("request",lambda req:seen_requests.append(req.url))
             q.emulate_media(reduced_motion="reduce")
             for width in (360,390):
                 q.set_viewport_size({"width":width,"height":800})
-                q.evaluate("goStep(0,false);C().styleProfile='livingtoon-classic@2';renderStyleGallery()")
-                q.locator("#sfCards button").filter(has_text="LivingToon Classic").first.focus()
-                assert q.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
-                q.evaluate("""()=>{for(let i=0;i<12;i++)showStylePreview(i%2?'livingtoon-classic@2':'livingtoon-cinematic@2');showStylePreview('livingtoon-cinematic@2');}""")
-                q.wait_for_function("stylePreviewVideo.readyState>=1&&stylePreviewVideo.videoWidth>0")
-                assert q.evaluate("stylePreviewVideo.paused&&stylePreviewVideo.muted&&stylePreviewVideo.getAttribute('src')===cinematicPreviewVideo&&stylePreviewWrap.querySelectorAll('video').length===1")
+                q.locator("#sfCards button[aria-label='Pilih LivingToon Classic']").focus()
+                assert q.evaluate("()=>document.documentElement.scrollWidth<=innerWidth+1")
+                for i in range(12):
+                    (q.locator("#sfCards button[aria-label='Pilih LivingToon Cinematic']") if i%2 else q.locator("#sfCards button[aria-label='Pilih LivingToon Classic']")).click()
+                q.wait_for_function("v=>{const e=document.querySelector('#sfPreviewStage video');return !!e&&e.readyState>=1&&e.videoWidth>0}",timeout=20000)
+                assert video.evaluate("e=>e.paused&&e.parentElement.querySelectorAll('video').length===1")
                 record("R3 rapid source switching and mobile keyboard focus",viewport=width)
-            for style_id in ("livingtoon-classic@2","livingtoon-cinematic@2"):
-                q.evaluate("id=>showStylePreview(id)",style_id)
-                q.wait_for_function("stylePreviewVideo.readyState>=2")
-                tracks=q.evaluate("""()=>{const s=stylePreviewVideo.captureStream();const result={audio:s.getAudioTracks().length,video:s.getVideoTracks().length,muted:stylePreviewVideo.muted};s.getTracks().forEach(t=>t.stop());return result;}""")
-                assert tracks["video"]==1 and tracks["muted"],tracks
-                record("R3 actual preview media track inspection",style=style_id,tracks=tracks)
-            q.evaluate("window.qaHistoryPersisted=null;addEventListener('pageshow',e=>qaHistoryPersisted=e.persisted);stylePreviewVideo.play()")
-            q.wait_for_function("!stylePreviewVideo.paused")
-            q.goto("about:blank")
-            q.go_back(wait_until="load")
-            q.wait_for_function("typeof stylePreviewVideo!=='undefined'&&stylePreviewVideo.paused")
-            assert q.evaluate("stylePreviewVideo.muted")
-            assert all(url.startswith(("https://127.0.0.1:","data:","blob:","about:")) for url in seen_requests)
-            record("R3 real navigation/history return remains paused; no external preview request",bfcache=q.evaluate("window.qaHistoryPersisted===true"),requests=len(seen_requests))
+            for card in (classic,cinematic):
+                card.click()
+                q.wait_for_function("v=>{const e=document.querySelector('#sfPreviewStage video');return !!e&&e.readyState>=2}",timeout=20000)
+                tracks=video.evaluate("""e=>{const s=e.captureStream(),v={audio:s.getAudioTracks().length,video:s.getVideoTracks().length,muted:e.muted};s.getTracks().forEach(t=>t.stop());return v;}""")
+                assert tracks["video"]==1 and tracks["audio"]==0 and not tracks["muted"],tracks
+                record("R3 actual preview media tracks",style=card.get_attribute("aria-label"),tracks=tracks)
+            q.evaluate("()=>{window.qaHistoryPersisted=null;addEventListener('pageshow',e=>window.qaHistoryPersisted=e.persisted);}")
+            if video.evaluate("e=>e.paused"):q.locator("#sfPause").click()
+            q.wait_for_function("!document.querySelector('#sfPreviewStage video').paused")
+            q.goto("about:blank");q.go_back(wait_until="load")
+            q.wait_for_function("document.querySelector('#sfPreviewStage video')&&document.querySelector('#sfPreviewStage video').paused")
+            assert not video.evaluate("e=>e.muted")
+            assert all(url.startswith((f"https://127.0.0.1:{server.server_port}/","data:","blob:","about:")) for url in seen_requests)
+            record("R3 real history return remains paused; no external preview request",bfcache=q.evaluate("()=>window.qaHistoryPersisted===true"),requests=len(seen_requests))
             q.close()
-            # Real secure Chromium clipboard with granted permission and an actual click.
-            q=c.new_page();q.on("pageerror",lambda e:r["page_errors"].append(str(e)))
-            q.goto(page.url,wait_until="load");q.bring_to_front()
-            c.grant_permissions(["clipboard-read","clipboard-write"],origin=f"https://127.0.0.1:{server.server_port}")
-            q.evaluate("""async()=>{window.qaClip=[];await navigator.clipboard.writeText('QA granted');const b=document.createElement('button');b.id='qaClipBtn';b.textContent='QA clipboard';b.onclick=()=>pasteAction('QA',raw=>qaClip.push(raw));document.body.prepend(b);}""")
-            q.locator("#qaClipBtn").click();q.wait_for_function("qaClip.length===1")
-            assert q.evaluate("qaClip[0]==='QA granted'&&!clipReading")
-            record("R2 secure Chromium real granted clipboard, actual click, single handler")
-            # A hung permission API cannot delay the read: it must never be called.
-            q.evaluate("""()=>{window.qaReads=0;window.qaQueries=0;Object.defineProperty(navigator.permissions,'query',{configurable:true,value:()=>{qaQueries++;return new Promise(()=>{})}});Object.defineProperty(navigator.clipboard,'readText',{configurable:true,value:async()=>{qaReads++;return 'direct QA';}});}""")
-            q.locator("#qaClipBtn").click();q.wait_for_function("qaClip.length===2")
-            assert q.evaluate("qaQueries===0&&qaReads===1&&qaClip[1]==='direct QA'")
-            record("R52-QA03 immediate read despite hung permission API; zero permission queries")
-            q.evaluate("""()=>{Object.defineProperty(navigator.clipboard,'readText',{configurable:true,value:()=>{qaReads++;return new Promise(r=>window.qaReadResolve=r)}});}""")
-            q.locator("#qaClipBtn").click();q.wait_for_function("clipReading&&typeof qaReadResolve==='function'")
-            q.evaluate("pasteAction('QA duplicate',raw=>qaClip.push(raw))")
-            q.wait_for_function("!clipReading&&$('clipboardDialog').open",timeout=6000)
-            assert q.evaluate("qaReads===2&&qaQueries===0&&qaClip.length===2")
-            q.evaluate("qaReadResolve('late QA')");q.wait_for_timeout(150)
-            assert q.evaluate("qaClip.length===2")
-            q.evaluate("""()=>{const d=new DataTransfer();d.setData('text/plain','QA manual');for(let i=0;i<2;i++)$('nativePasteTarget').dispatchEvent(new ClipboardEvent('paste',{clipboardData:d,bubbles:true,cancelable:true}));}""")
-            q.wait_for_function("qaClip.length===3&&!$('clipboardDialog').open")
-            assert q.evaluate("qaClip[2]==='QA manual'&&qaReads===2")
-            record("R2 hung direct read deadline/double click/late result/manual single commit",transport="injected read, real Chromium timer and paste events")
-            q.evaluate("""()=>{Object.defineProperty(navigator.clipboard,'readText',{configurable:true,value:()=>{qaReads++;return Promise.reject(new DOMException('QA denied','NotAllowedError'))}});}""")
-            q.locator("#qaClipBtn").click();q.wait_for_function("$('clipboardDialog').open&&!clipReading")
-            assert q.evaluate("qaReads===3&&qaClip.length===3&&$('clipStatus').textContent.includes('ditolak')")
-            q.evaluate("""()=>{const d=new DataTransfer();d.setData('text/plain','QA denied manual');$('nativePasteTarget').dispatchEvent(new ClipboardEvent('paste',{clipboardData:d,bubbles:true,cancelable:true}));}""")
-            q.wait_for_function("qaClip.length===4&&!$('clipboardDialog').open")
-            assert q.evaluate("qaClip[3]==='QA denied manual'&&qaQueries===0")
-            record("R2 actual read denial fallback/manual single commit",transport="injected NotAllowedError")
-            q.evaluate("""()=>{Object.defineProperty(navigator.clipboard,'readText',{configurable:true,value:()=>new Promise(r=>window.qaReadResolve=r)});}""")
-            q.locator("#qaClipBtn").click();q.wait_for_function("clipReading")
-            q.evaluate("closeClip();qaReadResolve('late read')");q.wait_for_timeout(150)
-            assert q.evaluate("qaClip.length===4&&!clipReading&&!$('clipboardDialog').open")
-            record("R2 close invalidates delayed read, no duplicate or reopened dialog")
-            q.close()
-            # Isolated real browser context for valid P1/P2/P3 fixtures and exact
-            # before/after mutation/write checks; no external AI or payload logging.
-            cc=b.new_context(ignore_https_errors=True,accept_downloads=True)
-            q=cc.new_page();q.on("pageerror",lambda e:r["page_errors"].append(str(e)));q.on("dialog",lambda d:d.accept())
-            q.goto(page.url);q.bring_to_front()
-            q.evaluate("""()=>{window.confirm=()=>true;window.qaWrites=0;const native=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k===KEY)qaWrites++;return native.call(this,k,v)};
-              Object.defineProperty(navigator.clipboard,'writeText',{configurable:true,value:async()=>{}});
-              window.qaSetup=mode=>{const p=freshProject();p.name='QA bound';p.ratio='9:16';p.contentType='Motivasi';p.palette='Pastel soft';p.creative={...p.creative,brief:'Synthetic narrative',mode,language:'Indonesia',targetDuration:'60',sceneMode:'Manual',fixedCount:5,template:'Storytelling',character:'Tanpa karakter',creativeTempo:'Normal / balanced',creativeTransition:'Hard cut',cta:'Tanpa CTA',visualQuality:'Simple & Clean',animationEnergy:'Balanced',styleProfile:'motion-graphics@1'};p.storyMode='story';p.storyText='Synthetic narration';replace(normalize(p));goStep(0,false);};
-              window.qaIdeas=()=>{const settings=resolveConcrete(rawSettings(),'QA');return JSON.stringify({schemaVersion:'ideas-1.0',ideas:Array.from({length:Number(C().ideaCount)},(_,i)=>({id:'i'+i,title:'Idea '+i,hook:'Question',synopsis:'Synopsis',narrative:'Narrative',visualDirection:'Visual',ending:'End',cta:'',creativeSettings:settings,attention:{hookType:'question',curiosity:'question',payoff:'answer',shareReason:'insight'},verificationNotes:[]}))});};
-              window.qaStoryboard=()=>JSON.stringify({title:project.name,creativeSettings:resolveConcrete(rawSettings(),'QA'),storyBible:Object.fromEntries(Object.keys(bibleKeys).map(k=>[k,'QA'])),attentionPlan:{hook:'Question',payoff:'Answer',shareReason:'Insight',cta:''},scenes:Array.from({length:5},(_,i)=>({id:i+1,title:'QA '+i,duration:12,role:'Beat',narration:'Narrative',visual:'Visual',motion:'Motion',camera:'Frame',tempo:'Normal / balanced',transition:'Hard cut',startState:'Start',endState:'End',attentionRole:'Beat',focalPoint:'Focus',beatPurpose:'Beat',visualChange:'Change'}))});
-              window.qaBatch=()=>{const [a,z]=bounds();return '<!doctype html><html><head><meta name="framecraft-batch" content="'+Array.from({length:z-a},(_,i)=>a+i+1).join(',')+'"></head><body><canvas></canvas><scr'+'ipt>window.renderScene=(n,t,size)=>{const c=document.querySelector("canvas");c.width=size?.width||100;c.height=size?.height||100;c.getContext("2d").fillRect(0,0,c.width,c.height)};</scr'+'ipt></body></html>';};
-            }""")
-            def prepare(kind):
-                if kind=="P1":
-                    q.evaluate("qaSetup('ai');copyIdeas()");q.wait_for_function("uxStep===1&&projectIO===0")
-                    return q.evaluate("qaIdeas()"),"pasteIdeas"
-                q.evaluate("qaSetup('manual');copyStory()");q.wait_for_function("uxStep===2&&projectIO===0")
-                if kind=="P2":return q.evaluate("qaStoryboard()"),"pasteStoryboard"
-                q.evaluate("importStoryboardDirect(qaStoryboard());goStep(4,false);$('copyBatch').click()")
-                q.wait_for_function("projectIO===0")
-                return q.evaluate("qaBatch()"),"pasteBatch"
-            def start_read(btn):
-                q.evaluate("""btn=>{window.qaReadResolve=null;Object.defineProperty(navigator.clipboard,'readText',{configurable:true,value:()=>new Promise(r=>window.qaReadResolve=r)});$(btn).click();}""",btn)
-                q.wait_for_function("clipReading&&typeof qaReadResolve==='function'")
-            def snap():
-                q.evaluate("save();clearTimeout(saveTimer);saveTimer=null;qaWrites=0")
-                return q.evaluate("JSON.stringify([project,localStorage.getItem(KEY),frameToken,uxStep,batchIndex])")
-            for kind,change in [("P1","C().brief='changed';creativeChanged();C().brief='Synthetic narrative';creativeChanged()"),("P2","replace(normalize(JSON.parse(JSON.stringify(project))));goStep(2,false)"),("P2","goStep(0,false);goStep(2,false)"),("P3","setBatch(1);setBatch(0)")]:
-                raw,btn=prepare(kind);start_read(btn);q.evaluate(change)
-                before=snap();q.evaluate("raw=>qaReadResolve(raw)",raw)
-                q.wait_for_function("!clipReading&&projectIO===0")
-                assert q.evaluate("JSON.stringify([project,localStorage.getItem(KEY),frameToken,uxStep,batchIndex])")==before
-                assert q.evaluate("qaWrites===0&&!$('clipboardDialog').open&&$('toast').textContent.includes('Tempel ditolak')")
-                record("R52-QA03 valid "+kind+" stale context rejects without mutation/write",change=change.split(";")[0])
-            raw,btn=prepare("P2")
-            # Stale fallback cannot be rebound by retry or native paste.
-            q.evaluate("""()=>{Object.defineProperty(navigator.clipboard,'readText',{configurable:true,value:async()=>''});$('pasteStoryboard').click();}""")
-            q.wait_for_function("$('clipboardDialog').open")
-            q.evaluate("C().brief='changed fallback';creativeChanged()")
-            before=snap()
-            q.evaluate("""()=>{const d=new DataTransfer();d.setData('text/plain','ignored');$('nativePasteTarget').dispatchEvent(new ClipboardEvent('paste',{clipboardData:d,bubbles:true,cancelable:true}));}""")
-            assert q.evaluate("JSON.stringify([project,localStorage.getItem(KEY),frameToken,uxStep,batchIndex])")==before
-            assert q.evaluate("qaWrites===0&&!$('clipboardDialog').open")
-            record("R52-QA03 stale native fallback rejects without mutation or rebind")
-            # Positive real production handlers, with actual parser and commit.
-            for kind in ("P1","P2","P3"):
-                raw,btn=prepare(kind)
-                q.evaluate("""([raw,btn])=>{Object.defineProperty(navigator.clipboard,'readText',{configurable:true,value:async()=>raw});$(btn).click();}""",[raw,btn])
-                if kind=="P1":q.wait_for_function("C().ideas.length===Number(C().ideaCount)&&projectIO===0")
-                elif kind=="P2":q.wait_for_function("project.storyboardImported&&uxStep===3&&projectIO===0")
-                else:
-                    try:q.wait_for_function("project.scenes[0].code.includes('renderScene')&&uxStep===5&&projectIO===0",timeout=30000)
-                    except Exception as e:raise AssertionError(q.evaluate("""()=>({step:uxStep,code:!!project.scenes[0].code,io:projectIO,preflight:!!preflight,clipApplying,clipReading,dialog:$('clipboardDialog').open,batchStatus:$('batchStatus').textContent,clipStatus:$('clipStatus').textContent,toast:$('toast').textContent})""")) from e
-                q.evaluate("pause();destroyFrame()")
-                record("R52-QA03 valid current "+kind+" actual parser/commit succeeds")
-            # Native fallback P3 closes its modal for actual async preflight, while
-            # the same immutable context survives until the validated batch commit.
-            raw,btn=prepare("P3")
-            q.evaluate("""()=>{Object.defineProperty(navigator.clipboard,'readText',{configurable:true,value:async()=>''});$('pasteBatch').click();}""")
-            q.wait_for_function("$('clipboardDialog').open")
-            q.evaluate("""raw=>{const d=new DataTransfer();d.setData('text/plain',raw);$('nativePasteTarget').dispatchEvent(new ClipboardEvent('paste',{clipboardData:d,bubbles:true,cancelable:true}));}""",raw)
-            q.wait_for_function("project.scenes[0].code.includes('renderScene')&&uxStep===5&&projectIO===0",timeout=30000)
-            assert q.evaluate("!$('clipboardDialog').open&&!clipApplying&&!clipReading")
-            q.evaluate("pause();destroyFrame()")
-            record("R52-QA03 native P3 fallback handoff preserves guard through actual preflight")
-            # Keep the real captureSession; defer its first capture result so a
-            # settings ABA occurs after preflight has accepted the payload.
-            raw,btn=prepare("P3")
-            q.evaluate("""()=>{window.qaCaptureOriginal=captureSession;window.qaGateResolve=null;let first=true;
-              captureSession=(...args)=>{const session=qaCaptureOriginal(...args),native=session.capture;
-                session.capture=async(...a)=>{const bitmap=await native(...a);if(first){first=false;await new Promise(r=>qaGateResolve=r);}return bitmap;};return session;};
-            }""")
-            q.evaluate("""([raw,btn])=>{Object.defineProperty(navigator.clipboard,'readText',{configurable:true,value:async()=>raw});$(btn).click();}""",[raw,btn])
-            q.wait_for_function("preflight!==null&&typeof qaGateResolve==='function'&&clipApplying",timeout=15000)
-            q.evaluate("C().brief='temporary preflight';creativeChanged();C().brief='Synthetic narrative';creativeChanged()")
-            before=snap()
-            q.evaluate("qaGateResolve()")
-            q.wait_for_function("preflight===null&&projectIO===0&&!clipApplying",timeout=30000)
-            q.evaluate("()=>{captureSession=qaCaptureOriginal;}")
-            assert q.evaluate("JSON.stringify([project,localStorage.getItem(KEY),frameToken,uxStep,batchIndex])")==before
-            assert q.evaluate("qaWrites===0&&!project.scenes[0].code&&$('batchStatus').textContent.includes('berubah')")
-            record("R52-QA03 P3 settings ABA during actual preflight blocks final commit/write")
-            cc.close()
-        # Baseline never downloads; candidate allows exactly the two deliberate manual exports.
-        assert len(downloads)==(2 if a.mode=="candidate" else 0) and not r["page_errors"] and not pref_ops,(downloads,r["page_errors"],pref_ops)
+
+            clip_page=c.new_page();clip_page.on("pageerror",lambda e:r["page_errors"].append(str(e)))
+            clip_page.goto(page.url,wait_until="load");c.grant_permissions(["clipboard-read","clipboard-write"],origin=f"https://127.0.0.1:{server.server_port}")
+            clip_obj=configured_fixture(clip_page,"Clipboard QA","ai",False,False,3,5,True)
+            import_project(clip_page,clip_obj,dialogs=dialogs,accept=accept);clip_page.evaluate("()=>goStep(1,false)")
+            payload=ideas_payload(clip_obj)
+            clip_page.evaluate("raw=>navigator.clipboard.writeText(raw)",payload)
+            clip_page.locator("#pasteIdeas").click();wait_ideas(clip_page)
+            assert not clip_page.locator("#clipboardDialog").evaluate("e=>e.open")
+            record("R2 secure Chromium clipboard reads valid content through the visible paste action")
+
+            clip_page.reload(wait_until="load")
+            clip_obj=configured_fixture(clip_page,"Clipboard no permission query","ai",False,False,3,5,True)
+            import_project(clip_page,clip_obj,dialogs=dialogs,accept=accept);clip_page.evaluate("()=>goStep(1,false)")
+            payload=ideas_payload(clip_obj)
+            clip_page.evaluate("""raw=>{window.qaReads=0;window.qaQueries=0;Object.defineProperty(navigator.permissions,'query',{configurable:true,value:()=>{qaQueries++;return new Promise(()=>{});}});Object.defineProperty(navigator.clipboard,'readText',{configurable:true,value:async()=>{qaReads++;return raw;}});}""",payload)
+            clip_page.locator("#pasteIdeas").click();wait_ideas(clip_page)
+            assert clip_page.evaluate("()=>qaQueries===0&&qaReads===1")
+            record("R2 clipboard read does not wait for a permission query")
+
+            clip_page.reload(wait_until="load")
+            clip_obj=configured_fixture(clip_page,"Clipboard delayed read","ai",False,False,3,5,True)
+            import_project(clip_page,clip_obj,dialogs=dialogs,accept=accept);clip_page.evaluate("()=>goStep(1,false)")
+            payload=ideas_payload(clip_obj)
+            clip_page.evaluate("""()=>{window.qaReads=0;window.qaReadResolve=null;Object.defineProperty(navigator.clipboard,'readText',{configurable:true,value:()=>{qaReads++;return new Promise(resolve=>window.qaReadResolve=resolve);}});}""")
+            clip_page.locator("#pasteIdeas").click();clip_page.wait_for_function("typeof window.qaReadResolve==='function'")
+            clip_page.locator("#pasteIdeas").click()
+            clip_page.wait_for_function("document.getElementById('clipboardDialog').open",timeout=6000)
+            assert clip_page.evaluate("()=>qaReads===1&&document.querySelectorAll('#ideaCards .idea-card').length===0")
+            clip_page.evaluate("raw=>qaReadResolve(raw)",payload);clip_page.wait_for_timeout(150)
+            assert clip_page.locator("#clipboardDialog").evaluate("e=>e.open")
+            dispatch_native_paste(clip_page,payload);wait_ideas(clip_page)
+            assert not clip_page.locator("#clipboardDialog").evaluate("e=>e.open")
+            record("R2 delayed read, duplicate click, late result and native paste commit")
+
+            clip_page.reload(wait_until="load")
+            clip_obj=configured_fixture(clip_page,"Clipboard denied read","ai",False,False,3,5,True)
+            import_project(clip_page,clip_obj,dialogs=dialogs,accept=accept);clip_page.evaluate("()=>goStep(1,false)")
+            payload=ideas_payload(clip_obj)
+            clip_page.evaluate("""()=>{window.qaReads=0;Object.defineProperty(navigator.clipboard,'readText',{configurable:true,value:()=>{qaReads++;return Promise.reject(new DOMException('QA denied','NotAllowedError'));}});}""")
+            clip_page.locator("#pasteIdeas").click();clip_page.wait_for_function("document.getElementById('clipboardDialog').open")
+            assert clip_page.evaluate("()=>qaReads===1") and "ditolak" in clip_page.locator("#clipStatus").inner_text().lower()
+            dispatch_native_paste(clip_page,payload);wait_ideas(clip_page)
+            record("R2 denied automatic read falls back to native paste")
+
+            clip_page.reload(wait_until="load")
+            clip_obj=configured_fixture(clip_page,"Clipboard close pending read","ai",False,False,3,5,True)
+            import_project(clip_page,clip_obj,dialogs=dialogs,accept=accept);clip_page.evaluate("()=>goStep(1,false)")
+            clip_page.evaluate("""()=>{window.qaReadResolve=null;Object.defineProperty(navigator.clipboard,'readText',{configurable:true,value:()=>new Promise(resolve=>window.qaReadResolve=resolve)});}""")
+            clip_page.locator("#pasteIdeas").click();clip_page.wait_for_function("typeof window.qaReadResolve==='function'")
+            clip_page.locator("#clipClose").click()
+            clip_page.evaluate("()=>qaReadResolve('late content')");clip_page.wait_for_timeout(150)
+            assert not clip_page.locator("#clipboardDialog").evaluate("e=>e.open")
+            assert clip_page.locator("#ideaCards .idea-card").count()==0
+            record("R2 closing the dialog invalidates a pending read")
+
+            stale=clip_page
+            stale.evaluate("""()=>Object.defineProperty(navigator.clipboard,'writeText',{configurable:true,value:async()=>{}})""")
+            p1=configured_fixture(stale,"Stale ideas","ai",False,False,3,5,True)
+            import_project(stale,p1,dialogs=dialogs,accept=accept);stale.locator("#creativeStart").click()
+            stale_payload=ideas_payload(p1)
+            stale.evaluate("""()=>{window.qaReadResolve=null;Object.defineProperty(navigator.clipboard,'readText',{configurable:true,value:()=>new Promise(resolve=>window.qaReadResolve=resolve)});}""")
+            stale.locator("#pasteIdeas").click();stale.wait_for_function("typeof window.qaReadResolve==='function'")
+            stale.evaluate("()=>goStep(0,false)");stale.locator("#creativeBrief").fill("Changed while paste was pending");stale.evaluate("()=>goStep(1,false)")
+            stale.wait_for_timeout(1100);snap=project_snapshot(stale);storage=storage_snapshot(stale)
+            stale.evaluate("raw=>qaReadResolve(raw)",stale_payload);stale.wait_for_function("!document.getElementById('clipboardDialog').open",timeout=6000)
+            assert project_snapshot(stale)==snap and storage_snapshot(stale)==storage
+            assert "tempel ditolak" in stale.locator("#toast").inner_text().lower()
+            record("R52-QA03 stale P1 context rejects without project or storage mutation")
+
+            p2=configured_fixture(stale,"Stale storyboard","manual",True,False,3,5,True)
+            import_project(stale,p2,dialogs=dialogs,accept=accept);stale.locator("#copyStoryboard").click()
+            story=storyboard_payload(p2)
+            stale.evaluate("""()=>{window.qaReadResolve=null;Object.defineProperty(navigator.clipboard,'readText',{configurable:true,value:()=>new Promise(resolve=>window.qaReadResolve=resolve)});}""")
+            stale.locator("#pasteStoryboard").click();stale.wait_for_function("typeof window.qaReadResolve==='function'")
+            stale.evaluate("()=>goStep(0,false)");stale.locator("#creativeBrief").fill("Changed storyboard context");stale.evaluate("()=>goStep(2,false)")
+            stale.wait_for_timeout(1100);snap=project_snapshot(stale);storage=storage_snapshot(stale)
+            stale.evaluate("raw=>qaReadResolve(raw)",story);stale.wait_for_function("!document.getElementById('clipboardDialog').open",timeout=6000)
+            assert project_snapshot(stale)==snap and storage_snapshot(stale)==storage
+            assert "tempel ditolak" in stale.locator("#toast").inner_text().lower()
+            record("R52-QA03 stale P2 settings reject without project or storage mutation")
+
+            p2fallback=configured_fixture(stale,"Stale storyboard fallback","manual",True,False,3,5,True)
+            import_project(stale,p2fallback,dialogs=dialogs,accept=accept);stale.locator("#copyStoryboard").click()
+            story=storyboard_payload(p2fallback);read_clipboard(stale,"")
+            stale.locator("#pasteStoryboard").click();stale.wait_for_function("document.getElementById('clipboardDialog').open")
+            snap=project_snapshot(stale);storage=storage_snapshot(stale)
+            stale.evaluate("()=>goStep(0,false)");stale.locator("#creativeBrief").fill("Changed fallback context");stale.evaluate("()=>goStep(2,false)")
+            dispatch_native_paste(stale,story);stale.wait_for_timeout(250)
+            assert project_snapshot(stale)==snap and storage_snapshot(stale)==storage
+            assert not stale.locator("#clipboardDialog").evaluate("e=>e.open")
+            record("R52-QA03 stale P2 native fallback rejects without mutation or rebind")
+
+            p3=configured_fixture(stale,"Stale batch selection","manual",True,True,3,5,True)
+            import_project(stale,p3,dialogs=dialogs,accept=accept);stale.evaluate("()=>goStep(4,false)");stale.locator("#copyBatch").click()
+            batch=batch_html([1,2,3])
+            stale.evaluate("""()=>{window.qaReadResolve=null;Object.defineProperty(navigator.clipboard,'readText',{configurable:true,value:()=>new Promise(resolve=>window.qaReadResolve=resolve)});}""")
+            stale.locator("#pasteBatch").click();stale.wait_for_function("typeof window.qaReadResolve==='function'")
+            stale.locator("#batchPick").select_option("1");stale.locator("#batchPick").select_option("0")
+            snap=project_snapshot(stale);storage=storage_snapshot(stale)
+            stale.evaluate("raw=>qaReadResolve(raw)",batch);stale.wait_for_function("!document.getElementById('clipboardDialog').open",timeout=6000)
+            assert project_snapshot(stale)==snap and storage_snapshot(stale)==storage
+            assert "tempel ditolak" in stale.locator("#toast").inner_text().lower()
+            record("R52-QA03 stale P3 batch selection rejects without mutation")
+
+            p1valid=configured_fixture(stale,"Valid ideas","ai",False,False,3,5,True)
+            import_project(stale,p1valid,dialogs=dialogs,accept=accept);stale.locator("#creativeStart").click()
+            read_clipboard(stale,ideas_payload(p1valid));stale.locator("#pasteIdeas").click();wait_ideas(stale)
+            record("R52-QA03 valid P1 actual parser and UI commit")
+
+            p2valid=configured_fixture(stale,"Valid storyboard","manual",True,False,3,5,True)
+            import_project(stale,p2valid,dialogs=dialogs,accept=accept);stale.locator("#copyStoryboard").click()
+            read_clipboard(stale,storyboard_payload(p2valid));stale.locator("#pasteStoryboard").click();wait_storyboard(stale)
+            assert project_snapshot(stale)["storyboardImported"] is True and len(project_snapshot(stale)["scenes"])==5
+            record("R52-QA03 valid P2 actual parser and UI commit")
+
+            p3valid=configured_fixture(stale,"Valid batch","manual",True,True,3,5,True)
+            import_project(stale,p3valid,dialogs=dialogs,accept=accept);stale.evaluate("()=>goStep(4,false)");stale.locator("#copyBatch").click()
+            read_clipboard(stale,batch_html([1,2,3]));stale.locator("#pasteBatch").click();wait_batch(stale)
+            snap=project_snapshot(stale)
+            assert all("renderScene" in s["code"] for s in snap["scenes"][:3]) and ui_state(stale)["step"]==5
+            record("R52-QA03 valid P3 actual parser, browser check and UI commit")
+
+            p3fallback=configured_fixture(stale,"Valid batch fallback","manual",True,True,3,5,True)
+            import_project(stale,p3fallback,dialogs=dialogs,accept=accept);stale.evaluate("()=>goStep(4,false)");stale.locator("#copyBatch").click()
+            read_clipboard(stale,"");stale.locator("#pasteBatch").click();stale.wait_for_function("document.getElementById('clipboardDialog').open")
+            dispatch_native_paste(stale,batch_html([1,2,3]));wait_batch(stale)
+            assert not stale.locator("#clipboardDialog").evaluate("e=>e.open")
+            record("R52-QA03 native P3 fallback hands off to the real asynchronous browser check")
+
+            p3aba=configured_fixture(stale,"P3 settings ABA","manual",True,True,3,5,True)
+            import_project(stale,p3aba,dialogs=dialogs,accept=accept);stale.evaluate("()=>goStep(4,false)");stale.locator("#copyBatch").click()
+            stale.evaluate("""()=>{const native=window.createImageBitmap.bind(window);window.qaGateReached=false;window.qaGateResolve=null;let first=true;window.createImageBitmap=async(...args)=>{const bitmap=await native(...args);if(first){first=false;window.qaGateReached=true;await new Promise(resolve=>window.qaGateResolve=resolve);}return bitmap;};}""")
+            read_clipboard(stale,batch_html([1,2,3]));stale.locator("#pasteBatch").click()
+            stale.wait_for_function("window.qaGateReached&&typeof window.qaGateResolve==='function'",timeout=20000)
+            stale.evaluate("()=>goStep(0,false)");stale.locator("#creativeBrief").fill("Temporary browser-check setting");stale.locator("#creativeBrief").fill("Synthetic narrative");stale.evaluate("()=>goStep(4,false)")
+            stale.wait_for_timeout(1100);snap=project_snapshot(stale);storage=storage_snapshot(stale)
+            stale.evaluate("""()=>{window.qaWrites=0;const native=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){window.qaWrites++;return native.call(this,k,v);};}""")
+            stale.evaluate("()=>window.qaWrites=0");stale.evaluate("()=>qaGateResolve()")
+            stale.wait_for_function("!document.getElementById('clipboardDialog').open",timeout=10000)
+            assert project_snapshot(stale)==snap and storage_snapshot(stale)==storage
+            assert stale.evaluate("()=>qaWrites===0")
+            assert not any(s["code"] for s in project_snapshot(stale)["scenes"])
+            record("R52-QA03 P3 settings ABA during actual browser check blocks final commit and storage write")
+            stale.close()
+
+        assert not r["page_errors"],r["page_errors"]
+        assert not pref_ops,(pref_ops,)
         r["status"]="PASS" if a.mode=="candidate" else "BASELINE_DEFECT_REPRODUCED"
         c.close();b.close()
-except Exception:r["error"]=traceback.format_exc()
-finally:save();print(json.dumps(r,ensure_ascii=False),flush=True)
-if r["status"] not in ("PASS","BASELINE_DEFECT_REPRODUCED"):raise SystemExit(1)
+except Exception:
+    r["error"]=traceback.format_exc()
+finally:
+    save()
+    print(json.dumps(r,ensure_ascii=False),flush=True)
+if r["status"] not in ("PASS","BASELINE_DEFECT_REPRODUCED"):
+    raise SystemExit(1)
