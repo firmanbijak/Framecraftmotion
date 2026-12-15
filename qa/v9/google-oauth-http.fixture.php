@@ -149,6 +149,17 @@ ROUTER
         ['Content-Type' => 'application/json', 'X-CSRF-Token' => $linkCsrf]
     );
     googleCheck($linkStart[0] === 200, 'explicit link start accepted after reauth');
+    $wrongLinkStart = $request(
+        'auth/google/link/start',
+        '__Host-fc_session=' . $linkSessionToken,
+        'https://64.saiba.id',
+        'POST',
+        json_encode(['password' => 'WrongPassword'], JSON_THROW_ON_ERROR),
+        ['Content-Type' => 'application/json', 'X-CSRF-Token' => $linkCsrf]
+    );
+    googleCheck($wrongLinkStart[0] === 401 &&
+        json_decode($wrongLinkStart[1], true) === ['ok' => false, 'code' => 'GOOGLE_OAUTH_FAILED'],
+        'wrong link password remains generic while consuming the IP budget');
     $linkPayload = json_decode($linkStart[1], true);
     googleCheck(is_array($linkPayload) && ($linkPayload['ok'] ?? false) === true, 'link start returns only server-generated authorization URL');
     $linkQuery = [];
@@ -175,7 +186,7 @@ ROUTER
         'link callback attaches only to the existing reauthenticated user');
     googleCheck(!str_contains(implode("\n", $linkCallback[2]), '__Host-fc_session='),
         'link callback never issues a new login session');
-    for ($i = 0; $i < 5; $i++) $startFlow();
+    for ($i = 0; $i < 4; $i++) $startFlow();
     $limited = $request('auth/google/start');
     googleCheck($limited[0] === 429 && json_decode($limited[1], true) === ['ok' => false, 'code' => 'GOOGLE_OAUTH_FAILED'], 'HTTP start rate limit enforced');
     // Six valid/replayed callbacks plus four malformed callbacks fill the IP bucket.

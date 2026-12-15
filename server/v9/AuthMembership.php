@@ -392,7 +392,12 @@ final class AuthMembership
             FILTER_VALIDATE_INT,
             ['options' => ['min_range' => 1]]
         );
-        if (!is_int($userId) || $password === '' || strlen($password) > 72 || strpos($password, chr(0)) !== false) {
+        if (!is_int($userId)) {
+            throw new AuthException('GOOGLE_OAUTH_FAILED', 401, 'Google sign-in could not be completed.');
+        }
+        // A user-wide bucket survives session and IP rotation; reserve before password verification.
+        $this->recordRateLimitAttempt('g_link_reauth', (string) $userId, false);
+        if ($password === '' || strlen($password) > 72 || strpos($password, chr(0)) !== false) {
             throw new AuthException('GOOGLE_OAUTH_FAILED', 401, 'Google sign-in could not be completed.');
         }
         $statement = $this->db->prepare(
@@ -619,20 +624,21 @@ final class AuthMembership
     }
 
     /**
-     * Atomically reserve one attempt for an IP + normalized-email bucket.
-     * Only an HMAC is persisted; raw client IP and email never enter this table.
+     * Atomically reserve one action-specific identity bucket, optionally bound to client IP.
+     * Only an HMAC is persisted; raw client IP and identity never enter this table.
      */
-    private function recordRateLimitAttempt(string $action, string $email): void
+    private function recordRateLimitAttempt(string $action, string $identity, bool $includeIp = true): void
     {
         $policies = [
             'login' => ['limit' => 5, 'window' => 900],
             'register' => ['limit' => 5, 'window' => 3600],
+            'g_link_reauth' => ['limit' => 5, 'window' => 900],
         ];
         if (!isset($policies[$action])) {
             throw new AuthException('BACKEND_UNAVAILABLE', 503, 'Authentication rate limit is unavailable.');
         }
 
-        $bucketHash = $this->rateLimitBucketHash($action, $email);
+        $bucketHash = $this->rateLimitBucketHash($action, $identity, $includeIp);
         $now = $this->now();
         $limit = $policies[$action]['limit'];
         $window = $policies[$action]['window'];
@@ -735,9 +741,9 @@ final class AuthMembership
         }
     }
 
-    private function clearRateLimitAttempts(string $action, string $email): void
+    private function clearRateLimitAttempts(string $action, string $identity): void
     {
-        $bucketHash = $this->rateLimitBucketHash($action, $email);
+        $bucketHash = $this->rateLimitBucketHash($action, $identity);
         try {
             $statement = $this->db->prepare(
                 'DELETE FROM fc_v9_auth_rate_limits
@@ -756,22 +762,26 @@ final class AuthMembership
         }
     }
 
-    private function rateLimitBucketHash(string $action, string $email): string
+    private function rateLimitBucketHash(string $action, string $identity, bool $includeIp = true): string
     {
-        $packedIp = filter_var($this->clientIp, FILTER_VALIDATE_IP) !== false
-            ? inet_pton($this->clientIp)
-            : false;
-        if (!is_string($packedIp)) {
-            throw new AuthException(
-                'BACKEND_UNAVAILABLE',
-                503,
-                'Authentication client address is unavailable.'
-            );
+        $ipComponent = '';
+        if ($includeIp) {
+            $packedIp = filter_var($this->clientIp, FILTER_VALIDATE_IP) !== false
+                ? inet_pton($this->clientIp)
+                : false;
+            if (!is_string($packedIp)) {
+                throw new AuthException(
+                    'BACKEND_UNAVAILABLE',
+                    503,
+                    'Authentication client address is unavailable.'
+                );
+            }
+            $ipComponent = bin2hex($packedIp);
         }
 
         return hash_hmac(
             'sha256',
-            "framecraft-v9-auth-rate-limit:v1\0" . $action . "\0" . bin2hex($packedIp) . "\0" . $email,
+            "framecraft-v9-auth-rate-limit:v1\0" . $action . "\0" . $ipComponent . "\0" . $identity,
             $this->secret
         );
     }

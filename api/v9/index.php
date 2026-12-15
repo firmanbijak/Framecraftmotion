@@ -270,14 +270,14 @@ try {
         if (!is_string($body['password'])) {
             throw new AuthException('GOOGLE_OAUTH_FAILED', 401, 'Google sign-in could not be completed.');
         }
+        $oauth = GoogleOAuth::fromEnvironment($appOrigin);
+        $store = new \Framecraft\V9\GoogleOAuthStore($pdo, $sessionSecret);
+        $ip = $_SERVER['REMOTE_ADDR'] ?? '';
+        if (!is_string($ip) || !$store->allowIp('start', $ip)) {
+            v9Respond(429, ['ok' => false, 'code' => 'GOOGLE_OAUTH_FAILED']);
+        }
         $link = $service->reauthenticateForGoogleLink($sessionToken, $body['password']);
         try {
-            $oauth = GoogleOAuth::fromEnvironment($appOrigin);
-            $store = new \Framecraft\V9\GoogleOAuthStore($pdo, $sessionSecret);
-            $ip = $_SERVER['REMOTE_ADDR'] ?? '';
-            if (!is_string($ip) || !$store->allowIp('start', $ip)) {
-                v9Respond(429, ['ok' => false, 'code' => 'GOOGLE_OAUTH_FAILED']);
-            }
             $flow = $oauth->start();
             $binding = $store->save($flow, 'link', $link['userId'], $link['sessionTokenHash']);
             if (!setcookie('__Host-fc_google_binding', $binding, [
