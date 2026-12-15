@@ -554,9 +554,12 @@ def extended_matrix(browser,origin):
     c,p=open_page(browser,origin);init(p);issue_p2(p)
     p.evaluate("""()=>Object.defineProperty(navigator.clipboard,'readText',{configurable:true,value:()=>Promise.reject(new DOMException('permission denied','NotAllowedError'))})""")
     before=snap(p);p.locator("#pasteStoryboard").click();p.wait_for_function("()=>document.getElementById('clipboardDialog').open")
-    click_new_project(p)
+    p.locator(".project-menu summary").click(force=True);p.locator("#newBtn").click(force=True)
     assert snap(p)==before and p.locator("#toast").inner_text().startswith("Selesaikan atau batalkan proses aktif")
+    assert p.evaluate("()=>window.qaDownloads.length")==0
     p.locator("#clipClose").click();click_new_project(p);wait_download_events(p,1)
+    assert p.evaluate("()=>window.qaDownloads.length")==1
+    assert p.evaluate("()=>window.project.name")=="Proyek baru"
     record("C4 clipboard fallback dialog blocks reset until closed");c.close()
 
     for name in ("Proyek baru","<img src=x onerror=alert(1)>"):
