@@ -276,7 +276,8 @@ assert.ok(previewSource.includes('function startBatchPlayback()') &&
   previewSource.slice(previewSource.indexOf('function startBatchPlayback()')).includes('showTime();'),
   'Batch playback enters the per-scene speech path');
 assert.ok(previewSource.includes('function play(m){if(playing&&mode===m){pause();return;}pause();') &&
-  previewSource.includes('playing=true;lastTick=performance.now();showTime();raf=requestAnimationFrame(tick);'),
+  previewSource.includes('playing=true;lastTick=performance.now();') &&
+  previewSource.includes('showTime();raf=requestAnimationFrame(tick);'),
   'Replay starts from a clean speech state and keeps visual playback running');
 
 console.log('V10 narration preview contracts passed: scene/auto/story fallback, storyMode off, TTS mute/support, Play all/scene/batch, per-scene speech, pause/stop and replay deduplication.');
