@@ -506,7 +506,7 @@ try:
 
             p3aba=configured_fixture(stale,"P3 settings ABA","manual",True,True,3,5,True)
             import_project(stale,p3aba,dialogs=dialogs,accept=accept);stale.evaluate("()=>goStep(4,false)");stale.locator("#copyBatch").click()
-            stale.evaluate("""()=>{window.qaGateReached=false;window.qaGateRelease=null;addEventListener('message',e=>{if(e.data?.fcImportQA==='gate'){window.qaGateReached=true;window.qaGateRelease=()=>e.source.postMessage({fcImportQA:'release'},'*');}});}""")
+            stale.evaluate("""()=>{window.qaGateReached=false;window.qaGateRelease=null;window.qaGateCount=0;addEventListener('message',e=>{if(e.data?.fcImportQA==='gate'){window.qaGateCount++;if(!window.qaGateReached){window.qaGateReached=true;window.qaGateRelease=()=>e.source.postMessage({fcImportQA:'release'},'*');}else e.source.postMessage({fcImportQA:'release'},'*');}});}""")
             read_clipboard(stale,batch_html([1,2,3],gate=True));stale.locator("#pasteBatch").click()
             stale.wait_for_function("window.qaGateReached&&typeof window.qaGateRelease==='function'",timeout=20000)
             try:
@@ -514,7 +514,8 @@ try:
                 stale.wait_for_timeout(1100);snap=project_snapshot(stale);storage=storage_snapshot(stale)
                 stale.evaluate("""()=>{window.qaWrites=0;const native=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){window.qaWrites++;return native.call(this,k,v);};}""")
                 stale.evaluate("()=>window.qaWrites=0");stale.evaluate("()=>qaGateRelease()")
-                stale.wait_for_timeout(1200);debug=guard_debug(stale)
+                stale.wait_for_function("!document.getElementById('batchStatus').textContent.includes('Memeriksa')",timeout=15000)
+                debug=guard_debug(stale)
                 assert project_snapshot(stale)==snap and storage_snapshot(stale)==storage,debug
                 assert stale.evaluate("()=>qaWrites===0"),debug
                 assert not any(s["code"] for s in project_snapshot(stale)["scenes"]),debug
