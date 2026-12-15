@@ -139,6 +139,10 @@ def storyboard_payload():
 def issue_p2(page):
     page.locator("#narrativeMode").select_option("manual")
     page.locator("#storyText").fill("A short factual story.")
+    open_advanced_settings(page)
+    page.locator("#targetDuration").select_option("60")
+    page.locator("#sceneMode").select_option("Manual")
+    page.locator("#fixedCount").fill("5")
     go_step(page,0)
     page.evaluate("""()=>{window.qaClipboardWrite='';Object.defineProperty(navigator,'clipboard',{configurable:true,
       value:{readText:async()=>'',writeText:async text=>{window.qaClipboardWrite=text;}}});}""")
