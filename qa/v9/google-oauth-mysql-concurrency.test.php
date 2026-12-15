@@ -1,9 +1,9 @@
 <?php
 declare(strict_types=1);
 
-use Framecraft\\V9\\AuthException;
-use Framecraft\\V9\\AuthMembership;
-use Framecraft\\V9\\GoogleOAuthStore;
+use Framecraft\V9\AuthException;
+use Framecraft\V9\AuthMembership;
+use Framecraft\V9\GoogleOAuthStore;
 
 require_once __DIR__ . '/../../server/v9/AuthMembership.php';
 require_once __DIR__ . '/../../server/v9/GoogleOAuth.php';
