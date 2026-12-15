@@ -33,9 +33,9 @@ PR #120, #123, dan #119 sudah selesai sesuai urutan kerja yang berjalan. #122 ma
 - `deploy/cpanel/public_html/.htaccess`: blob SHA `4809099bf59116dfda3299ff24b157b5c9ee0aea`; redirect HTTP→HTTPS masih dikomentari sampai sertifikat AutoSSL valid diverifikasi melalui browser nyata.
 - README/manifest #114 masih dipatok ke baseline lama `develop@5e3d0b8`; baseline `dist/index.html` SHA `ba01fd4ad86663df256fa62a564569c8a7f5f776` dan voice status SHA `7257c24a18089c56102850c5a9dbe13d47ca7932` sudah berbeda dari artefak develop sekarang. Manifest #114 **bukan paket terbaru yang sudah diverifikasi** setelah #119/#123. Jangan menganggapnya sudah memuat UI Akun atau fallback Indonesia terbaru; tidak ada upload/deploy.
 
-**Status gate:** `server/v9/provider-config.php` pada develop menetapkan Backend, Paid API, dan Provider semuanya `false`. Tidak ada migrasi, email nyata, aktivasi, deploy, atau pembayaran. NO NOSE tetap `REVIEW_REQUIRED`.
+**Status gate:** `server/v9/provider-config.php` pada develop terbaru menetapkan Backend, Paid API, dan Provider semuanya `false`. Tidak ada migrasi, email nyata, aktivasi, deploy, atau pembayaran. NO NOSE tetap `REVIEW_REQUIRED`.
 
-**Basis pemeriksaan repositori:** branch `develop` HEAD `9dd077d1dc636ffef29684f3a62ffb45729c823a` (15 Desember 2026).
+**Basis pemeriksaan repositori:** branch `develop` HEAD `0c29b4068a039ba2a45eac37ed0336d59a145176` (15 Desember 2026).
 
 > **Penting:** pada develop terbaru, `dist/index.html` sudah berubah setelah merge #119 dan `v8/voice-provider-status.js` berubah setelah merge #123. README/manifest #114 masih mematok baseline lama `develop@5e3d0b8`, sehingga tidak boleh dianggap paket statis terbaru. Manifest itu juga bukan paket backend V10, persetujuan rilis penuh, atau bukti upload/deploy. Jangan upload berdasarkan asumsi; paket statis terbaru perlu manifest yang disegarkan dan persetujuan terpisah Firman. Redirect HTTPS di `.htaccess` tetap dikomentari sampai SSL valid dibuktikan. Halaman `dist/` memakai aset relatif, bukan HTML mandiri.
 
@@ -307,67 +307,6 @@ Checklist tes API dan UI:
 | HTTP 401 `UNAUTHENTICATED` | Cookie sesi tidak ada, tidak valid, atau sudah kedaluwarsa. |
 | HTTP 503 `SESSION_COOKIE_UNAVAILABLE` | Server gagal memasang cookie sesi; periksa dukungan cookie HTTPS pada hosting. |
 | HTTP 404 / `NOT_FOUND` | Route API tidak ditemukan. Periksa aturan rewrite untuk `api/v9/` dan lokasi berkas API.
-
-Perintah berikut tetap merupakan tes **endpoint API** memakai `curl`, terpisah dari tes dialog. Jalankan hanya setelah gate backend/HTTPS di atas disetujui dan terpenuhi.
-
-Gunakan akun uji. Registrasi menerima tepat dua field JSON: `email` dan `password`. Password harus 12–72 byte.
-
-**A. Registrasi**
-
-```sh
-curl -i -H 'Content-Type: application/json' -H 'Origin: https://64.saiba.id' --data '{"email":"[EMAIL]","password":"[PASSWORD]"}' 'https://64.saiba.id/api/v9/register'
-```
-
-Berhasil jika respons HTTP `201` dan JSON berisi `"ok": true`, data user, serta membership tier `free`.
-
-**B. Login dan simpan cookie sesi**
-
-```sh
-curl -i -c cookies.txt -H 'Content-Type: application/json' -H 'Origin: https://64.saiba.id' --data '{"email":"[EMAIL]","password":"[PASSWORD]"}' 'https://64.saiba.id/api/v9/login'
-```
-
-Berhasil jika respons HTTP `200`, JSON berisi `"ok": true`, user, membership, `csrfToken`, dan cookie `__Host-fc_session`. Cookie harus memiliki atribut Secure, HttpOnly, SameSite=Strict, dan Path=/.
-
-**C. Periksa sesi login**
-
-```sh
-curl -i -b cookies.txt 'https://64.saiba.id/api/v9/me'
-```
-
-Berhasil jika respons HTTP `200` dan JSON berisi `"ok": true`, user yang sama, serta membership. Jika cookie tidak ada atau sesi kedaluwarsa, hasil yang diharapkan adalah `UNAUTHENTICATED`.
-
-**D. Uji dialog Akun (hanya setelah syarat merge/deploy/HTTPS/backend ON di atas terpenuhi)**
-
-1. Buka tombol **Akun** pada halaman yang sudah memakai artefak hasil merge PR #119.
-2. Pilih **Daftar**, isi email uji dan kata sandi sesuai syarat, lalu kirim. Dialog hanya boleh menyatakan pendaftaran berhasil jika API benar-benar mengembalikan respons sukses yang diharapkan.
-3. Pilih **Masuk**, gunakan akun uji, lalu pastikan sesi hanya ditampilkan aktif setelah respons API valid; uji **Keluar** dan pastikan sesi dicabut.
-4. Jika backend OFF/tidak tersedia, HTTPS belum aktif, atau status tidak dapat diverifikasi, status harus tetap nonaktif/gagal-tertutup. Jangan membuat akun uji live sekarang.
-
-Checklist tes API dan UI:
-
-- [ ] Registrasi endpoint API menghasilkan HTTP 201.
-- [ ] Login endpoint API menghasilkan HTTP 200 dan cookie sesi aman.
-- [ ] `GET /api/v9/me` menghasilkan HTTP 200 untuk sesi yang sama.
-- [ ] Dialog email/password PR #119 dan tombol Google PR #122 diuji hanya setelah merge/deploy yang disetujui, HTTPS valid, dan backend ON dengan izin Firman.
-- [ ] Dialog tidak menunjukkan sesi/akun aktif dan Google tidak memulai redirect saat backend OFF atau status belum terverifikasi.
-- [ ] Cookie uji dihapus setelah tes.
-- [ ] Tidak menggunakan akun admin atau kredensial produksi.
-
-**Tanda gagal yang perlu dikenali:**
-
-| Respons / kode | Arti dan tindakan |
-| --- | --- |
-| HTTP 503 `BACKEND_DISABLED` | Backend masih OFF atau konfigurasi wajib belum siap. Saat ini ini memang kondisi yang diharapkan; jangan mencoba melewati gate. |
-| HTTP 503 `BACKEND_NOT_CONFIGURED` | DSN bukan MySQL atau `FC_V9_DB_DSN`, `FC_V9_DB_USER`, atau `FC_V9_DB_PASSWORD` belum terbaca/diisi benar. |
-| HTTP 503 `BACKEND_UNAVAILABLE` | Koneksi database atau layanan server gagal. Periksa host, port, hak pengguna, PDO MySQL, dan log server tanpa membocorkan secret. |
-| HTTP 503 `HTTPS_REQUIRED` | PHP tidak mendeteksi request sebagai HTTPS. Periksa SSL dan konfigurasi reverse proxy/hosting. |
-| HTTP 403 `ORIGIN_REJECTED` | Header Origin tidak sama persis dengan `FC_APP_ORIGIN`. |
-| HTTP 400 `INVALID_INPUT` | Email/password tidak valid atau field JSON tidak tepat. Password registrasi harus 12–72 byte. |
-| HTTP 409 `EMAIL_UNAVAILABLE` | Email akun uji sudah terdaftar; gunakan email uji lain. |
-| HTTP 401 `INVALID_CREDENTIALS` | Email atau password login salah, atau akun tidak aktif. |
-| HTTP 401 `UNAUTHENTICATED` | Cookie sesi tidak ada, tidak valid, atau sudah kedaluwarsa. |
-| HTTP 503 `SESSION_COOKIE_UNAVAILABLE` | Server gagal memasang cookie sesi; periksa dukungan cookie HTTPS pada hosting. |
-| HTTP 404 / `NOT_FOUND` | Route API tidak ditemukan. Periksa aturan rewrite untuk `api/v9/` dan lokasi berkas API. |
 
 ## 7. Yang masih belum diketahui / perlu diverifikasi Firman
 
