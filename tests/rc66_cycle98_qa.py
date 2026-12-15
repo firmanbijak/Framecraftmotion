@@ -594,7 +594,7 @@ def extended_matrix(browser,origin):
 
     for w,h in ((1280,800),(1440,900),(360,800),(390,844)):
         metrics={};prompts={}
-        for tag in ("before","after"):
+        for tag in ("before","visual-base","after"):
             c,p=open_page(browser,origin,tag,(w,h));storyboard_ui(p,full=True)
             p.evaluate("""()=>{window.qaCopied='';Object.defineProperty(navigator,'clipboard',{configurable:true,
               value:{readText:async()=>'',writeText:async text=>{window.qaCopied=text;}}});}""")
@@ -643,7 +643,7 @@ def extended_matrix(browser,origin):
 try:
     with tempfile.TemporaryDirectory() as td:
         root=pathlib.Path(td)
-        for tag,content in [("before",git("show",BASE+":index.html")),("integrated-base",git("show","8b7698939a22baa91d246e64029bfce2c1f07931:index.html")),("visual-base",git("show",VISUAL_BASE+":index.html")),("after",pathlib.Path("index.html").read_bytes()):
+        for tag,content in [("before",git("show",BASE+":index.html")),("integrated-base",git("show","8b7698939a22baa91d246e64029bfce2c1f07931:index.html")),("visual-base",git("show",VISUAL_BASE+":index.html")),("after",pathlib.Path("index.html").read_bytes())]:
             (root/tag).mkdir();(root/tag/"index.html").write_bytes(content)
         server=http.server.ThreadingHTTPServer(("127.0.0.1",0),functools.partial(http.server.SimpleHTTPRequestHandler,directory=td))
         threading.Thread(target=server.serve_forever,daemon=True).start()
