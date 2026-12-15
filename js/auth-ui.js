@@ -35,6 +35,7 @@
     '.fc-auth-google{width:100%;background:var(--surface);border:1px solid var(--line)}',
     '.fc-auth-google-link{display:grid;gap:8px;padding-top:8px;border-top:1px solid var(--line)}',
     '.fc-auth-session{display:grid;gap:10px;padding:14px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}',
+    '.fc-auth-session[hidden]{display:none}',
     '.fc-auth-session strong{overflow-wrap:anywhere}',
     '.fc-auth-foot{line-height:1.5}',
     '#fcAuthDialog :focus-visible{outline:2px solid var(--accent);outline-offset:3px}',
@@ -138,7 +139,9 @@
     emailInput.disabled = !apiReady || busy;
     passwordInput.disabled = !apiReady || busy;
     submitButton.disabled = !apiReady || busy;
-    googleButton.disabled = busy || !secureOrigin;
+    googleButton.disabled = busy || !secureOrigin || !apiReady;
+    googleButton.textContent = apiReady ? 'Lanjutkan dengan Google' : 'Google tidak tersedia';
+    googleButton.setAttribute('aria-describedby', 'fcAuthStatus');
     googleLinkPassword.disabled = !apiReady || busy || !csrfToken;
     googleLinkButton.disabled = !apiReady || busy || !csrfToken || !secureOrigin;
     loginTab.disabled = busy;
@@ -417,7 +420,7 @@
       disableAccount(httpsRequiredMessage);
       return;
     }
-    if (busy) return;
+    if (!apiReady || busy) return;
 
     setBusy(true);
     setStatus('Memeriksa ketersediaan Google Login…', 'info');
@@ -542,6 +545,23 @@
     if (event.target === dialog) dialog.close();
   });
   dialog.addEventListener('close', () => openButton.focus());
+  dialog.addEventListener('keydown', (event) => {
+    if (event.key !== 'Tab') return;
+    const focusable = Array.from(dialog.querySelectorAll(
+      'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
+    )).filter((element) => !element.hidden && element.getClientRects().length > 0 &&
+      window.getComputedStyle(element).visibility !== 'hidden');
+    if (!focusable.length) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  });
 
   openButton.addEventListener('click', async () => {
     if (!dialog.open) dialog.showModal();

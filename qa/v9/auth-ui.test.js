@@ -32,6 +32,9 @@ assert.ok(ui.includes('Login hanya tersedia melalui HTTPS.'), 'Insecure origins 
 assert.ok(ui.includes("credentials: 'same-origin'"), 'API calls must use same-origin credentials.');
 assert.ok(ui.includes("'X-CSRF-Token'"), 'Logout must send the CSRF header.');
 assert.ok(ui.includes("'BACKEND_DISABLED'"), 'Backend-disabled response must be handled.');
+assert.ok(ui.includes(".fc-auth-session[hidden]{display:none}"), 'Hidden account session UI must stay hidden and out of keyboard navigation.');
+assert.ok(ui.includes('googleButton.disabled = busy || !secureOrigin || !apiReady;'), 'Google sign-in must be disabled until the backend is verified available.');
+assert.ok(ui.includes("dialog.addEventListener('keydown'"), 'The modal must keep keyboard focus within the dialog.');
 assert.ok(ui.includes('apiReady = false'), 'Account actions must default to disabled.');
 assert.ok(ui.includes("if (typeof document === 'undefined') return;"), 'The browser UI must not execute in non-DOM QA runtimes.');
 assert.ok(ui.includes('Login belum aktif. Backend masih OFF'), 'Disabled backend must be shown honestly.');
@@ -72,6 +75,7 @@ class MockElement {
     this.minLength = 0;
     this.autocomplete = '';
     this.type = '';
+    this.visibility = 'visible';
   }
 
   get firstChild() {
@@ -157,6 +161,27 @@ class MockElement {
     return visit(this);
   }
 
+  querySelectorAll(selector) {
+    if (!String(selector).includes('button:not([disabled])')) return [];
+    const matches = [];
+    const visit = node => {
+      for (const child of node.children) {
+        const tabIndex = child.getAttribute('tabindex');
+        const eligible = ['BUTTON', 'INPUT', 'SELECT', 'TEXTAREA'].includes(child.tagName) ||
+          (child.tagName === 'A' && child.getAttribute('href') !== null) ||
+          (tabIndex !== null && tabIndex !== '-1');
+        if (eligible && !child.disabled && child.getAttribute('disabled') === null) matches.push(child);
+        visit(child);
+      }
+    };
+    visit(this);
+    return matches;
+  }
+
+  getClientRects() {
+    return this.hidden ? [] : [{}];
+  }
+
   showModal() {
     this.open = true;
   }
@@ -226,7 +251,10 @@ function renderAuthUi({
   const window = {
     isSecureContext: secure,
     location,
-    history
+    history,
+    getComputedStyle(element) {
+      return { visibility: element.visibility || 'visible' };
+    }
   };
   vm.runInNewContext(ui, {
     document,
@@ -264,6 +292,73 @@ async function flushUiTasks() {
   await new Promise(resolve => setImmediate(resolve));
 }
 
+async function verifyAuthDialogFocusTrap() {
+  const rendered = renderAuthUi({
+    fetchImpl: async () => ({
+      status: 503,
+      ok: false,
+      json: async () => ({ ok: false, code: 'BACKEND_DISABLED' })
+    })
+  });
+  await rendered.openButton.dispatch('click');
+  await flushUiTasks();
+  assert.equal(rendered.dialog.open, true, 'Focus-trap test must exercise the open account dialog.');
+
+  const dialog = rendered.dialog;
+  const selector = 'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])';
+  for (const element of dialog.querySelectorAll(selector)) element.disabled = true;
+
+  const first = rendered.document.createElement('button');
+  first.id = 'qaFocusFirst';
+  const middle = rendered.document.createElement('button');
+  middle.id = 'qaFocusMiddle';
+  const last = rendered.document.createElement('button');
+  last.id = 'qaFocusLast';
+  const hidden = rendered.document.createElement('button');
+  hidden.id = 'qaFocusHidden';
+  hidden.hidden = true;
+  const disabled = rendered.document.createElement('button');
+  disabled.id = 'qaFocusDisabled';
+  disabled.disabled = true;
+  const invisible = rendered.document.createElement('button');
+  invisible.id = 'qaFocusInvisible';
+  invisible.visibility = 'hidden';
+  dialog.append(first, middle, last, hidden, disabled, invisible);
+
+  const visibleFocusable = dialog.querySelectorAll(selector).filter(element =>
+    !element.hidden &&
+    element.getClientRects().length > 0 &&
+    rendered.window.getComputedStyle(element).visibility !== 'hidden'
+  );
+  assert.deepEqual(
+    visibleFocusable.map(element => element.id),
+    ['qaFocusFirst', 'qaFocusMiddle', 'qaFocusLast'],
+    'Only visible, enabled controls may define the focus-trap boundaries.'
+  );
+
+  first.focus();
+  const backwards = await dialog.dispatch('keydown', { key: 'Tab', shiftKey: true });
+  assert.equal(backwards.defaultPrevented, true, 'Shift+Tab on the first control must prevent leaving the dialog.');
+  assert.equal(rendered.document.activeElement, last, 'Shift+Tab on the first control must wrap focus to the last.');
+
+  last.focus();
+  const forwards = await dialog.dispatch('keydown', { key: 'Tab', shiftKey: false });
+  assert.equal(forwards.defaultPrevented, true, 'Tab on the last control must prevent leaving the dialog.');
+  assert.equal(rendered.document.activeElement, first, 'Tab on the last control must wrap focus to the first.');
+
+  middle.focus();
+  const forwardInside = await dialog.dispatch('keydown', { key: 'Tab', shiftKey: false });
+  assert.equal(forwardInside.defaultPrevented, false, 'Tab between interior controls must retain native navigation.');
+  assert.equal(rendered.document.activeElement, middle);
+  const backwardInside = await dialog.dispatch('keydown', { key: 'Tab', shiftKey: true });
+  assert.equal(backwardInside.defaultPrevented, false, 'Shift+Tab between interior controls must retain native navigation.');
+  assert.equal(rendered.document.activeElement, middle);
+
+  first.focus();
+  const enter = await dialog.dispatch('keydown', { key: 'Enter', shiftKey: false });
+  assert.equal(enter.defaultPrevented, false, 'Non-Tab keys must not be intercepted by the focus trap.');
+}
+
 async function verifyAuthUiDomInteractions() {
   const requests = [];
   const backendOffFetch = async (url, init) => {
@@ -291,8 +386,11 @@ async function verifyAuthUiDomInteractions() {
   assert.equal(secure.email.disabled, true, 'Email input remains disabled while backend is OFF.');
   assert.equal(secure.password.disabled, true, 'Password input remains disabled while backend is OFF.');
   assert.equal(secure.submit.disabled, true, 'Submit remains disabled while backend is OFF.');
-  assert.ok(secure.googleButton, 'Google sign-in button must be visible in the account dialog.');
-  assert.equal(secure.googleButton.disabled, false, 'Secure origin may inspect Google availability even while backend is OFF.');
+  assert.ok(secure.googleButton, 'Google availability control remains visible in the account dialog.');
+  assert.equal(secure.googleButton.disabled, true, 'Google sign-in must be disabled while backend is OFF.');
+  assert.equal(secure.googleButton.textContent, 'Google tidak tersedia');
+  assert.equal(secure.googleButton.getAttribute('aria-describedby'), 'fcAuthStatus');
+  assert.equal(secure.sessionView.hidden, true, 'Unauthenticated users must not see the session panel.');
 
   await secure.registerTab.dispatch('click');
   assert.equal(secure.registerTab.getAttribute('aria-pressed'), 'true');
@@ -306,9 +404,8 @@ async function verifyAuthUiDomInteractions() {
   assert.equal(requests.length, 1, 'A disabled form must not send credentials.');
   await secure.googleButton.dispatch('click');
   await flushUiTasks();
-  assert.equal(requests.length, 2, 'Google click checks status once through the same-origin API.');
-  assert.equal(requests[1].url, '/api/v9/auth/google/status');
-  assert.match(secure.status.textContent, /Login Google belum aktif/);
+  assert.equal(requests.length, 1, 'Backend OFF must not query Google status or start OAuth.');
+  assert.match(secure.status.textContent, /Backend masih OFF/);
   assert.equal(secure.redirects.length, 0, 'Backend OFF must never start OAuth navigation or fabricate a session.');
   assert.ok(requests.every(request => request.url.startsWith('/api/v9/')), 'No external endpoint may be called by browser code.');
 
@@ -686,6 +783,7 @@ async function verifyEmailFragmentFlow() {
 (async () => {
   await verifyForgedGoogleLinkedQuery();
   await verifyEmailFragmentFlow();
+  await verifyAuthDialogFocusTrap();
   await verifyAuthUiDomInteractions();
   await verifyV9LoginAndRegistrationFlow();
 })().catch(error => {
