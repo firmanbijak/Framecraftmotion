@@ -193,6 +193,10 @@ def run_entry(browser, base_url: str, entry: str) -> None:
     context = browser.new_context()
     context.add_init_script(AUDIT_INIT)
     page = context.new_page()
+    cdp = context.new_cdp_session(page)
+    cdp.send("Page.enable")
+    bfcache_events = []
+    cdp.on("Page.backForwardCacheNotUsed", lambda event: bfcache_events.append(event))
     page.goto(base_url + entry, wait_until="load", timeout=30000)
     page.wait_for_function(
         "() => !!window.FramecraftBrowserSpeech && !!document.getElementById('fcBrowserSpeechConsentCheckbox') "
@@ -208,7 +212,7 @@ def run_entry(browser, base_url: str, entry: str) -> None:
           const nav = performance.getEntriesByType('navigation')[0];
           return nav && nav.notRestoredReasons ? nav.notRestoredReasons : null;
         }""")
-        raise AssertionError(f"{entry}: Chromium did not BFCache the page; reasons={reasons}; audit={first_audit}")
+        raise AssertionError(f"{entry}: Chromium did not BFCache the page; reasons={reasons}; CDP={bfcache_events}; audit={first_audit}")
 
     page.go_back(wait_until="commit", timeout=20000)
     page.wait_for_function(
