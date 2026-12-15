@@ -496,7 +496,10 @@ def extended_matrix(browser,origin):
     record("C4 active export blocks reset and cancels through visible controls");c.close()
 
     c,p=open_page(browser,origin);fixture=fresh_project(p,"Framecheck busy",12,2,[scene]*12)
-    import_project(p,fixture);go_step(p,5);before=snap(p);p.locator("#checkFramesBtn").click()
+    import_project(p,fixture);go_step(p,5)
+    readiness=p.locator("#exportReadiness")
+    if not readiness.evaluate("el=>el.open"):readiness.locator("summary").click()
+    before=snap(p);p.locator("#checkFramesBtn").click()
     p.wait_for_function("()=>!document.getElementById('cancelFramesBtn').hidden")
     click_new_project(p)
     assert snap(p)==before and p.locator("#toast").inner_text().startswith("Selesaikan atau batalkan proses aktif")
