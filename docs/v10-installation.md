@@ -237,18 +237,26 @@ Panduan ini tidak mengubah konstanta, tidak menyalakan backend, dan tidak melaku
 
 **PR #117 — MERGED 06:26:23 WIB** (merge `71efea1`): preview menggunakan `window.speechSynthesis` dan `SpeechSynthesisUtterance` setelah klik pengguna.
 
-**PR #123 — MERGED 08:15:56 WIB** (merge `22094ea`, sudah ada di develop): fallback bahasa Indonesia memilih voice lokal `id-ID` terlebih dahulu, lalu voice `id-ID` lain, lalu voice Indonesia lain. Jika tidak tersedia, browser menentukan voice default dengan bahasa yang diminta `id-ID`. Voice non-lokal/default mungkin memakai layanan jaringan yang dikelola browser. Ini bukan panggilan Framecraft Provider, bukan Paid API, dan tidak memakai kunci provider Framecraft.
+**PR #123 — MERGED 08:15:56 WIB** (merge `22094ea`, sudah ada di develop) adalah riwayat implementasi fallback bahasa Indonesia. Perilaku pemilihan browser-default/non-local dari PR tersebut **bukan kebijakan yang berlaku sekarang dan tidak boleh direkomendasikan** karena browser dapat menggunakan layanan jaringan untuk voice non-lokal.
 
-**Status pemasangan live:** menurut laporan terbaru Firman, perubahan #123 belum dipasang/diunggah ulang ke hosting setelah merge. Karena itu, meskipun `64.saiba.id` sudah dapat dibuka, jangan mengklaim fallback Indonesia #123 sudah tersedia di situs live atau bahwa audio sudah terdengar. File repo terbaru `v8/voice-provider-status.js` adalah fingerprint repositori, bukan bukti file tersebut sudah terpasang di hosting.
+**Kebijakan suara saat ini — PR #128 + #131 (local-only, fail-closed):**
+- Preview hanya boleh berbicara setelah pengguna memberi consent eksplisit. Checkbox consent **tidak dicentang secara default**; mute atau klik Play saja bukan consent.
+- Pilih hanya voice bahasa Indonesia yang memenuhi `localService === true`; prioritaskan `id-ID` di antara kandidat lokal yang memenuhi syarat.
+- Tolak voice dengan `localService !== true`, nilai tidak diketahui/undefined, remote, non-local, atau browser-default. Jangan melakukan fallback diam-diam.
+- Jika tidak ada voice lokal Indonesia yang memenuhi syarat, jangan berbicara; tampilkan status tidak tersedia dan biarkan preview senyap.
+- Saat halaman memasuki `pagehide`, cabut consent dan batalkan speech yang masih berjalan. Pengguna harus memberi consent lagi sebelum playback berikutnya.
+- Jalur ini menggunakan Web Speech API browser dengan batas local-only tersebut; bukan Framecraft Provider, Paid API, atau pengiriman narasi ke provider Framecraft. Jangan menambahkan kunci di browser.
 
-Status provider `Suara: unavailable/not connected` atau `disabled/not_connected` berbeda dari preview browser-native. Preview browser menggunakan Web Speech API; Provider Framecraft tetap hard-disabled. Tes mock/CI juga bukan bukti audio akustik nyata. NO NOSE tetap `REVIEW_REQUIRED`.
+**Status pemasangan live:** menurut laporan Firman, perubahan #123 belum dipasang/diunggah ulang ke hosting setelah merge. Karena itu, meskipun `64.saiba.id` dapat dibuka, jangan mengklaim perilaku suara terbaru tersedia di situs live atau audio sudah terdengar. File repo adalah fingerprint repositori, bukan bukti file telah terpasang di hosting.
 
-Jika preview tidak bersuara setelah artefak #123 benar-benar dipasang dan disetujui:
-1. Browser mendukung `speechSynthesis` dan `SpeechSynthesisUtterance`.
-2. Daftar voice browser sudah termuat; tunggu `voiceschanged` bila daftar awal kosong.
-3. Bahasa narasi dan voice yang dipilih sesuai. Voice non-lokal/default mungkin memakai layanan jaringan browser.
-4. Volume tab, volume perangkat, dan output audio.
-5. Preview dimulai melalui klik/tap pengguna; jangan mengandalkan autoplay.
+Status provider `Suara: unavailable/not connected` atau `disabled/not_connected` berbeda dari preview browser-native. Provider Framecraft tetap hard-disabled. Tes mock/CI bukan bukti audio akustik nyata atau verifikasi perangkat/browser nyata. NO NOSE tetap `REVIEW_REQUIRED`.
+
+Jika preview tidak bersuara setelah artefak yang sesuai benar-benar dipasang dan disetujui:
+1. Pastikan browser mendukung `speechSynthesis` dan `SpeechSynthesisUtterance`.
+2. Tunggu daftar voice termuat (`voiceschanged` bila diperlukan).
+3. Pastikan tersedia voice Indonesia dengan `localService === true`; jika tidak ada, preview memang harus tetap senyap—jangan pilih voice default/non-local.
+4. Pastikan consent eksplisit sudah diberikan dan preview dimulai melalui klik/tap pengguna; jangan mengandalkan autoplay.
+5. Periksa volume tab, perangkat, dan output audio.
 
 Provider Framecraft tetap hard-disabled: `v8/voice-provider.js` mengembalikan status `disabled / not_connected` dan `audio: null`. Backend, Paid API, dan Provider tetap `false`. Jangan mengaktifkan provider berbayar sebagai jalan pintas.
 
