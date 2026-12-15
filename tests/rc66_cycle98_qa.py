@@ -608,12 +608,24 @@ def extended_matrix(browser,origin):
                 assert style(p,"#copyStoryboard")["transform"]=="none"
                 go_step(p,0);p.locator("#newProjectBtn").focus();p.keyboard.press("Tab");p.keyboard.press("Shift+Tab")
                 assert p.locator("#newProjectBtn").evaluate("e=>e.matches(':focus-visible')")
-            old_name=p.evaluate("()=>window.project.name")
+            old_name=p.locator("#projectName").input_value()
             paste_storyboard_ui(p,storyboard_payload())
-            snapshot=p.evaluate("()=>window.project")
-            assert snapshot["name"]==old_name and snapshot["storyboardImported"] is True
-            assert len(snapshot["scenes"])==5 and sum(scene["duration"] for scene in snapshot["scenes"])==60
-            assert snapshot["scenes"][0]["name"]=="QA scene 1" and snapshot["scenes"][0]["description"]=="A visible action"
+            assert p.locator("#storyboardStatus").inner_text().startswith("Berhasil:")
+            go_step(p,3)
+            scene_items=p.locator("#sceneList .scene")
+            assert scene_items.count()==5
+            first=scene_items.nth(0)
+            assert first.locator(".detail strong").inner_text()=="QA scene 1"
+            assert first.locator(".detail .muted").inner_text()=="12s"
+            first.click()
+            assert p.locator("#sceneName").input_value()=="QA scene 1"
+            assert p.locator("#description").input_value()=="A visible action"
+            assert p.locator("#durationPreset").input_value()=="Custom"
+            assert p.locator("#duration").input_value()=="12"
+            assert p.locator("#projectName").input_value()==old_name
+            go_step(p,5)
+            assert p.locator("#totalDuration").inner_text()=="60.0 detik"
+            go_step(p,2)
             assert p.locator("#stage iframe").count()==0
             p.screenshot(path=str(OUT/(tag+"-"+str(w)+"-storyboard.png")),animations="disabled");c.close()
         original="Preserve the chosen narrative and language."
