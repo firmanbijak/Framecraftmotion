@@ -1347,3 +1347,63 @@ test('workflow inspector ignores quoted mapping-key decoys inside comments', () 
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+
+test('legacy QA bridge on loopback dist root exposes only five read-only helpers', () => {
+  const vm = require('node:vm');
+  const distribution = fs.readFileSync(path.join(preflight.ROOT, 'dist/index.html'), 'utf8');
+  const marker = '// Legacy QA compatibility: expose only the five approved helpers on loopback root pages.';
+  const endMarker = '})(); // End Framecraft private scope';
+  const start = distribution.lastIndexOf(marker);
+  const end = distribution.indexOf(endMarker, start);
+  assert.ok(start >= 0 && end > start, 'dist must contain the legacy QA bridge');
+  const bridge = '(()=>{' + distribution.slice(start, end + endMarker.length);
+  const allowed = ['freshProject', 'goStep', 'project', 'fcAuditCapabilities', 'options'];
+  const liveProject = { name: 'QA fixture', scenes: [{ id: 'scene-1', title: 'Original' }] };
+
+  function runBridge(hostname, pathname) {
+    const targetWindow = {};
+    vm.runInNewContext(bridge, {
+      window: targetWindow,
+      location: { hostname, pathname },
+      freshProject() { return { name: 'New project' }; },
+      goStep() {},
+      project: liveProject,
+      fcAuditCapabilities() { return { available: true }; },
+      options: ['one', 'two']
+    }, { timeout: 1000 });
+    return targetWindow;
+  }
+
+  // A dist artifact served as the loopback web root has pathname '/', not '/dist/'.
+  const rootWindow = runBridge('127.0.0.1', '/');
+  assert.deepEqual(Object.getOwnPropertyNames(rootWindow).sort(), [...allowed].sort());
+  for (const name of allowed) {
+    const descriptor = Object.getOwnPropertyDescriptor(rootWindow, name);
+    assert.equal(descriptor.enumerable, false, name);
+    assert.equal(descriptor.configurable, false, name);
+    assert.equal(typeof descriptor.get, 'function', name);
+    assert.equal(descriptor.set, undefined, name);
+  }
+
+  const snapshot = rootWindow.project;
+  assert.notEqual(snapshot, liveProject);
+  assert.notEqual(snapshot.scenes, liveProject.scenes);
+  assert.equal(Object.isFrozen(snapshot), true);
+  assert.equal(Object.isFrozen(snapshot.scenes), true);
+  assert.equal(Object.isFrozen(snapshot.scenes[0]), true);
+  assert.equal(Reflect.set(snapshot.scenes[0], 'title', 'Tampered'), false);
+  assert.equal(liveProject.scenes[0].title, 'Original');
+  assert.notEqual(rootWindow.project, snapshot, 'each project read returns a detached snapshot');
+
+  for (const name of [
+    'replace', 'parseProjectRaw', 'serializeProject', 'save', 'scheduleSave',
+    'storageLocked', 'editorProject', 'captureSession', 'runVideoExport',
+    'recoveryRaw', 'lastPersistedRaw', 'projectIO', 'KEY', 'frameToken'
+  ]) {
+    assert.equal(Object.hasOwn(rootWindow, name), false, name);
+  }
+
+  assert.deepEqual(Object.getOwnPropertyNames(runBridge('example.com', '/')), []);
+  assert.deepEqual(Object.getOwnPropertyNames(runBridge('127.0.0.1', '/dist/index.html')), []);
+});

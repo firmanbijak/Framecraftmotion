@@ -21,11 +21,26 @@ window.mountStyleStudioPersistenceQA=mountStyleStudioPersistenceQA;
 const legacyQaHost = ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname)
   && !/(?:^|\/)dist(?:\/|$)/.test(location.pathname);
 if (legacyQaHost) {
+  function readonlyQaSnapshot(value) {
+    const encoded = JSON.stringify(value);
+    if (typeof encoded !== 'string') throw new TypeError('Legacy QA project snapshot is unavailable.');
+    const snapshot = JSON.parse(encoded);
+    const pending = [snapshot];
+    while (pending.length) {
+      const current = pending.pop();
+      if (!current || typeof current !== 'object' || Object.isFrozen(current)) continue;
+      for (const key of Object.keys(current)) {
+        const child = current[key];
+        if (child && typeof child === 'object') pending.push(child);
+      }
+      Object.freeze(current);
+    }
+    return snapshot;
+  }
   const legacyQaBindings = Object.freeze({
     get freshProject(){return freshProject},
     get goStep(){return goStep},
-    get project(){return project},
-    set project(value){project=editorProject(value)},
+    get project(){return readonlyQaSnapshot(project)},
     get fcAuditCapabilities(){return fcAuditCapabilities},
     get options(){return options}
   });
