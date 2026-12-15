@@ -2,35 +2,42 @@
 
 **Status dokumen:** panduan langkah-langkah untuk Firman. Dokumen ini bukan persetujuan deploy atau aktivasi dan tidak mengubah konfigurasi produksi.
 
-**Status pembaruan (15 Desember 2026, 08:00 WIB):** `develop` = `9dd077d1dc636ffef29684f3a62ffb45729c823a` (merge #118).
+**Status pembaruan (15 Desember 2026, sekitar 08:18 WIB):** `develop` = `0c29b4068a039ba2a45eac37ed0336d59a145176` (merge #119).
 
-**Merge terbaru oleh Firman:**
-- PR #114 — MERGED 07:51:51 WIB; merge commit `49c64f2` (paket statis cPanel, docs/config/QA; bukan deploy).
-- PR #121 — MERGED 07:52:08 WIB; merge commit `aa2fda5` (panduan Google saja, bukan implementasi OAuth).
-- PR #118 — MERGED 07:52:25 WIB; merge commit / develop HEAD `9dd077d` (rate limit login/registrasi).
-- PR #117 — MERGED 06:26:23 WIB; merge commit `71efea1` (preview suara browser gratis; merge bukan bukti sudah ter-deploy).
+**Merge terkonfirmasi oleh Firman:**
+- PR #114 — MERGED 07:51:51 WIB; merge `49c64f2` (persiapan paket statis cPanel; bukan upload/deploy).
+- PR #121 — MERGED 07:52:08 WIB; merge `aa2fda5` (panduan Google saja; bukan implementasi OAuth).
+- PR #118 — MERGED 07:52:25 WIB; merge `9dd077d` (rate limit).
+- PR #120 — MERGED 08:15:20 WIB; merge `363fb449` (email verification API).
+- PR #123 — MERGED 08:15:56 WIB; merge `22094ea` (fallback suara browser Indonesia).
+- PR #119 — MERGED 08:17:59 WIB; merge / develop HEAD `0c29b406` (Account UI).
 
-**PR berikutnya — pin GitHub dan CI exact HEAD:**
-- #120 — OPEN / READY (GitHub `draft=false`), HEAD `2ddc130e86db28dfbbc6ad267318b21a9fa90e54`, base `develop@9dd077d`, 15 file, 11/11 check-runs SUCCESS, mergeable clean. Deskripsi PR masih menyebut DRAFT; metadata GitHub yang terbaru menunjukkan READY.
-- #119 — OPEN / DRAFT, HEAD `665490e4f08e20e5b8e43661509edc2d6f5e4cf9`, base `develop@5e3d0b8`, 5 file, 15/15 SUCCESS, mergeable clean. Base tertinggal 41 commit dari develop saat ini; perlu sinkronisasi dan recheck.
-- #122 — OPEN / DRAFT, HEAD `92e3ff58b0ad8a4adbfca9a5ef88deb86778c9b5`, base `feat/v10-auth-ui@665490e` (#119), 13 file, 2/2 SUCCESS, mergeable clean. Tetap stacked di atas #119.
-- #123 — OPEN / DRAFT, HEAD `c3af1f76fcf8a91a95ab8644ac6decf21199d229`, base `develop@5e3d0b8`, 5 file, 2/2 SUCCESS, mergeable clean. Base tertinggal 41 commit; perlu sinkronisasi dan recheck.
+Merge bukan bukti deploy.
 
-Urutan Firman: **#120 → #119 → #122 → #123**. Ini catatan urutan, bukan izin merge. CI hijau tidak membuktikan deployment, live acceptance, atau NO NOSE.
+**PR implementasi yang masih terbuka:**
+- [#122 Google OAuth](https://github.com/firmanbijak/Framecraftmotion/pull/122) — OPEN / READY (`draft=false`), HEAD `92e3ff58b0ad8a4adbfca9a5ef88deb86778c9b5`, base `develop@0c29b406`, 13 file, exact-HEAD checks **2/2 SUCCESS**, tetapi GitHub `mergeable=false / dirty`. Ada konflik yang harus diselesaikan dan diverifikasi ulang; jangan merge berdasarkan CI hijau saja.
 
-**Laporan live terakhir dari Firman (sekitar 07:27 WIB):** HTTP `64.saiba.id` terbuka sebagai situs statis yang dilaporkan berlabel Framecraft Studio V5 RC.6.6; status suara terlihat `Suara: status unavailable · not connected`; HTTPS belum berhasil dimuat pada pemeriksaan tersebut.
+**PR panduan ini:**
+- [#124 — Sync installation guide with latest merge state](https://github.com/firmanbijak/Framecraftmotion/pull/124) tetap OPEN / DRAFT; branch `docs/v10-install-guide-merge-sync-20261215`, HEAD `f48a9250d61caadae796c36e0b733de543c604b0`, base ref `develop` dengan pin awal `9dd077d`, satu file `docs/v10-installation.md`, exact-HEAD CI **1/1 SUCCESS**, GitHub mergeable clean.
+- Perbandingan terhadap develop terbaru `0c29b406`: branch #124 **2 ahead / 30 behind**. Tetap draft; sinkronisasi dan recheck diperlukan sebelum keputusan merge.
 
-**Pemeriksaan ulang Scans (15 Desember 2026, setelah 08:06 WIB):** dicoba membuka `http://64.saiba.id/` dan `https://64.saiba.id/`. Keduanya tidak berhasil diambil. Permintaan `curl` dari lingkungan pemeriksaan gagal pada resolusi DNS; pemeriksaan kontrol ke `example.com` juga gagal dengan kondisi sama. Ini menunjukkan keterbatasan jaringan/resolver lingkungan pemeriksaan, **bukan** bukti bahwa DNS domain rusak atau situs pasti down. Tidak ada HTTP status, redirect, header, isi halaman, TLS handshake, atau sertifikat live yang berhasil dibaca. Karena itu HTTPS/SSL dan build aktual di hosting tetap **UNVERIFIED**; jangan menandainya PASS atau FAIL dari percobaan ini.
+PR #120, #123, dan #119 sudah selesai sesuai urutan kerja yang berjalan. #122 masih tersisa, tetapi status dirty/conflict mencegah merge. Tidak ada merge oleh Scans.
 
-**Fingerprint artefak repositori (bukan bukti artefak live):** pada `develop@9dd077d1dc636ffef29684f3a62ffb45729c823a`, `dist/index.html` memiliki judul `Framecraft`, ukuran 1.070.410 byte, blob SHA `ba01fd4ad86663df256fa62a564569c8a7f5f776`. Blob tersebut sama dengan baseline `develop@5e3d0b8` yang dipatok README paket statis #114. `index.html` sumber juga berjudul `Framecraft` (blob SHA `2dc6d5c97d7e4f4d9d790659d0989fe7eedf2f95`). Artefak `dist` masih memakai referensi aset relatif; ini bukan bukti file tersebut sudah diunggah ke document root.
+**Laporan live terakhir dari Firman (sekitar 07:27 WIB):** HTTP `64.saiba.id` dilaporkan terbuka sebagai situs statis berlabel Framecraft Studio V5 RC.6.6; status suara `Suara: status unavailable · not connected`; HTTPS belum berhasil dimuat.
 
-**HTTPS dari paket #114:** `deploy/cpanel/public_html/.htaccess` (blob SHA `4809099bf59116dfda3299ff24b157b5c9ee0aea`) sengaja membiarkan blok redirect HTTP→HTTPS tetap dikomentari. README #114 menyatakan redirect baru boleh diaktifkan setelah AutoSSL menerbitkan sertifikat valid dan browser nyata berhasil membuka `https://64.saiba.id` tanpa peringatan. Jangan aktifkan redirect sebelum syarat itu dibuktikan.
+**Pemeriksaan ulang Scans (setelah 08:06 WIB):** dicoba membuka `http://64.saiba.id/` dan `https://64.saiba.id/`; keduanya tidak berhasil diambil. `curl` gagal resolusi DNS untuk domain itu dan juga domain kontrol `example.com`. Ini membuktikan keterbatasan resolver/jaringan lingkungan pemeriksaan, **bukan** bahwa domain pasti down atau DNS/SSL rusak. Tidak ada HTTP status, redirect, header, body, TLS handshake, atau sertifikat live yang berhasil dibaca. HTTPS/SSL dan build aktual di hosting tetap **UNVERIFIED**.
+
+**Fingerprint repositori saat ini (bukan bukti build live):**
+- `develop@0c29b406` `dist/index.html`: judul `Framecraft`, 1.084.138 byte, blob SHA `2f35fb6652fc7c0f189828c6f8910ac0513e0118`; berisi UI tombol Akun dari #119 dan belum berisi tombol Google dari #122.
+- `v8/voice-provider-status.js`: blob SHA `8b2d067cd7beab8058d6b1a752eb3130b854b9b0`, berisi fallback #123.
+- `deploy/cpanel/public_html/.htaccess`: blob SHA `4809099bf59116dfda3299ff24b157b5c9ee0aea`; redirect HTTP→HTTPS masih dikomentari sampai sertifikat AutoSSL valid diverifikasi melalui browser nyata.
+- README/manifest #114 masih dipatok ke baseline lama `develop@5e3d0b8`; baseline `dist/index.html` SHA `ba01fd4ad86663df256fa62a564569c8a7f5f776` dan voice status SHA `7257c24a18089c56102850c5a9dbe13d47ca7932` sudah berbeda dari artefak develop sekarang. Manifest #114 **bukan paket terbaru yang sudah diverifikasi** setelah #119/#123. Jangan menganggapnya sudah memuat UI Akun atau fallback Indonesia terbaru; tidak ada upload/deploy.
 
 **Status gate:** `server/v9/provider-config.php` pada develop menetapkan Backend, Paid API, dan Provider semuanya `false`. Tidak ada migrasi, email nyata, aktivasi, deploy, atau pembayaran. NO NOSE tetap `REVIEW_REQUIRED`.
 
 **Basis pemeriksaan repositori:** branch `develop` HEAD `9dd077d1dc636ffef29684f3a62ffb45729c823a` (15 Desember 2026).
 
-> **Penting:** pada `develop@9dd077d`, `index.html` dan `dist/index.html` sama-sama berjudul `Framecraft`; jangan menyalin label V5 RC.6.6 dari laporan live lama ke identitas artefak repositori. PR #114 sudah menyediakan README dan manifest **statis saja** yang dipatok ke baseline `develop@5e3d0b8`; itu bukan paket backend V10, bukan persetujuan rilis penuh, dan bukan bukti upload/deploy. Halaman `dist/` memakai aset relatif, jadi bukan file HTML mandiri. Jangan menganggap folder `dist/` atau ZIP QA sebagai paket produksi backend.
+> **Penting:** pada develop terbaru, `dist/index.html` sudah berubah setelah merge #119 dan `v8/voice-provider-status.js` berubah setelah merge #123. README/manifest #114 masih mematok baseline lama `develop@5e3d0b8`, sehingga tidak boleh dianggap paket statis terbaru. Manifest itu juga bukan paket backend V10, persetujuan rilis penuh, atau bukti upload/deploy. Jangan upload berdasarkan asumsi; paket statis terbaru perlu manifest yang disegarkan dan persetujuan terpisah Firman. Redirect HTTPS di `.htaccess` tetap dikomentari sampai SSL valid dibuktikan. Halaman `dist/` memakai aset relatif, bukan HTML mandiri.
 
 ## 0. Yang sudah diketahui dan yang perlu dicek
 
@@ -74,8 +81,9 @@ Checklist:
 Catatan struktur repositori:
 
 - Pada `develop@9dd077d`, `index.html` berjudul `Framecraft` (blob SHA `2dc6d5c97d7e4f4d9d790659d0989fe7eedf2f95`); ini file sumber, bukan otomatis paket upload.
-- `dist/index.html` berjudul `Framecraft`, berukuran 1.070.410 byte (blob SHA `ba01fd4ad86663df256fa62a564569c8a7f5f776`). Artefak itu sama dengan baseline yang dipatok README #114, dan memuat referensi relatif ke aset `../v8/`; jangan memindahkannya ke root tanpa mengikuti manifest empat file atau menganggapnya mandiri.
-- Laporan live Firman yang menyebut V5 RC.6.6 belum dapat dicocokkan dengan fingerprint artefak ini karena isi situs live tidak berhasil diambil saat recheck.
+- `dist/index.html` di develop terbaru berjudul `Framecraft`, 1.084.138 byte, blob SHA `2f35fb6652fc7c0f189828c6f8910ac0513e0118`; isinya mencakup UI Akun #119 dan memakai referensi relatif ke aset. Ini fingerprint repo, bukan identitas build live.
+- Manifest #114 masih mematok dist lama SHA `ba01fd4ad86663df256fa62a564569c8a7f5f776`; file voice status di manifest baseline juga berbeda dari develop sesudah #123. Jangan menganggap manifest empat file #114 sudah membawa UI Akun/fallback Indonesia terbaru.
+- Laporan live Firman yang menyebut V5 RC.6.6 belum dapat dicocokkan dengan fingerprint develop karena isi situs live tidak berhasil diambil saat recheck.
 - API autentikasi berada di `api/v9/index.php`; modul server-only berada di `server/v9/`; skema database berada di `server/v9/` dan `backend/v9/`.
 - `server/v9/.htaccess` menolak akses HTTP langsung. Jika hosting bukan Apache, aturan deny yang setara harus disiapkan.
 - `setup-native.py --qa-only` menghasilkan ZIP internal QA dengan `distribution_approved=false`. Jangan upload atau distribusikan ZIP QA tersebut.
@@ -193,16 +201,16 @@ Panduan ini tidak mengubah konstanta, tidak menyalakan backend, dan tidak melaku
 
 ## 5. Preview suara dan status provider
 
-**PR #117 — MERGED 06:26:23 WIB** (merge commit `71efea1`). Develop memakai `window.speechSynthesis` dan `SpeechSynthesisUtterance` setelah klik pengguna. Implementasi yang sudah merged memilih voice dengan `localService === true`; jika voice lokal yang cocok tidak tersedia, preview tidak memakai voice remote sebagai fallback. Ini preview browser gratis, terpisah dari provider Framecraft.
+**PR #117 — MERGED 06:26:23 WIB** (merge `71efea1`): preview menggunakan `window.speechSynthesis` dan `SpeechSynthesisUtterance` setelah klik pengguna.
 
-**PR #123 — OPEN / DRAFT**, exact HEAD `c3af1f76fcf8a91a95ab8644ac6decf21199d229`, 5 file, 2/2 check-runs SUCCESS. PR ini belum merged/deployed dan base-nya masih `develop@5e3d0b8` (tertinggal 41 commit dari develop sekarang). Perubahannya memperluas fallback bahasa Indonesia: voice lokal `id-ID` lebih dulu, lalu voice Indonesia lain termasuk non-lokal, lalu voice default browser dengan permintaan bahasa `id-ID`. Voice non-lokal/default dapat memakai layanan jaringan yang dikelola browser. Ini **bukan** Framecraft Provider, tidak memakai API key Framecraft, dan tidak mengaktifkan Paid API.
+**PR #123 — MERGED 08:15:56 WIB** (merge `22094ea`, sekarang ada di develop): fallback bahasa Indonesia memilih voice lokal `id-ID` terlebih dahulu, lalu voice `id-ID` lain, lalu voice Indonesia lain. Jika tidak tersedia, browser menentukan voice default dengan bahasa yang diminta `id-ID`. Voice non-lokal/default mungkin memakai layanan jaringan yang dikelola browser. Ini bukan panggilan Framecraft Provider, bukan Paid API, dan tidak memakai kunci provider Framecraft. Blob file terbaru `v8/voice-provider-status.js` adalah `8b2d067cd7beab8058d6b1a752eb3130b854b9b0`.
 
-**Status live terakhir yang dapat dilaporkan:** sekitar 07:27 WIB Firman melihat HTTP terbuka dan status suara `Suara: status unavailable · not connected`; HTTPS belum berhasil dimuat. Recheck Scans setelah 08:06 WIB tidak memperoleh respons karena resolver jaringan lingkungan pemeriksaan juga gagal untuk domain kontrol. Jadi status HTTPS dan build aktual tetap **UNVERIFIED**. Belum ada bukti live memuat #117 atau #123. #117 merged bukan berarti sudah ter-deploy; #123 masih draft. CI #123 memakai mock/browser headless, bukan bukti audio nyata. NO NOSE tetap `REVIEW_REQUIRED`.
+**Batas live:** laporan Firman sekitar 07:27 WIB masih menunjukkan `Suara: status unavailable · not connected`. Recheck Scans tidak berhasil mengambil halaman live, sehingga tidak ada bukti build #123 sudah terunggah atau preview benar-benar bersuara di domain. Merge #123 bukan bukti deploy. CI browser/mock bukan bukti audio akustik nyata. NO NOSE tetap `REVIEW_REQUIRED`.
 
-Jika preview yang disetujui tidak bersuara, periksa:
+Jika preview tidak bersuara, periksa:
 1. Browser mendukung `speechSynthesis` dan `SpeechSynthesisUtterance`.
 2. Daftar voice browser sudah termuat; tunggu `voiceschanged` bila daftar awal kosong.
-3. Bahasa narasi dan voice yang dipilih sesuai. Develop saat ini hanya memakai voice lokal; fallback non-lokal baru ada di draft #123.
+3. Bahasa narasi dan voice yang dipilih sesuai. Fallback non-lokal/default dapat memakai layanan jaringan yang dikelola browser.
 4. Volume tab, volume perangkat, dan output audio.
 5. Preview dimulai melalui klik/tap pengguna; jangan mengandalkan autoplay.
 
@@ -210,17 +218,95 @@ Provider Framecraft tetap hard-disabled: `v8/voice-provider.js` mengembalikan st
 
 ## 6. Tes registrasi, login, dan sesi
 
-Tes live **belum boleh dijalankan**. Backend tetap OFF dan HTTPS belum terverifikasi pada laporan live terakhir. Jangan mencoba login, registrasi, mengirim email nyata, atau membuat sesi.
+Tes live **belum boleh dijalankan**. Backend tetap OFF dan HTTPS belum terverifikasi. Jangan mencoba login, registrasi, mengirim email nyata, atau membuat sesi.
 
 Status implementasi GitHub:
-- **#119 Account UI:** OPEN / DRAFT, HEAD `665490e`, 5 file, 15/15 checks SUCCESS. Belum merged/deployed.
-- **#120 Email verification API:** OPEN / READY, HEAD `2ddc130`, 15 file, 11/11 checks SUCCESS. Belum merged. Sender memakai PHP native `mail()` hanya di balik gate backend ON; pengujian memakai fake sender, bukan email nyata. UI verifikasi/resend untuk pengguna masih perlu dikerjakan.
-- **#122 Google sign-in:** OPEN / DRAFT, HEAD `92e3ff5`, 13 file, 2/2 checks SUCCESS; masih stacked di atas #119. Belum merged/deployed.
-- **#121** yang sudah merged adalah panduan dokumentasi Google saja, bukan implementasi OAuth.
+- **#120 Email verification API:** MERGED 08:15:20 WIB (merge `363fb449`). Registrasi baru masuk status `pending_verification`; token sekali pakai berlaku 24 jam, hanya hash token yang disimpan, dan resend memiliki cooldown 5 menit. Email memakai PHP native `mail()` hanya di balik backend gate ON dan konfigurasi server `FC_EMAIL_FROM`; QA memakai fake sender. Tidak ada email nyata yang dikirim dalam pekerjaan ini.
+- **#119 Account UI:** MERGED 08:17:59 WIB (merge/develop `0c29b406`). Tombol/dialog Akun sudah ada di develop, tetapi belum terbukti di situs live.
+- **#122 Google sign-in:** OPEN / READY (`draft=false`), HEAD `92e3ff58b0ad8a4adbfca9a5ef88deb86778c9b5`, base `develop@0c29b406`, 13 file, checks **2/2 SUCCESS**, tetapi GitHub menyatakan `mergeable=false / dirty`. Belum merged/deployed; konflik harus diselesaikan dan diuji ulang.
+- **#121** yang sudah merged adalah panduan Google saja, bukan implementasi OAuth.
 
-Semua hasil CI tersebut adalah pemeriksaan kode pada exact HEAD, bukan uji situs live. Form login harus tetap fail-closed: HTTPS diperlukan; saat backend OFF, route V9 mengembalikan `503 BACKEND_DISABLED`. Tidak ada sesi sukses, email nyata, atau redirect Google yang boleh diklaim.
+Semua hasil CI adalah pemeriksaan kode, bukan uji situs live. Saat backend OFF, route V9 mengembalikan `503 BACKEND_DISABLED`. Tidak ada sesi sukses, email nyata, atau redirect Google yang boleh diklaim.
 
-Perintah API di bawah hanya contoh untuk tahap setelah Firman menyetujui dan seluruh gate lulus. Contoh respons registrasi HTTP 201 mengikuti develop saat ini, sebelum #120 digabung. Jika #120 nanti di-merge, alur registrasi berubah menjadi pending verification dan respons generik HTTP 202; perbarui ekspektasi tes sebelum aktivasi.
+Setelah ada persetujuan terpisah Firman, HTTPS valid, backend ON, dan konfigurasi server/database lolos, alur yang diimplementasikan adalah:
+1. Registrasi mengembalikan HTTP `202` generik dengan status `verification_pending`; tidak memberikan sesi atau data akun.
+2. Pengguna menerima token verifikasi; token berlaku 24 jam dan hanya dapat dipakai sekali. Untuk verifikasi, kirim HTTP POST ke `/api/v9/verify-email` dengan JSON `{"token":"[TOKEN]"}`. Respons berhasil adalah HTTP `200` dengan status `verified`.
+3. Jika perlu, kirim ulang melalui POST `/api/v9/resend-verification` dengan JSON `{"email":"[EMAIL]"}`; respons generik HTTP `202`, dengan cooldown 5 menit.
+4. Setelah email diverifikasi, pengguna dapat login. Login mengembalikan cookie sesi aman dan CSRF token; sesi dapat diperiksa melalui `GET /api/v9/me`.
+
+Perintah API di bawah hanya contoh untuk tahap setelah semua gate di atas disetujui dan terpenuhi. Jalankan hanya dengan akun uji; jangan menjalankannya sekarang.
+
+Gunakan akun uji. Registrasi menerima tepat dua field JSON: `email` dan `password`. Password harus 12–72 byte.
+
+**A. Registrasi — setelah backend dan email sender disetujui/aktif**
+
+```sh
+curl -i -H 'Content-Type: application/json' -H 'Origin: https://64.saiba.id' --data '{"email":"[EMAIL]","password":"[PASSWORD]"}' 'https://64.saiba.id/api/v9/register'
+```
+
+Berhasil jika respons HTTP `202` dan JSON generik berisi `"status": "verification_pending"`. Respons ini tidak membuktikan email terkirim; jangan menganggap akun aktif atau memiliki sesi.
+
+**B. Verifikasi email — hanya dengan token yang diterima**
+
+```sh
+curl -i -X POST -H 'Content-Type: application/json' -H 'Origin: https://64.saiba.id' --data '{"token":"[TOKEN]"}' 'https://64.saiba.id/api/v9/verify-email'
+```
+
+Berhasil jika respons HTTP `200` dan `"status": "verified"`. Token kedaluwarsa/tidak valid atau yang sudah dipakai harus ditolak.
+
+**C. Login dan simpan cookie sesi — setelah verifikasi email berhasil**
+
+```sh
+curl -i -c cookies.txt -H 'Content-Type: application/json' -H 'Origin: https://64.saiba.id' --data '{"email":"[EMAIL]","password":"[PASSWORD]"}' 'https://64.saiba.id/api/v9/login'
+```
+
+Berhasil jika respons HTTP `200`, JSON berisi `"ok": true`, user, membership, `csrfToken`, dan cookie `__Host-fc_session`. Cookie harus memiliki atribut Secure, HttpOnly, SameSite=Strict, dan Path=/.
+
+**D. Periksa sesi login**
+
+```sh
+curl -i -b cookies.txt 'https://64.saiba.id/api/v9/me'
+```
+
+Berhasil jika respons HTTP `200` dan JSON berisi `"ok": true`, user yang sama, serta membership. Jika cookie tidak ada atau sesi kedaluwarsa, hasil yang diharapkan adalah `UNAUTHENTICATED`.
+
+**E. Uji dialog Akun (hanya setelah syarat merge/deploy/HTTPS/backend ON di atas terpenuhi)**
+
+1. Buka tombol **Akun** pada halaman yang benar-benar memakai artefak hasil merge #119.
+2. Pilih **Daftar**, isi email uji dan kata sandi, lalu kirim. UI tidak boleh menganggap akun aktif hanya dari HTTP 202; pengguna masih perlu verifikasi email.
+3. Verifikasi email, lalu pilih **Masuk**. Pastikan sesi hanya ditampilkan aktif setelah respons API valid; uji **Keluar** dan pastikan sesi dicabut.
+4. Google sign-in belum boleh diuji: PR #122 belum merged dan status mergeability masih dirty.
+5. Jika backend OFF/tidak tersedia, HTTPS belum aktif, atau status tidak dapat diverifikasi, status harus tetap nonaktif/gagal-tertutup. Jangan membuat akun uji live sekarang.
+
+Checklist tes API dan UI:
+
+- [ ] Registrasi menghasilkan HTTP 202 generik `verification_pending` tanpa sesi.
+- [ ] Email uji diterima dan token verifikasi valid; token tidak dapat dipakai dua kali.
+- [ ] Verifikasi token menghasilkan HTTP 200 `verified`.
+- [ ] Login setelah verifikasi menghasilkan HTTP 200 dan cookie sesi aman.
+- [ ] `GET /api/v9/me` menghasilkan HTTP 200 untuk sesi yang sama.
+- [ ] Dialog Akun #119 diuji hanya setelah merge/deploy yang disetujui, HTTPS valid, dan backend ON dengan izin Firman.
+- [ ] Google sign-in #122 diuji hanya setelah konflik diselesaikan, PR di-merge, deploy disetujui, HTTPS valid, dan backend/OAuth dikonfigurasi oleh Firman.
+- [ ] Dialog tidak menunjukkan sesi/akun aktif dan Google tidak memulai redirect saat backend OFF atau status belum terverifikasi.
+- [ ] Cookie uji dihapus setelah tes.
+- [ ] Tidak menggunakan akun admin atau kredensial produksi.
+
+**Tanda gagal yang perlu dikenali:**
+
+| Respons / kode | Arti dan tindakan |
+| --- | --- |
+| HTTP 503 `BACKEND_DISABLED` | Backend masih OFF atau konfigurasi wajib belum siap. Saat ini ini memang kondisi yang diharapkan; jangan mencoba melewati gate. |
+| HTTP 503 `BACKEND_NOT_CONFIGURED` | DSN bukan MySQL atau `FC_V9_DB_DSN`, `FC_V9_DB_USER`, atau `FC_V9_DB_PASSWORD` belum terbaca/diisi benar. |
+| HTTP 503 `BACKEND_UNAVAILABLE` | Koneksi database atau layanan server gagal. Periksa host, port, hak pengguna, PDO MySQL, dan log server tanpa membocorkan secret. |
+| HTTP 503 `HTTPS_REQUIRED` | PHP tidak mendeteksi request sebagai HTTPS. Periksa SSL dan konfigurasi reverse proxy/hosting. |
+| HTTP 403 `ORIGIN_REJECTED` | Header Origin tidak sama persis dengan `FC_APP_ORIGIN`. |
+| HTTP 400 `INVALID_INPUT` | Email/password tidak valid atau field JSON tidak tepat. Password registrasi harus 12–72 byte. |
+| HTTP 400 `VERIFICATION_INVALID` | Token verifikasi tidak valid, kedaluwarsa, atau sudah dipakai. |
+| HTTP 429 `RATE_LIMITED` | Batas percobaan login/registrasi tercapai; tunggu jendela batas berakhir. |
+| HTTP 401 `INVALID_CREDENTIALS` | Email/password login salah, atau akun belum aktif/terverifikasi. |
+| HTTP 401 `UNAUTHENTICATED` | Cookie sesi tidak ada, tidak valid, atau sudah kedaluwarsa. |
+| HTTP 503 `SESSION_COOKIE_UNAVAILABLE` | Server gagal memasang cookie sesi; periksa dukungan cookie HTTPS pada hosting. |
+| HTTP 404 / `NOT_FOUND` | Route API tidak ditemukan. Periksa aturan rewrite untuk `api/v9/` dan lokasi berkas API.
 
 Perintah berikut tetap merupakan tes **endpoint API** memakai `curl`, terpisah dari tes dialog. Jalankan hanya setelah gate backend/HTTPS di atas disetujui dan terpenuhi.
 
@@ -352,4 +438,4 @@ Catatan perilaku: identitas Google baru yang terverifikasi akan mendapat akun Fr
 
 ## Batas pekerjaan dokumen ini
 
-Pembaruan ini docs-only pada PR draft #124 yang sudah ada; tidak ada PR baru, perubahan source, upload, deploy, akses cPanel, database migration, aktivasi, pembayaran, atau merge. Recheck HTTP/HTTPS setelah 08:06 WIB tidak berhasil karena resolusi DNS gagal di lingkungan pemeriksaan, termasuk untuk domain kontrol; hal itu bukan bukti domain live down. Laporan Firman sekitar 07:27 WIB tetap satu-satunya pengamatan live yang tersedia. Fingerprint repo `dist/index.html` dan `.htaccess` dicatat terpisah dan tidak dianggap bukti build yang sedang live. PR #114 paket statis, #117 preview suara browser, #118 rate limit, dan #121 panduan Google sudah merged ke develop, tetapi merge tidak sama dengan deploy. #119/#120/#122/#123 tetap mengikuti status exact HEAD di bagian atas. Backend, Paid API, dan Provider tetap OFF (`false`). Tidak ada kunci atau kredensial yang diminta atau ditangani; NO NOSE tetap `REVIEW_REQUIRED`.
+Pembaruan ini docs-only pada PR draft #124 yang sudah ada; tidak ada PR baru, perubahan source, upload, deploy, akses cPanel, database migration, aktivasi, pembayaran, atau merge. Recheck HTTP/HTTPS setelah 08:06 WIB tidak berhasil karena resolusi DNS gagal di lingkungan pemeriksaan termasuk domain kontrol; ini bukan bukti domain live down. Laporan Firman sekitar 07:27 WIB tetap satu-satunya pengamatan live yang tersedia. Fingerprint `dist/index.html`, voice status JS, dan `.htaccess` adalah bukti repositori saja, bukan bukti build yang sedang live. #114/#117/#118/#120/#121/#123/#119 sudah merged; #122 masih OPEN / READY tetapi mergeability dirty. PR #124 tetap DRAFT dan 30 commit di belakang develop terbaru pada perbandingan terakhir; sinkronisasi/recheck diperlukan sebelum keputusan merge. Backend, Paid API, dan Provider tetap OFF (`false`). Tidak ada kunci atau kredensial yang diminta atau ditangani; NO NOSE tetap `REVIEW_REQUIRED`.
