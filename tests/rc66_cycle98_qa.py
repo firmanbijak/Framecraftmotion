@@ -514,9 +514,18 @@ try:
             assert p.get_by_role("button",name="Gunakan proyek aktif untuk autosave",exact=True).is_hidden() and p.locator("#saveState").inner_text()=="Tersimpan lokal"
             record("real same-origin cross-tab UI autosave conflict blocks stale autosave, actual pagehide and reset; explicit UI resolution",pagehide_persisted=pagehide["persisted"],pagehide_storage_writes=pagehide["writes"]);c.close()
             c,p=open_page(browser,origin);init(p)
-            p.evaluate("""()=>{qaNativeSet.call(localStorage,qaStorageKey,JSON.stringify({...project,name:'External focus change'}));window.dispatchEvent(new Event('focus'));}""")
-            assert "Konflik" in p.locator("#saveState").inner_text() and p.evaluate("qaWrites.length===0")
-            record("focus recheck detects raw mismatch without storage event");c.close()
+            p.evaluate("""()=>{window.qaStorageEventSeen=false;window.qaFocusEvents=0;window.addEventListener('storage',event=>{if(event.key===qaStorageKey){window.qaStorageEventSeen=true;event.stopImmediatePropagation();}},true);window.addEventListener('focus',()=>{window.qaFocusEvents++;});}""")
+            q=c.new_page();q.on("pageerror",lambda e:r["page_errors"].append(str(e)));q.goto(origin+"/after/index.html",wait_until="load");set_storage_key(q)
+            q.locator("#projectName").fill("External focus change")
+            q.wait_for_function("""()=>{try{return JSON.parse(localStorage.getItem(qaStorageKey)).name==='External focus change'&&document.getElementById('saveState').textContent==='Tersimpan lokal';}catch(e){return false;}}""")
+            p.wait_for_function("window.qaStorageEventSeen===true")
+            assert p.locator("#saveState").inner_text()=="Tersimpan lokal"
+            p.bring_to_front()
+            p.wait_for_function("window.qaFocusEvents>0")
+            p.wait_for_function("document.getElementById('saveState').textContent.includes('Konflik penyimpanan')")
+            external_raw=q.evaluate("()=>localStorage.getItem(qaStorageKey)")
+            assert p.evaluate("raw=>localStorage.getItem(qaStorageKey)===raw && qaWrites.length===0",external_raw)
+            record("real browser focus recheck detects second-tab UI autosave mismatch after storage event is suppressed; public conflict status and no overwrite");c.close()
             c,p=open_page(browser,origin);init(p);p.reload()
             assert "Proyek sebelumnya dibuka otomatis: QA active" in p.locator("#toast").inner_text()
             assert p.evaluate("document.getElementById('toast').getAttribute('role')")== "status"
