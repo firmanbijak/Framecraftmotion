@@ -56,4 +56,10 @@ jobs:
           "$browser" --version
           "$browser" --headless --no-sandbox --disable-gpu --disable-dev-shm-usage --dump-dom "file://$PWD/qa/v8-5/browser-speech-fallback.html" > /tmp/fc-browser-speech.html
           grep -F '<pre id="result">PASS_BROWSER_FALLBACK_MOCK</pre>' /tmp/fc-browser-speech.html
-          git diff --check "${{ github.event.pull_request.base.sha || github.event.before }}...HEAD"
+          if [[ "${{ github.event_name }}" == "pull_request" ]]; then
+            diff_base="${{ github.event.pull_request.base.sha }}"
+          else
+            diff_base="$(git merge-base HEAD origin/develop)"
+          fi
+          test -n "$diff_base"
+          git diff --check "$diff_base...HEAD"
