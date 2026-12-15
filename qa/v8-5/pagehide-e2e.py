@@ -132,6 +132,8 @@ def run_entry(browser, base_url: str, entry: str) -> None:
     with page.expect_navigation(url=base_url + "/__pagehide_result__", wait_until="load", timeout=20000):
         page.evaluate(
             """marker => {
+              const storyMode = document.getElementById('storyMode');
+              if (storyMode) storyMode.value = 'scene';
               const narration = document.getElementById('sceneNarration');
               narration.value = 'Narasi uji pagehide aktif';
               narration.dispatchEvent(new Event('input', { bubbles: true }));
@@ -158,7 +160,17 @@ def run_entry(browser, base_url: str, entry: str) -> None:
               const speech = window.__fcSpeechAudit;
               if (speech.speakCalls !== 1 || speech.pending.length !== 1 || !speech.speaking) {
                 throw new Error('speech did not become active before navigation: ' +
-                  JSON.stringify({ speakCalls: speech.speakCalls, pending: speech.pending.length, speaking: speech.speaking }));
+                  JSON.stringify({
+                    speakCalls: speech.speakCalls,
+                    pending: speech.pending.length,
+                    speaking: speech.speaking,
+                    supported: window.FramecraftBrowserSpeech.isSupported(),
+                    consent: window.FramecraftBrowserSpeech.isConsentGranted(),
+                    storyMode: storyMode && storyMode.value,
+                    narration: narration.value,
+                    status: document.getElementById('fcBrowserSpeechStatus').textContent,
+                    playDisabled: play.disabled
+                  }));
               }
 
               window.addEventListener('pagehide', function recordPagehide(event) {
@@ -212,6 +224,12 @@ def run_entry(browser, base_url: str, entry: str) -> None:
         "!!document.getElementById('fcBrowserSpeechConsentCheckbox')",
         timeout=15000,
     )
+    page.evaluate("""() => {
+      const storyMode = document.getElementById('storyMode');
+      if (storyMode) storyMode.value = 'scene';
+      const narration = document.getElementById('sceneNarration');
+      if (narration) narration.value = 'Narasi uji pagehide setelah navigasi';
+    }""")
     page.locator("#fcBrowserSpeechPlay").click()
     assert page.evaluate("window.FramecraftBrowserSpeech.isConsentGranted()") is False
     assert page.evaluate("window.__fcSpeechAudit.speakCalls") == 0, (
