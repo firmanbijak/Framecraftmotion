@@ -53,7 +53,7 @@ mysqlOauthCheck(
 
 $pdo->exec('SET FOREIGN_KEY_CHECKS = 0');
 try {
-    foreach (['fc_v9_google_limits', 'fc_v9_auth_rate_limits', 'fc_v9_sessions', 'fc_v9_users'] as $table) {
+    foreach (['fc_v9_google_flows', 'fc_v9_google_limits', 'fc_v9_auth_rate_limits', 'fc_v9_sessions', 'fc_v9_users'] as $table) {
         $pdo->exec('DROP TABLE IF EXISTS ' . $table);
     }
 } finally {
@@ -97,21 +97,20 @@ $actionKeyLength = (int) $pdo->query(
        AND COLUMN_NAME = 'action_key'"
 )->fetchColumn();
 mysqlOauthCheck($actionKeyLength === 32, 'concurrency fixture uses canonical schema action_key VARCHAR(32)');
-$pdo->exec(
-    "CREATE TABLE fc_v9_google_limits (
-        bucket_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-        window_start BIGINT NOT NULL,
-        attempts INT UNSIGNED NOT NULL,
-        PRIMARY KEY (bucket_hash, window_start)
-     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
-);
+foreach (['fc_v9_google_flows', 'fc_v9_google_limits'] as $tableName) {
+    $pattern = '/CREATE TABLE IF NOT EXISTS ' . preg_quote($tableName, '/') . '\s*\([\s\S]*?\)\s*ENGINE=InnoDB[^;]*;/i';
+    if (preg_match($pattern, $canonicalSchema, $tableDdl) !== 1) {
+        throw new RuntimeException('Unable to load canonical DDL for ' . $tableName . '.');
+    }
+    $pdo->exec($tableDdl[0]);
+}
 
 $engines = $pdo->query(
     "SELECT TABLE_NAME, ENGINE FROM information_schema.TABLES
      WHERE TABLE_SCHEMA = DATABASE()
-       AND TABLE_NAME IN ('fc_v9_users','fc_v9_sessions','fc_v9_auth_rate_limits','fc_v9_google_limits')"
+       AND TABLE_NAME IN ('fc_v9_users','fc_v9_sessions','fc_v9_auth_rate_limits','fc_v9_google_flows','fc_v9_google_limits')"
 )->fetchAll(PDO::FETCH_KEY_PAIR);
-mysqlOauthCheck(count($engines) === 4 && count(array_filter($engines, static fn ($engine): bool => $engine === 'InnoDB')) === 4,
+mysqlOauthCheck(count($engines) === 5 && count(array_filter($engines, static fn ($engine): bool => $engine === 'InnoDB')) === 5,
     'all OAuth limiter and session fixture tables use InnoDB');
 
 $secret = str_repeat('g', 32);
@@ -342,7 +341,101 @@ try {
     $storedMigrationKey = $pdo->query('SELECT action_key FROM fc_v9_auth_rate_limits')->fetchColumn();
     mysqlOauthCheck($storedMigrationKey === 'g_link_reauth_session', 'migrated strict-mode schema round-trips the full 21-character session key');
 
-    echo "V9 Google OAuth MySQL/InnoDB concurrency: strict mode + canonical schema; IP 10/2; account 5/5; same session 3/1; idempotent legacy migration; PASS.\n";
+
+    // Exercise the actual MySQL DELETE/LIMIT path against canonical production DDL.
+    $pdo->exec('DELETE FROM fc_v9_google_flows');
+    $pdo->exec('DELETE FROM fc_v9_google_limits');
+    $pdo->exec('DELETE FROM fc_v9_auth_rate_limits');
+    $cleanupNow = time() + 10000;
+    $cleanupStore = new GoogleOAuthStore($pdo, $secret, static fn (): int => $cleanupNow);
+
+    $flowInsert = $pdo->prepare(
+        'INSERT INTO fc_v9_google_flows
+            (state_hash,binding_hash,verifier,nonce,expires_at,purpose,user_id,session_token_hash)
+         VALUES (:state,:binding,:verifier,:nonce,:expires,:purpose,NULL,NULL)'
+    );
+    for ($i = 1; $i <= 3; $i++) {
+        $flowInsert->execute([
+            'state' => hash('sha256', 'mysql-expired-flow-' . $i),
+            'binding' => hash('sha256', 'mysql-expired-binding-' . $i),
+            'verifier' => str_repeat('v', 43),
+            'nonce' => str_repeat('n', 43),
+            'expires' => $cleanupNow - 1,
+            'purpose' => 'login',
+        ]);
+    }
+    $flowInsert->execute([
+        'state' => hash('sha256', 'mysql-active-flow'),
+        'binding' => hash('sha256', 'mysql-active-binding'),
+        'verifier' => str_repeat('v', 43),
+        'nonce' => str_repeat('n', 43),
+        'expires' => $cleanupNow + 1,
+        'purpose' => 'login',
+    ]);
+
+    $googleLimitInsert = $pdo->prepare(
+        'INSERT INTO fc_v9_google_limits (bucket_hash,window_start,attempts) VALUES (:bucket,:window,1)'
+    );
+    for ($i = 1; $i <= 3; $i++) {
+        $googleLimitInsert->execute([
+            'bucket' => hash('sha256', 'mysql-expired-google-limit-' . $i),
+            'window' => $cleanupNow - 900,
+        ]);
+    }
+    $googleLimitInsert->execute([
+        'bucket' => hash('sha256', 'mysql-active-google-limit'),
+        'window' => $cleanupNow - 899,
+    ]);
+
+    $authLimitInsert = $pdo->prepare(
+        'INSERT INTO fc_v9_auth_rate_limits
+            (action_key,bucket_hash,attempts,window_started_at,updated_at)
+         VALUES (:action,:bucket,1,:window,:updated)'
+    );
+    for ($i = 1; $i <= 3; $i++) {
+        $authLimitInsert->execute([
+            'action' => $i % 2 === 0 ? 'g_link_reauth_session' : 'g_link_reauth',
+            'bucket' => hash('sha256', 'mysql-expired-link-limit-' . $i),
+            'window' => $cleanupNow - 900,
+            'updated' => $cleanupNow - 900,
+        ]);
+    }
+    $loginBucket = hash('sha256', 'mysql-unrelated-login-limit');
+    $registerBucket = hash('sha256', 'mysql-unrelated-register-limit');
+    foreach (['login' => $loginBucket, 'register' => $registerBucket] as $action => $bucket) {
+        $authLimitInsert->execute([
+            'action' => $action,
+            'bucket' => $bucket,
+            'window' => $cleanupNow - 10000,
+            'updated' => $cleanupNow - 10000,
+        ]);
+    }
+
+    $cleanupFirst = $cleanupStore->purgeExpired(2);
+    mysqlOauthCheck($cleanupFirst === ['flows' => 2, 'google_limits' => 2, 'link_rate_limits' => 2],
+        'MySQL cleanup is bounded to two rows per table and deletes expired OAuth records');
+    $cleanupCutoff = $cleanupNow - 900;
+    mysqlOauthCheck((int) $pdo->query("SELECT COUNT(*) FROM fc_v9_google_flows WHERE expires_at <= {$cleanupNow}")->fetchColumn() === 1,
+        'MySQL first cleanup leaves one expired flow for the next run');
+    mysqlOauthCheck((int) $pdo->query("SELECT COUNT(*) FROM fc_v9_google_limits WHERE window_start <= {$cleanupCutoff}")->fetchColumn() === 1,
+        'MySQL first cleanup leaves one expired Google limiter row for the next run');
+    mysqlOauthCheck((int) $pdo->query("SELECT COUNT(*) FROM fc_v9_auth_rate_limits WHERE action_key IN ('g_link_reauth','g_link_reauth_session') AND window_started_at <= {$cleanupCutoff}")->fetchColumn() === 1,
+        'MySQL first cleanup leaves one expired link limiter row for the next run');
+    mysqlOauthCheck((int) $pdo->query("SELECT COUNT(*) FROM fc_v9_auth_rate_limits WHERE action_key IN ('login','register')")->fetchColumn() === 2,
+        'MySQL cleanup preserves unrelated login and register limiter rows');
+
+    $cleanupSecond = $cleanupStore->purgeExpired(2);
+    mysqlOauthCheck($cleanupSecond === ['flows' => 1, 'google_limits' => 1, 'link_rate_limits' => 1],
+        'MySQL follow-up cleanup removes the remaining expired rows');
+    mysqlOauthCheck((int) $pdo->query("SELECT COUNT(*) FROM fc_v9_google_flows WHERE expires_at <= {$cleanupNow}")->fetchColumn() === 0 &&
+        (int) $pdo->query("SELECT COUNT(*) FROM fc_v9_google_limits WHERE window_start <= {$cleanupCutoff}")->fetchColumn() === 0 &&
+        (int) $pdo->query("SELECT COUNT(*) FROM fc_v9_auth_rate_limits WHERE action_key IN ('g_link_reauth','g_link_reauth_session') AND window_started_at <= {$cleanupCutoff}")->fetchColumn() === 0,
+        'MySQL bounded cleanup removes every expired OAuth flow and limiter row');
+    mysqlOauthCheck((int) $pdo->query("SELECT COUNT(*) FROM fc_v9_google_flows WHERE expires_at > {$cleanupNow}")->fetchColumn() === 1 &&
+        (int) $pdo->query("SELECT COUNT(*) FROM fc_v9_google_limits WHERE window_start > {$cleanupCutoff}")->fetchColumn() === 1,
+        'MySQL cleanup preserves active flow and limiter windows');
+
+    echo "V9 Google OAuth MySQL/InnoDB concurrency + expiry cleanup: strict mode + canonical schema; IP 10/2; account 5/5; same session 3/1; idempotent legacy migration; bounded purge flows/google/link-limits 2+1; PASS.\n";
 } finally {
     if (is_file($barrier)) {
         unlink($barrier);
@@ -350,7 +443,7 @@ try {
     if ($pdo instanceof PDO) {
         $pdo->exec('SET FOREIGN_KEY_CHECKS = 0');
         try {
-            foreach (['fc_v9_google_limits', 'fc_v9_auth_rate_limits', 'fc_v9_sessions', 'fc_v9_users'] as $table) {
+            foreach (['fc_v9_google_flows', 'fc_v9_google_limits', 'fc_v9_auth_rate_limits', 'fc_v9_sessions', 'fc_v9_users'] as $table) {
                 $pdo->exec('DROP TABLE IF EXISTS ' . $table);
             }
         } finally {

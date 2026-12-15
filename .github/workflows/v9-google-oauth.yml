@@ -55,11 +55,14 @@ jobs:
           php -r 'if (PHP_VERSION_ID < 80100 || !extension_loaded("pdo_sqlite") || !extension_loaded("pdo_mysql") || !extension_loaded("pcntl") || !extension_loaded("openssl") || !extension_loaded("curl")) exit(1);'
           php -l server/v9/AuthMembership.php
           php -l server/v9/GoogleOAuth.php
+          php -l server/v9/cleanup-google-oauth.php
           php -l api/v9/index.php
           php -l qa/v9/google-oauth.test.php
           php -l qa/v9/google-oauth-http.fixture.php
           php -l qa/v9/google-oauth-mysql-concurrency.test.php
           php -l qa/v9/auth-membership.test.php
+      - name: Verify cleanup CLI skips while backend and OAuth remain OFF
+        run: php server/v9/cleanup-google-oauth.php
       - name: Run server-side Google OAuth and V9 auth tests
         run: |
           php qa/v9/google-oauth.test.php

@@ -240,7 +240,112 @@ googleCheck((int) $pdo->query('SELECT COUNT(*) FROM fc_v9_users')->fetchColumn()
     (int) $pdo->query('SELECT COUNT(*) FROM fc_v9_google_identities')->fetchColumn() === 3,
     'linking never creates a user and retains unique identity mapping');
 
+// Expiry cleanup is bounded, transactional, and scoped only to OAuth limiter rows.
+$purgeNow = $now + 10000;
+$purgeStore = new GoogleOAuthStore($pdo, str_repeat('g', 32), static fn (): int => $purgeNow);
+$pdo->exec('DELETE FROM fc_v9_google_flows');
+$pdo->exec('DELETE FROM fc_v9_google_limits');
+$pdo->exec("DELETE FROM fc_v9_auth_rate_limits WHERE action_key IN ('g_link_reauth', 'g_link_reauth_session', 'login', 'register')");
+
+$insertPurgeFlow = $pdo->prepare(
+    'INSERT INTO fc_v9_google_flows
+        (state_hash,binding_hash,verifier,nonce,expires_at,purpose,user_id,session_token_hash)
+     VALUES (:state,:binding,:verifier,:nonce,:expires,:purpose,NULL,NULL)'
+);
+for ($i = 1; $i <= 3; $i++) {
+    $insertPurgeFlow->execute([
+        'state' => hash('sha256', 'expired-flow-' . $i),
+        'binding' => hash('sha256', 'expired-binding-' . $i),
+        'verifier' => str_repeat('v', 43),
+        'nonce' => str_repeat('n', 43),
+        'expires' => $purgeNow - 1,
+        'purpose' => 'login',
+    ]);
+}
+$insertPurgeFlow->execute([
+    'state' => hash('sha256', 'active-flow'),
+    'binding' => hash('sha256', 'active-binding'),
+    'verifier' => str_repeat('v', 43),
+    'nonce' => str_repeat('n', 43),
+    'expires' => $purgeNow + 1,
+]);
+
+$insertPurgeGoogleLimit = $pdo->prepare(
+    'INSERT INTO fc_v9_google_limits (bucket_hash,window_start,attempts) VALUES (:bucket,:window,1)'
+);
+for ($i = 1; $i <= 3; $i++) {
+    $insertPurgeGoogleLimit->execute([
+        'bucket' => hash('sha256', 'expired-google-limit-' . $i),
+        'window' => $purgeNow - 900,
+    ]);
+}
+$insertPurgeGoogleLimit->execute([
+    'bucket' => hash('sha256', 'active-google-limit'),
+    'window' => $purgeNow - 899,
+]);
+
+$insertPurgeAuthLimit = $pdo->prepare(
+    'INSERT INTO fc_v9_auth_rate_limits
+        (action_key,bucket_hash,attempts,window_started_at,updated_at)
+     VALUES (:action,:bucket,1,:window,:updated)'
+);
+for ($i = 1; $i <= 3; $i++) {
+    $insertPurgeAuthLimit->execute([
+        'action' => $i % 2 === 0 ? 'g_link_reauth_session' : 'g_link_reauth',
+        'bucket' => hash('sha256', 'expired-link-limit-' . $i),
+        'window' => $purgeNow - 900,
+        'updated' => $purgeNow - 900,
+    ]);
+}
+$loginBucket = hash('sha256', 'unrelated-login-limit');
+$registerBucket = hash('sha256', 'unrelated-register-limit');
+foreach (['login' => $loginBucket, 'register' => $registerBucket] as $action => $bucket) {
+    $insertPurgeAuthLimit->execute([
+        'action' => $action,
+        'bucket' => $bucket,
+        'window' => $purgeNow - 10000,
+        'updated' => $purgeNow - 10000,
+    ]);
+}
+
+$purgeFirst = $purgeStore->purgeExpired(2);
+googleCheck($purgeFirst === ['flows' => 2, 'google_limits' => 2, 'link_rate_limits' => 2],
+    'cleanup deletes no more than two expired rows from each table per run');
+$cutoff = $purgeNow - 900;
+googleCheck((int) $pdo->query("SELECT COUNT(*) FROM fc_v9_google_flows WHERE expires_at <= {$purgeNow}")->fetchColumn() === 1,
+    'first cleanup leaves one expired flow for the next bounded run');
+googleCheck((int) $pdo->query("SELECT COUNT(*) FROM fc_v9_google_limits WHERE window_start <= {$cutoff}")->fetchColumn() === 1,
+    'first cleanup leaves one expired Google limiter row for the next bounded run');
+googleCheck((int) $pdo->query("SELECT COUNT(*) FROM fc_v9_auth_rate_limits WHERE action_key IN ('g_link_reauth','g_link_reauth_session') AND window_started_at <= {$cutoff}")->fetchColumn() === 1,
+    'first cleanup leaves one expired Google link limiter row for the next bounded run');
+googleCheck((int) $pdo->query("SELECT COUNT(*) FROM fc_v9_auth_rate_limits WHERE action_key IN ('login','register')")->fetchColumn() === 2,
+    'cleanup preserves unrelated login and register limiter rows');
+$purgeSecond = $purgeStore->purgeExpired(2);
+googleCheck($purgeSecond === ['flows' => 1, 'google_limits' => 1, 'link_rate_limits' => 1],
+    'second scheduled cleanup removes the remaining expired rows');
+googleCheck((int) $pdo->query("SELECT COUNT(*) FROM fc_v9_google_flows WHERE expires_at <= {$purgeNow}")->fetchColumn() === 0 &&
+    (int) $pdo->query("SELECT COUNT(*) FROM fc_v9_google_limits WHERE window_start <= {$cutoff}")->fetchColumn() === 0 &&
+    (int) $pdo->query("SELECT COUNT(*) FROM fc_v9_auth_rate_limits WHERE action_key IN ('g_link_reauth','g_link_reauth_session') AND window_started_at <= {$cutoff}")->fetchColumn() === 0,
+    'no expired OAuth flow or limiter rows remain after bounded follow-up');
+googleCheck((int) $pdo->query("SELECT COUNT(*) FROM fc_v9_google_flows WHERE expires_at > {$purgeNow}")->fetchColumn() === 1 &&
+    (int) $pdo->query("SELECT COUNT(*) FROM fc_v9_google_limits WHERE window_start > {$cutoff}")->fetchColumn() === 1,
+    'cleanup preserves unexpired OAuth flows and limiter windows');
+$invalidPurgeBatchRejected = false;
+try {
+    $purgeStore->purgeExpired(0);
+} catch (RuntimeException) {
+    $invalidPurgeBatchRejected = true;
+}
+googleCheck($invalidPurgeBatchRejected, 'cleanup rejects an invalid batch size before database work');
+
 $root = dirname(__DIR__, 2);
+$cleanupScript = file_get_contents($root . '/server/v9/cleanup-google-oauth.php');
+googleCheck(is_string($cleanupScript) &&
+    str_contains($cleanupScript, "PHP_SAPI !== 'cli'") &&
+    str_contains($cleanupScript, 'FRAMECRAFT_V9_BACKEND_ENABLED !== true') &&
+    str_contains($cleanupScript, 'FRAMECRAFT_V9_GOOGLE_OAUTH_ENABLED !== true') &&
+    str_contains($cleanupScript, '$store->purgeExpired()'),
+    'scheduled cleanup is CLI-only and skips before DB while either hard-OFF gate is false');
 $api = file_get_contents($root . '/api/v9/index.php');
 $config = file_get_contents($root . '/server/v9/provider-config.php');
 $ui = file_get_contents($root . '/js/auth-ui.js');

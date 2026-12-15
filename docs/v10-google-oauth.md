@@ -10,5 +10,16 @@ Backend, Paid API, Provider, Google OAuth and payment remain hard OFF. No creden
 - Google login succeeds only for an existing explicitly linked active account; the verified email is an additional equality check, never an account lookup key. No automatic creation or auto-linking.
 - Explicit linking is separate: user must already have a live Framecraft session, pass same-origin CSRF validation, re-enter their current password, and complete Google consent. The callback checks that the same session remains active before inserting a unique subject-to-user mapping. No matching-email auto-link.
 - Fixed-window rate limits use separate buckets: Google callback allows 120 attempts per server-observed REMOTE_ADDR per 600-second window; Google start allows 10 attempts per REMOTE_ADDR per 900-second window. The start/IP budget is reserved before re-authentication and shared across login/link starts. Google link re-authentication has a 5-attempt account budget and a 3-attempt active-session budget, each per 900-second window and reserved before password verification; 5 attempts per cryptographically verified Google subject are allowed per 900-second window across IPs. HMAC-only keys, atomic DB writes, no forwarded-header trust; storage failure fails closed.
-- SQL migration is a review artifact only. Before activation, verify MySQL concurrency, actual Google callback/JWKS, browser cookie behavior and link/login acceptance; arrange periodic removal of expired flow rows and old rate-limit windows. No migration applied.
+- SQL migration is a review artifact only. Before activation, verify MySQL concurrency, actual Google callback/JWKS, browser cookie behavior and link/login acceptance. No migration applied.
+
+## Scheduled expiry cleanup (required before activation)
+
+- Configure a server-side cPanel cron to run every five minutes:
+  ```sh
+  */5 * * * * /usr/bin/php /absolute/path/to/server/v9/cleanup-google-oauth.php
+  ```
+  Replace the PHP binary and absolute path with the host's verified values. This PR does not configure a live cron or deploy the script.
+- The script is CLI-only, exposes no HTTP cleanup route, and skips before opening PDO unless both `FRAMECRAFT_V9_BACKEND_ENABLED` and `FRAMECRAFT_V9_GOOGLE_OAUTH_ENABLED` are explicitly true. It uses the existing server-side `FC_V9_DB_*` and `FC_SESSION_SECRET` environment only; no credentials are placed in source or browser code.
+- Each run deletes at most 500 rows per table in one transaction: expired `fc_v9_google_flows` (`expires_at <= now`), expired `fc_v9_google_limits` windows (`window_start <= now - 900`, the longest current OAuth limiter window), and only the `g_link_reauth` / `g_link_reauth_session` rows in `fc_v9_auth_rate_limits`. Login/register limiter rows are never deleted. Callback's 600-second buckets may remain for up to 300 extra seconds because the table does not store bucket scope; no active OAuth window is deleted.
+- A database/SQL failure rolls back the cleanup transaction and exits non-zero with a generic message; the job does not log DSNs, credentials, raw IPs, bucket hashes or exception details. Monitor the cron exit status/output. Do not suppress failure output.
 - QA uses generated ephemeral RSA keys and fake transport, never real Google credentials. NO NOSE REVIEW_REQUIRED; HOLD merge/deploy/activation.

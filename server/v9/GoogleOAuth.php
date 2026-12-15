@@ -317,6 +317,9 @@ final class GoogleOAuth
 /** DB-backed OAuth-only flow and rate limits; separate from register/login quotas. */
 final class GoogleOAuthStore
 {
+    /** Longest current OAuth limiter window; keep aligned with reserve() policies. */
+    private const MAX_LIMIT_WINDOW_SECONDS = 900;
+
     public function __construct(private PDO $db, private string $secret, private ?Closure $clock = null)
     {
         if (strlen($secret) < 32) {
@@ -453,6 +456,107 @@ final class GoogleOAuthStore
     public function allowIdentity(string $subject): bool
     {
         return $this->reserve('identity', $subject, 5);
+    }
+
+
+    /**
+     * Bounded, transactional expiry cleanup for OAuth-only tables and link re-auth buckets.
+     * Run from the trusted CLI cron; unrelated login/register limiter rows are never deleted.
+     *
+     * @return array{flows:int, google_limits:int, link_rate_limits:int}
+     */
+    public function purgeExpired(int $batchSize = 500): array
+    {
+        if ($this->db->inTransaction() || $batchSize < 1 || $batchSize > 5000) {
+            throw new \RuntimeException('Google OAuth expiry cleanup is unavailable.');
+        }
+
+        $driver = (string) $this->db->getAttribute(PDO::ATTR_DRIVER_NAME);
+        if (!in_array($driver, ['mysql', 'sqlite'], true)) {
+            throw new \RuntimeException('Google OAuth expiry cleanup is unavailable.');
+        }
+
+        $now = $this->now();
+        // The table stores no bucket scope, so retain every Google bucket through the
+        // longest current fixed window (900s). This safely covers callback's 600s window.
+        $limitCutoff = $now - self::MAX_LIMIT_WINDOW_SECONDS;
+        $limit = (string) $batchSize;
+
+        if ($driver === 'mysql') {
+            $flowSql = 'DELETE FROM fc_v9_google_flows
+                        WHERE expires_at <= :now
+                        ORDER BY expires_at ASC
+                        LIMIT ' . $limit;
+            $googleLimitSql = 'DELETE FROM fc_v9_google_limits
+                               WHERE window_start <= :cutoff
+                               ORDER BY window_start ASC
+                               LIMIT ' . $limit;
+            $linkLimitSql = "DELETE FROM fc_v9_auth_rate_limits
+                             WHERE action_key IN ('g_link_reauth', 'g_link_reauth_session')
+                               AND window_started_at <= :cutoff
+                             ORDER BY window_started_at ASC
+                             LIMIT " . $limit;
+        } else {
+            $flowSql = 'DELETE FROM fc_v9_google_flows
+                        WHERE rowid IN (
+                            SELECT rowid FROM fc_v9_google_flows
+                            WHERE expires_at <= :now
+                            ORDER BY expires_at ASC
+                            LIMIT ' . $limit . '
+                        )';
+            $googleLimitSql = 'DELETE FROM fc_v9_google_limits
+                               WHERE rowid IN (
+                                   SELECT rowid FROM fc_v9_google_limits
+                                   WHERE window_start <= :cutoff
+                                   ORDER BY window_start ASC
+                                   LIMIT ' . $limit . '
+                               )';
+            $linkLimitSql = "DELETE FROM fc_v9_auth_rate_limits
+                             WHERE rowid IN (
+                                 SELECT rowid FROM fc_v9_auth_rate_limits
+                                 WHERE action_key IN ('g_link_reauth', 'g_link_reauth_session')
+                                   AND window_started_at <= :cutoff
+                                 ORDER BY window_started_at ASC
+                                 LIMIT " . $limit . "
+                             )";
+        }
+
+        try {
+            if (!$this->db->beginTransaction()) {
+                throw new \RuntimeException('Google OAuth expiry cleanup transaction did not start.');
+            }
+
+            $flows = $this->db->prepare($flowSql);
+            $flows->execute(['now' => $now]);
+            $flowCount = $flows->rowCount();
+
+            $googleLimits = $this->db->prepare($googleLimitSql);
+            $googleLimits->execute(['cutoff' => $limitCutoff]);
+            $googleLimitCount = $googleLimits->rowCount();
+
+            $linkLimits = $this->db->prepare($linkLimitSql);
+            $linkLimits->execute(['cutoff' => $limitCutoff]);
+            $linkLimitCount = $linkLimits->rowCount();
+
+            if (!$this->db->commit()) {
+                throw new \RuntimeException('Google OAuth expiry cleanup transaction did not commit.');
+            }
+        } catch (\Throwable $error) {
+            if ($this->db->inTransaction()) {
+                try {
+                    $this->db->rollBack();
+                } catch (\Throwable) {
+                    // Preserve the original failure; the caller receives a generic failure.
+                }
+            }
+            throw new \RuntimeException('Google OAuth expiry cleanup failed.', 0, $error);
+        }
+
+        return [
+            'flows' => $flowCount,
+            'google_limits' => $googleLimitCount,
+            'link_rate_limits' => $linkLimitCount,
+        ];
     }
 
     private function reserve(string $scope, string $value, int $cap, int $windowSeconds = 900): bool
