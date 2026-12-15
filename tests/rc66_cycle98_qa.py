@@ -244,10 +244,15 @@ def extended_matrix(browser,origin):
     for blank in (False,True):
         c,p=open_page(browser,origin);init(p)
         durable=p.evaluate("()=>localStorage.getItem(qaStorageKey)")
+        p.evaluate("""()=>{const native=window.setTimeout;window.qaNativeTimeout=native;
+          window.setTimeout=function(fn,ms,...args){if(ms===250){window.qaHeldSave=fn;return 987654;}return native(fn,ms,...args);};}""")
         open_advanced_settings(p)
         p.locator("#projectName").fill("Proyek baru" if blank else "Unsaved active")
+        assert p.evaluate("raw=>localStorage.getItem(qaStorageKey)===raw",durable)
         active=p.evaluate("()=>JSON.stringify(window.project,null,2)")
+        assert json.loads(active)["name"]==("Proyek baru" if blank else "Unsaved active")
         items=[];p.on("download",lambda d:items.append(d));click_new_project(p)
+        p.evaluate("()=>{window.setTimeout=window.qaNativeTimeout;}")
         data=downloads_bytes(p,items,2,"distinct-"+str(blank))
         assert data==[active.encode("utf-8"),durable.encode("utf-8")]
         assert p.evaluate("()=>qaWrites.length===1 && qaConfirms.length===2 && window.project.name==='Proyek baru'")
