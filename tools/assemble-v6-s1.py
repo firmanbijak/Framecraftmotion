@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v127)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v128)."""
 import argparse
 from pathlib import Path
 
@@ -74,6 +74,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # Each entry consumes the next N bytes from that source pack.
 # M25 is a candidate extension appended after the merged M20-M22 core packs.
 M25_SOURCE = ("js/character-portability.js", 53729)
+AUTH_UI_SOURCE = ("js/auth-ui.js", 13741)
 
 ORDER = (
     ("src/index.html", 193),
@@ -203,6 +204,11 @@ def assemble(root):
     if len(m25_data) != m25_length:
         raise ValueError(f"Incomplete source pack: {m25_path}")
     result.extend(m25_data)
+    auth_ui_path, auth_ui_length = AUTH_UI_SOURCE
+    auth_ui_data = (root / auth_ui_path).read_bytes()
+    if len(auth_ui_data) != auth_ui_length:
+        raise ValueError(f"Incomplete source pack: {auth_ui_path}")
+    result.extend(auth_ui_data)
     for path, length in ORDER[-1:]:
         start = cursors[path]
         end = start + length

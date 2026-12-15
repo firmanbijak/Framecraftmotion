@@ -45,4 +45,8 @@ jobs:
           node --check qa/v8-5/voice-provider.test.js
           node --check qa/v8-5/voice-provider-ui.test.js
           node --test qa/v8-5/*.test.js
+          browser="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          "$browser" --version
+          "$browser" --headless --no-sandbox --disable-gpu --disable-dev-shm-usage --dump-dom "file://$PWD/qa/v8-5/browser-speech-fallback.html" > /tmp/fc-browser-speech.html
+          grep -F '<pre id="result">PASS_BROWSER_FALLBACK_MOCK</pre>' /tmp/fc-browser-speech.html
           git diff --check "${{ github.event.pull_request.base.sha }}...HEAD"

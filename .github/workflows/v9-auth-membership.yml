@@ -1,13 +1,18 @@
 name: V9 Auth Membership QA
 on:
   pull_request:
-    branches: [develop]
+    branches: [develop, security/v9-auth-rate-limit-20261215]
     paths:
       - 'api/v9/**'
       - 'server/v9/**'
       - 'qa/v9/**'
       - 'docs/v9-auth-membership.md'
       - '.github/workflows/v9-auth-membership.yml'
+      - 'src/index.html'
+      - 'css/host.css'
+      - 'js/auth-ui.js'
+      - 'tools/assemble-v6-s1.py'
+      - 'dist/index.html'
 permissions:
   contents: read
 jobs:
@@ -34,6 +39,14 @@ jobs:
           php -l qa/v9/auth-membership.test.php
       - name: Run auth and membership tests
         run: php qa/v9/auth-membership.test.php
+      - name: Rebuild and verify canonical static bundle
+        run: |
+          python3 tools/assemble-v6-s1.py
+          git diff --exit-code -- dist/index.html
+      - name: Verify login UI bundle
+        run: |
+          node --check js/auth-ui.js
+          node qa/v9/auth-ui.test.js
       - name: Check whitespace
         run: |
           base="$(git merge-base HEAD origin/develop)"
