@@ -17,6 +17,7 @@ def lum(c):
 def contrast(a,b):
     x,y=sorted((lum(a),lum(b)));return (y+.05)/(x+.05)
 def storyboard_ui(page, full=False):
+    close_style_picker(page)
     page.locator("#narrativeMode").select_option("manual")
     page.locator("#storyText").fill("A short factual story." if full else "Storyboard QA")
     if full:
