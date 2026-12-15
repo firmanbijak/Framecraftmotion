@@ -57,6 +57,9 @@ def import_batch(page,kind):
     initial_status=page.locator("#batchStatus").inner_text()
     set_clipboard_read(page,raw)
     page.locator("#pasteBatch").click()
+    if page.locator("#clipboardDialog").evaluate("(dialog)=>dialog.open"):
+        page.locator("#clipText").fill(raw)
+        page.locator("#clipConfirm").click()
     page.wait_for_function(
         """initial=>{const el=document.getElementById('batchStatus');const text=el.textContent.trim();
         return text!==initial&&(text.includes('scene berhasil diimpor')||el.classList.contains('error')||text.length>0)}""",

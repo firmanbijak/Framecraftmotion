@@ -195,7 +195,11 @@ try:
             status=page.locator("#videoStatus").inner_text()
             restored=all(not page.locator("#"+x).is_disabled() for x in ("videoEngine","videoFormat","videoResolution","videoFPS","videoScope","downloadVideoBtn","checkFramesBtn"))
             if allowed:
-                ok=status.startswith("Video "+fmt.upper()+" selesai") and ("MIME browser: "+reported) in status and restored
+                displayed_mime=status.split("MIME browser: ",1)[1].split(" · Codec diminta:",1)[0].strip() if "MIME browser: " in status else None
+                displayed_codec=status.split("Codec dilaporkan: ",1)[1].split(" · Codec terverifikasi",1)[0].strip() if "Codec dilaporkan: " in status else None
+                ok=status.startswith("Video "+fmt.upper()+" selesai") and displayed_mime==reported.strip() and restored
+                if codec is not None:ok=ok and displayed_codec==codec
+                else:ok=ok and displayed_codec in ("tidak diketahui","tidak ditentukan")
                 if verdict=="WARN":ok=ok and "WARN: Level AVC" in status
                 else:ok=ok and "WARN: Level AVC" not in status
                 ok=ok and len(downloads)==before_downloads+1

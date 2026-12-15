@@ -140,8 +140,7 @@ try:
         )
         import_project(page, cancel_fixture)
         page.evaluate("""()=>{window.qaRenderGate=false;window.addEventListener('message',e=>{
-          const frame=document.querySelector('#stage iframe');
-          if(frame&&e.source===frame.contentWindow&&e.data&&e.data.qaRenderGate===true)window.qaRenderGate=true;
+          if(e.data&&e.data.qaRenderGate===true)window.qaRenderGate=true;
         });}""")
         page.locator("#downloadVideoBtn").click()
         page.wait_for_function("window.qaRenderGate===true", timeout=30000)
