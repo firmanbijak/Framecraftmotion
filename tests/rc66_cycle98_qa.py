@@ -516,6 +516,8 @@ try:
             c,p=open_page(browser,origin);init(p)
             p.evaluate("""()=>{window.qaStorageEventSeen=false;window.qaFocusEvents=0;window.addEventListener('storage',event=>{if(event.key===qaStorageKey){window.qaStorageEventSeen=true;event.stopImmediatePropagation();}},true);window.addEventListener('focus',()=>{window.qaFocusEvents++;});}""")
             q=c.new_page();q.on("pageerror",lambda e:r["page_errors"].append(str(e)));q.goto(origin+"/after/index.html",wait_until="load");set_storage_key(q)
+            if not q.locator("#creativeAdvanced").evaluate("(el)=>el.open"):
+                q.locator("#creativeAdvanced > summary").click()
             q.locator("#projectName").fill("External focus change")
             q.wait_for_function("""()=>{try{return JSON.parse(localStorage.getItem(qaStorageKey)).name==='External focus change'&&document.getElementById('saveState').textContent==='Tersimpan lokal';}catch(e){return false;}}""")
             p.wait_for_function("window.qaStorageEventSeen===true")
