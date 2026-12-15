@@ -503,7 +503,7 @@ def extended_matrix(browser,origin):
     c,p=open_page(browser,origin);fixture=fresh_project(p,"Framecheck busy",12,2,[scene]*12)
     import_project(p,fixture);go_step(p,5)
     readiness=p.locator("#exportReadiness")
-    if not readiness.evaluate("el=>el.open"):readiness.locator("summary").click()
+    if not readiness.evaluate("el=>el.open"):readiness.locator(":scope > summary").click()
     before=snap(p);p.locator("#checkFramesBtn").click()
     p.wait_for_function("()=>!document.getElementById('cancelFramesBtn').hidden")
     click_new_project(p)
