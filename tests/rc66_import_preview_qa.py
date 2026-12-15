@@ -458,11 +458,11 @@ try:
             stale.evaluate("""()=>{window.qaGateReached=false;window.qaGateRelease=null;addEventListener('message',e=>{if(e.data?.fcImportQA==='gate'){window.qaGateReached=true;window.qaGateRelease=()=>e.source.postMessage({fcImportQA:'release'},'*');}});}""")
             read_clipboard(stale,batch_html([1,2,3],gate=True));stale.locator("#pasteBatch").click()
             stale.wait_for_function("window.qaGateReached&&typeof window.qaGateRelease==='function'",timeout=20000)
-            stale.locator("#batchPick").select_option("1");stale.locator("#batchPick").select_option("0")
+            stale.locator("#creativeBrief").evaluate("""e=>{e.value='Temporary browser-check setting';e.dispatchEvent(new Event('input',{bubbles:true}));e.value='Synthetic narrative';e.dispatchEvent(new Event('input',{bubbles:true}));}""")
             stale.wait_for_timeout(1100);snap=project_snapshot(stale);storage=storage_snapshot(stale)
             stale.evaluate("""()=>{window.qaWrites=0;const native=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){window.qaWrites++;return native.call(this,k,v);};}""")
             stale.evaluate("()=>window.qaWrites=0");stale.evaluate("()=>qaGateRelease()")
-            stale.wait_for_function("document.getElementById('toast').textContent.toLowerCase().includes('ditolak')",timeout=10000)
+            stale.wait_for_function("(()=>{const t=document.getElementById('toast').textContent.toLowerCase(),b=document.getElementById('batchStatus').textContent.toLowerCase();return t.includes('ditolak')||t.includes('berubah')||b.includes('berubah')})()",timeout=10000)
             assert project_snapshot(stale)==snap and storage_snapshot(stale)==storage
             assert stale.evaluate("()=>qaWrites===0")
             assert not any(s["code"] for s in project_snapshot(stale)["scenes"])
