@@ -57,13 +57,23 @@ def import_batch(page,kind):
     initial_status=page.locator("#batchStatus").inner_text()
     set_clipboard_read(page,raw)
     page.locator("#pasteBatch").click()
+    try:
+        page.wait_for_function(
+            """initial=>document.getElementById('clipboardDialog').open ||
+            document.getElementById('batchStatus').textContent.trim()!==initial""",
+            arg=initial_status,
+            timeout=5000
+        )
+    except Exception as error:
+        raise AssertionError({
+            "batchStatus": page.locator("#batchStatus").inner_text(),
+            "clipboardDialog": page.locator("#clipboardDialog").evaluate("(dialog)=>dialog.open")
+        }) from error
     if page.locator("#clipboardDialog").evaluate("(dialog)=>dialog.open"):
-        page.locator("#clipText").fill(raw)
-        page.locator("#clipConfirm").click()
+        page.locator("#nativePasteTarget").fill(raw)
     page.wait_for_function(
-        """initial=>{const el=document.getElementById('batchStatus');const text=el.textContent.trim();
-        return text!==initial&&(text.includes('scene berhasil diimpor')||el.classList.contains('error')||text.length>0)}""",
-        arg=initial_status,
+        """()=>{const text=document.getElementById('batchStatus').textContent.trim();
+        return text.includes('3 scene berhasil diimpor') || /gagal|error|timeout|tidak valid|dibatalkan/i.test(text)}""",
         timeout=60000
     )
     status=page.locator("#batchStatus").inner_text()

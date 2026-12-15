@@ -127,9 +127,10 @@ try:
         page.on("download", lambda download: downloads.append(download.suggested_filename))
 
         cancel_code = """<!doctype html><html><body><canvas></canvas><script>
+          window.qaRenderGate=false;
           window.renderAt=async(t,size)=>{
+            window.qaRenderGate=true;
             const c=document.querySelector('canvas');c.width=size?.width||480;c.height=size?.height||854;
-            parent.postMessage({qaRenderGate:true},'*');
             await new Promise(resolve=>{window.qaRenderRelease=resolve;setTimeout(resolve,5000)});
             c.getContext('2d').fillStyle='#345678';c.getContext('2d').fillRect(0,0,c.width,c.height);
           };
@@ -139,12 +140,15 @@ try:
             story_mode="story", story_text="Synthetic cancellation story.", storyboard_imported=True
         )
         import_project(page, cancel_fixture)
-        page.evaluate("""()=>{window.qaRenderGate=false;window.addEventListener('message',e=>{
-          if(e.data&&e.data.qaRenderGate===true)window.qaRenderGate=true;
-        });}""")
+        go_step(page, 5)
+        configure_export(page, "realtime", "webm", "854", "24")
         page.locator("#downloadVideoBtn").click()
-        page.wait_for_function("window.qaRenderGate===true", timeout=30000)
         page.wait_for_function("()=>!document.getElementById('cancelVideoBtn').hidden", timeout=10000)
+        page.wait_for_function("()=>document.querySelectorAll('iframe[aria-hidden=true]').length>0", timeout=10000)
+        capture_element=page.locator("iframe[aria-hidden=true]").element_handle()
+        capture_frame=capture_element.content_frame()
+        assert capture_frame is not None
+        capture_frame.wait_for_function("window.qaRenderGate===true", timeout=30000)
         page.locator("#cancelVideoBtn").click()
         page.wait_for_function(
             "()=>document.getElementById('videoStatus').textContent.includes('Ekspor dibatalkan')",
@@ -166,6 +170,8 @@ try:
             story_mode="story", story_text="Synthetic wrong-size story.", storyboard_imported=True
         )
         import_project(page, wrong_fixture)
+        go_step(page, 5)
+        configure_export(page, "realtime", "webm", "854", "24")
         page.locator("#downloadVideoBtn").click()
         page.wait_for_function(
             "()=>document.getElementById('videoStatus').textContent.includes('Ekspor gagal')",
@@ -182,6 +188,7 @@ try:
             story_mode="story", story_text="Synthetic successful export story.", storyboard_imported=True
         )
         import_project(page, normal_fixture)
+        go_step(page, 5)
         configure_export(page, "realtime", "webm", "854", "24")
         with page.expect_download(timeout=180000) as download_info:
             page.locator("#downloadVideoBtn").click()
