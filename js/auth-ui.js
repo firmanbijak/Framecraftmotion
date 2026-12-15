@@ -278,12 +278,13 @@
         return;
       }
 
-      if (registering && response.status === 201 && payload && payload.ok === true) {
+      if (registering && response.status === 202 && payload && payload.ok === true &&
+          payload.status === 'verification_pending') {
         mode = 'login';
         passwordInput.value = '';
         apiReady = true;
         showForm();
-        setStatus('Akun Free berhasil dibuat. Silakan masuk.', 'success');
+        setStatus('Permintaan diterima. Jika alamat dapat diverifikasi, instruksi akan dikirim. Masuk setelah email terverifikasi.', 'info');
         return;
       }
 
