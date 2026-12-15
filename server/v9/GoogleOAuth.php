@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Framecraft\V9;
 
 use Closure;
+use PDO;
 
 final class GoogleOAuth
 {
@@ -47,7 +48,7 @@ final class GoogleOAuth
         return $appOrigin === self::APP_ORIGIN &&
             is_string($clientId) && trim($clientId) !== '' &&
             is_string($clientSecret) && trim($clientSecret) !== '' &&
-            function_exists('curl_init');
+            function_exists('curl_init') && function_exists('openssl_verify');
     }
 
     public static function fromEnvironment(string $appOrigin): self
@@ -93,30 +94,16 @@ final class GoogleOAuth
         ];
     }
 
-    /**
-     * @return array{sub: string, email: string}
-     */
-    public function finish(
-        string $code,
-        string $state,
-        string $cookieState,
-        string $verifier,
-        string $nonce,
-        string $cookieNonce
-    ): array {
-        if (
-            $code === '' || strlen($code) > 2048 ||
-            !preg_match('/\A[A-Za-z0-9_-]{43}\z/D', $state) ||
-            !preg_match('/\A[A-Za-z0-9_-]{43}\z/D', $cookieState) ||
-            !hash_equals($cookieState, $state) ||
-            !preg_match('/\A[A-Za-z0-9_-]{43}\z/D', $verifier) ||
-            !preg_match('/\A[A-Za-z0-9_-]{43}\z/D', $nonce) ||
-            !preg_match('/\A[A-Za-z0-9_-]{43}\z/D', $cookieNonce) ||
-            !hash_equals($cookieNonce, $nonce)
-        ) {
-            throw new AuthException('OAUTH_STATE_REJECTED', 403, 'Google OAuth state validation failed.');
+    /** Only call after atomically consuming the server-side flow. */
+    public function finish(string $code, array $flow): array
+    {
+        $verifier = $flow['verifier'] ?? '';
+        $nonce = $flow['nonce'] ?? '';
+        if ($code === '' || strlen($code) > 2048 ||
+            !is_string($verifier) || !preg_match('/\A[A-Za-z0-9_-]{43}\z/D', $verifier) ||
+            !is_string($nonce) || !preg_match('/\A[A-Za-z0-9_-]{43}\z/D', $nonce)) {
+            throw new AuthException('GOOGLE_OAUTH_FAILED', 401, 'Google sign-in could not be completed.');
         }
-
         $tokens = $this->request('POST', 'https://oauth2.googleapis.com/token', [
             'code' => $code,
             'client_id' => $this->clientId,
@@ -126,35 +113,127 @@ final class GoogleOAuth
             'code_verifier' => $verifier,
         ]);
         $idToken = $tokens['id_token'] ?? null;
-        if (!is_string($idToken) || $idToken === '' || strlen($idToken) > 16384) {
-            throw new AuthException('GOOGLE_ID_TOKEN_INVALID', 401, 'Google identity token is invalid.');
+        if (!is_string($idToken) || strlen($idToken) > 16384) {
+            throw self::invalidToken();
+        }
+        return $this->verifyIdToken($idToken, $nonce);
+    }
+
+    private static function invalidToken(): AuthException
+    {
+        return new AuthException('GOOGLE_ID_TOKEN_INVALID', 401, 'Google sign-in could not be completed.');
+    }
+
+    private function decodeBase64Url(string $value): string
+    {
+        if ($value === '' || !preg_match('/\A[A-Za-z0-9_-]+\z/D', $value)) {
+            throw self::invalidToken();
+        }
+        $decoded = base64_decode(strtr($value, '-_', '+/'), true);
+        if (!is_string($decoded) || $this->base64Url($decoded) !== $value) {
+            throw self::invalidToken();
+        }
+        return $decoded;
+    }
+
+    private function decodeObject(string $value): array
+    {
+        try {
+            $decoded = json_decode($this->decodeBase64Url($value), true, 12, JSON_THROW_ON_ERROR);
+        } catch (\JsonException) {
+            throw self::invalidToken();
+        }
+        if (!is_array($decoded) || array_is_list($decoded)) {
+            throw self::invalidToken();
+        }
+        return $decoded;
+    }
+
+    private function der(int $tag, string $body): string
+    {
+        $length = strlen($body);
+        if ($length < 128) {
+            return chr($tag) . chr($length) . $body;
+        }
+        $bytes = ltrim(pack('N', $length), "\0");
+        return chr($tag) . chr(128 | strlen($bytes)) . $bytes . $body;
+    }
+
+    private function rsaPem(array $key): string
+    {
+        if (!is_string($key['n'] ?? null) || !is_string($key['e'] ?? null)) {
+            throw self::invalidToken();
+        }
+        $n = $this->decodeBase64Url($key['n']);
+        $e = $this->decodeBase64Url($key['e']);
+        if (strlen($n) < 256 || strlen($n) > 512 || strlen($e) < 1 || strlen($e) > 4 ||
+            ord($n[0]) < 128 || $e[0] === "\0" || (ord($e[strlen($e) - 1]) & 1) !== 1) {
+            throw self::invalidToken();
+        }
+        $integer = fn (string $v): string => $this->der(2, (ord($v[0]) >= 128 ? "\0" : '') . $v);
+        $rsa = $this->der(48, $integer($n) . $integer($e));
+        // SubjectPublicKeyInfo: rsaEncryption OID + NULL, then RSA public key BIT STRING.
+        $spki = $this->der(48, hex2bin('300d06092a864886f70d0101010500') . $this->der(3, "\0" . $rsa));
+        return "-----BEGIN PUBLIC KEY-----\n" . chunk_split(base64_encode($spki), 64, "\n") . "-----END PUBLIC KEY-----\n";
+    }
+
+    private function verifyIdToken(string $jwt, string $nonce): array
+    {
+        $parts = explode('.', $jwt);
+        if (count($parts) !== 3 || !function_exists('openssl_verify')) {
+            throw self::invalidToken();
+        }
+        [$encodedHeader, $encodedClaims, $encodedSignature] = $parts;
+        $header = $this->decodeObject($encodedHeader);
+        $kid = $header['kid'] ?? null;
+        if (($header['alg'] ?? null) !== 'RS256' || !is_string($kid) || $kid === '' || strlen($kid) > 128 ||
+            array_intersect(['crit', 'jku', 'jwk', 'x5u', 'x5c', 'b64'], array_keys($header))) {
+            throw self::invalidToken();
+        }
+        // Never follow a key URL supplied by the token. Only Google's fixed HTTPS JWKS.
+        $jwks = $this->request('GET', 'https://www.googleapis.com/oauth2/v3/certs');
+        $keys = $jwks['keys'] ?? null;
+        if (!is_array($keys) || count($keys) > 32) {
+            throw self::invalidToken();
+        }
+        $matching = array_values(array_filter($keys, static fn ($key): bool =>
+            is_array($key) && ($key['kid'] ?? null) === $kid));
+        if (count($matching) !== 1) {
+            throw self::invalidToken();
+        }
+        $key = $matching[0];
+        if (($key['kty'] ?? null) !== 'RSA' || ($key['alg'] ?? 'RS256') !== 'RS256' ||
+            ($key['use'] ?? 'sig') !== 'sig' ||
+            (isset($key['key_ops']) && (!is_array($key['key_ops']) || !in_array('verify', $key['key_ops'], true)))) {
+            throw self::invalidToken();
+        }
+        $publicKey = openssl_pkey_get_public($this->rsaPem($key));
+        if ($publicKey === false ||
+            openssl_verify($encodedHeader . '.' . $encodedClaims, $this->decodeBase64Url($encodedSignature),
+                $publicKey, OPENSSL_ALGO_SHA256) !== 1) {
+            throw self::invalidToken();
         }
 
-        $claims = $this->request(
-            'GET',
-            'https://oauth2.googleapis.com/tokeninfo?id_token=' . rawurlencode($idToken)
-        );
-        $expiry = filter_var($claims['exp'] ?? null, FILTER_VALIDATE_INT);
-        $verified = ($claims['email_verified'] ?? null) === true ||
-            ($claims['email_verified'] ?? null) === 'true';
-        $issuer = $claims['iss'] ?? null;
+        // Claims are parsed only after verifying the original compact JWS bytes.
+        $claims = $this->decodeObject($encodedClaims);
+        $now = ($this->clock)();
+        $exp = $claims['exp'] ?? null;
+        $iat = $claims['iat'] ?? null;
         $sub = $claims['sub'] ?? null;
-        $email = $claims['email'] ?? null;
         $tokenNonce = $claims['nonce'] ?? null;
-
-        if (
-            ($claims['aud'] ?? null) !== $this->clientId ||
-            !in_array($issuer, ['accounts.google.com', 'https://accounts.google.com'], true) ||
-            !is_int($expiry) || $expiry <= ($this->clock)() ||
-            !$verified ||
+        if (($claims['aud'] ?? null) !== $this->clientId ||
+            (array_key_exists('azp', $claims) && $claims['azp'] !== $this->clientId) ||
+            !in_array($claims['iss'] ?? null, ['accounts.google.com', 'https://accounts.google.com'], true) ||
+            !is_int($exp) || !is_int($iat) || $iat <= 0 || $exp <= $now || $exp <= $iat ||
+            $iat > $now + 60 || $iat < $now - 3660 ||
+            (array_key_exists('nbf', $claims) && (!is_int($claims['nbf']) || $claims['nbf'] > $now)) ||
+            ($claims['email_verified'] ?? null) !== true ||
             !is_string($sub) || !preg_match('/\A[A-Za-z0-9._-]{6,255}\z/D', $sub) ||
-            !is_string($email) || $email === '' ||
-            !is_string($tokenNonce) || !hash_equals($nonce, $tokenNonce)
-        ) {
-            throw new AuthException('GOOGLE_ID_TOKEN_INVALID', 401, 'Google identity could not be verified.');
+            !is_string($tokenNonce) || !hash_equals($nonce, $tokenNonce)) {
+            throw self::invalidToken();
         }
-
-        return ['sub' => $sub, 'email' => $email];
+        // Email is never used as identity authority or returned from this adapter.
+        return ['sub' => $sub];
     }
 
     private function request(string $method, string $url, ?array $form = null): array
@@ -184,6 +263,8 @@ final class GoogleOAuth
                 CURLOPT_TIMEOUT => 8,
                 CURLOPT_SSL_VERIFYPEER => true,
                 CURLOPT_SSL_VERIFYHOST => 2,
+                CURLOPT_FOLLOWLOCATION => false,
+                CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
                 CURLOPT_HTTPHEADER => ['Accept: application/json'],
             ];
             if ($method === 'POST') {
@@ -198,7 +279,7 @@ final class GoogleOAuth
             $raw = curl_exec($handle);
             $status = (int) curl_getinfo($handle, CURLINFO_RESPONSE_CODE);
             curl_close($handle);
-            if (!is_string($raw)) {
+            if (!is_string($raw) || strlen($raw) > 131072) {
                 throw new AuthException('GOOGLE_OAUTH_UPSTREAM_FAILED', 503, 'Google OAuth request failed.');
             }
             try {
@@ -220,5 +301,146 @@ final class GoogleOAuth
     private function base64Url(string $value): string
     {
         return rtrim(strtr(base64_encode($value), '+/', '-_'), '=');
+    }
+}
+
+
+/** DB-backed OAuth-only flow and rate limits; separate from register/login quotas. */
+final class GoogleOAuthStore
+{
+    public function __construct(private PDO $db, private string $secret, private ?Closure $clock = null)
+    {
+        if (strlen($secret) < 32) {
+            throw new AuthException('GOOGLE_OAUTH_FAILED', 503, 'Google sign-in could not be completed.');
+        }
+        $db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+    }
+
+    private function now(): int
+    {
+        return $this->clock === null ? time() : ($this->clock)();
+    }
+
+    private function digest(string $domain, string $value): string
+    {
+        return hash_hmac('sha256', 'fc-google-v1:' . $domain . "\0" . $value, $this->secret);
+    }
+
+    private function reject(): AuthException
+    {
+        return new AuthException('GOOGLE_OAUTH_FAILED', 401, 'Google sign-in could not be completed.');
+    }
+
+    public function save(array $flow): string
+    {
+        $binding = bin2hex(random_bytes(32));
+        $statement = $this->db->prepare(
+            'INSERT INTO fc_v9_google_flows (state_hash, binding_hash, verifier, nonce, expires_at)
+             VALUES (:state, :binding, :verifier, :nonce, :expires)'
+        );
+        $statement->execute([
+            'state' => $this->digest('state', $flow['state']),
+            'binding' => $this->digest('binding', $binding),
+            'verifier' => $flow['verifier'],
+            'nonce' => $flow['nonce'],
+            'expires' => $this->now() + 300,
+        ]);
+        return $binding;
+    }
+
+    public function consume(string $state, string $binding): array
+    {
+        if (!preg_match('/\A[A-Za-z0-9_-]{43}\z/D', $state) || !preg_match('/\A[a-f0-9]{64}\z/D', $binding) ||
+            $this->db->inTransaction()) {
+            throw $this->reject();
+        }
+        $params = ['state' => $this->digest('state', $state), 'binding' => $this->digest('binding', $binding)];
+        $this->db->beginTransaction();
+        try {
+            $driver = $this->db->getAttribute(PDO::ATTR_DRIVER_NAME);
+            if (!in_array($driver, ['mysql', 'sqlite'], true)) {
+                throw $this->reject();
+            }
+            $lookup = $this->db->prepare(
+                'SELECT verifier, nonce, expires_at FROM fc_v9_google_flows WHERE state_hash = :state AND binding_hash = :binding' .
+                ($driver === 'mysql' ? ' FOR UPDATE' : '')
+            );
+            $lookup->execute($params);
+            $row = $lookup->fetch(PDO::FETCH_ASSOC);
+            $lookup->closeCursor();
+            if (!is_array($row)) {
+                throw $this->reject();
+            }
+            $delete = $this->db->prepare('DELETE FROM fc_v9_google_flows WHERE state_hash = :state AND binding_hash = :binding');
+            $delete->execute($params);
+            if ($delete->rowCount() !== 1) {
+                throw $this->reject();
+            }
+            $this->db->commit(); // Irrevocably consumed before any external token request.
+        } catch (\Throwable $error) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $error;
+        }
+        if ((int) $row['expires_at'] <= $this->now()) {
+            throw $this->reject();
+        }
+        return ['verifier' => $row['verifier'], 'nonce' => $row['nonce']];
+    }
+
+    public function allowIp(string $route, string $ip): bool
+    {
+        $packed = inet_pton($ip);
+        if ($packed === false || !in_array($route, ['start', 'callback'], true)) {
+            throw $this->reject();
+        }
+        if (strlen($packed) === 16 && substr($packed, 0, 12) === hex2bin('00000000000000000000ffff')) {
+            $packed = substr($packed, 12);
+        }
+        return $this->reserve('ip-' . $route, $packed, 10);
+    }
+
+    public function allowIdentity(string $subject): bool
+    {
+        return $this->reserve('identity', $subject, 5);
+    }
+
+    private function reserve(string $scope, string $value, int $cap): bool
+    {
+        if ($this->db->inTransaction()) {
+            throw $this->reject();
+        }
+        $window = intdiv($this->now(), 900) * 900;
+        $hash = $this->digest($scope, $value);
+        $driver = $this->db->getAttribute(PDO::ATTR_DRIVER_NAME);
+        $this->db->beginTransaction();
+        try {
+            $sql = 'INSERT INTO fc_v9_google_limits (bucket_hash, window_start, attempts) VALUES (:bucket, :window, 1)';
+            if ($driver === 'mysql') {
+                $sql .= ' ON DUPLICATE KEY UPDATE attempts = LEAST(attempts + 1, :cap)';
+            } elseif ($driver === 'sqlite') {
+                $sql .= ' ON CONFLICT(bucket_hash, window_start) DO UPDATE SET attempts = MIN(attempts + 1, :cap)';
+            } else {
+                throw $this->reject();
+            }
+            $params = ['bucket' => $hash, 'window' => $window];
+            $write = $this->db->prepare($sql);
+            $write->execute($params + ['cap' => $cap + 1]);
+            $read = $this->db->prepare('SELECT attempts FROM fc_v9_google_limits WHERE bucket_hash = :bucket AND window_start = :window');
+            $read->execute($params);
+            $attempts = $read->fetchColumn();
+            $read->closeCursor();
+            if ($attempts === false) {
+                throw $this->reject();
+            }
+            $this->db->commit();
+            return (int) $attempts <= $cap;
+        } catch (\Throwable $error) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $error;
+        }
     }
 }

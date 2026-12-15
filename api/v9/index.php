@@ -157,38 +157,7 @@ try {
         v9Respond(200, ['ok' => true, 'enabled' => true]);
     }
 
-    if ($route === '/oauth/google/start') {
-        v9RequireMethod($method, 'GET');
-        $oauth = GoogleOAuth::fromEnvironment($appOrigin);
-        $flow = $oauth->start();
-        $cookieOptions = [
-            'expires' => time() + 300,
-            'path' => '/',
-            'secure' => true,
-            'httponly' => true,
-            'samesite' => 'Lax',
-        ];
-        $cookieSet =
-            setcookie('__Host-fc_google_state', $flow['state'], $cookieOptions) &&
-            setcookie('__Host-fc_google_verifier', $flow['verifier'], $cookieOptions) &&
-            setcookie('__Host-fc_google_nonce', $flow['nonce'], $cookieOptions);
-        if (!$cookieSet) {
-            foreach (['__Host-fc_google_state', '__Host-fc_google_verifier', '__Host-fc_google_nonce'] as $cookieName) {
-                setcookie($cookieName, '', [
-                    'expires' => 1,
-                    'path' => '/',
-                    'secure' => true,
-                    'httponly' => true,
-                    'samesite' => 'Lax',
-                ]);
-            }
-            v9Respond(503, ['ok' => false, 'code' => 'OAUTH_COOKIE_UNAVAILABLE']);
-        }
-        header('Location: ' . $flow['authorizationUrl'], true, 302);
-        exit;
-    }
-
-    if ($route === '/register' || $route === '/oauth/google/callback') {
+    if ($route === '/register') {
         $quotaRoot = dirname(__DIR__, 2) . '/backend/v9';
         $quotaServicePath = $quotaRoot . '/QuotaService.php';
         $quotaPolicyPath = $quotaRoot . '/QuotaPolicy.php';
@@ -213,65 +182,73 @@ try {
     }
     $service = new AuthMembership($pdo, $sessionSecret);
 
-    // Google account creation uses the same pre-PDO quota dependency and atomic assignment as registration.
+    if ($route === '/oauth/google/start') {
+        v9RequireMethod($method, 'GET');
+        try {
+            $oauth = GoogleOAuth::fromEnvironment($appOrigin);
+            $store = new \Framecraft\V9\GoogleOAuthStore($pdo, $sessionSecret);
+            $ip = $_SERVER['REMOTE_ADDR'] ?? '';
+            if (!is_string($ip) || !$store->allowIp('start', $ip)) {
+                v9Respond(429, ['ok' => false, 'code' => 'GOOGLE_OAUTH_FAILED']);
+            }
+            $flow = $oauth->start();
+            $binding = $store->save($flow);
+            if (!setcookie('__Host-fc_google_binding', $binding, [
+                'expires' => time() + 300, 'path' => '/', 'secure' => true,
+                'httponly' => true, 'samesite' => 'Lax',
+            ])) {
+                $store->consume($flow['state'], $binding);
+                v9Respond(503, ['ok' => false, 'code' => 'GOOGLE_OAUTH_FAILED']);
+            }
+            header('Cache-Control: no-store, private');
+            header('Referrer-Policy: no-referrer');
+            header('Location: ' . $flow['authorizationUrl'], true, 302);
+            exit;
+        } catch (\Throwable) {
+            v9Respond(503, ['ok' => false, 'code' => 'GOOGLE_OAUTH_FAILED']);
+        }
+    }
+
     if ($route === '/oauth/google/callback') {
         v9RequireMethod($method, 'GET');
         $state = $_GET['state'] ?? '';
         $code = $_GET['code'] ?? '';
-        $cookieState = $_COOKIE['__Host-fc_google_state'] ?? '';
-        $verifier = $_COOKIE['__Host-fc_google_verifier'] ?? '';
-        $nonce = $_COOKIE['__Host-fc_google_nonce'] ?? '';
-
-        foreach (['__Host-fc_google_state', '__Host-fc_google_verifier', '__Host-fc_google_nonce'] as $cookieName) {
-            setcookie($cookieName, '', [
-                'expires' => 1,
-                'path' => '/',
-                'secure' => true,
-                'httponly' => true,
-                'samesite' => 'Lax',
-            ]);
-        }
-
+        $binding = $_COOKIE['__Host-fc_google_binding'] ?? '';
+        setcookie('__Host-fc_google_binding', '', [
+            'expires' => 1, 'path' => '/', 'secure' => true,
+            'httponly' => true, 'samesite' => 'Lax',
+        ]);
         try {
+            $store = new \Framecraft\V9\GoogleOAuthStore($pdo, $sessionSecret);
+            $ip = $_SERVER['REMOTE_ADDR'] ?? '';
+            $allowed = is_string($ip) && $store->allowIp('callback', $ip);
+            if (!is_string($state) || !is_string($binding)) {
+                throw new AuthException('GOOGLE_OAUTH_FAILED', 401, 'Google sign-in could not be completed.');
+            }
+            $flow = $store->consume($state, $binding);
+            if (!$allowed || !is_string($code) || isset($_GET['error'])) {
+                throw new AuthException('GOOGLE_OAUTH_FAILED', 401, 'Google sign-in could not be completed.');
+            }
             $oauth = GoogleOAuth::fromEnvironment($appOrigin);
-            if (
-                !is_string($state) || !is_string($code) ||
-                !is_string($cookieState) || !is_string($verifier) || !is_string($nonce)
-            ) {
-                throw new AuthException('OAUTH_STATE_REJECTED', 403, 'Google OAuth state is invalid.');
+            $identity = $oauth->finish($code, $flow);
+            if (!$store->allowIdentity($identity['sub'])) {
+                throw new AuthException('GOOGLE_OAUTH_FAILED', 401, 'Google sign-in could not be completed.');
             }
-            $identity = $oauth->finish($code, $state, $cookieState, $verifier, $nonce, $nonce);
-
-            $result = $service->loginWithGoogleIdentity(
-                $identity['sub'],
-                $identity['email'],
-                static function (\PDO $transaction, int $userId): void {
-                    V9QuotaService::ensureDefaultAssignment($transaction, $userId);
-                }
-            );
+            $result = $service->loginWithGoogleIdentity($identity['sub']);
             $sessionToken = $result['sessionToken'];
-            $cookieSet = setcookie('__Host-fc_session', $sessionToken, [
-                'expires' => $result['expiresAt'],
-                'path' => '/',
-                'secure' => true,
-                'httponly' => true,
-                'samesite' => 'Strict',
-            ]);
-            if (!$cookieSet) {
+            if (!setcookie('__Host-fc_session', $sessionToken, [
+                'expires' => $result['expiresAt'], 'path' => '/', 'secure' => true,
+                'httponly' => true, 'samesite' => 'Strict',
+            ])) {
                 $service->logout($sessionToken);
-                throw new AuthException('SESSION_COOKIE_UNAVAILABLE', 503, 'Secure session cookie could not be issued.');
             }
-
-            header('Location: ' . $appOrigin . '/', true, 303);
-            exit;
-        } catch (AuthException $error) {
-            $resultCode = $error->errorCode === 'GOOGLE_ACCOUNT_LINK_REQUIRED' ? 'link_required' : 'failed';
-            header('Location: ' . $appOrigin . '/?google=' . $resultCode, true, 303);
-            exit;
         } catch (\Throwable) {
-            header('Location: ' . $appOrigin . '/?google=failed', true, 303);
-            exit;
+            // All failed attempts get the same redirect as success, without identity or account hints.
         }
+        header('Cache-Control: no-store, private');
+        header('Referrer-Policy: no-referrer');
+        header('Location: ' . $appOrigin . '/?google=done', true, 303);
+        exit;
     }
 
     if ($route === '/register') {

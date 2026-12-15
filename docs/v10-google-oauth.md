@@ -1,35 +1,11 @@
-# V10 Google Login — server-side only
+# V10 Google Login — link-only, server-side draft
 
-Status: implementation is draft-only. Backend, Paid API, Provider and payment remain hard OFF. No Google key, database migration, OAuth activation or live callback has been configured or tested.
+Backend, Paid API, Provider and payment remain hard OFF. No credentials, deployment, migration or live Google call.
 
-## Google Cloud callback
-
-Register this exact HTTPS redirect URI in the Google OAuth client:
-
-\`https://64.saiba.id/api/v9/oauth/google/callback\`
-
-After a successful server-side callback, the app returns to:
-
-\`https://64.saiba.id/\`
-
-## Server environment names
-
-Firman creates and stores the values in the hosting provider's server environment only:
-
-- \`FC_GOOGLE_CLIENT_ID\`
-- \`FC_GOOGLE_CLIENT_SECRET\`
-
-Do not paste these values into chat, source files, HTML, JavaScript, build artifacts, browser storage, or GitHub Actions. This repository contains names and placeholders only. The OAuth callback is pinned to \`https://64.saiba.id\`; other origins fail closed.
-
-## Flow and security
-
-- The browser checks \`GET /api/v9/oauth/google/status\`; if backend or server configuration is unavailable, it displays an inactive status and does not redirect.
-- \`GET /api/v9/oauth/google/start\` creates random state, OIDC nonce and PKCE verifier server-side, stores them in short-lived \`__Host-\` cookies (Secure, HttpOnly, SameSite=Lax, Path=/), and redirects to Google's HTTPS authorization endpoint.
-- \`GET /api/v9/oauth/google/callback\` validates state, nonce and PKCE; exchanges the authorization code server-to-server; checks audience, issuer, expiry and verified email; and never returns tokens to browser code.
-- Successful authentication issues the existing \`__Host-fc_session\` cookie (Secure, HttpOnly, SameSite=Strict, Path=/) and redirects to the fixed app origin.
-- A new verified Google identity creates a Free account only and receives the existing default quota assignment. An existing password account is **not** auto-linked by matching email; it returns \`GOOGLE_ACCOUNT_LINK_REQUIRED\` without creating a session. A separate explicit account-linking flow is not part of this slice.
-- OAuth state cookies are one-use and cleared on callback. No bearer token, Google token, client secret or session token is exposed to JavaScript.
-
-## Activation boundary
-
-The shared V9 gate remains hard-coded OFF. While it is OFF, every V9 route (including Google status/start/callback) returns \`BACKEND_DISABLED\` before state creation, network calls, database access or session issuance. The migration \`server/v9/google-oauth-migration.sql\` is provided for a future reviewed installation only; it has not been applied. Do not enable the backend, run the migration, upload or deploy from this PR.
+- Server-only environment: FC_GOOGLE_CLIENT_ID and FC_GOOGLE_CLIENT_SECRET. No values in source or browser. Exact callback: https://64.saiba.id/api/v9/oauth/google/callback.
+- Start: random state, PKCE S256 verifier and nonce. Server DB stores verifier and nonce plus HMACs of state and random browser binding; only binding goes in Secure/HttpOnly/SameSite=Lax cookie. Five-minute expiry. Callback atomically consumes/deletes matching state before any token exchange, including denial/error, and rejects replay. No client-only authority.
+- Token exchange uses fixed HTTPS endpoints. Verify compact JWS RS256 signature against matching RSA kid from Google's fixed https://www.googleapis.com/oauth2/v3/certs JWKS with OpenSSL; reject algorithm/key confusion, untrusted key URLs, invalid issuer, exact configured audience, expired/future/stale iat, nonce mismatch and unverified email claim. Only verified subject is used; email is not identity authority.
+- Only an explicitly pre-linked active Framecraft account may obtain a real existing-format session. No automatic creation, email matching or auto-link; explicit authenticated linking/provisioning is a separate approved flow. Success and failure share a fixed 303 redirect /?google=done and empty body; only authorized success issues the HttpOnly session cookie. Authenticated /me remains the existing session interface. No email or existence hint in OAuth responses. Timing equivalence is not claimed.
+- Fixed 15-minute windows: 10 start and 10 callback attempts per REMOTE_ADDR (separate buckets); 5 attempts per cryptographically verified Google subject across IPs. HMAC-only keys, atomic DB writes, no forwarded-header trust; rate-limited callback gets same generic redirect, start gets generic HTTP 429. Storage failure fails closed.
+- SQL migration is a review artifact only. Before activation, arrange periodic removal of expired flow rows and old rate-limit windows, verify MySQL concurrency and actual Google callback/keys, and approve explicit linking/provisioning. No migration applied.
+- QA uses generated ephemeral RSA keys and fake transport, never real Google credentials. NO NOSE REVIEW_REQUIRED; HOLD merge/deploy/activation.
