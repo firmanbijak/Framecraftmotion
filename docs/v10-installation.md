@@ -345,7 +345,7 @@ Firman sudah login sendiri ke cPanel. Saya tidak mengakses cPanel dan tidak memi
 
 ### Urutan rilis berikutnya — tetap HOLD
 
-1. CI exact-HEAD `706279cd` masih **20/20 check-runs SUCCESS; 14/14 workflows SUCCESS**. Tunggu semua pemeriksaan selesai tanpa failure/cancel pada exact HEAD final.
+1. CI exact-HEAD `706279cd` sudah selesai: **20/20 check-runs SUCCESS dan 14/14 workflows SUCCESS**. Langkah berikutnya adalah review independen Jessica + Beaked pada SHA yang sama; CI bukan persetujuan merge.
 2. Temuan Jessica pada `a87512b` tentang respons throttle generik dan bukti MySQL/InnoDB harus ditutup atau didisposisikan secara eksplisit; file concurrency baru belum berarti blocker telah lulus; verdict lama tidak diwariskan ke `706279cd`.
 3. Setelah semua gate lulus, Firman sendiri memutuskan apakah #122 boleh di-merge. Tetap DRAFT/HOLD sampai keputusan itu; tidak ada auto-READY.
 4. Sesudah merge dan persetujuan terpisah Firman, baru cocokkan ulang dist/manifest paket statis terhadap develop terbaru. Verifikasi HTTPS/TLS dan fingerprint build live secara langsung; upload/deploy tetap tindakan terpisah yang memerlukan keputusan Firman.
