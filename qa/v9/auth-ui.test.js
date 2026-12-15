@@ -75,6 +75,7 @@ class MockElement {
     this.minLength = 0;
     this.autocomplete = '';
     this.type = '';
+    this.visibility = 'visible';
   }
 
   get firstChild() {
@@ -160,6 +161,27 @@ class MockElement {
     return visit(this);
   }
 
+  querySelectorAll(selector) {
+    if (!String(selector).includes('button:not([disabled])')) return [];
+    const matches = [];
+    const visit = node => {
+      for (const child of node.children) {
+        const tabIndex = child.getAttribute('tabindex');
+        const eligible = ['BUTTON', 'INPUT', 'SELECT', 'TEXTAREA'].includes(child.tagName) ||
+          (child.tagName === 'A' && child.getAttribute('href') !== null) ||
+          (tabIndex !== null && tabIndex !== '-1');
+        if (eligible && !child.disabled && child.getAttribute('disabled') === null) matches.push(child);
+        visit(child);
+      }
+    };
+    visit(this);
+    return matches;
+  }
+
+  getClientRects() {
+    return this.hidden ? [] : [{}];
+  }
+
   showModal() {
     this.open = true;
   }
@@ -229,7 +251,10 @@ function renderAuthUi({
   const window = {
     isSecureContext: secure,
     location,
-    history
+    history,
+    getComputedStyle(element) {
+      return { visibility: element.visibility || 'visible' };
+    }
   };
   vm.runInNewContext(ui, {
     document,
@@ -265,6 +290,73 @@ function renderAuthUi({
 
 async function flushUiTasks() {
   await new Promise(resolve => setImmediate(resolve));
+}
+
+async function verifyAuthDialogFocusTrap() {
+  const rendered = renderAuthUi({
+    fetchImpl: async () => ({
+      status: 503,
+      ok: false,
+      json: async () => ({ ok: false, code: 'BACKEND_DISABLED' })
+    })
+  });
+  await rendered.openButton.dispatch('click');
+  await flushUiTasks();
+  assert.equal(rendered.dialog.open, true, 'Focus-trap test must exercise the open account dialog.');
+
+  const dialog = rendered.dialog;
+  const selector = 'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])';
+  for (const element of dialog.querySelectorAll(selector)) element.disabled = true;
+
+  const first = rendered.document.createElement('button');
+  first.id = 'qaFocusFirst';
+  const middle = rendered.document.createElement('button');
+  middle.id = 'qaFocusMiddle';
+  const last = rendered.document.createElement('button');
+  last.id = 'qaFocusLast';
+  const hidden = rendered.document.createElement('button');
+  hidden.id = 'qaFocusHidden';
+  hidden.hidden = true;
+  const disabled = rendered.document.createElement('button');
+  disabled.id = 'qaFocusDisabled';
+  disabled.disabled = true;
+  const invisible = rendered.document.createElement('button');
+  invisible.id = 'qaFocusInvisible';
+  invisible.visibility = 'hidden';
+  dialog.append(first, middle, last, hidden, disabled, invisible);
+
+  const visibleFocusable = dialog.querySelectorAll(selector).filter(element =>
+    !element.hidden &&
+    element.getClientRects().length > 0 &&
+    rendered.window.getComputedStyle(element).visibility !== 'hidden'
+  );
+  assert.deepEqual(
+    visibleFocusable.map(element => element.id),
+    ['qaFocusFirst', 'qaFocusMiddle', 'qaFocusLast'],
+    'Only visible, enabled controls may define the focus-trap boundaries.'
+  );
+
+  first.focus();
+  const backwards = await dialog.dispatch('keydown', { key: 'Tab', shiftKey: true });
+  assert.equal(backwards.defaultPrevented, true, 'Shift+Tab on the first control must prevent leaving the dialog.');
+  assert.equal(rendered.document.activeElement, last, 'Shift+Tab on the first control must wrap focus to the last.');
+
+  last.focus();
+  const forwards = await dialog.dispatch('keydown', { key: 'Tab', shiftKey: false });
+  assert.equal(forwards.defaultPrevented, true, 'Tab on the last control must prevent leaving the dialog.');
+  assert.equal(rendered.document.activeElement, first, 'Tab on the last control must wrap focus to the first.');
+
+  middle.focus();
+  const forwardInside = await dialog.dispatch('keydown', { key: 'Tab', shiftKey: false });
+  assert.equal(forwardInside.defaultPrevented, false, 'Tab between interior controls must retain native navigation.');
+  assert.equal(rendered.document.activeElement, middle);
+  const backwardInside = await dialog.dispatch('keydown', { key: 'Tab', shiftKey: true });
+  assert.equal(backwardInside.defaultPrevented, false, 'Shift+Tab between interior controls must retain native navigation.');
+  assert.equal(rendered.document.activeElement, middle);
+
+  first.focus();
+  const enter = await dialog.dispatch('keydown', { key: 'Enter', shiftKey: false });
+  assert.equal(enter.defaultPrevented, false, 'Non-Tab keys must not be intercepted by the focus trap.');
 }
 
 async function verifyAuthUiDomInteractions() {
@@ -691,6 +783,7 @@ async function verifyEmailFragmentFlow() {
 (async () => {
   await verifyForgedGoogleLinkedQuery();
   await verifyEmailFragmentFlow();
+  await verifyAuthDialogFocusTrap();
   await verifyAuthUiDomInteractions();
   await verifyV9LoginAndRegistrationFlow();
 })().catch(error => {
