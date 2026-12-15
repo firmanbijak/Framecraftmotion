@@ -160,6 +160,10 @@ try:
                     page.locator("#videoExport").scroll_into_view_if_needed()
                     page.screenshot(path=str(OUT/f"{w}x{h}-{label}-export.png"),animations="disabled")
                     page.evaluate("goStep(0,false);window.scrollTo(0,0)")
+                    # The active Style Studio picker is a fixed modal layer. Close it through
+                    # its visible control before measuring the underlying setup button hover.
+                    close_gallery=page.locator("#sfClose")
+                    if close_gallery.count() and close_gallery.is_visible():close_gallery.click()
                     primary=page.locator(".page-setup button.primary:visible").first
                     secondary=page.locator(".project-menu summary")
                     assert primary.count()==1
