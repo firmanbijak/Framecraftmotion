@@ -142,6 +142,7 @@ def issue_p2(page):
     go_step(page,0)
     page.evaluate("""()=>{window.qaClipboardWrite='';Object.defineProperty(navigator,'clipboard',{configurable:true,
       value:{readText:async()=>'',writeText:async text=>{window.qaClipboardWrite=text;}}});}""")
+    close_style_picker(page)
     page.locator("#creativeStart").click()
     page.wait_for_function("()=>window.qaClipboardWrite.includes('attentionPlan')",timeout=15000)
     go_step(page,2)
