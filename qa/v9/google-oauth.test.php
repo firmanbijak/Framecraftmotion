@@ -253,7 +253,11 @@ $ipLimitOffset = strpos($linkRoute, "allowIp('start'");
 $reauthOffset = strpos($linkRoute, 'reauthenticateForGoogleLink');
 googleCheck(str_contains($api, 'auth/google/link/start') && str_contains($api, 'verifyCsrf($sessionToken, $csrf)') && str_contains($linkRoute, 'reauthenticateForGoogleLink'), 'link route requires session, CSRF and fresh password');
 googleCheck(is_int($ipLimitOffset) && is_int($reauthOffset) && $ipLimitOffset < $reauthOffset, 'link route applies IP budget before password reauthentication');
-googleCheck(str_contains($linkRoute, 'catch (AuthException $error)') && str_contains($linkRoute, "['ok' => false, 'code' => 'GOOGLE_OAUTH_FAILED']"), 'throttle and limiter storage errors use generic link response');
+googleCheck(str_contains($linkRoute, 'catch (AuthException)') &&
+    str_contains($linkRoute, "v9Respond(401, ['ok' => false, 'code' => 'GOOGLE_OAUTH_FAILED'])") &&
+    !str_contains($linkRoute, '$error->httpStatus') &&
+    !str_contains($linkRoute, "header('Retry-After'"),
+    'wrong password, exhausted budget and limiter outage share one generic HTTP response');
 $authSource = file_get_contents($root . '/server/v9/AuthMembership.php');
 googleCheck(str_contains($authSource, "'g_link_reauth' => ['limit' => 5, 'window' => 900]") &&
     str_contains($authSource, "'g_link_reauth_session' => ['limit' => 3, 'window' => 900]") &&
