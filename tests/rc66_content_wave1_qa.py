@@ -41,6 +41,11 @@ BEATS = {
     "Bongkar Mitos": ["Hook", "Context", "Evidence", "Verdict", "Close"]
 }
 
+def close_style_gallery(page):
+    close = page.locator("#sfClose")
+    if close.count() and close.is_visible():
+        close.click()
+
 def configured_fixture(page, name, typ, seconds, mode="ai", auto=False):
     value = "Otomatis (diatur AI)" if auto else typ
     p = fresh_project(
@@ -159,7 +164,6 @@ try:
         context = browser.new_context(viewport={"width": 1440, "height": 900}, accept_downloads=True)
         page = context.new_page()
         page.on("pageerror", lambda error: result["page_errors"].append(str(error)))
-        page.on("dialog", lambda dialog: dialog.accept())
         page.goto("http://127.0.0.1:" + str(server.server_port) + "/index.html", wait_until="load")
 
         all_values = page.evaluate("() => options('contentType')")
@@ -167,6 +171,7 @@ try:
         for value in all_values:
             fixture = fresh_project(page, "Wave1 option " + value, 1, 2, content_type=value)
             import_project(page, fixture)
+            close_style_gallery(page)
             snapshot = project_snapshot(page)
             assert snapshot["contentType"] == value
             assert page.locator("#contentType").input_value() == value
@@ -202,6 +207,7 @@ try:
             for seconds in (60, 90):
                 fixture = configured_fixture(page, "Wave1 " + typ + " " + str(seconds), typ, seconds, "ai", False)
                 import_project(page, fixture)
+                close_style_gallery(page)
                 prompt1 = issue_copy(page, "creativeStart")
                 assert "WAVE 1 CONTENT CONTRACT" in prompt1 and typ + ":" in prompt1
                 assert "EXACT RESPONSE SCHEMA" in prompt1 and '"schemaVersion": "ideas-1.0"' in prompt1
@@ -276,6 +282,7 @@ try:
             for mode in ("manual", "off"):
                 fixture = configured_fixture(page, "Wave1 unresolved " + typ + " " + mode, typ, 60, mode, True)
                 import_project(page, fixture)
+                close_style_gallery(page)
                 prompt = issue_copy(page, "creativeStart")
                 for contract in TYPES:
                     assert contract + ":" in prompt, {"mode": mode, "prompt": prompt}
@@ -287,6 +294,7 @@ try:
             page.set_viewport_size({"width": width, "height": height})
             fixture = configured_fixture(page, "Wave1 responsive", "Bikin Penasaran", 60, "ai", False)
             import_project(page, fixture)
+            close_style_gallery(page)
             for typ in TYPES:
                 page.locator("#contentType").select_option(typ)
                 assert page.evaluate("() => window.project.contentType") == typ
