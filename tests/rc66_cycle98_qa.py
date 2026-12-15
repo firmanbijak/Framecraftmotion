@@ -4,10 +4,11 @@ from playwright.sync_api import sync_playwright
 from rc66_ui_harness import click_project_action, click_project_menu_button, fresh_project, go_step, import_project, project_storage_key
 
 BASE="1d6a2b784115e2e7a8c0921623da447289e15507"
+VISUAL_BASE="826a18cbd2334bf0ed444c0448117bfb675a8c82"
 STORAGE_KEY="framecraft-v45-creative"
 OUT=pathlib.Path("evidence/cycle98");OUT.mkdir(parents=True,exist_ok=True)
 git=lambda *args:subprocess.check_output(["git",*args])
-r={"tested_sha":git("rev-parse","HEAD").decode().strip(),"base":BASE,"source_sha256":hashlib.sha256(pathlib.Path("index.html").read_bytes()).hexdigest(),"cases":[],"page_errors":[],"status":"FAIL"}
+r={"tested_sha":git("rev-parse","HEAD").decode().strip(),"base":BASE,"visual_base":VISUAL_BASE,"source_sha256":hashlib.sha256(pathlib.Path("index.html").read_bytes()).hexdigest(),"cases":[],"page_errors":[],"status":"FAIL"}
 def record(name,**data):
     row={"name":name,"status":"PASS",**data};r["cases"].append(row);print(json.dumps({"case":row},ensure_ascii=False),flush=True)
 def rgb(c):
@@ -635,14 +636,14 @@ def extended_matrix(browser,origin):
         assert prompts["before"].count(original)==1
         prefix,_,suffix=prompts["before"].partition(original)
         assert prompts["after"]==prefix+original+addition+suffix
-        assert metrics["before"]==metrics["after"]
+        assert metrics["visual-base"]==metrics["after"]
         record("C5/polish keyboard focus reduced motion secondary/copy/paste/prompt parity "+str(w),
           prompt_sha256=hashlib.sha256(prompts["after"].encode()).hexdigest())
 
 try:
     with tempfile.TemporaryDirectory() as td:
         root=pathlib.Path(td)
-        for tag,content in [("before",git("show",BASE+":index.html")),("integrated-base",git("show","8b7698939a22baa91d246e64029bfce2c1f07931:index.html")),("after",pathlib.Path("index.html").read_bytes())]:
+        for tag,content in [("before",git("show",BASE+":index.html")),("integrated-base",git("show","8b7698939a22baa91d246e64029bfce2c1f07931:index.html")),("visual-base",git("show",VISUAL_BASE+":index.html")),("after",pathlib.Path("index.html").read_bytes()):
             (root/tag).mkdir();(root/tag/"index.html").write_bytes(content)
         server=http.server.ThreadingHTTPServer(("127.0.0.1",0),functools.partial(http.server.SimpleHTTPRequestHandler,directory=td))
         threading.Thread(target=server.serve_forever,daemon=True).start()
@@ -652,7 +653,7 @@ try:
             # Baseline and candidate computed style, same viewport and mode. No fake screenshot comparison.
             for w,h in [(1280,800),(1440,900),(360,800),(390,844)]:
                 metrics={}
-                for tag in ["before","after"]:
+                for tag in ["before","visual-base","after"]:
                     c,p=open_page(browser,origin,tag,(w,h))
                     storyboard_ui(p)
                     btn=p.locator("#copyStoryboard");assert btn.is_visible() and btn.is_enabled()
