@@ -176,9 +176,12 @@ def extended_matrix(browser,origin):
             if kind=="duplicate-key":raw='{"qaLegacyNote":"one","qaLegacyNote":"two",'+raw[1:]
         p.evaluate("raw=>localStorage.setItem(qaStorageKey,raw)",raw)
         p.reload();rearm(p)
-        assert "Backup" in p.locator("#saveState").inner_text() and not p.locator("#recoverBtn").evaluate("el=>el.hidden")
+        menu=p.locator("details.project-menu")
+        if not menu.evaluate("(el)=>el.open"):menu.locator("summary").click()
+        recover=p.get_by_role("button",name="Unduh backup lokal bermasalah",exact=True)
+        assert "Backup" in p.locator("#saveState").inner_text() and recover.is_visible()
         assert "Proyek sebelumnya dibuka otomatis" not in p.locator("#toast").inner_text()
-        items=[];p.on("download",lambda d:items.append(d));click_project_action(p,"recoverBtn")
+        items=[];p.on("download",lambda d:items.append(d));recover.click()
         recovered=downloads_bytes(p,items,1,"raw-"+kind)[0]
         assert recovered==raw.encode("utf-8")
         click_new_project(p)
@@ -199,7 +202,10 @@ def extended_matrix(browser,origin):
         p.reload();rearm(p)
         assert p.evaluate("()=>window.project.name")==expected
         assert "Proyek sebelumnya dibuka otomatis: "+expected+"." in p.locator("#toast").inner_text()
-        assert p.locator("#stage iframe").count()==0 and p.locator("#recoverBtn").evaluate("el=>el.hidden")
+        menu=p.locator("details.project-menu")
+        if not menu.evaluate("(el)=>el.open"):menu.locator("summary").click()
+        recover=p.get_by_role("button",name="Unduh backup lokal bermasalah",exact=True)
+        assert p.locator("#stage iframe").count()==0 and recover.is_hidden()
         active=p.evaluate("()=>JSON.stringify(window.project,null,2)")
         items=[];p.on("download",lambda d:items.append(d));click_new_project(p)
         data=downloads_bytes(p,items,2,"known-"+kind)
