@@ -534,10 +534,14 @@ def extended_matrix(browser,origin):
         record("C4 "+kind+" busy guard via visible controls");c.close()
 
     c,p=open_page(browser,origin);fixture=fresh_project(p,"Playback busy",1,10,[scene])
-    import_project(p,fixture);go_step(p,5);before=snap(p);p.locator("#scenePlayBtn").click()
+    import_project(p,fixture);go_step(p,5);p.locator("#scenePlayBtn").click()
     assert "pause" in p.locator("#scenePlayBtn").inner_text().lower()
+    before_project=p.evaluate("()=>JSON.stringify(window.project)")
+    before_raw=p.evaluate("()=>localStorage.getItem(qaStorageKey)")
     click_new_project(p)
-    assert snap(p)==before and p.locator("#toast").inner_text().startswith("Selesaikan atau batalkan proses aktif")
+    assert p.evaluate("()=>JSON.stringify(window.project)")==before_project
+    assert p.evaluate("()=>localStorage.getItem(qaStorageKey)")==before_raw
+    assert p.locator("#toast").inner_text().startswith("Selesaikan atau batalkan proses aktif")
     p.locator("#stopBtn").click();click_new_project(p);wait_download_events(p,1)
     record("C4 playback blocks reset until visible Stop");c.close()
 
