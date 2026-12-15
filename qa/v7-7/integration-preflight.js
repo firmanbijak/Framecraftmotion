@@ -1331,7 +1331,8 @@ function inspectWorkflow(root = ROOT) {
     'node --check qa/v7-7/integration-preflight.js',
     'node --check qa/v7-7/integration-preflight.test.js',
     'node --test qa/v7-7/integration-preflight.test.js',
-    'git diff --check "${{ github.event.pull_request.base.sha }}...HEAD"'
+    'git diff --check "${{ github.event.pull_request.base.sha }}...HEAD"',
+    'node qa/v7-7/post-merge-verify.js'
   ];
   const actualRunCommands = workflowRunCommands(finalStep);
   if (!actualRunCommands || actualRunCommands.length !== expectedRunCommands.length ||

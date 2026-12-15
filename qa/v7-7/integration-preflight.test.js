@@ -1347,3 +1347,16 @@ test('workflow inspector ignores quoted mapping-key decoys inside comments', () 
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('post-merge verifier pins the exact merged develop tree and runs local tests/build', () => {
+  const verifier = fs.readFileSync(path.join(preflight.ROOT, 'qa/v7-7/post-merge-verify.js'), 'utf8');
+  assert.match(verifier, /const TARGET_SHA = 'a43d85394724caff13e02abba876bae240118fa8';/);
+  assert.match(verifier, /const TARGET_TREE_SHA = '736196c3b7eae8a89b254bdcecb8fc268271205e';/);
+  assert.ok(verifier.includes("execute('git', ['worktree', 'add', '--detach', worktree, TARGET_SHA]"));
+  assert.ok(verifier.includes("execute('node', ['--test', 'qa/v7-7/integration-preflight.test.js']"));
+  assert.ok(verifier.includes('tools/assemble-v6-s1.py'));
+  assert.ok(verifier.includes('dist/index.html'));
+  assert.ok(verifier.includes('const EXPECTED_BUNDLED_QA = Object.freeze({'));
+  assert.ok(verifier.includes('assert.equal(bundled.status, 1'));
+  assert.ok(verifier.includes('EXPECTED_BUNDLED_QA.failures'));
+});
