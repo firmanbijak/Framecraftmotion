@@ -68,9 +68,12 @@ ROUTER
         if (is_resource($probe)) { fclose($probe); break; }
         usleep(100000);
     }
-    $request = static function (string $path, string $cookie = '') use ($port): array {
+    $request = static function (string $path, string $cookie = '', string $origin = '') use ($port): array {
         $opts = ['method' => 'GET', 'ignore_errors' => true, 'follow_location' => 0, 'timeout' => 5];
-        if ($cookie !== '') $opts['header'] = 'Cookie: ' . $cookie;
+        $requestHeaders = [];
+        if ($cookie !== '') $requestHeaders[] = 'Cookie: ' . $cookie;
+        if ($origin !== '') $requestHeaders[] = 'Origin: ' . $origin;
+        if ($requestHeaders !== []) $opts['header'] = implode("\r\n", $requestHeaders);
         $body = file_get_contents('http://127.0.0.1:' . $port . '/api/v9/oauth/google/' . $path, false, stream_context_create(['http' => $opts]));
         $headers = $http_response_header ?? [];
         preg_match('/\s(\d{3})\s/', $headers[0] ?? '', $match);
@@ -80,6 +83,8 @@ ROUTER
         foreach ($response[2] as $line) if (stripos($line, $name . ': ') === 0) return substr($line, strlen($name) + 2);
         return '';
     };
+    googleCheck($request('start', '', 'https://attacker.example')[0] === 403, 'foreign cross-origin start rejected');
+    googleCheck($request('status', '', 'https://attacker.example')[0] === 403, 'foreign cross-origin status rejected');
     $startFlow = static function () use ($request, $headerValue): array {
         $response = $request('start');
         googleCheck($response[0] === 302, 'HTTP start redirects: ' . $response[0] . ' ' . $response[1]);
@@ -95,7 +100,8 @@ ROUTER
         $jwt = signJwt(array_replace($claims, ['sub' => $subject, 'email' => $email, 'nonce' => $nonce, 'iat' => time(), 'exp' => time() + 300]), $key);
         file_put_contents($fixture . '/transport.json', json_encode(['jwt' => $jwt, 'keys' => [$jwk]], JSON_THROW_ON_ERROR));
         $path = 'callback?' . http_build_query(['state' => $state, 'code' => 'qa-code']);
-        return [$request($path, $cookie), $path, $cookie];
+        googleCheck($request($path, $cookie, 'https://attacker.example')[0] === 403, 'foreign callback origin rejected without consuming state');
+        return [$request($path, $cookie, 'https://accounts.google.com'), $path, $cookie];
     };
     [$linkedResponse, $replayPath, $replayCookie] = $runCallback('linked-subject', 'linked@example.test');
     [$unlinkedResponse] = $runCallback('unlinked-subject', 'unlinked@example.test');

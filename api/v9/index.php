@@ -131,13 +131,6 @@ try {
 
     $method = (string) ($_SERVER['REQUEST_METHOD'] ?? '');
     $origin = (string) ($_SERVER['HTTP_ORIGIN'] ?? '');
-    if (
-        ($method !== 'GET' && !hash_equals($appOrigin, $origin)) ||
-        ($method === 'GET' && $origin !== '' && !hash_equals($appOrigin, $origin))
-    ) {
-        v9Respond(403, ['ok' => false, 'code' => 'ORIGIN_REJECTED']);
-    }
-
     $path = parse_url((string) ($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH);
     if (!is_string($path) || !str_starts_with($path, '/api/v9')) {
         v9Respond(404, ['ok' => false, 'code' => 'NOT_FOUND']);
@@ -145,6 +138,17 @@ try {
     $route = substr($path, strlen('/api/v9'));
     if ($route === '' || $route === '/index.php') {
         $route = '/';
+    }
+
+    // The top-level Google redirect may carry Google's Origin; all other cross-origin GETs stay rejected.
+    $isGoogleCallback = $method === 'GET' && $route === '/oauth/google/callback';
+    $isTrustedGoogleCallbackOrigin = $isGoogleCallback &&
+        ($origin === '' || hash_equals('https://accounts.google.com', $origin));
+    if (
+        ($method !== 'GET' && !hash_equals($appOrigin, $origin)) ||
+        ($method === 'GET' && $origin !== '' && !hash_equals($appOrigin, $origin) && !$isTrustedGoogleCallbackOrigin)
+    ) {
+        v9Respond(403, ['ok' => false, 'code' => 'ORIGIN_REJECTED']);
     }
 
     // OAuth is an optional route family; password/verification routes must not depend on it.
