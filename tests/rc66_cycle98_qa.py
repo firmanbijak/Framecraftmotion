@@ -556,8 +556,12 @@ def extended_matrix(browser,origin):
     c,p=open_page(browser,origin);init(p);issue_p2(p)
     p.evaluate("""()=>Object.defineProperty(navigator.clipboard,'readText',{configurable:true,value:()=>Promise.reject(new DOMException('permission denied','NotAllowedError'))})""")
     before=snap(p);p.locator("#pasteStoryboard").click();p.wait_for_function("()=>document.getElementById('clipboardDialog').open")
-    p.locator(".project-menu summary").click(force=True);p.locator("#newBtn").click(force=True)
-    assert snap(p)==before and p.locator("#toast").inner_text().startswith("Selesaikan atau batalkan proses aktif")
+    p.locator(".project-menu summary").evaluate("(el)=>el.click()")
+    assert p.locator(".project-menu").evaluate("el=>el.open") and p.evaluate("()=>document.getElementById('clipboardDialog').open")
+    p.locator("#newBtn").evaluate("(el)=>el.click()")
+    after=snap(p);toast_text=p.locator("#toast").inner_text()
+    assert after==before,("clipboard modal reset changed project/view state",after,before)
+    assert toast_text.startswith("Selesaikan atau batalkan proses aktif"),("clipboard modal reset guard toast missing",toast_text)
     assert p.evaluate("()=>window.qaDownloads.length")==0
     p.locator("#clipClose").click();click_new_project(p);wait_download_events(p,1)
     assert p.evaluate("()=>window.qaDownloads.length")==1
