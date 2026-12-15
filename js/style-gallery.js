@@ -135,6 +135,7 @@ function changeStyle(id){
  if(hasWork&&!confirm('Ganti template gaya? Storyboard dan animasi harus dibuat ulang. Backup proyek lama jika ingin menyimpannya.'))return;
  C().styleProfile=id;C().styleNeedsStoryboard=hasWork;C().autoLockSignature='';C().effective={};C().ideasSignature='';ideaRequest=storyRequest=null;copiedTarget=null;resetRepair();pause();clearReadyVideo();creativeChanged();refreshCreative();updateVideoSummary();
 }
+// SS5-40 v9: demo audio cues follow the visible action timeline.
 const stylePreviewWrap=document.createElement('div');
 stylePreviewWrap.className='sf-video-wrap';
 stylePreviewWrap.hidden=true;
@@ -148,7 +149,7 @@ resetStylePreviewAudio();
 stylePreviewVideo.loop=true;
 stylePreviewVideo.playsInline=true;
 stylePreviewVideo.controls=true;
-stylePreviewVideo.setAttribute('aria-label','Video preview gaya Framecraft');
+stylePreviewVideo.setAttribute('aria-label','Video preview gaya Framecraft dengan narasi dan efek suara sinkron');
 stylePreviewVideo.preload='metadata';
 stylePreviewWrap.append(stylePreviewVideo);
 $('sfPreviewStage').append(stylePreviewWrap);
@@ -156,33 +157,147 @@ const staticPreview=$('sfStaticPreview');
 const stylePreviewMotion=matchMedia('(prefers-reduced-motion: reduce)');
 let stylePreviewPageActive=true,stylePreviewManualPause=false,stylePreviewAutoAttempted=false,stylePreviewExportBusy=false;
 let stylePreviewPlayGeneration=0,stylePreviewPlayNotice='',stylePreviewNoteBase='';
-let stylePreviewSpeechId='',stylePreviewSpeech=null,stylePreviewSpoken=false;
-function stopStylePreviewSpeech(){
- if(!stylePreviewSpeech)return;
- stylePreviewSpeech=null;
- try{window.speechSynthesis.cancel();}catch(_){}
-}
-function speakStylePreview(){
- if(stylePreviewSpoken||stylePreviewVideo.muted||stylePreviewVideo.volume===0||!stylePreviewAllowed()||stylePreviewWrap.hidden||!styleHasVideo(stylePreviewSpeechId))return;
- const synth=window.speechSynthesis,Utterance=window.SpeechSynthesisUtterance;
- if(!synth||typeof Utterance!=='function')return;
- try{
-  const info=styleInfo(stylePreviewSpeechId),utterance=new Utterance(info.name+'. '+info.tag);
-  utterance.lang='id-ID';
-  const voices=typeof synth.getVoices==='function'?synth.getVoices():[];
-  const indonesian=voices.filter(v=>/^id(?:-|$)/i.test(v.lang||''));
-  const voice=indonesian.find(v=>v.localService===true)||indonesian[0];
-  if(voice)utterance.voice=voice; // Otherwise let the browser choose its default voice.
-  stylePreviewSpoken=true;stylePreviewSpeech=utterance;
-  utterance.onend=utterance.onerror=()=>{if(stylePreviewSpeech===utterance)stylePreviewSpeech=null;};
-  synth.speak(utterance);
- }catch(_){stylePreviewSpeech=null;stylePreviewSpoken=false;}
-}
+let stylePreviewAudioStyleId='',stylePreviewSpeech=null,stylePreviewAudioContext=null,stylePreviewAudioMaster=null;
+let stylePreviewAudioRaf=0,stylePreviewLastTime=0,stylePreviewFiredCues=new Set(),stylePreviewSfxNodes=new Set();
+const stylePreviewAudioTimelines=Object.freeze({
+ 'livingtoon-classic@2':Object.freeze([
+  Object.freeze({at:.62,kind:'speech',action:'menunjukkan paket',text:'Paketnya sudah siap!'}),
+  Object.freeze({at:1.72,kind:'sfx',action:'paket bergerak',effect:'whoosh'}),
+  Object.freeze({at:3.05,kind:'sfx',action:'serah terima paket',effect:'box'}),
+  Object.freeze({at:4.22,kind:'speech',action:'karakter menerima paket',text:'Terima kasih!'}),
+  Object.freeze({at:6.35,kind:'sfx',action:'pose akhir',effect:'sparkle'})
+ ]),
+ 'livingtoon-cinematic@2':Object.freeze([
+  Object.freeze({at:.58,kind:'speech',action:'karakter bersiap bergerak',text:'Siap, berangkat!'}),
+  Object.freeze({at:1.70,kind:'sfx',action:'langkah karakter',effect:'step'}),
+  Object.freeze({at:3.25,kind:'sfx',action:'gerakan melintas',effect:'whoosh'}),
+  Object.freeze({at:5.35,kind:'speech',action:'karakter tiba',text:'Paket sampai!'}),
+  Object.freeze({at:6.95,kind:'sfx',action:'pose akhir',effect:'sparkle'})
+ ])
+});
 let pendingStyleId=styleRequested()||STYLE_AUTO,lastCommittedStyleId=styleRequested();
 let activeStyleCategory='Semua',styleSearchValue='';
 function stylePreviewAllowed(){return stylePreviewPageActive&&uxStep===0&&styleActive()&&!gallery.hidden&&!document.hidden&&!exportController&&!stylePreviewExportBusy;}
+function stylePreviewAudioMuted(){return stylePreviewVideo.muted||stylePreviewVideo.volume<=0;}
+function stylePreviewAudioCues(id){return stylePreviewAudioTimelines[id]||[];}
+function stopStylePreviewSpeech(){
+ if(!stylePreviewSpeech)return;
+ stylePreviewSpeech=null;
+ try{if(window.speechSynthesis)window.speechSynthesis.cancel();}catch(_){}
+}
+function stopStylePreviewSfx(){
+ for(const node of stylePreviewSfxNodes){
+  try{node.stop();}catch(_){}
+  try{node.disconnect();}catch(_){}
+ }
+ stylePreviewSfxNodes.clear();
+}
+function setStylePreviewAudioGain(){
+ if(!stylePreviewAudioMaster)return;
+ const volume=stylePreviewAudioMuted()?0:Math.max(0,Math.min(1,stylePreviewVideo.volume))*.24;
+ try{stylePreviewAudioMaster.gain.setTargetAtTime(volume,stylePreviewAudioContext.currentTime,.025);}catch(_){stylePreviewAudioMaster.gain.value=volume;}
+}
+function unlockStylePreviewAudio(){
+ if(!stylePreviewAllowed()||stylePreviewAudioMuted())return;
+ try{
+  const AudioContextCtor=window.AudioContext||window.webkitAudioContext;
+  if(AudioContextCtor&&!stylePreviewAudioContext){
+   stylePreviewAudioContext=new AudioContextCtor();
+   stylePreviewAudioMaster=stylePreviewAudioContext.createGain();
+   stylePreviewAudioMaster.gain.value=0;
+   stylePreviewAudioMaster.connect(stylePreviewAudioContext.destination);
+  }
+  setStylePreviewAudioGain();
+  if(stylePreviewAudioContext&&stylePreviewAudioContext.state==='suspended')stylePreviewAudioContext.resume().catch(()=>{});
+ }catch(_){}
+}
+function speakStylePreviewLine(text){
+ if(!text||stylePreviewAudioMuted()||!stylePreviewAllowed())return;
+ const synth=window.speechSynthesis,Utterance=window.SpeechSynthesisUtterance;
+ if(!synth||typeof Utterance!=='function')return;
+ try{
+  if(stylePreviewSpeech)synth.cancel();
+  const utterance=new Utterance(text);
+  utterance.lang='id-ID';utterance.rate=1.04;utterance.pitch=1.08;
+  utterance.volume=Math.max(0,Math.min(1,stylePreviewVideo.volume));
+  const voices=typeof synth.getVoices==='function'?synth.getVoices():[];
+  const indonesian=voices.filter(v=>/^id(?:-|$)/i.test(v.lang||''));
+  const voice=indonesian.find(v=>v.localService===true)||indonesian[0];
+  if(voice)utterance.voice=voice;
+  stylePreviewSpeech=utterance;
+  utterance.onend=utterance.onerror=()=>{if(stylePreviewSpeech===utterance)stylePreviewSpeech=null;};
+  synth.speak(utterance);
+ }catch(_){stylePreviewSpeech=null;}
+}
+function playStylePreviewSfx(effect){
+ const ctx=stylePreviewAudioContext;
+ if(!ctx||ctx.state!=='running'||stylePreviewAudioMuted()||!stylePreviewAudioMaster)return;
+ const presets={
+  step:{from:125,to:62,duration:.12,gain:.16,type:'triangle'},
+  whoosh:{from:480,to:145,duration:.23,gain:.10,type:'sawtooth'},
+  box:{from:310,to:118,duration:.15,gain:.19,type:'triangle'},
+  sparkle:{from:980,to:1560,duration:.20,gain:.11,type:'sine'}
+ };
+ const preset=presets[effect];
+ if(!preset)return;
+ try{
+  const now=ctx.currentTime,osc=ctx.createOscillator(),gain=ctx.createGain();
+  osc.type=preset.type;
+  osc.frequency.setValueAtTime(preset.from,now);
+  osc.frequency.exponentialRampToValueAtTime(preset.to,now+preset.duration);
+  gain.gain.setValueAtTime(.0001,now);
+  gain.gain.linearRampToValueAtTime(preset.gain,now+.012);
+  gain.gain.exponentialRampToValueAtTime(.0001,now+preset.duration);
+  osc.connect(gain);gain.connect(stylePreviewAudioMaster);
+  stylePreviewSfxNodes.add(osc);
+  osc.onended=()=>{stylePreviewSfxNodes.delete(osc);try{osc.disconnect();gain.disconnect();}catch(_){}};
+  osc.start(now);osc.stop(now+preset.duration);
+ }catch(_){}
+}
+function fireStylePreviewCue(cue){
+ if(cue.kind==='speech')speakStylePreviewLine(cue.text);
+ else if(cue.kind==='sfx')playStylePreviewSfx(cue.effect);
+}
+function tickStylePreviewAudio(){
+ if(stylePreviewVideo.paused||stylePreviewAudioMuted()||!stylePreviewAllowed()||stylePreviewWrap.hidden)return;
+ const now=stylePreviewVideo.currentTime;
+ if(now<stylePreviewLastTime-.25){
+  stylePreviewFiredCues.clear();
+  stylePreviewLastTime=now;
+  return;
+ }
+ if(now-stylePreviewLastTime>.45){
+  stylePreviewLastTime=now;
+  return;
+ }
+ const cues=stylePreviewAudioCues(stylePreviewAudioStyleId);
+ for(let i=0;i<cues.length;i++){
+  const cue=cues[i];
+  if(!stylePreviewFiredCues.has(i)&&cue.at>stylePreviewLastTime&&cue.at<=now){
+   stylePreviewFiredCues.add(i);
+   fireStylePreviewCue(cue);
+  }
+ }
+ stylePreviewLastTime=now;
+}
+function stopStylePreviewPlaybackAudio(reset=false){
+ if(stylePreviewAudioRaf){cancelAnimationFrame(stylePreviewAudioRaf);stylePreviewAudioRaf=0;}
+ stopStylePreviewSpeech();stopStylePreviewSfx();
+ if(reset){stylePreviewFiredCues.clear();stylePreviewLastTime=0;}
+ if(stylePreviewAudioContext&&stylePreviewAudioContext.state==='running')stylePreviewAudioContext.suspend().catch(()=>{});
+}
+function startStylePreviewAudioClock(){
+ if(stylePreviewAudioRaf)cancelAnimationFrame(stylePreviewAudioRaf);
+ stylePreviewLastTime=stylePreviewVideo.currentTime-.05;
+ const frame=()=>{
+  if(stylePreviewVideo.paused||!stylePreviewAllowed()||stylePreviewWrap.hidden){stylePreviewAudioRaf=0;return;}
+  tickStylePreviewAudio();
+  stylePreviewAudioRaf=requestAnimationFrame(frame);
+ };
+ stylePreviewAudioRaf=requestAnimationFrame(frame);
+}
 function releaseStylePreview(){
- stopStylePreviewSpeech();stylePreviewSpoken=false;stylePreviewSpeechId='';
+ stopStylePreviewPlaybackAudio(true);stylePreviewAudioStyleId='';
  const hadSource=stylePreviewVideo.hasAttribute('src');
  stylePreviewWrap.hidden=true;stylePreviewAutoAttempted=false;
  stylePreviewPlayGeneration++;stylePreviewPlayNotice='';
@@ -192,13 +307,28 @@ function releaseStylePreview(){
  syncStylePreviewControls();
 }
 stylePreviewVideo.addEventListener('pause',()=>{
- stopStylePreviewSpeech();stylePreviewSpoken=false;
+ stopStylePreviewPlaybackAudio(false);
  if(stylePreviewAllowed()&&!stylePreviewWrap.hidden&&stylePreviewVideo.hasAttribute('src')&&stylePreviewVideo.readyState>0&&stylePreviewVideo.paused)stylePreviewManualPause=true;
 });
 stylePreviewVideo.addEventListener('play',()=>{
  if(!stylePreviewAllowed()||stylePreviewWrap.hidden||!stylePreviewVideo.hasAttribute('src')){releaseStylePreview();return;}
- if(!stylePreviewVideo.paused){stylePreviewManualPause=false;stylePreviewAutoAttempted=true;stylePreviewPlayNotice='';speakStylePreview();syncStylePreviewControls();}
+ if(!stylePreviewVideo.paused){
+  stylePreviewManualPause=false;stylePreviewAutoAttempted=true;stylePreviewPlayNotice='';
+  unlockStylePreviewAudio();startStylePreviewAudioClock();syncStylePreviewControls();
+ }
 });
+stylePreviewVideo.addEventListener('seeking',()=>{
+ const now=stylePreviewVideo.currentTime;
+ if(now<stylePreviewLastTime-.25)stylePreviewFiredCues.clear();
+ stylePreviewLastTime=now;
+});
+stylePreviewVideo.addEventListener('timeupdate',tickStylePreviewAudio);
+stylePreviewVideo.addEventListener('volumechange',()=>{
+ if(stylePreviewAudioMuted()){stopStylePreviewSpeech();stopStylePreviewSfx();setStylePreviewAudioGain();}
+ else{setStylePreviewAudioGain();if(!stylePreviewVideo.paused)unlockStylePreviewAudio();}
+});
+for(const event of ['emptied','error'])stylePreviewVideo.addEventListener(event,()=>stopStylePreviewPlaybackAudio(true));
+for(const event of ['play','pause','volumechange','loadedmetadata','emptied','error'])stylePreviewVideo.addEventListener(event,syncStylePreviewControls);
 function syncStylePreviewControls(){
  const available=stylePreviewAllowed()&&!stylePreviewWrap.hidden&&stylePreviewVideo.hasAttribute('src');
  const play=$('sfPause'),mute=$('sfMute');
@@ -212,29 +342,27 @@ function syncStylePreviewControls(){
 function requestStylePreviewPlay(){
  const generation=++stylePreviewPlayGeneration;
  stylePreviewPlayNotice='';
- const playback=stylePreviewVideo.play();
- // Keep speech inside the explicit Play gesture where browser activation matters.
- speakStylePreview();
- playback.catch(error=>{
+ unlockStylePreviewAudio();
+ stylePreviewVideo.play().catch(error=>{
   if(generation!==stylePreviewPlayGeneration||!stylePreviewAllowed()||stylePreviewWrap.hidden||!stylePreviewVideo.hasAttribute('src')||!stylePreviewVideo.paused)return;
-  stopStylePreviewSpeech();stylePreviewSpoken=false;
+  stopStylePreviewPlaybackAudio(false);
   if(error&&error.name==='AbortError')return;
   stylePreviewPlayNotice=error&&error.name==='NotAllowedError'?'Autoplay diblokir browser. Klik Putar untuk memulai preview.':'Preview gagal diputar. Klik Putar untuk mencoba lagi.';
   syncStylePreviewControls();
  });
 }
-stylePreviewVideo.addEventListener('volumechange',()=>{if(stylePreviewVideo.muted||stylePreviewVideo.volume===0)stopStylePreviewSpeech();});
-for(const event of ['emptied','error'])stylePreviewVideo.addEventListener(event,()=>{stopStylePreviewSpeech();stylePreviewSpoken=false;});
-for(const event of ['play','pause','volumechange','loadedmetadata','emptied','error'])stylePreviewVideo.addEventListener(event,syncStylePreviewControls);
 $('sfPause').onclick=()=>{
  if(!stylePreviewAllowed()||stylePreviewWrap.hidden||!stylePreviewVideo.hasAttribute('src'))return;
  if(stylePreviewVideo.paused){stylePreviewManualPause=false;requestStylePreviewPlay();}
- else{stylePreviewManualPause=true;stopStylePreviewSpeech();stylePreviewSpoken=false;stylePreviewVideo.pause();}
+ else{stylePreviewManualPause=true;stylePreviewVideo.pause();}
  syncStylePreviewControls();
 };
 $('sfMute').onclick=()=>{
  if(!stylePreviewAllowed()||stylePreviewWrap.hidden||!stylePreviewVideo.hasAttribute('src'))return;
- stylePreviewVideo.muted=!stylePreviewVideo.muted;if(stylePreviewVideo.muted)stopStylePreviewSpeech();syncStylePreviewControls();
+ stylePreviewVideo.muted=!stylePreviewVideo.muted;
+ if(stylePreviewVideo.muted){stopStylePreviewSpeech();stopStylePreviewSfx();}
+ else if(!stylePreviewVideo.paused)unlockStylePreviewAudio();
+ setStylePreviewAudioGain();syncStylePreviewControls();
 };
 function showStylePreview(id,autoplay=true){
  const src=id==='livingtoon-classic@2'?classicPreviewVideo:id==='livingtoon-cinematic@2'?cinematicPreviewVideo:'';
@@ -242,11 +370,12 @@ function showStylePreview(id,autoplay=true){
  if(stylePreviewVideo.getAttribute('src')!==src){
   releaseStylePreview();stylePreviewManualPause=false;resetStylePreviewAudio();stylePreviewVideo.src=src;
  }
- stylePreviewWrap.hidden=false;stylePreviewSpeechId=id;
- stylePreviewNoteBase=id==='livingtoon-classic@2'?'Demo video bawaan 9 detik; berkas tanpa trek audio.':'Demo video procedural bawaan 9 detik; bukan latar fotografis. Berkas tanpa trek audio.';
- stylePreviewNoteBase+=' Klik Putar untuk narasi nama dan deskripsi gaya; layanan suara browser mungkin memproses teks gaya bawaan ini secara online.';
+ stylePreviewWrap.hidden=false;stylePreviewAudioStyleId=id;
+ stylePreviewNoteBase=id==='livingtoon-classic@2'?'Demo 9 detik: serah-terima paket. Dialog karakter dan SFX mengikuti gerakan yang terlihat.':'Demo 9 detik: aksi kurir sinematik. Dialog karakter dan SFX mengikuti gerakan yang terlihat.';
+ stylePreviewNoteBase+=' Putar untuk memulai; audio SFX dibuat lokal dan suara dialog memakai layanan suara browser yang mungkin online.';
+ stylePreviewFiredCues.clear();stylePreviewLastTime=stylePreviewVideo.currentTime-.05;
  syncStylePreviewControls();
- // No autoplay: Play is the permission for catalog narration.
+ // No autoplay: Play is the permission for synchronized character dialogue and sound effects.
  return true;
 }
 function renderStylePreview(id,autoplay=true){
@@ -347,7 +476,7 @@ function renderStyleGallery(){
  $('sfModels').textContent=info.models;
  $('sfPalette').textContent=info.palette;
  $('sfRenderStatus').textContent=styleHasVideo(pendingStyleId)?'Demo video bawaan tersedia (9 detik).':'Preview statis; demo hidup belum tersedia.';
- $('sfAudioStatus').textContent='INCOMPLETE / WARNING — belum ada SFX terverifikasi.'+(styleHasVideo(pendingStyleId)?' Narasi browser saat Putar (bukan trek audio video).':'');
+ $('sfAudioStatus').textContent=styleHasVideo(pendingStyleId)?'SYNCED — dialog karakter + SFX mengikuti gerakan demo (lokal di browser).':'INCOMPLETE / WARNING — belum ada SFX terverifikasi.';
  $('sfCurrent').textContent=styleInfo(committed||STYLE_AUTO).name;
  $('sfPickHint').textContent=pendingStyleId===committed?'Pilihan sudah diterapkan.':'Pilihan sementara: '+info.name;
  $('sfApply').disabled=pendingStyleId===committed||!styleCompatible(pendingStyleId);

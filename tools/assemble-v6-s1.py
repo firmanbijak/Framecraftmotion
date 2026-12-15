@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v129)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v130)."""
 import argparse
 from pathlib import Path
 
@@ -172,7 +172,7 @@ ORDER = (
     ("js/style-media.js", 100100),
     ("js/style-gallery.js", 0),
     ("js/style-media.js", 92189),
-    ("js/style-gallery.js", 47542),
+    ("js/style-gallery.js", 53315),
     ("js/device-audit.js", 6796),
     ("js/project-flow.js", 8924),
     # SS1 foundation: append declarations in dependency order before closing script.
