@@ -47,6 +47,16 @@ $pdo->exec(
     )'
 );
 $pdo->exec(
+    'CREATE TABLE fc_v9_auth_rate_limits (
+        action_key TEXT NOT NULL,
+        bucket_hash TEXT NOT NULL,
+        attempts INTEGER NOT NULL,
+        window_started_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        PRIMARY KEY (action_key, bucket_hash)
+    )'
+);
+$pdo->exec(
     'CREATE TABLE fc_v9_quota_assignments (
         user_id INTEGER PRIMARY KEY,
         plan_key TEXT NOT NULL
@@ -60,7 +70,8 @@ $service = new AuthMembership(
     static function () use (&$now): int {
         return $now;
     },
-    3600
+    3600,
+    '203.0.113.10'
 );
 
 $assignDefaultQuota = static function (PDO $transaction, int $userId): void {
@@ -157,8 +168,109 @@ expectCode('UNAUTHENTICATED', static fn () => $service->authenticate($secondLogi
 
 $pdo->exec("UPDATE fc_v9_users SET membership_tier = 'creator' WHERE email = 'creator@example.com'");
 expectCode('INVALID_CREDENTIALS', static fn () => $service->login('creator@example.com', 'Strong-Passphrase-42'));
+$pdo->exec("UPDATE fc_v9_users SET membership_tier = 'free' WHERE email = 'creator@example.com'");
+$service->login('creator@example.com', 'Strong-Passphrase-42');
 
 expectCode('BACKEND_DISABLED', static fn () => new AuthMembership($pdo, 'too-short'));
+
+
+
+// Login: five failed attempts are permitted; the next request is blocked for the
+// remainder of the 15-minute window. A valid login clears the failure bucket.
+for ($attempt = 1; $attempt <= 5; $attempt++) {
+    expectCode(
+        'INVALID_CREDENTIALS',
+        static fn () => $service->login('creator@example.com', 'Wrong-Passphrase-42')
+    );
+}
+try {
+    $service->login('creator@example.com', 'Wrong-Passphrase-42');
+    throw new RuntimeException('Sixth failed login attempt must be rate limited.');
+} catch (AuthException $error) {
+    check($error->errorCode === 'RATE_LIMITED', 'Sixth login attempt must return generic RATE_LIMITED.');
+    check($error->httpStatus === 429, 'Login rate limit must use HTTP 429.');
+    check($error->retryAfterSeconds === 900, 'Login Retry-After must match the remaining 15-minute window.');
+    check(!str_contains($error->getMessage(), 'creator@example.com'), 'Rate-limit response must not disclose the email.');
+}
+
+$now += 900;
+expectCode(
+    'INVALID_CREDENTIALS',
+    static fn () => $service->login('creator@example.com', 'Wrong-Passphrase-42')
+);
+
+for ($attempt = 1; $attempt <= 3; $attempt++) {
+    expectCode(
+        'INVALID_CREDENTIALS',
+        static fn () => $service->login('creator@example.com', 'Wrong-Passphrase-43')
+    );
+}
+$resetLogin = $service->login('creator@example.com', 'Strong-Passphrase-42');
+check(is_string($resetLogin['sessionToken']), 'Successful login must remain possible below the threshold.');
+for ($attempt = 1; $attempt <= 5; $attempt++) {
+    expectCode(
+        'INVALID_CREDENTIALS',
+        static fn () => $service->login('creator@example.com', 'Wrong-Passphrase-44')
+    );
+}
+try {
+    $service->login('creator@example.com', 'Wrong-Passphrase-44');
+    throw new RuntimeException('Login bucket must refill after a successful-login reset.');
+} catch (AuthException $error) {
+    check($error->errorCode === 'RATE_LIMITED', 'Login failure counter must be reset by successful login.');
+}
+
+$registerEmail = 'limited-register@example.com';
+$service->register($registerEmail, 'Strong-Passphrase-45', $assignDefaultQuota);
+for ($attempt = 2; $attempt <= 5; $attempt++) {
+    expectCode(
+        'EMAIL_UNAVAILABLE',
+        static fn () => $service->register($registerEmail, 'Another-Passphrase-45', $assignDefaultQuota)
+    );
+}
+try {
+    $service->register($registerEmail, 'Another-Passphrase-45', $assignDefaultQuota);
+    throw new RuntimeException('Sixth registration attempt must be rate limited.');
+} catch (AuthException $error) {
+    check($error->errorCode === 'RATE_LIMITED', 'Sixth registration attempt must return generic RATE_LIMITED.');
+    check($error->httpStatus === 429, 'Registration rate limit must use HTTP 429.');
+    check($error->retryAfterSeconds === 3600, 'Registration Retry-After must match the remaining one-hour window.');
+    check(!str_contains($error->getMessage(), $registerEmail), 'Registration rate-limit response must not disclose the email.');
+}
+$now += 3600;
+expectCode(
+    'EMAIL_UNAVAILABLE',
+    static fn () => $service->register($registerEmail, 'Another-Passphrase-45', $assignDefaultQuota)
+);
+
+$rateRows = $pdo->query('SELECT action_key, bucket_hash, attempts, window_started_at, updated_at FROM fc_v9_auth_rate_limits')
+    ->fetchAll(PDO::FETCH_ASSOC);
+check(count($rateRows) > 0, 'Rate-limit attempts must be persisted.');
+foreach ($rateRows as $rateRow) {
+    check(
+        preg_match('/\\A[a-f0-9]{64}\\z/D', (string) $rateRow['bucket_hash']) === 1,
+        'Only a SHA-256 HMAC bucket key may be stored.'
+    );
+    check(
+        !str_contains(serialize($rateRow), 'creator@example.com') &&
+        !str_contains(serialize($rateRow), 'limited-register@example.com') &&
+        !str_contains(serialize($rateRow), '203.0.113.10'),
+        'Raw email and client IP must never be stored in rate-limit rows.'
+    );
+}
+$rateColumns = $pdo->query('PRAGMA table_info(fc_v9_auth_rate_limits)')
+    ->fetchAll(PDO::FETCH_COLUMN, 1);
+check(
+    $rateColumns === ['action_key', 'bucket_hash', 'attempts', 'window_started_at', 'updated_at'],
+    'Rate-limit storage schema must contain hashes and counters only.'
+);
+
+$brokenRateDb = new PDO('sqlite::memory:');
+$brokenRateService = new AuthMembership($brokenRateDb, str_repeat('s', 32), clientIp: '203.0.113.11');
+expectCode(
+    'BACKEND_UNAVAILABLE',
+    static fn () => $brokenRateService->login('missing@example.com', 'Wrong-Passphrase-46')
+);
 
 $root = dirname(__DIR__, 2);
 $publicDistribution = file_get_contents($root . '/dist/index.html');
@@ -218,6 +330,11 @@ check(
 );
 check(!str_contains($authSource, 'QuotaService') && !str_contains($authSource, 'quota_assignments'), 'Auth service must remain separate from quota ownership.');
 check(str_contains($schema, "role ENUM('user', 'admin') NOT NULL DEFAULT 'user'"), 'User schema must default to user and support trusted admin role.');
+check(str_contains($schema, 'CREATE TABLE IF NOT EXISTS fc_v9_auth_rate_limits'), 'Fresh schema must include the auth rate-limit table.');
+check(str_contains($authSource, 'return hash_hmac(') && str_contains($authSource, "'sha256'"), 'Rate-limit buckets must be HMAC keyed server-side.');
+check(str_contains($api, "'REMOTE_ADDR'") && !str_contains($api, 'HTTP_X_FORWARDED_FOR'), 'API must use REMOTE_ADDR only and ignore forwarded client IP headers.');
+check(str_contains($api, "header('Retry-After: '"), 'API must emit Retry-After for 429 rate-limit responses.');
+check(str_contains($authSource, "'RATE_LIMITED'"), 'Rate-limit responses must use a generic code.');
 
 
 $persistenceApi = file_get_contents($root . '/api/v9/persistence.php');

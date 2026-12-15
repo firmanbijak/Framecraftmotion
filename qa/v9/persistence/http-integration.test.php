@@ -170,7 +170,7 @@ if ($pdo->query('SELECT DATABASE()')->fetchColumn() !== 'framecraft_test') {
 }
 
 $sessionSecret = bin2hex(random_bytes(32));
-$auth = new AuthMembership($pdo, $sessionSecret);
+$auth = new AuthMembership($pdo, $sessionSecret, clientIp: '127.0.0.1');
 $email = 'http-' . bin2hex(random_bytes(6)) . '@example.test';
 $registered = $auth->register(
     $email,
@@ -346,6 +346,33 @@ try {
     $cookie = 'Cookie: __Host-fc_session=' . $sessionToken;
     $csrf = 'X-CSRF-Token: ' . $csrfToken;
     $originHeader = 'Origin: ' . $origin;
+
+    // Compare actual HTTP status, decoded shape and raw JSON bytes, without authentication.
+    $registerUrl = 'http://127.0.0.1:' . $httpsPort . '/api/v9/register';
+    $registerHeaders = [$contentType, $originHeader];
+    $newRegisterEmail = 'http-register-' . bin2hex(random_bytes(6)) . '@example.test';
+    $registerBody = static fn (string $address, string $password = 'Strong-Passphrase-42'): string =>
+        json_encode(['email' => $address, 'password' => $password], JSON_THROW_ON_ERROR);
+    $sessionCountBeforeRegister = (int) $pdo->query('SELECT COUNT(*) FROM fc_v9_sessions')->fetchColumn();
+    $firstRegister = http_request($registerUrl, $registerHeaders, $registerBody($newRegisterEmail));
+    $duplicateRegister = http_request($registerUrl, $registerHeaders, $registerBody($email, 'Different-Passphrase-42'));
+    $repeatRegister = http_request($registerUrl, $registerHeaders, $registerBody($newRegisterEmail, 'Different-Passphrase-42'));
+    http_check($firstRegister[0] === 202 && $firstRegister[1] === [
+        'ok' => true, 'status' => 'accepted', 'message' => 'Registration request received.',
+    ], 'new registration returns only the generic accepted envelope');
+    http_check($firstRegister === $duplicateRegister && $firstRegister === $repeatRegister,
+        'new, existing and repeated registration have identical HTTP status, shape and raw body');
+    http_check((int) $pdo->query('SELECT COUNT(*) FROM fc_v9_sessions')->fetchColumn() === $sessionCountBeforeRegister,
+        'register never issues a session');
+    $newLookup = $pdo->prepare('SELECT COUNT(*) FROM fc_v9_users WHERE email = :email');
+    $newLookup->execute(['email' => $newRegisterEmail]);
+    http_check((int) $newLookup->fetchColumn() === 1, 'new registration creates exactly one account');
+    http_check($firstRegister[1] !== null && !array_key_exists('user', $firstRegister[1]) &&
+        !array_key_exists('membership', $firstRegister[1]), 'no user or membership data returned');
+    http_expect(http_request($registerUrl, $registerHeaders, $registerBody($email, 'short')),
+        400, 'INVALID_INPUT', 'duplicate registration does not bypass password validation');
+    http_expect(http_request($registerUrl, $registerHeaders, $registerBody('not-an-email')),
+        400, 'INVALID_INPUT', 'invalid email remains rejected');
 
     $authMeUrl = 'http://127.0.0.1:' . $httpsPort . '/api/v9/me';
     foreach (['on', 'On', 'oN', 'ON', '1'] as $acceptedHttpsValue) {

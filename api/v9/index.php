@@ -170,7 +170,12 @@ try {
     } catch (Throwable) {
         v9Respond(503, ['ok' => false, 'code' => 'BACKEND_UNAVAILABLE']);
     }
-    $service = new AuthMembership($pdo, $sessionSecret);
+    $remoteAddress = $_SERVER['REMOTE_ADDR'] ?? '';
+    $service = new AuthMembership(
+        $pdo,
+        $sessionSecret,
+        clientIp: is_string($remoteAddress) ? $remoteAddress : ''
+    );
 
     if ($route === '/register') {
         v9RequireMethod($method, 'POST');
@@ -179,14 +184,21 @@ try {
         if (!is_string($body['email']) || !is_string($body['password'])) {
             throw new AuthException('INVALID_INPUT', 400, 'Email and password must be strings.');
         }
-        $result = $service->register(
-            $body['email'],
-            $body['password'],
-            static function (\PDO $transaction, int $userId): void {
-                V9QuotaService::ensureDefaultAssignment($transaction, $userId);
+        try {
+            $service->register(
+                $body['email'],
+                $body['password'],
+                static function (\PDO $transaction, int $userId): void {
+                    V9QuotaService::ensureDefaultAssignment($transaction, $userId);
+                }
+            );
+        } catch (AuthException $error) {
+            if ($error->errorCode !== 'EMAIL_UNAVAILABLE') {
+                throw $error;
             }
-        );
-        v9Respond(201, ['ok' => true, 'user' => $result['user'], 'membership' => $result['membership']]);
+            // Never expose an existing account through the public register response.
+        }
+        v9Respond(202, ['ok' => true, 'status' => 'accepted', 'message' => 'Registration request received.']);
     }
 
     if ($route === '/login') {
@@ -251,6 +263,9 @@ try {
 
     v9Respond(404, ['ok' => false, 'code' => 'NOT_FOUND']);
 } catch (AuthException $error) {
+    if ($error->httpStatus === 429 && $error->retryAfterSeconds > 0) {
+        header('Retry-After: ' . (string) $error->retryAfterSeconds);
+    }
     v9Respond($error->httpStatus, ['ok' => false, 'code' => $error->errorCode]);
 } catch (Throwable) {
     v9Respond(503, ['ok' => false, 'code' => 'BACKEND_UNAVAILABLE']);

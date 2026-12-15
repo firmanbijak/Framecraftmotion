@@ -83,12 +83,13 @@ $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 $pdo->exec('PRAGMA foreign_keys = ON');
 $pdo->exec("CREATE TABLE fc_v9_users (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL, membership_tier TEXT NOT NULL DEFAULT 'free', account_status TEXT NOT NULL DEFAULT 'active', role TEXT NOT NULL DEFAULT 'user', created_at INTEGER NOT NULL)");
 $pdo->exec('CREATE TABLE fc_v9_sessions (token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL, expires_at INTEGER NOT NULL, created_at INTEGER NOT NULL, FOREIGN KEY (user_id) REFERENCES fc_v9_users(id) ON DELETE CASCADE)');
+$pdo->exec('CREATE TABLE fc_v9_auth_rate_limits (action_key TEXT NOT NULL, bucket_hash TEXT NOT NULL, attempts INTEGER NOT NULL, window_started_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY (action_key, bucket_hash))');
 $pdo->exec("CREATE TABLE fc_v9_quota_assignments (user_id INTEGER PRIMARY KEY, plan_key TEXT NOT NULL, FOREIGN KEY (user_id) REFERENCES fc_v9_users(id) ON DELETE RESTRICT)");
 $pdo->exec("CREATE TABLE fc_v9_asset_slots (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, category TEXT NOT NULL, asset_id TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'active', UNIQUE (user_id, category, asset_id), FOREIGN KEY (user_id) REFERENCES fc_v9_quota_assignments(user_id) ON DELETE RESTRICT)");
 $pdo->exec("CREATE TABLE fc_v9_persistence_records (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, kind TEXT NOT NULL, record_id TEXT NOT NULL, status TEXT NOT NULL, raw_json TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE (user_id, kind, record_id), FOREIGN KEY (user_id) REFERENCES fc_v9_users(id) ON DELETE RESTRICT ON UPDATE RESTRICT)");
 
 $now = 1700000000;
-$auth = new AuthMembership($pdo, str_repeat('s', 32), static function () use (&$now): int { return $now; }, 3600);
+$auth = new AuthMembership($pdo, str_repeat('s', 32), static function () use (&$now): int { return $now; }, 3600, '203.0.113.10');
 $regularRegistration = integrationRegister($auth, 'regular@example.com');
 $regularId = (int) $regularRegistration['user']['id'];
 integrationCheck($pdo->query('SELECT plan_key FROM fc_v9_quota_assignments WHERE user_id = ' . $regularId)->fetchColumn() === 'regular', 'The real registration callback creates a default regular quota assignment.');

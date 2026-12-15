@@ -254,7 +254,8 @@ $auth = new AuthMembership(
     static function () use (&$now): int {
         return $now;
     },
-    3600
+    3600,
+    '127.0.0.1'
 );
 
 $registerUser = static function (string $email) use ($auth): int {
@@ -461,7 +462,8 @@ $auth = new AuthMembership(
     static function () use (&$now): int {
         return $now;
     },
-    3600
+    3600,
+    '127.0.0.1'
 );
 $registerUser = static function (string $email) use ($auth): int {
     $registered = $auth->register(
