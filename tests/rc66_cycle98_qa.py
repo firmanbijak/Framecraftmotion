@@ -486,6 +486,9 @@ try:
             p.wait_for_timeout(400);h.wait_for_timeout(400)
             assert p.evaluate("remote=>localStorage.getItem(qaStorageKey)===remote && qaWrites.length===0",remote)
             assert h.evaluate("remote=>localStorage.getItem(qaStorageKey)===remote && qaPagehideWrites===0",remote)
+            h_menu=h.locator("details.project-menu")
+            if not h_menu.evaluate("(el)=>el.open"):
+                h_menu.locator("summary").click()
             assert h.get_by_role("button",name="Gunakan proyek aktif untuk autosave",exact=True).is_visible()
             h.goto(origin+"/before/index.html",wait_until="load")
             pagehide=h.evaluate("()=>{const raw=sessionStorage.getItem('qaCycle98PagehideEvidence');return raw?JSON.parse(raw):null;}")
@@ -493,6 +496,9 @@ try:
             click_new_project(p)
             assert p.evaluate("remote=>localStorage.getItem(qaStorageKey)===remote && qaWrites.length===0",remote)
             assert "Konflik" in p.locator("#saveState").inner_text()
+            p_menu=p.locator("details.project-menu")
+            if not p_menu.evaluate("(el)=>el.open"):
+                p_menu.locator("summary").click()
             resolve_storage=p.get_by_role("button",name="Gunakan proyek aktif untuk autosave",exact=True)
             assert resolve_storage.is_visible()
             resolve_storage.click()
