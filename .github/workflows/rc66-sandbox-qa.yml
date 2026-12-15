@@ -21,6 +21,10 @@ jobs:
           python3 -m venv .qa-venv
           .qa-venv/bin/pip install playwright==1.51.0
           .qa-venv/bin/playwright install --with-deps chromium
+      - name: Install independent media decoder
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
       - name: Run synthetic loopback-only QA
         run: .qa-venv/bin/python tests/rc66_sandbox_qa.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

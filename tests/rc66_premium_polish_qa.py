@@ -30,6 +30,11 @@ def contrast(a,b):
 def style(loc):
     return loc.evaluate("""e=>{let s=getComputedStyle(e);return {color:s.color,bg:s.backgroundColor,border:s.borderTopColor,shadow:s.boxShadow,transform:s.transform,outline:s.outlineStyle,outlineColor:s.outlineColor,outlineWidth:s.outlineWidth,transition:s.transitionDuration,height:e.getBoundingClientRect().height,focus:e.matches(':focus-visible')}}""")
 
+def import_project(page, project, filename="qa-project.json"):
+    payload=json.dumps(project,ensure_ascii=False).encode("utf-8")
+    page.locator("#importFile").set_input_files({"name":filename,"mimeType":"application/json","buffer":payload})
+    page.wait_for_function("(name)=>window.project && window.project.name===name",arg=project["name"],timeout=15000)
+
 RATIOS=["16:9","9:16","1:1","4:3","21:9"]
 def shape(loc,pseudo):
     return loc.evaluate("""(e,p)=>{const s=getComputedStyle(e,p);return {w:parseFloat(s.width),h:parseFloat(s.height),content:s.content,border:s.borderTopStyle,box:s.boxSizing}}""",pseudo)
@@ -43,7 +48,7 @@ def ratio_qa(pw,origin):
         browser=pw.chromium.launch(channel=channel)
         for width,height in [(1440,900),(1280,800),(390,844),(360,800)]:
             context=browser.new_context(viewport={"width":width,"height":height},device_scale_factor=1,has_touch=width<=390,is_mobile=width<=390)
-            page=context.new_page();page.on("pageerror",lambda e:r["page_errors"].append(str(e)))
+            page=context.new_page();page.on("pageerror",lambda e:r["page_errors"].append(str(e)));page.on("dialog",lambda d:d.accept())
             page.goto(origin+"/after/index.html",wait_until="load")
             field=page.locator("#ratio");label=page.locator('label[for="ratio"]')
             assert field.is_visible() and field.is_enabled()
@@ -65,6 +70,8 @@ def ratio_qa(pw,origin):
                     check_shape(shape(field.locator("option").nth(i),"::before"),value)
             # Browser-native open popup and real pointer selection for every option.
             if support:
+                close_gallery=page.locator("#sfClose")
+                if close_gallery.count() and close_gallery.is_visible():close_gallery.click()
                 for i,value in enumerate(RATIOS):
                     field.click()
                     page.wait_for_function("document.getElementById('ratio').matches(':open')")
@@ -90,7 +97,8 @@ def ratio_qa(pw,origin):
             page.wait_for_timeout(700)
             page.reload(wait_until="load");state("9:16")
             # Project-to-select sync (used by restore/import) must update the shape without JS additions.
-            page.evaluate("project.ratio='4:3';projectFields()");state("4:3")
+            ratio_project=page.evaluate("""()=>{const p=freshProject();p.ratio="4:3";return p;}""")
+            import_project(page,ratio_project,"ratio-restore.json");state("4:3")
             field.scroll_into_view_if_needed()
             page.screenshot(path=str(OUT/f"ratio-{channel}-{width}x{height}-selected.png"),animations="disabled")
             record(f"ratio {channel} {width}x{height}: five values, native keyboard, reload, selected shape",browser=browser.version,modern_picker=support,all_five_option_icons=support,ratios=RATIOS)
@@ -128,22 +136,24 @@ try:
                 states={}
                 for label in ("before","after"):
                     c=browser.new_context(viewport={"width":w,"height":h},device_scale_factor=1,has_touch=w<=390,is_mobile=w<=390)
-                    page=c.new_page();page.on("pageerror",lambda e:r["page_errors"].append(str(e)))
+                    page=c.new_page();page.on("pageerror",lambda e:r["page_errors"].append(str(e)));page.on("dialog",lambda d:d.accept())
                     page.goto(f"{origin}/{label}/index.html",wait_until="load")
-                    page.evaluate("""()=>{const p=freshProject();p.name='Premium UI QA';p.ratio='9:16';p.creative.mode='ai';p.storyMode='story';p.storyboardImported=true;p.storyText='';p.scenes=[1,2,3].map(n=>({...makeScene(n),id:'qa-'+n,name:['Lentera pertama','Perjalanan malam','Cahaya pulang'][n-1],description:'Synthetic design QA scene '+n,duration:3,code:'<!doctype html><html><head><style>html,body{margin:0;width:100%;height:100%;overflow:hidden}canvas{display:block;width:100%;height:100%}</style></head><body><canvas></canvas><scr'+'ipt>window.renderAt=(t,size)=>{const c=document.querySelector("canvas");c.width=size?.width||innerWidth;c.height=size?.height||innerHeight;const g=c.getContext("2d");g.fillStyle="#213650";g.fillRect(0,0,c.width,c.height);g.fillStyle="#e9b34d";g.fillRect(c.width/4,c.height/4,c.width/2,c.height/2)};window.renderAt(0);</scr'+'ipt></body></html>'}));replace(p);deferImportedPreview=true;}""")
+                    fixture=page.evaluate("""()=>{const p=freshProject();p.name='Premium UI QA';p.ratio='9:16';p.creative.mode='ai';p.storyMode='story';p.storyboardImported=true;p.storyText='';const template=p.scenes[0];p.scenes=[1,2,3].map(n=>({...template,id:'qa-'+n,name:['Lentera pertama','Perjalanan malam','Cahaya pulang'][n-1],description:'Synthetic design QA scene '+n,duration:3,code:'<!doctype html><html><head><style>html,body{margin:0;width:100%;height:100%;overflow:hidden}canvas{display:block;width:100%;height:100%}</style></head><body><canvas></canvas><scr'+'ipt>window.renderAt=(t,size)=>{const c=document.querySelector("canvas");c.width=size?.width||innerWidth;c.height=size?.height||innerHeight;const g=c.getContext("2d");g.fillStyle="#213650";g.fillRect(0,0,c.width,c.height);g.fillStyle="#e9b34d";g.fillRect(c.width/4,c.height/4,c.width/2,c.height/2)};window.renderAt(0);</scr'+'ipt></body></html>'}));return p;}""")
+                    import_project(page,fixture,"premium-ui.json")
                     rows=[]
                     for step in range(6):
                         page.evaluate("n=>goStep(n,false)",step)
                         page.evaluate("window.scrollTo(0,0)")
                         page.wait_for_timeout(120)
-                        data=page.evaluate("""()=>({step:uxStep,viewport:innerWidth,docWidth:document.documentElement.scrollWidth,controls:[...document.querySelectorAll('button,summary,input,select,textarea,a[href]')].map(e=>[e.tagName,e.id,e.getAttribute('class')||'',e.tagName==='BUTTON'||e.tagName==='SUMMARY'?e.textContent.trim():'',!!e.disabled,e.getClientRects().length>0]),nav:document.querySelectorAll('#stepNav button').length,stage:uxStep===5?[document.getElementById('stage').clientWidth,document.getElementById('stage').clientHeight]:null})""")
+                        data=page.evaluate("""()=>({step:[...document.querySelectorAll("#stepNav button")].findIndex(b=>b.classList.contains("active")),viewport:innerWidth,docWidth:document.documentElement.scrollWidth,controls:[...document.querySelectorAll('button,summary,input,select,textarea,a[href]')].map(e=>[e.tagName,e.id,e.getAttribute('class')||'',e.tagName==='BUTTON'||e.tagName==='SUMMARY'?e.textContent.trim():'',!!e.disabled,e.getClientRects().length>0]),nav:document.querySelectorAll('#stepNav button').length,stage:[...document.querySelectorAll("#stepNav button")].findIndex(b=>b.classList.contains("active"))===5?[document.getElementById('stage').clientWidth,document.getElementById('stage').clientHeight]:null})""")
                         if label=="after":
                             assert data["docWidth"]<=data["viewport"]+1,(w,step,data["docWidth"],data["viewport"])
                         rows.append(data)
                         page.screenshot(path=str(OUT/f"{w}x{h}-{label}-step{step}.png"),full_page=True,animations="disabled",timeout=30000)
                     # Explicit render of the same synthetic scene; compare actual canvas bytes and stage size.
-                    page.evaluate("goStep(5,false);loadScene(0,0)")
-                    page.wait_for_function("frame!==null && ready",timeout=10000)
+                    page.evaluate("goStep(5,false)")
+                    page.locator("#playBtn").click()
+                    page.wait_for_selector("#stage iframe",timeout=10000)
                     iframe=page.frame_locator("#stage iframe")
                     pixels=iframe.locator("canvas").evaluate("c=>({w:c.width,h:c.height,png:c.toDataURL()})")
                     stage=page.locator("#stage").bounding_box()
@@ -152,6 +162,10 @@ try:
                     page.locator("#videoExport").scroll_into_view_if_needed()
                     page.screenshot(path=str(OUT/f"{w}x{h}-{label}-export.png"),animations="disabled")
                     page.evaluate("goStep(0,false);window.scrollTo(0,0)")
+                    # The active Style Studio picker is a fixed modal layer. Close it through
+                    # its visible control before measuring the underlying setup button hover.
+                    close_gallery=page.locator("#sfClose")
+                    if close_gallery.count() and close_gallery.is_visible():close_gallery.click()
                     primary=page.locator(".page-setup button.primary:visible").first
                     secondary=page.locator(".project-menu summary")
                     assert primary.count()==1

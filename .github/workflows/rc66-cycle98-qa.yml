@@ -14,6 +14,16 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Disable blocked third-party Microsoft APT source
+        run: |
+          sudo bash -euo pipefail -c '
+            for f in /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
+              [ -f "$f" ] || continue
+              if grep -q "packages.microsoft.com" "$f"; then
+                mv "$f" "$f.disabled"
+              fi
+            done
+          '
       - name: Install QA browser
         run: |
           python3 -m venv .qa-venv

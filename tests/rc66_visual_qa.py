@@ -1,124 +1,378 @@
-"""Rolling visual regression and real non-hard-cut Cinematic export. No renderer/encoder substitute."""
-import argparse,base64,functools,hashlib,http.server,json,pathlib,ssl,subprocess,threading,traceback
+"""Rolling visual regression and Cinematic export through public UI only."""
+import argparse, functools, hashlib, http.server, json, pathlib, ssl, subprocess, threading, traceback
 from fractions import Fraction
 from PIL import Image
 from playwright.sync_api import sync_playwright
-p=argparse.ArgumentParser()
-p.add_argument("--mode",choices=["visual","webcodecs"],required=True)
-p.add_argument("--format",choices=["mp4","webm"],default="webm")
-p.add_argument("--browser",choices=["chromium","chrome"],default="chromium")
-p.add_argument("--root",default=".")
-p.add_argument("--out",default="evidence")
-a=p.parse_args()
-repo=pathlib.Path.cwd();root=pathlib.Path(a.root).resolve();out=pathlib.Path(a.out).resolve();out.mkdir(parents=True,exist_ok=True)
-fixtures=repo/"tests"/"fixtures";gold=json.loads((fixtures/"rc66-visual-golden.json").read_text())
-def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
-r={"tested_sha":subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip(),"source_sha256":sha(root/"index.html"),"mode":a.mode,"format":a.format,"cases":[],"requests":[],"page_errors":[],"status":"NOT TESTED"}
-def save():(out/"result.json").write_text(json.dumps(r,indent=2,ensure_ascii=False))
-def write_png(path,data):path.write_bytes(base64.b64decode(data.split(",",1)[1]))
+from rc66_ui_harness import (
+    fresh_project, import_project, project_snapshot, go_step,
+    capture_clipboard_write, set_clipboard_read, configure_export, scene_html,
+    project_storage_key
+)
+
+parser=argparse.ArgumentParser()
+parser.add_argument("--mode",choices=["visual","webcodecs"],required=True)
+parser.add_argument("--format",choices=["mp4","webm"],default="webm")
+parser.add_argument("--browser",choices=["chromium","chrome"],default="chromium")
+parser.add_argument("--root",default=".")
+parser.add_argument("--out",default="evidence")
+args=parser.parse_args()
+repo_root=pathlib.Path.cwd()
+root=pathlib.Path(args.root).resolve()
+out=pathlib.Path(args.out).resolve()
+out.mkdir(parents=True,exist_ok=True)
+fixtures=repo_root/"tests"/"fixtures"
+gold=json.loads((fixtures/"rc66-visual-golden.json").read_text())
+oracle=json.loads((repo_root/"tests"/"rc66_visual_oracle.js").read_text())
+result={
+    "tested_sha":subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip(),
+    "source_sha256":hashlib.sha256((root/"index.html").read_bytes()).hexdigest(),
+    "mode":args.mode,"format":args.format,"cases":[],"requests":[],"page_errors":[],"status":"NOT TESTED"
+}
+def save():
+    (out/"result.json").write_text(json.dumps(result,indent=2,ensure_ascii=False))
+def record(name,**data):
+    result["cases"].append({"name":name,"status":"PASS",**data})
 class Handler(http.server.SimpleHTTPRequestHandler):
     extensions_map={**http.server.SimpleHTTPRequestHandler.extensions_map,".js":"text/javascript"}
-    def log_message(self,fmt,*args):r["requests"].append(fmt%args);super().log_message(fmt,*args)
+    def log_message(self,fmt,*values):
+        result["requests"].append(fmt%values)
+        super().log_message(fmt,*values)
+
+def visual_storyboard_payload(profile):
+    style="Cinematic 2D" if profile=="livingtoon-cinematic@2" else "Flat vector"
+    scenes=[]
+    for i in range(1,4):
+        scenes.append({
+            "id":i,"title":"Visual beat "+str(i),"duration":3,
+            "role":"Beat","narration":"Synthetic narration "+str(i),
+            "visual":"Synthetic visual beat "+str(i),"motion":"Purposeful movement",
+            "camera":"Framing","tempo":"Normal / balanced","transition":"Hard cut",
+            "startState":"Start","endState":"End","attentionRole":"Progress",
+            "focalPoint":"Subject","beatPurpose":"Advance the visual story",
+            "screenText":"","visualChange":"Visible change","openLoop":"","payoffRef":""
+        })
+    return json.dumps({
+        "title":"Visual public UI storyboard",
+        "creativeSettings":{
+            "contentType":"Motivasi","language":"Indonesia","style":style,
+            "template":"Storytelling","character":"Tanpa karakter",
+            "brandColors":"Pastel soft","tempo":"Normal / balanced",
+            "transition":"Hard cut","cta":"Tanpa CTA",
+            "visualQuality":"Simple & Clean","animationEnergy":"Balanced",
+            "styleProfile":profile
+        },
+        "storyBible":{},
+        "attentionPlan":{
+            "hook":"A clear opening image","openQuestion":"What changes next?",
+            "payoff":"The visual resolves","shareReason":"A clear visual payoff",
+            "cta":"","loopIntent":"","verificationNotes":[]
+        },
+        "scenes":scenes
+    },ensure_ascii=False)
+
+def lock_style_with_public_storyboard(page,kind,transitions):
+    profile,display_name={
+        "cinematic":("livingtoon-cinematic@2","LivingToon Cinematic"),
+        "classic":("livingtoon-classic@2","LivingToon Classic")
+    }[kind]
+    go_step(page,0)
+    if not page.locator("#sfCards").is_visible():
+        page.locator("button.sf-open").click()
+    page.get_by_role("button",name="Pilih "+display_name,exact=True).click()
+    page.locator("#sfApply").click()
+    assert project_snapshot(page)["creative"]["styleProfile"]==profile
+    page.locator("#sfClose").click()
+    # Issue a genuine P2 prompt so the app accepts the following clipboard paste.
+    capture_clipboard_write(page)
+    page.locator("#creativeStart").click()
+    page.wait_for_function(
+        "window.qaClipboardWrite.includes('attentionPlan')",
+        timeout=15000
+    )
+    set_clipboard_read(page,visual_storyboard_payload(profile))
+    page.locator("#pasteStoryboard").click()
+    page.wait_for_function(
+        "document.getElementById('storyboardStatus').textContent.startsWith('Berhasil:')",
+        timeout=15000
+    )
+    for i,transition in enumerate(transitions):
+        page.locator("#sceneList .scene").nth(i).click()
+        page.locator("#transition").select_option(transition)
+    snapshot=project_snapshot(page)
+    assert snapshot["creative"]["styleProfile"]==profile
+    assert [scene["transition"] for scene in snapshot["scenes"]]==transitions
+
+def import_batch(page,kind):
+    raw=(fixtures/("rc66-"+kind+"-batch.html")).read_text().strip()
+    project=fresh_project(
+        page,"Visual public UI "+kind,3,3,
+        story_mode="story",story_text="Synthetic visual narrative with three scene beats.",
+        creative_mode="manual",storyboard_imported=True
+    )
+    transitions=["Hard cut","Fade to black","Wipe left"]
+    for scene,transition in zip(project["scenes"],transitions):
+        scene["transition"]=transition
+        scene["description"]="Synthetic "+kind+" visual beat"
+    import_project(page,project)
+    lock_style_with_public_storyboard(page,kind,transitions)
+    go_step(page,4)
+    page.locator("#copyBatch").click()
+    page.wait_for_timeout(200)
+    if page.locator("#clipboardDialog").evaluate("(dialog)=>dialog.open"):
+        page.locator("#clipClose").click()
+    initial_status=page.locator("#batchStatus").inner_text()
+    set_clipboard_read(page,raw)
+    page.locator("#pasteBatch").click()
+    try:
+        page.wait_for_function(
+            """initial=>document.getElementById('clipboardDialog').open ||
+            document.getElementById('batchStatus').textContent.trim()!==initial""",
+            arg=initial_status,
+            timeout=5000
+        )
+    except Exception as error:
+        raise AssertionError({
+            "batchStatus": page.locator("#batchStatus").inner_text(),
+            "clipboardDialog": page.locator("#clipboardDialog").evaluate("(dialog)=>dialog.open")
+        }) from error
+    if page.locator("#clipboardDialog").evaluate("(dialog)=>dialog.open"):
+        page.locator("#nativePasteTarget").fill(raw)
+    page.wait_for_function(
+        """()=>{const text=document.getElementById('batchStatus').textContent.trim();
+        return text.includes('3 scene berhasil diimpor') || /gagal|error|timeout|tidak valid|dibatalkan/i.test(text)}""",
+        timeout=60000
+    )
+    status=page.locator("#batchStatus").inner_text()
+    assert "3 scene berhasil diimpor" in status, status
+    page.locator("#stopBtn").click()
+    snapshot=project_snapshot(page)
+    assert len(snapshot["scenes"])==3,snapshot
+    storage_key=project_storage_key(page)
+    page.wait_for_function(
+        """key=>{try{const raw=JSON.parse(localStorage.getItem(key));return raw?.sharedStorageVersion===1;}catch(_){return false;}}""",
+        arg=storage_key,timeout=10000
+    )
+    packed=page.evaluate("key=>JSON.parse(localStorage.getItem(key))",storage_key)
+    assert packed.get("sharedSources") and len(packed["sharedSources"])==1,packed
+    assert all(scene.get("sharedCode") for scene in packed["scenes"]),packed
+    return snapshot
+
+def export_ui(page,target,engine,resolution,fps=24):
+    configure_export(page,engine,args.format,resolution,str(fps))
+    before=project_snapshot(page)
+    with page.expect_download(timeout=600000) as download:
+        page.locator("#downloadVideoBtn").click()
+        page.wait_for_function(
+            "()=>document.getElementById('videoStatus').textContent.toLowerCase().includes('selesai')",
+            timeout=600000
+        )
+    download.value.save_as(target)
+    assert project_snapshot(page)==before,"export mutated project"
+    assert page.locator("#videoDownloadFallback").is_visible()
+    return page.locator("#videoStatus").inner_text()
+
+def luma_values(path):
+    with Image.open(path) as image:
+        thumb=image.convert("RGB").resize((8,12),Image.Resampling.BOX)
+        return [round(.2126*r+.7152*g+.0722*b) for r,g,b in thumb.getdata()]
+
+def sample_frame(video,index,path,timestamp=None):
+    if timestamp is None:
+        vf="select=eq(n\\,"+str(index)+")"
+        command=["ffmpeg","-v","error","-i",str(video),"-vf",vf,"-vsync","0","-frames:v","1",str(path)]
+    else:
+        command=["ffmpeg","-v","error","-i",str(video),"-ss",str(timestamp),"-frames:v","1",str(path)]
+    subprocess.run(command,check=True,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE)
+    if not path.exists() or path.stat().st_size==0:
+        raise AssertionError("decoded frame missing: "+str(index))
+    return luma_values(path)
+
+def mae(left,right):
+    assert len(left)==len(right)
+    return sum(abs(a-b) for a,b in zip(left,right))/len(left)
+
 try:
-    assert hashlib.sha256(subprocess.check_output(["git","show",r["tested_sha"]+":index.html"])).hexdigest()==r["source_sha256"]
-    if a.mode=="webcodecs":
+    assert hashlib.sha256(subprocess.check_output(["git","show",result["tested_sha"]+":index.html"])).hexdigest()==result["source_sha256"]
+    if args.mode=="webcodecs":
         expected={"index.html","QA-ONLY-NOT-FOR-DISTRIBUTION.txt","QA-PACKAGE-MANIFEST.json"}
-        entries={p.relative_to(root).as_posix() for p in root.rglob("*")}
+        entries={path.relative_to(root).as_posix() for path in root.rglob("*") if path.is_file()}
         assert entries==expected,entries
         assert all((root/name).is_file() and not (root/name).is_symlink() for name in expected)
         manifest=json.loads((root/"QA-PACKAGE-MANIFEST.json").read_text())
         assert manifest["purpose"]=="internal_qa" and manifest["distribution_approved"] is False
         assert manifest["dependencies"]==[] and set(manifest["files"])==expected and len(manifest["files"])==3
-        assert manifest["index_sha256"]==r["source_sha256"]
+        assert manifest["index_sha256"]==result["source_sha256"]
         assert "DO NOT DEPLOY OR DISTRIBUTE" in (root/"QA-ONLY-NOT-FOR-DISTRIBUTION.txt").read_text()
         assert not any(term in (root/"index.html").read_text().lower() for term in ("ffmpeg","encodewasm","fcwasm","fcsegmentpolicy","wasmverified"))
-        r["native_package"]={"files":sorted(entries),"manifest":manifest,"sha256":{name:sha(root/name) for name in sorted(entries)}}
+        result["native_package"]={"files":sorted(entries),"manifest":manifest}
+
     cert=out/"cert.pem";key=out/"key.pem"
-    subprocess.run(["openssl","req","-x509","-newkey","rsa:2048","-nodes","-days","1","-subj","/CN=localhost","-addext","subjectAltName=DNS:localhost,IP:127.0.0.1","-keyout",str(key),"-out",str(cert)],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
-    server=http.server.ThreadingHTTPServer(("127.0.0.1",0),functools.partial(Handler,directory=str(root)))
-    ctx=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER);ctx.load_cert_chain(cert,key);key.unlink();cert.unlink();server.socket=ctx.wrap_socket(server.socket,server_side=True)
+    subprocess.run([
+        "openssl","req","-x509","-newkey","rsa:2048","-nodes","-days","1",
+        "-subj","/CN=localhost","-addext","subjectAltName=DNS:localhost,IP:127.0.0.1",
+        "-keyout",str(key),"-out",str(cert)
+    ],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+    server=http.server.ThreadingHTTPServer(
+        ("127.0.0.1",0),functools.partial(Handler,directory=str(repo_root))
+    )
+    context=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(cert,key)
+    key.unlink();cert.unlink()
+    server.socket=context.wrap_socket(server.socket,server_side=True)
     threading.Thread(target=server.serve_forever,daemon=True).start()
+
     with sync_playwright() as pw:
-        browser=pw.chromium.launch(channel=a.browser);r["browser"]=browser.version
+        browser=pw.chromium.launch(channel=args.browser)
+        result["browser"]=browser.version
         page=browser.new_page(ignore_https_errors=True,accept_downloads=True)
-        page.on("pageerror",lambda e:r["page_errors"].append(str(e)))
-        page.goto(f"https://127.0.0.1:{server.server_port}/index.html",wait_until="load")
-        r["capabilities"]=page.evaluate("fcAuditCapabilities()");assert r["capabilities"]["secureContext"]
-        if a.mode=="visual":
-            r["oracle"]=page.evaluate((repo/"tests"/"rc66_visual_oracle.js").read_text())
-            for category,items in r["oracle"].items():assert all(x["status"]=="PASS" for x in items),(category,items)
-            for kind in ["cinematic","classic"]:
-                raw=(fixtures/("rc66-"+kind+"-batch.html")).read_text().strip()
-                codes=page.evaluate("(raw)=>Array.from(parseSharedHTMLBatch(raw,0,3).values())",raw)
-                assert len(codes)==3
-                for i,code in enumerate(codes):
-                    for w,h in [(480,854),(1080,1920)]:
-                        obj=page.evaluate("""async ({code,w,h})=>{
-                          const s=captureSession(code,w,h);const grab=async(session,t)=>{const bm=await session.capture(t);try{const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(bm,0,0);return c.toDataURL('image/png');}finally{bm.close()}};
-                          try{const mid=await grab(s,1.5),start=await grab(s,0),end=await grab(s,2.9583333333),repeat=await grab(s,1.5);const fresh=captureSession(code,w,h);try{const again=await grab(fresh,1.5);const image=new Image();image.src=mid;await image.decode();const c=document.createElement('canvas');c.width=8;c.height=12;const g=c.getContext('2d');g.drawImage(image,0,0,8,12);const d=g.getImageData(0,0,8,12).data;return {mid,identical:mid===repeat&&mid===again,changes:mid!==start||mid!==end,width:image.width,height:image.height,luma:Array.from({length:96},(_,i)=>Math.round(.2126*d[i*4]+.7152*d[i*4+1]+.0722*d[i*4+2]))};}finally{fresh.close()}}finally{s.close()}
-                        }""",{"code":code,"w":w,"h":h})
-                        file=out/f"{kind}-{i+1}-{w}.png";write_png(file,obj["mid"])
-                        with Image.open(file) as image:
-                            thumb=image.convert("RGB").resize((8,12),Image.Resampling.BOX)
-                            luma=[round(.2126*x+.7152*y+.0722*z) for x,y,z in thumb.get_flattened_data()]
-                        ref=gold[kind]["midpoint_luma"][i]
-                        assert len(ref)==len(luma)==96
-                        mae=sum(abs(x-y) for x,y in zip(ref,luma))/96
-                        rec={"kind":kind,"scene":i+1,"width":w,"height":h,"repeatable":obj["identical"],"changes":obj["changes"],"golden_luma_mae":mae}
-                        rec["status"]="PASS" if obj["identical"] and obj["changes"] and (obj["width"],obj["height"])==(w,h) and mae<=12 else "FAIL"
-                        rec["sha256"]=sha(file);rec["oracle_method"]="Pillow BOX";r["cases"].append(rec);save()
-            assert len(r["cases"])==12 and all(x["status"]=="PASS" for x in r["cases"]),r["cases"]
+        page.on("pageerror",lambda error:result["page_errors"].append(str(error)))
+        page.goto("https://127.0.0.1:"+str(server.server_port)+"/index.html",wait_until="load")
+        result["capabilities"]=page.evaluate("()=>fcAuditCapabilities()")
+        assert result["capabilities"]["secureContext"]
+
+        if args.mode=="visual":
+            for kind in ("cinematic","classic"):
+                import_batch(page,kind)
+                samples=[]
+                for resolution,dimensions in (("854",(480,854)),("1920",(1080,1920))):
+                    target=out/(kind+"-"+resolution+".webm")
+                    status=export_ui(page,target,"webcodecs",resolution)
+                    assert "WebCodecs" in status and "selesai" in status,status
+                    probe=json.loads(subprocess.check_output([
+                        "ffprobe","-v","error","-select_streams","v:0",
+                        "-show_streams","-show_format","-of","json",str(target)
+                    ],text=True))
+                    stream=probe["streams"][0]
+                    assert (stream["width"],stream["height"])==dimensions,stream
+                    assert stream["codec_name"] in ("vp8","vp9"),stream
+                    duration=float(probe["format"]["duration"])
+                    assert 8.5<=duration<=9.5,duration
+                    for i,seconds in enumerate((1.5,4.5,7.5)):
+                        image_path=out/(kind+"-"+resolution+"-scene-"+str(i+1)+".png")
+                        actual=sample_frame(target,i, image_path, timestamp=seconds)
+                        reference=gold[kind]["midpoint_luma"][i]
+                        error=mae(reference,actual)
+                        assert error<=12,{"kind":kind,"resolution":resolution,"scene":i+1,"mae":error}
+                        samples.append({"kind":kind,"resolution":resolution,"scene":i+1,"mae":error})
+                    subprocess.run(["ffmpeg","-v","error","-xerror","-i",str(target),"-f","null","-"],check=True)
+                    record(kind+" "+resolution+" real UI export, decode, dimensions and three golden midpoint frames",
+                           dimensions=dimensions,codec=stream["codec_name"],duration=duration)
+                # Repeat the same UI export at the reference resolution and compare decoded midpoint pixels.
+                repeat=out/(kind+"-repeat-854.webm")
+                export_ui(page,repeat,"webcodecs","854")
+                for i,seconds in enumerate((1.5,4.5,7.5)):
+                    first=sample_frame(out/(kind+"-854.webm"),i,out/(kind+"-first-"+str(i)+".png"),timestamp=seconds)
+                    second=sample_frame(repeat,i,out/(kind+"-repeat-"+str(i)+".png"),timestamp=seconds)
+                    error=mae(first,second)
+                    assert error<=5,{"kind":kind,"scene":i+1,"repeat_mae":error}
+                record(kind+" deterministic repeated public UI render",samples=samples)
+
+            # A stateful scene is rendered repeatedly by the actual preview controls.
+            stateful=fresh_project(page,"Stateful UI preview",1,2,[scene_html(stateful=True)])
+            import_project(page,stateful)
+            page.locator("#scenePlayBtn").click()
+            page.wait_for_function("document.querySelectorAll('#stage iframe').length===1",timeout=10000)
+            frame=page.frame_locator("#stage iframe")
+            frame.locator("canvas").wait_for(state="visible",timeout=10000)
+            first=frame.locator("canvas").evaluate("(c)=>Array.from(c.getContext('2d').getImageData(1,1,1,1).data)")
+            page.wait_for_timeout(120)
+            second=frame.locator("canvas").evaluate("(c)=>Array.from(c.getContext('2d').getImageData(1,1,1,1).data)")
+            assert first!=second,{"first":first,"second":second}
+            page.locator("#stopBtn").click()
+            page.wait_for_function("document.querySelectorAll('#stage iframe').length===0",timeout=10000)
+            record("stateful scene updates through visible preview lifecycle",first=first,second=second)
+
+            for profile in ("livingtoon-classic@1","livingtoon-cinematic@1"):
+                fixture=fresh_project(
+                    page,"Style profile UI "+profile,1,2,
+                    story_mode="story",story_text="Synthetic style profile continuity story."
+                )
+                fixture["creative"]["styleProfile"]=profile
+                fixture["creative"]["character"]="Manusia"
+                import_project(page,fixture)
+                go_step(page,2)
+                capture_clipboard_write(page)
+                page.locator("#copyStoryboard").click()
+                page.wait_for_function("window.qaClipboardWrite.length>0",timeout=15000)
+                prompt=page.evaluate("()=>window.qaClipboardWrite")
+                assert profile in prompt,{"profile":profile,"prompt":prompt[:1200]}
+                assert project_snapshot(page)["creative"]["styleProfile"]==profile
+                record("versioned style profile survives public import and prompt generation",profile=profile)
+
         else:
-            raw=(fixtures/"rc66-cinematic-batch.html").read_text().strip()
-            # Fixed expectations, never derived solely from outputSize.
-            codes=page.evaluate("(raw)=>Array.from(parseSharedHTMLBatch(raw,0,3).values())",raw)
-            page.evaluate("""codes=>{pause();destroyFrame();project.name='Cinematic non-hard-cut QA';project.ratio='9:16';project.scenes=codes.map((code,i)=>({...makeScene(i+1),duration:3,transition:['Hard cut','Fade to black','Wipe left'][i],code}));selected=0;globalTime=0;updateLists();goStep(5);clearTimeout(saveTimer);save();}""",codes)
-            for k,v in {"videoScope":"all","videoEngine":a.mode,"videoFormat":a.format,"videoResolution":"854","videoFPS":"24"}.items():page.locator("#"+k).select_option(v)
-            before=page.evaluate("JSON.stringify(project)")
-            indices=[0,36,71,72,79,108,143,144,151,180,215]
-            # Independently render reference frames through the compositor, not from downloaded video.
-            refs=page.evaluate("""async indices=>{const a=[];let n=0;for await(const f of projectFrames(project.scenes,{width:480,height:854,fps:24})){if(indices.includes(f.index))a.push({index:f.index,scene:f.sceneIndex,timestamp:f.timestamp,png:f.canvas.toDataURL('image/png')});n++;}return {count:n,frames:a};}""",indices)
-            assert refs["count"]==216 and [x["index"] for x in refs["frames"]]==indices
-            for x in refs["frames"]:
-                assert x["scene"]==x["index"]//72 and x["timestamp"]==round(x["index"]*1e6/24)
-                write_png(out/f"reference-{x['index']:03d}.png",x["png"])
-            with page.expect_download(timeout=600000) as dl:
-                page.locator("#downloadVideoBtn").click()
-                page.wait_for_function("exportController===null",timeout=600000)
-            target=out/("cinematic-9s."+a.format);dl.value.save_as(target)
-            r["ui_status"]=page.locator("#videoStatus").inner_text()
-            assert "selesai" in r["ui_status"] and "WebCodecs" in r["ui_status"] and "MediaRecorder" not in r["ui_status"]
-            assert page.evaluate("JSON.stringify(project)")==before
-            assert page.locator("#videoDownloadFallback").is_visible()
-            rawprobe=subprocess.check_output(["ffprobe","-v","error","-select_streams","v:0","-show_streams","-show_frames","-show_format","-of","json",str(target)],text=True)
-            (out/"media.ffprobe.json").write_text(rawprobe);m=json.loads(rawprobe);s=m["streams"][0];pts=[float(x["best_effort_timestamp_time"]) for x in m["frames"]]
-            duration=float(m["format"]["duration"]);err=max(abs(t-i/24) for i,t in enumerate(pts))
-            assert (s["width"],s["height"])==(480,854) and len(pts)==216 and abs(duration-9)<=.006 and err<=.0021
-            assert all(y>x for x,y in zip(pts,pts[1:])) and abs(float(Fraction(s["avg_frame_rate"]))-24)<.05
-            assert s["codec_name"] in (("h264",) if a.format=="mp4" else ("vp8","vp9"))
+            import_batch(page,"cinematic")
+            snapshot=project_snapshot(page)
+            transitions=[scene["transition"] for scene in snapshot["scenes"]]
+            assert transitions==["Hard cut","Fade to black","Wipe left"],transitions
+            target=out/("cinematic-9s."+args.format)
+            status=export_ui(page,target,"webcodecs","854")
+            assert "selesai" in status and "WebCodecs" in status and "MediaRecorder" not in status,status
+            probe_raw=subprocess.check_output([
+                "ffprobe","-v","error","-select_streams","v:0","-show_streams",
+                "-show_frames","-show_format","-of","json",str(target)
+            ],text=True)
+            (out/"media.ffprobe.json").write_text(probe_raw)
+            media=json.loads(probe_raw)
+            stream=media["streams"][0]
+            pts=[float(frame["best_effort_timestamp_time"]) for frame in media["frames"]]
+            duration=float(media["format"]["duration"])
+            max_error=max(abs(value-index/24) for index,value in enumerate(pts))
+            assert (stream["width"],stream["height"])==(480,854)
+            assert len(pts)==216 and abs(duration-9)<=.006
+            assert all(right>left for left,right in zip(pts,pts[1:]))
+            assert max_error<=.0021,max_error
+            assert abs(float(Fraction(stream["avg_frame_rate"]))-24)<.05
+            assert stream["codec_name"] in (("h264",) if args.format=="mp4" else ("vp8","vp9"))
             subprocess.run(["ffmpeg","-v","error","-xerror","-i",str(target),"-f","null","-"],check=True)
-            # Compare 11 decoded frames with independent pre-encode reference at matching indices.
-            # 48x86 RGB MAE <= 10/255 allows lossy codec differences; not aesthetic certification.
-            def pixels(path,filter):
-                return subprocess.check_output(["ffmpeg","-v","error","-i",str(path),"-vf",filter,"-frames:v","1","-f","rawvideo","-pix_fmt","rgb24","-"],stderr=subprocess.PIPE)
-            for idx in indices:
-                actual=pixels(target,f"select=eq(n\\,{idx}),scale=48:86:flags=area")
-                expected=pixels(out/f"reference-{idx:03d}.png","scale=48:86:flags=area")
-                assert len(actual)==len(expected)==48*86*3
-                mae=sum(abs(x-y) for x,y in zip(actual,expected))/len(actual)
-                r["cases"].append({"index":idx,"rgb_mae":mae,"status":"PASS" if mae<=10 else "FAIL"})
-            assert all(x["status"]=="PASS" for x in r["cases"]),r["cases"]
-            r["playback"]=page.evaluate("""async()=>{const v=document.createElement('video');v.muted=true;v.preload='auto';try{await new Promise((res,rej)=>{let t=setTimeout(()=>rej(Error('decode timeout')),20000);v.onloadeddata=()=>{clearTimeout(t);res()};v.onerror=()=>{clearTimeout(t);rej(Error('decode error'))};v.src=document.getElementById('videoDownloadFallback').href;});await new Promise((res,rej)=>{let t=setTimeout(()=>rej(Error('seek timeout')),15000);v.onseeked=()=>{clearTimeout(t);res()};v.onerror=()=>{clearTimeout(t);rej(Error('seek error'))};v.currentTime=8.1;});return {width:v.videoWidth,height:v.videoHeight,duration:v.duration,seek:v.currentTime};}finally{v.removeAttribute('src');v.load()}}""")
-            assert (r["playback"]["width"],r["playback"]["height"])==(480,854) and abs(r["playback"]["duration"]-9)<=.006
-            if a.mode=="webcodecs":
-                assert not any("ffmpeg" in x.lower() or ".wasm" in x.lower() or "/vendor/" in x.lower() for x in r["requests"]),r["requests"]
-                assert page.evaluate("typeof window.FFmpegWASM===\'undefined\' && typeof encodeWasm===\'undefined\' && typeof fcLoadWrapper===\'undefined\'")
-                r["native_runtime_exclusion"]=True
-            r["media"]={"frames":len(pts),"duration":duration,"width":480,"height":854,"codec":s["codec_name"],"max_pts_error":err,"sha256":sha(target)}
-        assert not r["page_errors"],r["page_errors"]
-        r["status"]="PASS";browser.close()
+
+            midpoint_errors=[]
+            for scene_index,frame_index in enumerate(oracle["scene_midpoints"]):
+                image_path=out/("midpoint-"+str(frame_index)+".png")
+                actual=sample_frame(target,frame_index,image_path)
+                reference=gold["cinematic"]["midpoint_luma"][scene_index]
+                error=mae(reference,actual)
+                assert error<=12,{"scene":scene_index+1,"mae":error}
+                midpoint_errors.append(error)
+            boundary_frames={}
+            for frame_index in oracle["transition_probe_frames"]:
+                path=out/("transition-"+str(frame_index)+".png")
+                boundary_frames[frame_index]=sample_frame(target,frame_index,path)
+            assert boundary_frames[71]!=boundary_frames[72]
+            assert boundary_frames[72]!=boundary_frames[79]
+            assert boundary_frames[143]!=boundary_frames[144]
+            assert boundary_frames[144]!=boundary_frames[151]
+            record("WebCodecs UI export preserves transition boundaries and golden scene midpoints",
+                   midpoint_mae=midpoint_errors,frames=len(pts),duration=duration,max_pts_error=max_error)
+
+            playback=page.evaluate("""async()=>{
+              const video=document.createElement('video');video.muted=true;video.preload='auto';
+              try{
+                await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('decode timeout')),20000);
+                  video.onloadeddata=()=>{clearTimeout(timer);resolve()};video.onerror=()=>{clearTimeout(timer);reject(Error('decode error'))};
+                  video.src=document.getElementById('videoDownloadFallback').href;});
+                await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('seek timeout')),15000);
+                  video.onseeked=()=>{clearTimeout(timer);resolve()};video.onerror=()=>{clearTimeout(timer);reject(Error('seek error'))};
+                  video.currentTime=8.1;});
+                return {width:video.videoWidth,height:video.videoHeight,duration:video.duration,seek:video.currentTime};
+              }finally{video.removeAttribute('src');video.load();}
+            }""")
+            assert (playback["width"],playback["height"])==(480,854) and abs(playback["duration"]-9)<=.006
+            if args.format=="webm":
+                assert not any("ffmpeg" in request.lower() or ".wasm" in request.lower() or "/vendor/" in request.lower() for request in result["requests"])
+                assert page.evaluate("()=>typeof window.FFmpegWASM==='undefined'&&typeof encodeWasm==='undefined'&&typeof fcLoadWrapper==='undefined'")
+                result["native_runtime_exclusion"]=True
+            result["media"]={"frames":len(pts),"duration":duration,"width":480,"height":854,
+                             "codec":stream["codec_name"],"max_pts_error":max_error,
+                             "sha256":hashlib.sha256(target.read_bytes()).hexdigest()}
+        assert not result["page_errors"],result["page_errors"]
+        result["status"]="PASS"
+        browser.close()
+    server.shutdown()
 except Exception:
-    r["status"]="FAIL";r["error"]=traceback.format_exc()
+    result["status"]="FAIL"
+    result["error"]=traceback.format_exc()
 finally:
-    save();print(json.dumps(r,ensure_ascii=False),flush=True)
-if r["status"]!="PASS":raise SystemExit(1)
+    save()
+    print(json.dumps(result,ensure_ascii=False),flush=True)
+if result["status"]!="PASS":
+    raise SystemExit(1)

@@ -17,6 +17,52 @@
 (()=>{ // Framecraft private scope
 
 window.mountStyleStudioPersistenceQA=mountStyleStudioPersistenceQA;
+// Legacy QA compatibility: expose only the five approved helpers on loopback root pages.
+const legacyQaHost = ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname)
+  && !/(?:^|\/)dist(?:\/|$)/.test(location.pathname);
+if (legacyQaHost) {
+  function readonlyQaSnapshot(value) {
+    const encoded = JSON.stringify(value);
+    if (typeof encoded !== 'string') throw new TypeError('Legacy QA project snapshot is unavailable.');
+    const snapshot = JSON.parse(encoded);
+    const pending = [snapshot];
+    while (pending.length) {
+      const current = pending.pop();
+      if (!current || typeof current !== 'object' || Object.isFrozen(current)) continue;
+      for (const key of Object.keys(current)) {
+        const child = current[key];
+        if (child && typeof child === 'object') pending.push(child);
+      }
+      Object.freeze(current);
+    }
+    return snapshot;
+  }
+  function readonlyOptionsSnapshot() {
+    const snapshot = Object.create(null);
+    for (const select of document.querySelectorAll('select[id]')) {
+      snapshot[select.id] = Object.freeze(Array.from(select.options, option => option.value));
+    }
+    Object.freeze(snapshot);
+    const empty = Object.freeze([]);
+    return Object.freeze(id => snapshot[id] || empty);
+  }
+  const legacyQaBindings = Object.freeze({
+    get freshProject(){return freshProject},
+    get goStep(){return goStep},
+    get project(){return readonlyQaSnapshot(project)},
+    get fcAuditCapabilities(){return fcAuditCapabilities},
+    get options(){return readonlyOptionsSnapshot()}
+  });
+  for (const [name, descriptor] of Object.entries(Object.getOwnPropertyDescriptors(legacyQaBindings))) {
+    const existing = Object.getOwnPropertyDescriptor(window, name);
+    if (existing && !existing.configurable) continue;
+    Object.defineProperty(window, name, {
+      ...descriptor,
+      enumerable: false,
+      configurable: false
+    });
+  }
+}
 })(); // End Framecraft private scope
 </script><script src="../v8/voice-provider.js"></script>
 <script src="../v8/voice-provider-status.js"></script>

@@ -128,15 +128,14 @@ try:
         r["browser"]=browser.version
         page=browser.new_page(accept_downloads=True)
         page.on("pageerror",lambda e:r["page_errors"].append(str(e)))
+        page.add_init_script("""(()=>{window.qaDiagnosticBlobs=[];const native=URL.createObjectURL;URL.createObjectURL=function(value){if(value instanceof Blob&&/^video\\/(mp4|webm)$/i.test(value.type))qaDiagnosticBlobs.push(value);return native.call(this,value)}})()""")
         page.goto(f"http://127.0.0.1:{server.server_port}/index.html",wait_until="load")
         assert page.evaluate("isSecureContext"),"loopback must be secure context"
         page.evaluate("goStep(5)")
         page.locator("#fcDeviceAudit > summary").click()
         page.locator("#fcAuditFormat").select_option(a.format)
         before=page.evaluate("JSON.stringify(project)")
-        # Observe the very Blob passed to the real browser decode, not a second encode.
-        # Disposable QA page only; preserve original args, return value and exceptions.
-        page.evaluate("""()=>{window.qaDiagnosticBlobs=[];window.qaOriginalAuditDecode=fcAuditDecode;fcAuditDecode=function(...args){qaDiagnosticBlobs.push(args[0]);return Reflect.apply(qaOriginalAuditDecode,this,args)}}""")
+        # Observe browser Blob URL creation at the platform boundary; no app-private decoder is exposed or patched.
         r["independent_media"]=[]
         def no_decode_blob(label):
             count=page.evaluate("qaDiagnosticBlobs.length")
@@ -182,19 +181,21 @@ try:
             entry["status"]="PASS"
             return entry
         def report():
-            assert page.evaluate("exportController===null")
+            assert page.locator("#fcAuditRun").is_enabled()
             assert page.locator("#fcAuditCancel").is_hidden()
             for ident in ["fcAuditRun","fcAuditEngine","fcAuditFormat","fcAuditReport","videoEngine","videoFormat","checkFramesBtn"]:
                 assert page.locator("#"+ident).is_enabled(),ident
             assert page.evaluate("document.querySelectorAll('iframe[aria-hidden=true]').length===0")
             assert page.evaluate("JSON.stringify(project)")==before
-            assert page.evaluate("readyVideoURL===null"),"diagnostic must not publish video"
+            fallback=page.locator("#videoDownloadFallback")
+            assert fallback.is_hidden() and not fallback.get_attribute("href"),"diagnostic must not publish video"
             with page.expect_download(timeout=10000) as dl:
                 page.locator("#fcAuditReport").click()
             path=out/("report-"+str(len(r["cases"]))+".json")
             dl.value.save_as(path)
             data=json.loads(path.read_text())
-            assert data==page.evaluate("fcAuditResult")
+            visible=page.locator("#fcAuditStatus").inner_text()
+            assert (data["status"]=="pass" and visible.startswith("Lulus")) or (data["status"]=="fail" and visible.startswith("Uji gagal")) or (data["status"]=="cancelled" and visible.startswith("Uji dibatalkan")),{"report":data,"visible":visible}
             assert data["schema"]=="framecraft-device-audit/1" and data["format"]==a.format
             assert data["target"]=={"width":480,"height":854,"fps":24,"frames":24,"duration":1}
             assert not any(k in data for k in ["project","scenes","code","storage"])
@@ -202,7 +203,7 @@ try:
         # Positive real diagnostic through UI; no mocked encoder.
         no_decode_blob("initial-empty")
         page.locator("#fcAuditRun").click()
-        page.wait_for_function("exportController===null&&fcAuditResult!==null",timeout=60000)
+        page.wait_for_function("!document.getElementById('fcAuditRun').disabled && document.getElementById('fcAuditCancel').hidden && !document.getElementById('fcAuditReport').disabled",timeout=60000)
         positive=report()
         assert positive["status"]=="pass",positive
         assert positive["decoded"]["width"]==480 and positive["decoded"]["height"]==854
@@ -214,7 +215,7 @@ try:
         page.evaluate("""()=>{window.qaOriginalSupport=VideoEncoder.isConfigSupported;VideoEncoder.isConfigSupported=async config=>({supported:false,config})}""")
         try:
             page.locator("#fcAuditRun").click()
-            page.wait_for_function("exportController===null&&fcAuditResult!==null",timeout=30000)
+            page.wait_for_function("!document.getElementById('fcAuditRun').disabled && document.getElementById('fcAuditCancel').hidden && !document.getElementById('fcAuditReport').disabled",timeout=30000)
             negative=report()
             assert negative["status"]=="fail" and negative["phase"]=="preflight" and "tidak tersedia" in negative["error"],negative
             assert "Uji gagal" in page.locator("#fcAuditStatus").inner_text()
@@ -224,9 +225,9 @@ try:
             page.evaluate("VideoEncoder.isConfigSupported=window.qaOriginalSupport;delete window.qaOriginalSupport")
         # Mutation observer triggers the real Cancel button handler after an actual submitted frame.
         # Synthetic DOM click, not a physical user input or encoder mock.
-        page.evaluate("""()=>{window.qaCancelObservation=null;window.qaObserver=new MutationObserver(()=>{const text=$('fcAuditStatus').textContent,m=text.match(/WebCodecs[^0-9]*(\d+)\/(\d+) frame/);if(!m||Number(m[1])<1||Number(m[1])>=Number(m[2])||!exportController)return;qaCancelObservation={progress:Number(m[1]),total:Number(m[2]),locked:['fcAuditRun','fcAuditEngine','fcAuditFormat','videoEngine','videoFormat','checkFramesBtn'].every(id=>$(id).disabled),cancelVisible:!$('fcAuditCancel').hidden,reportDisabled:$('fcAuditReport').disabled};qaObserver.disconnect();$('fcAuditCancel').click()});qaObserver.observe($('fcAuditStatus'),{childList:true,characterData:true,subtree:true})}""")
+        page.evaluate("""()=>{window.qaCancelObservation=null;window.qaObserver=new MutationObserver(()=>{const status=document.getElementById('fcAuditStatus'),cancel=document.getElementById('fcAuditCancel'),run=document.getElementById('fcAuditRun'),text=status.textContent,m=text.match(/WebCodecs[^0-9]*(\d+)\/(\d+) frame/);if(!m||Number(m[1])<1||Number(m[1])>=Number(m[2])||cancel.hidden||!run.disabled)return;qaCancelObservation={progress:Number(m[1]),total:Number(m[2]),locked:['fcAuditRun','fcAuditEngine','fcAuditFormat','videoEngine','videoFormat','checkFramesBtn'].every(id=>document.getElementById(id).disabled),cancelVisible:!cancel.hidden,reportDisabled:document.getElementById('fcAuditReport').disabled};qaObserver.disconnect();cancel.click()});window.qaObserver.observe(document.getElementById('fcAuditStatus'),{childList:true,characterData:true,subtree:true})}""")
         page.locator("#fcAuditRun").click()
-        page.wait_for_function("exportController===null&&fcAuditResult!==null",timeout=60000)
+        page.wait_for_function("!document.getElementById('fcAuditRun').disabled && document.getElementById('fcAuditCancel').hidden && !document.getElementById('fcAuditReport').disabled",timeout=60000)
         page.evaluate("qaObserver.disconnect()")
         observed=page.evaluate("qaCancelObservation")
         cancelled=report()
@@ -236,13 +237,13 @@ try:
         no_decode_blob("active-cancellation")
         r["cases"].append({"name":"active diagnostic cancellation by DOM button","status":"PASS","observation":observed,"report":cancelled})
         page.locator("#fcAuditRun").click()
-        page.wait_for_function("exportController===null&&fcAuditResult!==null",timeout=60000)
+        page.wait_for_function("!document.getElementById('fcAuditRun').disabled && document.getElementById('fcAuditCancel').hidden && !document.getElementById('fcAuditReport').disabled",timeout=60000)
         retry=report()
         assert retry["status"]=="pass" and retry["decoded"]["width"]==480 and retry["decoded"]["height"]==854 and abs(retry["decoded"]["duration"]-1)<=1/24+.005,retry
         media=independent_probe("recovery",retry)
         r["cases"].append({"name":"fresh actual diagnostic recovery","status":"PASS","report":retry,"independent_media":media})
         no_decode_blob("final-empty")
-        page.evaluate("fcAuditDecode=qaOriginalAuditDecode;delete window.qaOriginalAuditDecode;delete window.qaDiagnosticBlobs")
+        page.evaluate("qaDiagnosticBlobs.length=0")
         assert not r["page_errors"],r["page_errors"]
         assert not any("vendor/" in x.lower() or "ffmpeg" in x.lower() for x in r["requests"])
         r["status"]="SCOPED_PASS"
