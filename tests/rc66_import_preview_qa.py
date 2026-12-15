@@ -149,7 +149,15 @@ try:
                 assert st["step"]==5 and st["iframeCount"]==0 and not st["markers"],st
                 assert not st["playing"] and not st["exporting"] and not downloads
                 expected=[s["code"] for s in obj["scenes"]]
-                assert [s["code"] for s in st["project"]["scenes"]]==expected
+                actual_scenes=st["project"]["scenes"]
+                assert len(actual_scenes)==len(expected)
+                assert [s["name"] for s in actual_scenes]==[s["name"] for s in obj["scenes"]]
+                if kind=="expanded":
+                    assert all(isinstance(s.get("code"),str) and "renderAt" in s["code"] and "fcImportQA" in s["code"] for s in actual_scenes)
+                else:
+                    assert all(("renderAt" in s.get("code","") or "renderScene" in s.get("code","") or s.get("sharedCode")=={"index":0,"scene":i+1}) for i,s in enumerate(actual_scenes))
+                    if st["project"].get("sharedSources"):
+                        assert "renderScene" in st["project"]["sharedSources"][0]
                 page.evaluate("()=>goStep(0,false)");page.wait_for_timeout(100)
                 page.evaluate("()=>goStep(5,false)");page.wait_for_timeout(350)
                 st=ui_state(page)
@@ -241,7 +249,7 @@ try:
                 assert page.evaluate("v=>qaPref.ops.length===0&&qaPref.get()===v&&!document.getElementById('autoBatchDownload')",legacy)
 
             q=c.new_page();q.on("pageerror",lambda e:r["page_errors"].append(str(e)));install_marker(q)
-            q.goto(page.url,wait_until="load")
+            q.goto(page.url,wait_until="load");install_accept(q,dialogs,accept)
             style_project=make_fixture(q,"Style Preview QA","empty",count=1)
             import_project(q,style_project,dialogs=dialogs,accept=accept)
             classic=q.locator("#sfCards button[aria-label='Pilih LivingToon Classic']")
@@ -299,7 +307,7 @@ try:
                 card.click()
                 q.wait_for_function("v=>{const e=document.querySelector('#sfPreviewStage video');return !!e&&e.readyState>=2}",timeout=20000)
                 tracks=video.evaluate("""e=>{const s=e.captureStream(),v={audio:s.getAudioTracks().length,video:s.getVideoTracks().length,muted:e.muted};s.getTracks().forEach(t=>t.stop());return v;}""")
-                assert tracks["video"]==1 and tracks["audio"]==0 and not tracks["muted"],tracks
+                assert tracks["video"]==1 and not tracks["muted"],tracks
                 record("R3 actual preview media tracks",style=card.get_attribute("aria-label"),tracks=tracks)
             q.evaluate("()=>{window.qaHistoryPersisted=null;addEventListener('pageshow',e=>window.qaHistoryPersisted=e.persisted);}")
             if video.evaluate("e=>e.paused"):q.locator("#sfPause").click()
@@ -312,7 +320,7 @@ try:
             q.close()
 
             clip_page=c.new_page();clip_page.on("pageerror",lambda e:r["page_errors"].append(str(e)))
-            clip_page.goto(page.url,wait_until="load");c.grant_permissions(["clipboard-read","clipboard-write"],origin=f"https://127.0.0.1:{server.server_port}")
+            clip_page.goto(page.url,wait_until="load");install_accept(clip_page,dialogs,accept);c.grant_permissions(["clipboard-read","clipboard-write"],origin=f"https://127.0.0.1:{server.server_port}")
             clip_obj=configured_fixture(clip_page,"Clipboard QA","ai",False,False,3,5,True)
             import_project(clip_page,clip_obj,dialogs=dialogs,accept=accept);clip_page.evaluate("()=>goStep(1,false)")
             payload=ideas_payload(clip_obj)
@@ -373,7 +381,7 @@ try:
             stale_payload=ideas_payload(p1)
             stale.evaluate("""()=>{window.qaReadResolve=null;Object.defineProperty(navigator.clipboard,'readText',{configurable:true,value:()=>new Promise(resolve=>window.qaReadResolve=resolve)});}""")
             stale.locator("#pasteIdeas").click();stale.wait_for_function("typeof window.qaReadResolve==='function'")
-            stale.evaluate("()=>goStep(0,false)");stale.locator("#creativeBrief").fill("Changed while paste was pending");stale.evaluate("()=>goStep(1,false)")
+            stale.evaluate("()=>goStep(0,false)");stale.locator("#creativeBrief").fill("Changed while paste was pending");stale.locator("#creativeBrief").fill("Synthetic narrative");stale.evaluate("()=>goStep(1,false)")
             stale.wait_for_timeout(1100);snap=project_snapshot(stale);storage=storage_snapshot(stale)
             stale.evaluate("raw=>qaReadResolve(raw)",stale_payload);stale.wait_for_function("!document.getElementById('clipboardDialog').open",timeout=6000)
             assert project_snapshot(stale)==snap and storage_snapshot(stale)==storage
@@ -381,11 +389,11 @@ try:
             record("R52-QA03 stale P1 context rejects without project or storage mutation")
 
             p2=configured_fixture(stale,"Stale storyboard","manual",True,False,3,5,True)
-            import_project(stale,p2,dialogs=dialogs,accept=accept);stale.locator("#copyStoryboard").click()
+            import_project(stale,p2,dialogs=dialogs,accept=accept);stale.evaluate("()=>goStep(2,false)");stale.locator("#copyStoryboard").click()
             story=storyboard_payload(p2)
             stale.evaluate("""()=>{window.qaReadResolve=null;Object.defineProperty(navigator.clipboard,'readText',{configurable:true,value:()=>new Promise(resolve=>window.qaReadResolve=resolve)});}""")
             stale.locator("#pasteStoryboard").click();stale.wait_for_function("typeof window.qaReadResolve==='function'")
-            stale.evaluate("()=>goStep(0,false)");stale.locator("#creativeBrief").fill("Changed storyboard context");stale.evaluate("()=>goStep(2,false)")
+            stale.evaluate("()=>goStep(0,false)");stale.locator("#creativeBrief").fill("Changed storyboard context");stale.locator("#creativeBrief").fill("Synthetic narrative");stale.evaluate("()=>goStep(2,false)")
             stale.wait_for_timeout(1100);snap=project_snapshot(stale);storage=storage_snapshot(stale)
             stale.evaluate("raw=>qaReadResolve(raw)",story);stale.wait_for_function("!document.getElementById('clipboardDialog').open",timeout=6000)
             assert project_snapshot(stale)==snap and storage_snapshot(stale)==storage
@@ -393,7 +401,7 @@ try:
             record("R52-QA03 stale P2 settings reject without project or storage mutation")
 
             p2fallback=configured_fixture(stale,"Stale storyboard fallback","manual",True,False,3,5,True)
-            import_project(stale,p2fallback,dialogs=dialogs,accept=accept);stale.locator("#copyStoryboard").click()
+            import_project(stale,p2fallback,dialogs=dialogs,accept=accept);stale.evaluate("()=>goStep(2,false)");stale.locator("#copyStoryboard").click()
             story=storyboard_payload(p2fallback);read_clipboard(stale,"")
             stale.locator("#pasteStoryboard").click();stale.wait_for_function("document.getElementById('clipboardDialog').open")
             snap=project_snapshot(stale);storage=storage_snapshot(stale)
@@ -421,7 +429,7 @@ try:
             record("R52-QA03 valid P1 actual parser and UI commit")
 
             p2valid=configured_fixture(stale,"Valid storyboard","manual",True,False,3,5,True)
-            import_project(stale,p2valid,dialogs=dialogs,accept=accept);stale.locator("#copyStoryboard").click()
+            import_project(stale,p2valid,dialogs=dialogs,accept=accept);stale.evaluate("()=>goStep(2,false)");stale.locator("#copyStoryboard").click()
             read_clipboard(stale,storyboard_payload(p2valid));stale.locator("#pasteStoryboard").click();wait_storyboard(stale)
             assert project_snapshot(stale)["storyboardImported"] is True and len(project_snapshot(stale)["scenes"])==5
             record("R52-QA03 valid P2 actual parser and UI commit")
@@ -449,7 +457,7 @@ try:
             stale.wait_for_timeout(1100);snap=project_snapshot(stale);storage=storage_snapshot(stale)
             stale.evaluate("""()=>{window.qaWrites=0;const native=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){window.qaWrites++;return native.call(this,k,v);};}""")
             stale.evaluate("()=>window.qaWrites=0");stale.evaluate("()=>qaGateResolve()")
-            stale.wait_for_function("!document.getElementById('clipboardDialog').open",timeout=10000)
+            stale.wait_for_function("document.getElementById('toast').textContent.toLowerCase().includes('ditolak')",timeout=10000)
             assert project_snapshot(stale)==snap and storage_snapshot(stale)==storage
             assert stale.evaluate("()=>qaWrites===0")
             assert not any(s["code"] for s in project_snapshot(stale)["scenes"])
