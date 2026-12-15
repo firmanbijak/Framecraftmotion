@@ -101,7 +101,7 @@ function fakeElement(id, registry) {
   return element;
 }
 
-function createSpeechRuntime(supported) {
+function createSpeechRuntime(supported, voices) {
   const elements = {};
   const providerStatus = fakeElement('voiceProviderStatus', elements);
   const parent = fakeElement('headerActions');
@@ -123,7 +123,7 @@ function createSpeechRuntime(supported) {
   const synthesis = supported ? {
     speak: utterance => utterances.push(utterance),
     cancel: () => cancellations.push(true),
-    getVoices: () => []
+    getVoices: () => typeof voices === 'function' ? voices() : (voices || [])
   } : null;
   function SpeechSynthesisUtterance(text) { this.text = text; }
   const root = {
@@ -144,7 +144,8 @@ function createSpeechRuntime(supported) {
   return { root, elements, utterances, cancellations };
 }
 
-const speechRuntime = createSpeechRuntime(true);
+const localIdVoice = { name: 'Local Indonesian', lang: 'id-ID', localService: true };
+const speechRuntime = createSpeechRuntime(true, [localIdVoice]);
 const browserSpeech = speechRuntime.root.FramecraftBrowserSpeech;
 assert.ok(browserSpeech, 'Existing browser TTS must expose a preview bridge');
 assert.equal(browserSpeech.isSupported(), true);
@@ -152,6 +153,7 @@ assert.equal(browserSpeech.isMuted(), false);
 assert.equal(browserSpeech.speak('Narration one'), true);
 assert.equal(speechRuntime.utterances.length, 1);
 assert.equal(speechRuntime.utterances[0].text, 'Narration one');
+assert.equal(speechRuntime.utterances[0].voice, localIdVoice, 'Speech must bind to the enumerated local Indonesian voice');
 assert.equal(browserSpeech.speak('Narration two'), true);
 assert.equal(speechRuntime.utterances.length, 2, 'New speech replaces rather than duplicates prior speech');
 assert.ok(speechRuntime.cancellations.length >= 2);
@@ -179,6 +181,46 @@ const unsupportedRuntime = createSpeechRuntime(false);
 assert.equal(unsupportedRuntime.root.FramecraftBrowserSpeech.isSupported(), false);
 assert.equal(unsupportedRuntime.root.FramecraftBrowserSpeech.speak('No browser speech'), false);
 assert.equal(unsupportedRuntime.utterances.length, 0);
+
+const remoteExactVoice = { name: 'Remote exact Indonesian', lang: 'id-ID', localService: false };
+const localRegionalVoice = { name: 'Local regional Indonesian', lang: 'id-MY', localService: true };
+const regionalPriorityRuntime = createSpeechRuntime(true, [remoteExactVoice, localRegionalVoice]);
+assert.equal(regionalPriorityRuntime.root.FramecraftBrowserSpeech.speak('Local regional wins'), true);
+assert.equal(regionalPriorityRuntime.utterances[0].voice, localRegionalVoice,
+  'A local Indonesian regional voice must beat a remote exact id-ID voice');
+
+const localExactVoice = { name: 'Local exact Indonesian', lang: 'id-ID', localService: true };
+const exactPriorityRuntime = createSpeechRuntime(true, [localRegionalVoice, localExactVoice]);
+assert.equal(exactPriorityRuntime.root.FramecraftBrowserSpeech.speak('Local exact wins'), true);
+assert.equal(exactPriorityRuntime.utterances[0].voice, localExactVoice,
+  'A local exact id-ID voice must beat a local regional Indonesian voice');
+
+const remoteOnlyRuntime = createSpeechRuntime(true, [remoteExactVoice]);
+assert.equal(remoteOnlyRuntime.root.FramecraftBrowserSpeech.speak('Do not send remotely'), false);
+assert.equal(remoteOnlyRuntime.utterances.length, 0, 'Remote voice must be blocked without remote consent');
+assert.match(remoteOnlyRuntime.elements.fcBrowserSpeechStatus.textContent, /Suara lokal Indonesia tidak tersedia/);
+
+const unknownLocalityRuntime = createSpeechRuntime(true, [
+  { name: 'Unknown locality', lang: 'id-ID' }
+]);
+assert.equal(unknownLocalityRuntime.root.FramecraftBrowserSpeech.speak('Unknown is not local'), false);
+assert.equal(unknownLocalityRuntime.utterances.length, 0, 'Unknown locality must fail closed');
+
+const emptyVoiceRuntime = createSpeechRuntime(true, []);
+assert.equal(emptyVoiceRuntime.root.FramecraftBrowserSpeech.speak('No browser default'), false);
+assert.equal(emptyVoiceRuntime.utterances.length, 0, 'Empty voice list must not delegate to browser default');
+
+const throwingVoiceRuntime = createSpeechRuntime(true, () => { throw new Error('voice list unavailable'); });
+assert.equal(throwingVoiceRuntime.root.FramecraftBrowserSpeech.speak('Enumeration failed'), false);
+assert.equal(throwingVoiceRuntime.utterances.length, 0, 'Voice enumeration failure must fail closed');
+
+const changingVoiceList = [localExactVoice];
+const recheckedVoiceRuntime = createSpeechRuntime(true, changingVoiceList);
+assert.equal(recheckedVoiceRuntime.root.FramecraftBrowserSpeech.speak('First local utterance'), true);
+changingVoiceList.splice(0, 1, remoteExactVoice);
+assert.equal(recheckedVoiceRuntime.root.FramecraftBrowserSpeech.speak('Second must be blocked'), false);
+assert.equal(recheckedVoiceRuntime.utterances.length, 1,
+  'Locality must be re-resolved immediately before every utterance');
 
 const previewHelpers = sliceBetween(previewSource, 'let spokenPreviewScene=-1;', 'function showTime()');
 function previewHarness(mode, playIndex, options) {
