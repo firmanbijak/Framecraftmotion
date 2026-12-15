@@ -533,7 +533,7 @@ def extended_matrix(browser,origin):
             p.wait_for_function("()=>!document.getElementById('probeDeviceBtn').disabled",timeout=15000)
         record("C4 "+kind+" busy guard via visible controls");c.close()
 
-    c,p=open_page(browser,origin);fixture=fresh_project(p,"Playback busy",1,10,[scene])
+    c,p=open_page(browser,origin);init(p,content=False);fixture=fresh_project(p,"Playback busy",1,10,[scene])
     import_project(p,fixture);go_step(p,5);before=snap(p);p.locator("#scenePlayBtn").click()
     assert "pause" in p.locator("#scenePlayBtn").inner_text().lower()
     p.wait_for_function("start=>Number(document.getElementById('seek').value)>start",arg=before["globalTime"],timeout=3000)
@@ -545,9 +545,9 @@ def extended_matrix(browser,origin):
     assert after["globalTime"]>before["globalTime"],("playback timeline did not continue during blocked reset",after,before)
     assert "pause" in p.locator("#scenePlayBtn").inner_text().lower()
     assert p.locator("#toast").inner_text().startswith("Selesaikan atau batalkan proses aktif")
-    p.locator("#stopBtn").click()
-    p.on("dialog",lambda dialog:dialog.accept())
-    click_new_project(p);wait_download_events(p,1)
+    assert p.evaluate("()=>window.qaDownloads.length")==0
+    p.locator("#stopBtn").click();click_new_project(p);wait_download_events(p,1)
+    assert p.evaluate("()=>window.qaDownloads.length")==1
     assert p.evaluate("()=>window.project.name")=="Proyek baru"
     record("C4 playback blocks reset until visible Stop");c.close()
 
