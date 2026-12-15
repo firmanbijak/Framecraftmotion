@@ -188,7 +188,32 @@ try {
         exit;
     }
 
-    // Registration must atomically create the default quota assignment owned by #101.
+    if ($route === '/register' || $route === '/oauth/google/callback') {
+        $quotaRoot = dirname(__DIR__, 2) . '/backend/v9';
+        $quotaServicePath = $quotaRoot . '/QuotaService.php';
+        $quotaPolicyPath = $quotaRoot . '/QuotaPolicy.php';
+        if (!is_file($quotaServicePath) || !is_file($quotaPolicyPath)) {
+            v9Respond(503, ['ok' => false, 'code' => 'BACKEND_DISABLED']);
+        }
+        require_once $quotaServicePath;
+        if (!is_callable(['V9QuotaService', 'ensureDefaultAssignment'])) {
+            v9Respond(503, ['ok' => false, 'code' => 'BACKEND_DISABLED']);
+        }
+    }
+
+    try {
+        $pdo = V9Database::connect();
+    } catch (RuntimeException $error) {
+        $code = in_array($error->getMessage(), ['BACKEND_DISABLED', 'BACKEND_NOT_CONFIGURED'], true)
+            ? $error->getMessage()
+            : 'BACKEND_UNAVAILABLE';
+        v9Respond(503, ['ok' => false, 'code' => $code]);
+    } catch (Throwable) {
+        v9Respond(503, ['ok' => false, 'code' => 'BACKEND_UNAVAILABLE']);
+    }
+    $service = new AuthMembership($pdo, $sessionSecret);
+
+    // Google account creation uses the same pre-PDO quota dependency and atomic assignment as registration.
     if ($route === '/oauth/google/callback') {
         v9RequireMethod($method, 'GET');
         $state = $_GET['state'] ?? '';
@@ -216,17 +241,6 @@ try {
                 throw new AuthException('OAUTH_STATE_REJECTED', 403, 'Google OAuth state is invalid.');
             }
             $identity = $oauth->finish($code, $state, $cookieState, $verifier, $nonce, $nonce);
-
-            $quotaRoot = dirname(__DIR__, 2) . '/backend/v9';
-            $quotaServicePath = $quotaRoot . '/QuotaService.php';
-            $quotaPolicyPath = $quotaRoot . '/QuotaPolicy.php';
-            if (!is_file($quotaServicePath) || !is_file($quotaPolicyPath)) {
-                throw new AuthException('BACKEND_DISABLED', 503, 'Free membership assignment is unavailable.');
-            }
-            require_once $quotaServicePath;
-            if (!is_callable(['V9QuotaService', 'ensureDefaultAssignment'])) {
-                throw new AuthException('BACKEND_DISABLED', 503, 'Free membership assignment is unavailable.');
-            }
 
             $result = $service->loginWithGoogleIdentity(
                 $identity['sub'],
@@ -259,31 +273,6 @@ try {
             exit;
         }
     }
-
-    if ($route === '/register') {
-        $quotaRoot = dirname(__DIR__, 2) . '/backend/v9';
-        $quotaServicePath = $quotaRoot . '/QuotaService.php';
-        $quotaPolicyPath = $quotaRoot . '/QuotaPolicy.php';
-        if (!is_file($quotaServicePath) || !is_file($quotaPolicyPath)) {
-            v9Respond(503, ['ok' => false, 'code' => 'BACKEND_DISABLED']);
-        }
-        require_once $quotaServicePath;
-        if (!is_callable(['V9QuotaService', 'ensureDefaultAssignment'])) {
-            v9Respond(503, ['ok' => false, 'code' => 'BACKEND_DISABLED']);
-        }
-    }
-
-    try {
-        $pdo = V9Database::connect();
-    } catch (RuntimeException $error) {
-        $code = in_array($error->getMessage(), ['BACKEND_DISABLED', 'BACKEND_NOT_CONFIGURED'], true)
-            ? $error->getMessage()
-            : 'BACKEND_UNAVAILABLE';
-        v9Respond(503, ['ok' => false, 'code' => $code]);
-    } catch (Throwable) {
-        v9Respond(503, ['ok' => false, 'code' => 'BACKEND_UNAVAILABLE']);
-    }
-    $service = new AuthMembership($pdo, $sessionSecret);
 
     if ($route === '/register') {
         v9RequireMethod($method, 'POST');
