@@ -278,11 +278,10 @@ try {
         }
         try {
             $link = $service->reauthenticateForGoogleLink($sessionToken, $body['password']);
-        } catch (AuthException $error) {
-            if (in_array($error->errorCode, ['RATE_LIMITED', 'BACKEND_UNAVAILABLE'], true)) {
-                v9Respond($error->httpStatus, ['ok' => false, 'code' => 'GOOGLE_OAUTH_FAILED']);
-            }
-            throw $error;
+        } catch (AuthException) {
+            // Do not distinguish a wrong password from an exhausted budget or limiter outage.
+            // This route keeps one generic status/body and never emits Retry-After.
+            v9Respond(401, ['ok' => false, 'code' => 'GOOGLE_OAUTH_FAILED']);
         }
         try {
             $flow = $oauth->start();
