@@ -183,10 +183,77 @@ ROUTER
     $me = $request('me', $newSession[1]);
     $meBody = json_decode($me[1], true);
     googleCheck($me[0] === 200 && ($meBody['user']['id'] ?? null) === '2', 'Google login restores original user');
-    for ($i = 0; $i < 2; $i++) $startFlow();
+
+    // CSRF must be present and valid before a link flow can be created.
+    $linkStartForSession = static function (string $sessionCookie, string $password, ?string $csrfToken) use ($request): array {
+        $headers = ['Content-Type' => 'application/json'];
+        if ($csrfToken !== null) $headers['X-CSRF-Token'] = $csrfToken;
+        return $request('auth/google/link/start', $sessionCookie, 'https://64.saiba.id', 'POST',
+            json_encode(['password' => $password], JSON_THROW_ON_ERROR), $headers);
+    };
+    $flowCountBeforeCsrf = (int) $httpDb->query('SELECT COUNT(*) FROM fc_v9_google_flows')->fetchColumn();
+    $invalidCsrf = $linkStartForSession($newSession[1], 'LinkPass12345', 'invalid-csrf-token');
+    $missingCsrf = $linkStartForSession($newSession[1], 'LinkPass12345', null);
+    foreach ([$invalidCsrf, $missingCsrf] as $csrfFailure) {
+        googleCheck($csrfFailure[0] === 403 &&
+            json_decode($csrfFailure[1], true) === ['ok' => false, 'code' => 'CSRF_REJECTED'],
+            'missing or invalid CSRF is rejected before link creation');
+    }
+    googleCheck((int) $httpDb->query('SELECT COUNT(*) FROM fc_v9_google_flows')->fetchColumn() === $flowCountBeforeCsrf,
+        'CSRF rejection creates no OAuth flow');
+
+    // A link flow is bound to the original session; revoking it before callback must prevent linking.
+    $revokedLinkStart = $linkStartForSession($newSession[1], 'LinkPass12345', (string) ($meBody['csrfToken'] ?? ''));
+    googleCheck($revokedLinkStart[0] === 200, 'authenticated link flow starts before session revocation');
+    $revokedLinkPayload = json_decode($revokedLinkStart[1], true);
+    $revokedLinkQuery = [];
+    parse_str((string) parse_url((string) ($revokedLinkPayload['authorizationUrl'] ?? ''), PHP_URL_QUERY), $revokedLinkQuery);
+    googleCheck(preg_match('/Set-Cookie: (__Host-fc_google_binding=[a-f0-9]{64});/i',
+        implode("\\n", $revokedLinkStart[2]), $revokedBindingMatch) === 1, 'revoked-session flow has only an opaque binding cookie');
+    $revokedJwt = signJwt(array_replace($claims, [
+        'sub' => 'revoked-link-subject', 'email' => 'unlinked@example.test',
+        'nonce' => (string) ($revokedLinkQuery['nonce'] ?? ''), 'iat' => time(), 'exp' => time() + 300,
+    ]), $key);
+    file_put_contents($fixture . '/transport.json', json_encode(['jwt' => $revokedJwt, 'keys' => [$jwk]], JSON_THROW_ON_ERROR));
+    $httpDb->prepare('DELETE FROM fc_v9_sessions WHERE token_hash = :hash')
+        ->execute(['hash' => hash_hmac('sha256', $newSession[2], str_repeat('g', 32))]);
+    $identitiesBeforeRevokedCallback = (int) $httpDb->query('SELECT COUNT(*) FROM fc_v9_google_identities')->fetchColumn();
+    $revokedCallback = $request('auth/google/callback', $revokedBindingMatch[1], 'https://accounts.google.com', 'POST',
+        http_build_query(['state' => (string) ($revokedLinkQuery['state'] ?? ''), 'code' => 'qa-code']),
+        ['Content-Type' => 'application/x-www-form-urlencoded']);
+    googleCheck($publicResponse($revokedCallback) === $expected, 'revoked session callback has the same generic redirect');
+    googleCheck(!str_contains(implode("\\n", $revokedCallback[2]), '__Host-fc_session='),
+        'revoked session callback issues no session cookie');
+    googleCheck((int) $httpDb->query('SELECT COUNT(*) FROM fc_v9_google_identities')->fetchColumn() === $identitiesBeforeRevokedCallback,
+        'revoked session callback creates no Google identity mapping');
+
+    // Force the account bucket to its threshold, then compare its HTTP response to wrong-password.
+    $throttleSessionToken = str_repeat('d', 64);
+    $throttleSessionHash = hash_hmac('sha256', $throttleSessionToken, str_repeat('g', 32));
+    $httpDb->prepare('INSERT INTO fc_v9_sessions (token_hash,user_id,expires_at,created_at) VALUES (:hash,2,:expires,:created)')
+        ->execute(['hash' => $throttleSessionHash, 'expires' => time() + 3600, 'created' => time()]);
+    $accountBucketHash = hash_hmac('sha256',
+        "framecraft-v9-auth-rate-limit:v1\\0g_link_reauth\\0\\0" . '2', str_repeat('g', 32));
+    $nowForThrottle = time();
+    $httpDb->prepare('INSERT INTO fc_v9_auth_rate_limits (action_key,bucket_hash,attempts,window_started_at,updated_at)
+        VALUES (\'g_link_reauth\',:bucket,5,:started,:updated)
+        ON CONFLICT(action_key,bucket_hash) DO UPDATE SET attempts=5,window_started_at=:reset,updated_at=:touch')
+        ->execute(['bucket' => $accountBucketHash, 'started' => $nowForThrottle, 'updated' => $nowForThrottle,
+            'reset' => $nowForThrottle, 'touch' => $nowForThrottle]);
+    $throttleCsrf = hash_hmac('sha256', 'csrf:' . $throttleSessionToken, str_repeat('g', 32));
+    $flowCountBeforeThrottle = (int) $httpDb->query('SELECT COUNT(*) FROM fc_v9_google_flows')->fetchColumn();
+    $throttledLinkStart = $linkStartForSession('__Host-fc_session=' . $throttleSessionToken, 'LinkPass12345', $throttleCsrf);
+    googleCheck($throttledLinkStart[0] === 401 &&
+        json_decode($throttledLinkStart[1], true) === ['ok' => false, 'code' => 'GOOGLE_OAUTH_FAILED'],
+        'exhausted account budget has the same status/body as wrong password');
+    googleCheck($headerValue($throttledLinkStart, 'Retry-After') === '',
+        'account throttle does not expose a Retry-After timing hint');
+    googleCheck((int) $httpDb->query('SELECT COUNT(*) FROM fc_v9_google_flows')->fetchColumn() === $flowCountBeforeThrottle,
+        'account throttle creates no OAuth flow');
+
     $limited = $request('auth/google/start');
     googleCheck($limited[0] === 429 && json_decode($limited[1], true) === ['ok' => false, 'code' => 'GOOGLE_OAUTH_FAILED'], 'HTTP start rate limit enforced');
-    // Eight valid/replayed callbacks plus two malformed callbacks fill the IP bucket.
+    // Eight valid callbacks (including the revoked-link case) plus two malformed callbacks fill the callback IP bucket.
     for ($i = 0; $i < 2; $i++) googleCheck($publicResponse($request('auth/google/callback', '', 'https://accounts.google.com', 'POST', '', ['Content-Type' => 'application/x-www-form-urlencoded'])) === $expected, 'malformed callback generic');
     $beforeLimit = file_get_contents($fixture . '/calls.txt');
     $liveStore = new \Framecraft\V9\GoogleOAuthStore($httpDb, str_repeat('g', 32));
