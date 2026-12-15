@@ -534,13 +534,16 @@ def extended_matrix(browser,origin):
         record("C4 "+kind+" busy guard via visible controls");c.close()
 
     c,p=open_page(browser,origin);fixture=fresh_project(p,"Playback busy",1,10,[scene])
-    import_project(p,fixture);go_step(p,5);p.locator("#scenePlayBtn").click()
+    import_project(p,fixture);go_step(p,5);before=snap(p);p.locator("#scenePlayBtn").click()
     assert "pause" in p.locator("#scenePlayBtn").inner_text().lower()
-    before_project=p.evaluate("()=>JSON.stringify(window.project)")
-    before_raw=p.evaluate("()=>localStorage.getItem(qaStorageKey)")
+    p.wait_for_function("start=>Number(document.getElementById('seek').value)>start",arg=before["globalTime"],timeout=3000)
     click_new_project(p)
-    assert p.evaluate("()=>JSON.stringify(window.project)")==before_project
-    assert p.evaluate("()=>localStorage.getItem(qaStorageKey)")==before_raw
+    after=snap(p)
+    assert after["active"]==before["active"] and after["raw"]==before["raw"],("playback reset changed project or durable bytes",after,before)
+    stable_keys=("step","selected","batchIndex")
+    assert {k:after[k] for k in stable_keys}=={k:before[k] for k in stable_keys},("playback reset changed stable view state",after,before)
+    assert after["globalTime"]>before["globalTime"],("playback timeline did not continue during blocked reset",after,before)
+    assert "pause" in p.locator("#scenePlayBtn").inner_text().lower()
     assert p.locator("#toast").inner_text().startswith("Selesaikan atau batalkan proses aktif")
     p.locator("#stopBtn").click();click_new_project(p);wait_download_events(p,1)
     record("C4 playback blocks reset until visible Stop");c.close()
