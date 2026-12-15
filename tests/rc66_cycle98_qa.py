@@ -451,7 +451,10 @@ def extended_matrix(browser,origin):
     click_new_project(p)
     assert snap(p)==before and p.locator("#toast").inner_text().startswith("Selesaikan atau batalkan proses aktif")
     p.evaluate("payload=>window.qaReleaseClipboard(payload)",payload)
-    p.wait_for_function("()=>document.getElementById('storyboardStatus').textContent.startsWith('Berhasil:')",timeout=30000)
+    p.wait_for_function("()=>document.getElementById('storyboardStatus').textContent.startsWith('Berhasil:') || document.getElementById('clipboardDialog').open",timeout=10000)
+    status=p.locator("#storyboardStatus").inner_text();dialog_open=p.locator("#clipboardDialog").evaluate("el=>el.open")
+    clip_status=p.locator("#clipStatus").inner_text()
+    assert status.startswith("Berhasil:") and not dialog_open,("C4 clipboard read completion",status,clip_status,dialog_open)
     record("C4 real clipboard read blocks reset until paste completes");c.close()
 
     c,p=open_page(browser,origin);init(p);issue_p2(p);go_step(p,0)
