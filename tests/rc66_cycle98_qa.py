@@ -410,13 +410,18 @@ def extended_matrix(browser,origin):
     original='{"broken":';p.evaluate("(args)=>localStorage.setItem(args.key,args.raw)",{"key":key,"raw":original})
     p.reload();key=rearm(p);q=c.new_page();q.goto(origin+"/after/index.html");set_storage_key(q)
     remote='{"external":"unparsed bytes"}';q.evaluate("(args)=>localStorage.setItem(args.key,args.raw)",{"key":key,"raw":remote})
+    expected_backups={("framecraft-recovery-awal.json",original.encode()),("framecraft-recovery-lokal.json",remote.encode())}
     p.wait_for_function("()=>document.getElementById('saveState').textContent.includes('Konflik penyimpanan')")
     items=[];p.on("download",lambda d:items.append(d));close_style_picker(p);click_project_menu_button(p,"Unduh backup raw awal dan lokal terbaru")
-    data=downloads_bytes(p,items,2,"coexistence-read");assert data==[original.encode(),remote.encode()]
+    data=downloads_bytes(p,items,2,"coexistence-read")
+    records={(d.suggested_filename,raw) for d,raw in zip(items,data)}
+    assert records==expected_backups,("coexistence-read",records)
     p.evaluate("""()=>{qaConfirms.length=0;window.confirm=msg=>{qaConfirms.push(msg);return qaConfirms.length===1;};}""")
     items.clear();close_style_picker(p);click_project_menu_button(p,"Gunakan proyek aktif untuk autosave")
     data=downloads_bytes(p,items,2,"coexistence-cancel")
-    assert data==[original.encode(),remote.encode()] and p.evaluate("key=>localStorage.getItem(key)",key)==remote
+    records={(d.suggested_filename,raw) for d,raw in zip(items,data)}
+    assert records==expected_backups,("coexistence-cancel",records)
+    assert p.evaluate("key=>localStorage.getItem(key)",key)==remote
     assert p.evaluate("()=>qaWrites.length")==0
     p.evaluate("""()=>{window.qaNativeCreateObjectURL=URL.createObjectURL.bind(URL);let n=0;
       URL.createObjectURL=b=>{if(++n===2)throw Error('QA second raw backup');return window.qaNativeCreateObjectURL(b);};window.confirm=()=>true;}""")
@@ -433,8 +438,9 @@ def extended_matrix(browser,origin):
     p.evaluate("()=>{Storage.prototype.getItem=window.qaNativeGet;window.confirm=()=>true;}")
     items.clear();close_style_picker(p);click_project_menu_button(p,"Gunakan proyek aktif untuk autosave")
     data=downloads_bytes(p,items,2,"coexistence-resolve")
+    records={(d.suggested_filename,raw) for d,raw in zip(items,data)}
     writes=p.evaluate("()=>qaWrites.length");stored=p.evaluate("key=>localStorage.getItem(key)",key)
-    assert data==[original.encode(),remote.encode()] and writes==1,("U03 explicit resolution", [x.decode("utf-8",errors="replace") for x in data], writes, stored)
+    assert records==expected_backups and writes==1,("U03 explicit resolution",records,writes,stored)
     assert p.locator("#saveState").inner_text()=="Tersimpan lokal"
     record("U03 visible raw recovery cancel, download/read failure and explicit resolution");c.close()
 
