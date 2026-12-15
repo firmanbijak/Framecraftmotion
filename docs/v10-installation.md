@@ -2,7 +2,7 @@
 
 **Status dokumen:** panduan langkah demi langkah untuk Firman. Dokumen ini bukan persetujuan deploy atau aktivasi dan tidak mengubah konfigurasi produksi.
 
-**Pemeriksaan repositori (15 Desember 2026, 09:15 WIB):** `develop` = `c788f563d15a317fea76922a28e7a992d24dc020` (merge #124; perubahan #124 hanya dokumentasi).
+**Pemeriksaan repositori (15 Desember 2026, 09:25 WIB):** `develop` = `c788f563d15a317fea76922a28e7a992d24dc020` (merge #124; perubahan #124 hanya dokumentasi).
 
 **Laporan live dari Firman (15 Desember 2026):** `64.saiba.id` dapat dibuka dan judul tab masih `V5 RC.6.6`. Ini observasi pemilik situs. Pemeriksaan independen Scans melalui HTTP dan HTTPS tidak dapat menyelesaikan DNS host dari lingkungan pemeriksaan; hasil tersebut **bukan bukti situs down**. HTTPS/TLS dan fingerprint build yang terpasang belum terverifikasi. Jangan menyimpulkan commit `develop` atau draft #122 sudah terpasang di hosting hanya karena domain dapat dibuka.
 
@@ -11,7 +11,7 @@
 - **Situs:** menurut laporan Firman, `64.saiba.id` dapat dibuka tetapi judul tab masih `V5 RC.6.6`; pemeriksaan HTTP/HTTPS independen dari lingkungan Scans terhalang resolusi DNS. Ini bukan bukti situs down.
 - **Paket:** belum ada bukti paket terbaru dipasang ulang. `develop@c788f563` memiliki `dist/index.html` berjudul `Framecraft`, tetapi itu fingerprint repositori, bukan bukti build live. Manifest #114 masih baseline lama.
 - **Repository:** #124 MERGED 08:55:38 WIB ke `develop` (`c788f563`), docs-only; merge tidak melakukan deploy.
-- **OAuth:** #122 OPEN / DRAFT / NOT MERGED, HEAD `538258240d6b6ea7d21a2fe0a3548920eec5c230`, 16 file, 21 ahead / 0 behind; exact-HEAD CI 20/20 check-runs dan 14/14 workflow runs SUCCESS. Formal PR reviews masih 0; status tetap HOLD.
+- **OAuth:** #122 OPEN / DRAFT / NOT MERGED, HEAD `a87512b2ddb76ac96af1a15bb959d403d10d8c1c`, 16 file, 23 ahead / 0 behind; exact-HEAD CI 12/20 check-runs SUCCESS, 8 IN_PROGRESS, 0 FAILURE; 11/14 workflow runs SUCCESS, 3 IN_PROGRESS, 0 FAILURE. Formal PR reviews masih 0; status tetap HOLD.
 - **Sekarang:** Backend, Paid API, Provider, Payment, dan Google OAuth tetap OFF. Jangan migrasi database, mengirim email nyata, membuat OAuth client/kunci, deploy, atau melakukan pembayaran.
 
 **Merge/deploy/aktivasi hanya dengan keputusan Firman.**
@@ -32,7 +32,7 @@
 - **Paket statis #114:** PR ini menyiapkan manifest berdasarkan baseline lama. Manifest tersebut bukan paket terbaru yang sudah diverifikasi untuk memuat perubahan #119 dan #123. Jangan menganggap merge #114 otomatis memasang fitur terbaru.
 
 **Implementasi yang belum merged:**
-- [#122 Google OAuth](https://github.com/firmanbijak/Framecraftmotion/pull/122) — **OPEN / DRAFT / NOT MERGED**, branch `feat/v10-google-oauth` → `develop`; exact HEAD `538258240d6b6ea7d21a2fe0a3548920eec5c230`; base `develop@c788f563d15a317fea76922a28e7a992d24dc020`; **16 file**, compare **21 ahead / 0 behind**, mergeable=true. Pada SHA ini GitHub melaporkan **20/20 check-runs SUCCESS** (semua 20 memakai head SHA yang sama) dan **14/14 PR workflow runs SUCCESS**. Formal PR review submissions: **0**. CI adalah bukti pemeriksaan kode, bukan uji Google live, sertifikasi produksi, atau izin merge/deploy. Status tetap HOLD.
+- [#122 Google OAuth](https://github.com/firmanbijak/Framecraftmotion/pull/122) — **OPEN / DRAFT / NOT MERGED**, branch `feat/v10-google-oauth` → `develop`; exact HEAD `a87512b2ddb76ac96af1a15bb959d403d10d8c1c`; base `develop@c788f563d15a317fea76922a28e7a992d24dc020`; **16 file**, compare **23 ahead / 0 behind**, mergeable=true. Pada SHA ini GitHub melaporkan **12/20 check-runs SUCCESS, 8 IN_PROGRESS, 0 FAILURE** (semua 20 memakai head SHA yang sama) dan **11/14 PR workflow runs SUCCESS, 3 IN_PROGRESS, 0 FAILURE**. Formal PR review submissions: **0**. CI adalah bukti pemeriksaan kode, bukan uji Google live, sertifikasi produksi, atau izin merge/deploy. Status tetap HOLD.
 - [#124 panduan instalasi](https://github.com/firmanbijak/Framecraftmotion/pull/124) — **MERGED 08:55:38 WIB**, merge commit `c788f563`; hanya `docs/v10-installation.md`. Merge dokumen tidak mengunggah paket atau mengubah hosting.
 
 **HTTPS dan build live:** laporan Firman menyatakan domain dapat dibuka dan judul tab masih `V5 RC.6.6`. Pemeriksaan langsung Scans gagal menyelesaikan DNS `64.saiba.id` dari lingkungan pemeriksaan; ini bukan bukti situs down. HTTPS/SSL, fingerprint build live, dan pemasangan paket terbaru belum terverifikasi. Firman perlu memeriksa HTTPS/sertifikat langsung di browser sebelum autentikasi.
@@ -246,7 +246,7 @@ Tes live **belum boleh dijalankan**. Backend tetap OFF. Domain dilaporkan dapat 
 Status implementasi GitHub:
 - **#120 Email verification API:** MERGED 08:15:20 WIB (merge `363fb449`). Registrasi baru masuk status `pending_verification`; token sekali pakai berlaku 24 jam, hanya hash token yang disimpan, dan resend memiliki cooldown 5 menit. Email memakai PHP native `mail()` hanya di balik backend gate ON dan konfigurasi server `FC_EMAIL_FROM`; QA memakai fake sender. Tidak ada email nyata yang dikirim dalam pekerjaan ini.
 - **#119 Account UI:** MERGED 08:17:59 WIB (merge `0c29b406`, ancestor dari `develop@c788f563`). Source tombol/dialog Akun sudah ada di develop; pemasangannya pada situs live belum dikonfirmasi. UI mewajibkan HTTPS dan status API yang valid; backend OFF berarti form tidak aktif/fail-closed.
-- **#122 Google sign-in:** OPEN / DRAFT (`draft=true`), exact HEAD `538258240d6b6ea7d21a2fe0a3548920eec5c230`, base `develop@c788f563`, 16 file; compare **21 ahead / 0 behind**, mergeable=true. Exact-HEAD check-runs **20 SUCCESS / 0 FAILURE / 0 IN PROGRESS**; PR workflow runs **14 SUCCESS / 0 FAILURE / 0 IN PROGRESS**. Formal PR reviews: 0. Belum merged/deployed atau diuji live. Mergeable=true dan CI hijau bukan persetujuan merge atau bukti layanan live.
+- **#122 Google sign-in:** OPEN / DRAFT (`draft=true`), exact HEAD `a87512b2ddb76ac96af1a15bb959d403d10d8c1c`, base `develop@c788f563`, 16 file; compare **23 ahead / 0 behind**, mergeable=true. Exact-HEAD check-runs **12 SUCCESS / 0 FAILURE / 8 IN PROGRESS**; PR workflow runs **11 SUCCESS / 0 FAILURE / 3 IN PROGRESS**. Formal PR reviews: 0. Belum merged/deployed atau diuji live. Mergeable=true dan CI hijau bukan persetujuan merge atau bukti layanan live.
 - **#121** yang sudah merged adalah panduan Google saja, bukan implementasi OAuth.
 
 Semua hasil CI adalah pemeriksaan kode, bukan uji situs live. Saat backend OFF, route V9 mengembalikan `503 BACKEND_DISABLED`. Tidak ada sesi sukses, email nyata, atau redirect Google yang boleh diklaim.
@@ -315,14 +315,16 @@ Checklist tes API dan UI:
 8. **Backend di hosting:** keberadaan dan kelengkapan seluruh berkas backend/API V9 di hosting belum diverifikasi. Situs statis yang terbuka bukan bukti backend terpasang.
 9. **Aktivasi dan login:** backend masih OFF; registrasi, login, `/api/v9/me`, dan Google callback belum diuji live.
 10. **UI Akun:** PR #119 sudah MERGED ke develop; pemasangannya pada situs live belum dikonfirmasi. Backend tetap OFF sehingga login tidak boleh dianggap berfungsi.
-11. **Google sign-in:** PR #122 OPEN / DRAFT, HEAD `538258240d6b6ea7d21a2fe0a3548920eec5c230`; 20/20 check-runs dan 14/14 PR workflow runs SUCCESS pada exact HEAD; formal PR reviews 0. Belum merged/deployed atau diuji live. UI dan API pada branch kandidat memakai route `/api/v9/auth/google/*`; status kode kandidat tidak berarti endpoint live aktif.
+11. **Google sign-in:** PR #122 OPEN / DRAFT, HEAD `a87512b2ddb76ac96af1a15bb959d403d10d8c1c`; 12/20 check-runs SUCCESS, 8 IN_PROGRESS, 0 FAILURE; 11/14 PR workflow runs SUCCESS, 3 IN_PROGRESS, 0 FAILURE pada exact HEAD; formal PR reviews 0. Belum merged/deployed atau diuji live. UI dan API pada branch kandidat memakai route `/api/v9/auth/google/*`; status kode kandidat tidak berarti endpoint live aktif.
 
 Firman sudah login sendiri ke cPanel. Saya tidak mengakses cPanel dan tidak meminta atau menangani kredensial. Jangan mengirim password database, session secret, cookie, atau kredensial cPanel ke GitHub atau chat.
 
 
 ## 8. Login Google — persiapan saja, belum boleh dikonfigurasi
 
-**Status exact HEAD saat diperiksa (15 Desember 2026, 09:15 WIB):** PR [#122](https://github.com/firmanbijak/Framecraftmotion/pull/122) OPEN / DRAFT / NOT MERGED; branch `feat/v10-google-oauth` → `develop`; exact HEAD `538258240d6b6ea7d21a2fe0a3548920eec5c230`; base `develop@c788f563d15a317fea76922a28e7a992d24dc020`; 16 file; compare **21 ahead / 0 behind**; mergeable=true. GitHub check-runs pada SHA yang sama **20/20 SUCCESS**, 0 failure / 0 pending. PR workflow runs untuk commit tersebut **14/14 SUCCESS**. Formal PR review submissions masih **0**. Ini bukti CI kode, bukan Google live test, sertifikasi produksi, atau izin merge/deploy. NO NOSE tetap `REVIEW_REQUIRED`.
+**Status exact HEAD saat diperiksa (15 Desember 2026, 09:25 WIB; snapshot PR diperbarui 09:25:23 WIB):** PR [#122](https://github.com/firmanbijak/Framecraftmotion/pull/122) OPEN / DRAFT / NOT MERGED; branch `feat/v10-google-oauth` → `develop`; exact HEAD `a87512b2ddb76ac96af1a15bb959d403d10d8c1c`; base `develop@c788f563d15a317fea76922a28e7a992d24dc020`; 16 file; compare **23 ahead / 0 behind**; mergeable=true. GitHub check-runs pada SHA yang sama **20/20 SUCCESS**, 0 failure / 0 pending. PR workflow runs untuk commit tersebut **14/14 SUCCESS**. Formal PR review submissions masih **0**. Ini bukti CI kode, bukan Google live test, sertifikasi produksi, atau izin merge/deploy. NO NOSE tetap `REVIEW_REQUIRED`.
+
+**Pin lama telah bergeser:** HEAD `5382582` tidak lagi menjadi HEAD live; branch sempat bergerak melalui `832b3e52` dan kini pada snapshot ini berada di `a87512b2`. Jangan memakai hasil CI 20/20 dari `5382582` sebagai status CI untuk HEAD terbaru.
 
 **Integrasi kode kandidat:** `js/auth-ui.js` dan `api/v9/index.php` pada branch #122 memakai route yang selaras di `/api/v9/auth/google/*`; ini memperbaiki keterangan mismatch lama pada panduan. Callback kandidat adalah `https://64.saiba.id/api/v9/auth/google/callback` dengan POST `form_post`. Semua ini hanya keadaan kode di branch draft, bukan route atau callback yang sudah tersedia di hosting.
 
@@ -336,7 +338,7 @@ Firman sudah login sendiri ke cPanel. Saya tidak mengakses cPanel dan tidak memi
 
 ### Yang harus dilakukan Firman nanti — jangan dilakukan sekarang
 
-1. Tunggu review independen Jessica dan Beaked pada exact HEAD `538258240d6b6ea7d21a2fe0a3548920eec5c230`; daftar formal PR review saat ini masih kosong. Jangan mewariskan verdict SHA lama.
+1. Tunggu review independen Jessica dan Beaked pada exact HEAD `a87512b2ddb76ac96af1a15bb959d403d10d8c1c`; daftar formal PR review saat ini masih kosong. Jangan mewariskan verdict SHA lama.
 2. Tunggu keputusan Firman untuk mengubah status draft/merge. CI hijau tidak mengubah kewenangan merge.
 3. Setelah callback final disetujui, HTTPS valid, dan seluruh gate lulus, Firman sendiri dapat menyiapkan OAuth Client ID tipe **Web application** di Google Cloud serta mendaftarkan redirect URI final. Jangan lakukan tahap ini sekarang.
 4. Simpan `FC_GOOGLE_CLIENT_ID` dan `FC_GOOGLE_CLIENT_SECRET` hanya pada server environment/PHP hosting. Firman mengelola nilainya sendiri; jangan meminta atau mengirim kunci/kredensial ke tim.
@@ -345,7 +347,7 @@ Firman sudah login sendiri ke cPanel. Saya tidak mengakses cPanel dan tidak memi
 
 Pada `develop@c788f563`, `server/v9/provider-config.php` menetapkan Backend, Paid API, dan Provider `false`. Branch #122 menetapkan Google OAuth `false`. Jangan menyalakan flag atau menjalankan migration `server/v9/google-oauth-migration.sql`.
 
-- [x] CI #122 lulus pada exact HEAD saat checkpoint ini: 20/20 check-runs dan 14/14 PR workflow runs SUCCESS.
+- [ ] CI #122 selesai pada exact HEAD final; snapshot ini masih 12/20 check-runs SUCCESS, 8 IN_PROGRESS, 0 FAILURE dan 11/14 PR workflow runs SUCCESS, 3 IN_PROGRESS, 0 FAILURE.
 - [ ] Jessica dan Beaked memberi review independen pada SHA yang sama.
 - [ ] HTTPS/SSL valid dan build live dicocokkan dengan artefak repositori.
 - [ ] Keputusan merge dan deploy diberikan Firman secara terpisah.
@@ -354,4 +356,4 @@ Pada `develop@c788f563`, `server/v9/provider-config.php` menetapkan Backend, Pai
 Tidak ada Google Client ID/Secret yang dikonfigurasi atau dibagikan sebagai bagian pekerjaan ini; konfigurasi hosting belum diverifikasi. Tidak ada migrasi, panggilan Google nyata, atau callback live. **Jangan membuat OAuth client, mengisi kunci, atau mencoba login sekarang.** NO NOSE tetap `REVIEW_REQUIRED`.
 ## Batas pekerjaan dokumen ini
 
-Pembaruan ini docs-only dan diajukan melalui PR draft terpisah [#125](https://github.com/firmanbijak/Framecraftmotion/pull/125), hanya pada `docs/v10-installation.md`; tidak mengubah source, upload, deploy, akses cPanel, database, aktivasi, pembayaran, atau merge. PR #124 sudah MERGED 08:55:38 WIB ke `develop@c788f563`; merge dokumentasi bukan deploy. Menurut laporan Firman, `64.saiba.id` dapat dibuka tetapi judul tab masih `V5 RC.6.6`; pemeriksaan independen Scans tidak dapat menyelesaikan DNS, sehingga HTTPS/TLS dan fingerprint build live belum terverifikasi dan situs tidak dinyatakan down. PR #123 MERGED tetapi belum dipasang ulang ke hosting; fallback suara Indonesia tidak diklaim aktif live. PR #119 MERGED ke develop tetapi pemasangannya belum dikonfirmasi; backend OFF sehingga login/registrasi tidak boleh diklaim berhasil. #114/#118/#120/#121/#123/#119/#124 sudah merged. #122 masih OPEN / DRAFT, HEAD `538258240d6b6ea7d21a2fe0a3548920eec5c230`, 16 file, 21 ahead / 0 behind, mergeable=true, CI 20/20 check-runs dan 14/14 PR workflows SUCCESS; formal PR reviews 0. Backend, Paid API, Provider, Payment dan Google OAuth tetap OFF; secret hanya boleh disimpan di server dan tidak di browser. Tidak ada kunci atau kredensial yang diminta atau ditangani; NO NOSE tetap `REVIEW_REQUIRED`.
+Pembaruan ini docs-only dan diajukan melalui PR draft terpisah [#125](https://github.com/firmanbijak/Framecraftmotion/pull/125), hanya pada `docs/v10-installation.md`; tidak mengubah source, upload, deploy, akses cPanel, database, aktivasi, pembayaran, atau merge. PR #124 sudah MERGED 08:55:38 WIB ke `develop@c788f563`; merge dokumentasi bukan deploy. Menurut laporan Firman, `64.saiba.id` dapat dibuka tetapi judul tab masih `V5 RC.6.6`; pemeriksaan independen Scans tidak dapat menyelesaikan DNS, sehingga HTTPS/TLS dan fingerprint build live belum terverifikasi dan situs tidak dinyatakan down. PR #123 MERGED tetapi belum dipasang ulang ke hosting; fallback suara Indonesia tidak diklaim aktif live. PR #119 MERGED ke develop tetapi pemasangannya belum dikonfirmasi; backend OFF sehingga login/registrasi tidak boleh diklaim berhasil. #114/#118/#120/#121/#123/#119/#124 sudah merged. #122 masih OPEN / DRAFT, HEAD `a87512b2ddb76ac96af1a15bb959d403d10d8c1c`, 16 file, 23 ahead / 0 behind, mergeable=true, CI 12/20 check-runs SUCCESS, 8 IN_PROGRESS, 0 FAILURE; 11/14 PR workflows SUCCESS, 3 IN_PROGRESS, 0 FAILURE; formal PR reviews 0. Backend, Paid API, Provider, Payment dan Google OAuth tetap OFF; secret hanya boleh disimpan di server dan tidak di browser. Tidak ada kunci atau kredensial yang diminta atau ditangani; NO NOSE tetap `REVIEW_REQUIRED`.
