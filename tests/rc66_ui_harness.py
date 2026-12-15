@@ -113,6 +113,13 @@ def capture_clipboard_write(page):
     }""")
 
 def go_step(page, number):
+    steps = page.locator("#uxSteps button.step")
+    if steps.count() > number:
+        target = steps.nth(number)
+        if target.is_visible():
+            target.click()
+            page.locator(f'.step-page[data-page="{number}"]').wait_for(state="visible")
+            return
     page.evaluate("n => goStep(n, false)", number)
 
 def choose_option(page, element_id, preferred):
