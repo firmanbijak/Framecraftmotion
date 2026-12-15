@@ -140,6 +140,8 @@ function createSpeechRuntime(supported, voices) {
     head: fakeElement('head'),
     documentElement: fakeElement('html')
   };
+  elements.storyMode = { value: 'scene' };
+  elements.sceneNarration = { value: 'Narration consent fixture' };
   const utterances = [];
   const cancellations = [];
   const synthesis = supported ? {
