@@ -13,8 +13,10 @@ assert.ok(bundle.includes(ui.trim()), 'Generated static bundle must contain the 
 assert.ok(bundle.includes('FC_V10_AUTH_UI'), 'Generated bundle must identify the login UI module.');
 assert.ok(ui.includes("const API_ROOT = '/api/v9';"), 'Only the same-origin V9 API is allowed.');
 assert.ok(ui.includes('fcAuthGoogle'), 'Google sign-in button must be present in the existing account dialog.');
-assert.ok(ui.includes("/oauth/google/status"), 'Google availability must be checked through the same-origin V9 API.');
-assert.ok(ui.includes("/oauth/google/start"), 'OAuth navigation must use the same-origin V9 start route.');
+assert.ok(ui.includes("/auth/google/status"), 'Google availability must be checked through the same-origin V9 API.');
+assert.ok(ui.includes("/auth/google/start"), 'OAuth navigation must use the same-origin V9 start route.');
+assert.ok(ui.includes("/auth/google/link/start"), 'Account linking must use the authenticated same-origin V9 route.');
+assert.ok(ui.includes("'X-CSRF-Token': csrfToken"), 'Account linking must send the current CSRF token.');
 assert.doesNotMatch(ui, /client_secret|client_id|accounts\\.google\\.com|id_token/i, 'Google credentials and tokens must never enter browser code.');
 assert.ok(ui.includes("window.isSecureContext === true && window.location.protocol === 'https:'"), 'Credentials require an HTTPS secure context.');
 const refreshStart = ui.indexOf('async function refreshSession()');
@@ -215,6 +217,8 @@ function renderAuthUi({ secure = true, protocol = 'https:', fetchImpl } = {}) {
     registerTab: document.getElementById('fcAuthRegisterTab'),
     closeButton: document.getElementById('fcAuthClose'),
     googleButton: document.getElementById('fcAuthGoogle'),
+    googleLinkPassword: document.getElementById('fcAuthGoogleLinkPassword'),
+    googleLinkButton: document.getElementById('fcAuthGoogleLinkButton'),
     redirects
   };
 }
@@ -266,7 +270,7 @@ async function verifyAuthUiDomInteractions() {
   await secure.googleButton.dispatch('click');
   await flushUiTasks();
   assert.equal(requests.length, 2, 'Google click checks status once through the same-origin API.');
-  assert.equal(requests[1].url, '/api/v9/oauth/google/status');
+  assert.equal(requests[1].url, '/api/v9/auth/google/status');
   assert.match(secure.status.textContent, /Login Google belum aktif/);
   assert.equal(secure.redirects.length, 0, 'Backend OFF must never start OAuth navigation or fabricate a session.');
   assert.ok(requests.every(request => request.url.startsWith('/api/v9/')), 'No external endpoint may be called by browser code.');
@@ -296,6 +300,49 @@ async function verifyAuthUiDomInteractions() {
   assert.equal(insecureRequests.length, 0, 'HTTP must never query Google status or start OAuth.');
   await insecure.form.dispatch('submit');
   assert.equal(insecureRequests.length, 0, 'HTTP must never send login/register credentials.');
+
+  const linkRequests = [];
+  const authenticatedFetch = async (url, init) => {
+    linkRequests.push({ url, init });
+    if (url === '/api/v9/me') {
+      return {
+        status: 200,
+        ok: true,
+        json: async () => ({
+          ok: true,
+          user: { email: 'linked-user@example.test' },
+          membership: { tier: 'free' },
+          csrfToken: 'csrf-test-token'
+        })
+      };
+    }
+    if (url === '/api/v9/auth/google/link/start') {
+      return {
+        status: 200,
+        ok: true,
+        json: async () => ({
+          ok: true,
+          authorizationUrl: 'https://accounts.google.com/o/oauth2/v2/auth?state=qa'
+        })
+      };
+    }
+    return { status: 503, ok: false, json: async () => ({ ok: false, code: 'BACKEND_DISABLED' }) };
+  };
+  const authenticated = renderAuthUi({ fetchImpl: authenticatedFetch });
+  await authenticated.openButton.dispatch('click');
+  await flushUiTasks();
+  assert.equal(authenticated.googleLinkButton.disabled, false, 'An authenticated HTTPS session may start explicit account linking.');
+  authenticated.googleLinkPassword.value = 'LinkPass12345';
+  await authenticated.googleLinkButton.dispatch('click');
+  await flushUiTasks();
+  const linkRequest = linkRequests.find(request => request.url === '/api/v9/auth/google/link/start');
+  assert.ok(linkRequest, 'Account linking must call the authenticated V9 route.');
+  assert.equal(linkRequest.init.method, 'POST');
+  assert.equal(linkRequest.init.credentials, 'same-origin');
+  assert.equal(linkRequest.init.headers['X-CSRF-Token'], 'csrf-test-token');
+  assert.deepEqual(JSON.parse(linkRequest.init.body), { password: 'LinkPass12345' });
+  assert.deepEqual(authenticated.redirects, ['https://accounts.google.com/o/oauth2/v2/auth?state=qa']);
+  assert.equal(authenticated.googleLinkPassword.value, '', 'Re-entered password is cleared after the link request.');
 
   console.log('V10 login UI DOM-interaction checks passed (mock DOM; not a real-browser certification).');
 }

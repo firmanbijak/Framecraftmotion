@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+define('FRAMECRAFT_V9_SERVER_BOOTSTRAP', true);
+require_once __DIR__ . '/../../server/v9/provider-config.php';
 require_once __DIR__ . '/../../server/v9/AuthMembership.php';
 require_once __DIR__ . '/../../server/v9/GoogleOAuth.php';
 
@@ -177,12 +179,16 @@ googleCheck(!str_contains($dist, 'FC_GOOGLE_CLIENT_SECRET') && !str_contains($di
 $callbackStart = strpos($api, "if (\$route === '/auth/google/callback')");
 $callbackEnd = strpos($api, "if (\$route === '/register')", $callbackStart);
 $callback = substr($api, $callbackStart, $callbackEnd - $callbackStart);
-googleCheck(substr_count($callback, "header('Location: '") === 1 && str_contains($callback, "header('Location: ' . $redirect, true, 303"), 'one fixed generic callback response');
+googleCheck(substr_count($callback, "header('Location: '") === 1 && str_contains($callback, "header('Location: ' . \$redirect, true, 303"), 'one fixed generic callback response');
 googleCheck(!str_contains($callback, 'v9Respond(') && !str_contains($callback, 'echo ') && !str_contains($callback, 'json_encode('), 'callback cannot emit email or per-account body');
 googleCheck(strpos($callback, '$store->consume(') < strpos($callback, '$oauth->finish(') && strpos($callback, '$store->allowIdentity(') < strpos($callback, '$service->loginWithGoogleIdentity('), 'consume before exchange, verified identity limit before lookup');
     googleCheck(str_contains($callback, '$_POST') && !str_contains($callback, '$_GET'), 'form_post callback never reads query parameters');
     googleCheck(str_contains($api, 'auth/google/link/start') && str_contains($api, 'verifyCsrf($sessionToken, $csrf)') && str_contains($api, 'reauthenticateForGoogleLink'), 'link route requires session, CSRF and fresh password');
 googleCheck(str_contains($callback, "allowIp('callback'") && str_contains($api, "allowIp('start'"), 'both routes IP-limited');
+putenv('FC_GOOGLE_CLIENT_ID=qa-client-id');
+putenv('FC_GOOGLE_CLIENT_SECRET=qa-client-secret');
+googleCheck(defined('FRAMECRAFT_V9_GOOGLE_OAUTH_ENABLED') && FRAMECRAFT_V9_GOOGLE_OAUTH_ENABLED === false, 'Google OAuth has an explicit server hard-OFF flag');
+googleCheck(!GoogleOAuth::isConfigured('https://64.saiba.id'), 'Google OAuth stays disabled even when server-side credentials are present');
 putenv('FC_GOOGLE_CLIENT_ID');
 putenv('FC_GOOGLE_CLIENT_SECRET');
 googleCheck(!GoogleOAuth::isConfigured('https://64.saiba.id'), 'missing credentials fail closed');

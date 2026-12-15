@@ -33,6 +33,7 @@
     '.fc-auth-field input{width:100%}',
     '.fc-auth-submit{width:100%}',
     '.fc-auth-google{width:100%;background:var(--surface);border:1px solid var(--line)}',
+    '.fc-auth-google-link{display:grid;gap:8px;padding-top:8px;border-top:1px solid var(--line)}',
     '.fc-auth-session{display:grid;gap:10px;padding:14px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}',
     '.fc-auth-session strong{overflow-wrap:anywhere}',
     '.fc-auth-foot{line-height:1.5}',
@@ -79,6 +80,11 @@
     '  <section id="fcAuthSession" class="fc-auth-session" hidden>',
     '    <p>Anda masuk sebagai</p><strong id="fcAuthSessionEmail"></strong>',
     '    <p id="fcAuthPlan">Paket Free</p>',
+    '    <div class="fc-auth-google-link">',
+    '      <label for="fcAuthGoogleLinkPassword">Masukkan ulang kata sandi untuk menghubungkan Google</label>',
+    '      <input id="fcAuthGoogleLinkPassword" type="password" autocomplete="current-password" maxlength="72" disabled>',
+    '      <button id="fcAuthGoogleLinkButton" class="fc-auth-google" type="button" disabled>Hubungkan Google</button>',
+    '    </div>',
     '    <button id="fcAuthLogout" type="button">Keluar</button>',
     '  </section>',
     '  <p class="fc-auth-foot">Akun standar menggunakan paket Free. Fitur berbayar dan penyedia eksternal tidak diaktifkan di sini.</p>',
@@ -95,6 +101,8 @@
   const passwordHint = dialog.querySelector('#fcAuthPasswordHint');
   const submitButton = dialog.querySelector('#fcAuthSubmit');
   const googleButton = dialog.querySelector('#fcAuthGoogle');
+  const googleLinkPassword = dialog.querySelector('#fcAuthGoogleLinkPassword');
+  const googleLinkButton = dialog.querySelector('#fcAuthGoogleLinkButton');
   const loginTab = dialog.querySelector('#fcAuthLoginTab');
   const registerTab = dialog.querySelector('#fcAuthRegisterTab');
   const logoutButton = dialog.querySelector('#fcAuthLogout');
@@ -126,6 +134,8 @@
     passwordInput.disabled = !apiReady || busy;
     submitButton.disabled = !apiReady || busy;
     googleButton.disabled = busy || !secureOrigin;
+    googleLinkPassword.disabled = !apiReady || busy || !csrfToken;
+    googleLinkButton.disabled = !apiReady || busy || !csrfToken || !secureOrigin;
     loginTab.disabled = busy;
     registerTab.disabled = busy;
   }
@@ -133,6 +143,7 @@
   function showForm() {
     formView.hidden = false;
     sessionView.hidden = true;
+    googleLinkPassword.value = '';
     renderMode();
   }
 
@@ -312,7 +323,7 @@
     setBusy(true);
     setStatus('Memeriksa ketersediaan Google Login…', 'info');
     try {
-      const response = await fetch(API_ROOT + '/oauth/google/status', {
+      const response = await fetch(API_ROOT + '/auth/google/status', {
         method: 'GET',
         credentials: 'same-origin',
         cache: 'no-store',
@@ -322,7 +333,7 @@
 
       if (response.ok && payload && payload.ok === true && payload.enabled === true) {
         setStatus('Mengalihkan ke Google…', 'info');
-        window.location.assign(API_ROOT + '/oauth/google/start');
+        window.location.assign(API_ROOT + '/auth/google/start');
         return;
       }
       if (isUnavailable(response, payload)) {
@@ -333,6 +344,58 @@
     } catch {
       setStatus('Login Google belum tersedia. Tidak ada sesi dibuat.', 'warning');
     } finally {
+      setBusy(false);
+    }
+  });
+
+  googleLinkButton.addEventListener('click', async () => {
+    if (!secureOrigin) {
+      disableAccount(httpsRequiredMessage);
+      return;
+    }
+    if (!apiReady || busy || !csrfToken) return;
+
+    const password = googleLinkPassword.value;
+    if (!password) {
+      setStatus('Masukkan ulang kata sandi untuk melanjutkan.', 'warning');
+      return;
+    }
+
+    setBusy(true);
+    setStatus('Memverifikasi akun untuk menghubungkan Google…', 'info');
+    try {
+      const response = await fetch(API_ROOT + '/auth/google/link/start', {
+        method: 'POST',
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+          'X-CSRF-Token': csrfToken
+        },
+        body: JSON.stringify({ password })
+      });
+      const payload = await readPayload(response);
+      const authorizationUrl = payload && typeof payload.authorizationUrl === 'string'
+        ? payload.authorizationUrl
+        : '';
+
+      if (response.ok && payload && payload.ok === true && authorizationUrl !== '') {
+        setStatus('Mengalihkan ke Google untuk menghubungkan akun…', 'info');
+        window.location.assign(authorizationUrl);
+        return;
+      }
+      if (isUnavailable(response, payload)) {
+        setStatus('Login Google belum aktif. Tidak ada perubahan akun.', 'warning');
+      } else if (response.status === 401 || response.status === 403) {
+        setStatus('Verifikasi sesi atau kata sandi gagal. Tidak ada akun yang dihubungkan.', 'error');
+      } else {
+        setStatus('Google belum dapat dihubungkan. Tidak ada perubahan akun.', 'warning');
+      }
+    } catch {
+      setStatus('Koneksi layanan akun gagal. Tidak ada akun yang dihubungkan.', 'warning');
+    } finally {
+      googleLinkPassword.value = '';
       setBusy(false);
     }
   });
@@ -385,7 +448,9 @@
     if (!dialog.open) dialog.showModal();
     await refreshSession();
     const search = typeof window.location.search === 'string' ? window.location.search : '';
-    if (search.includes('google=done')) {
+    if (search.includes('google=linked')) {
+      setStatus('Akun Google berhasil dihubungkan.', 'success');
+    } else if (search.includes('google=done')) {
       setStatus('Proses Google selesai. Gunakan status sesi akun untuk melanjutkan.', 'info');
     }
   });
