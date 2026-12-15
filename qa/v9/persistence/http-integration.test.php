@@ -62,13 +62,13 @@ function http_next_port(): int
     return (int) $matches[1];
 }
 
-function http_start_server(string $root, bool $https): array
+function http_start_server(string $root, bool $https, bool $mailSucceeds = true): array
 {
     $port = http_next_port();
     putenv('FC_APP_ORIGIN=https://127.0.0.1:' . $port);
     putenv('FC_TEST_HTTPS=' . ($https ? '1' : '0'));
     $router = $root . '/router.php';
-    $command = [PHP_BINARY, '-S', '127.0.0.1:' . $port, '-t', $root, $router];
+    $command = [PHP_BINARY, '-d', 'sendmail_path=' . ($mailSucceeds ? '/bin/true' : '/bin/false'), '-S', '127.0.0.1:' . $port, '-t', $root, $router];
     $descriptors = [
         0 => ['pipe', 'r'],
         1 => ['file', '/dev/null', 'a'],
@@ -319,6 +319,7 @@ if (file_put_contents($tempRoot . '/router.php', $routerSource) === false) {
 
 putenv('FC_V9_DB_USER=' . $user);
 putenv('FC_SESSION_SECRET=' . $sessionSecret);
+putenv('FC_EMAIL_FROM=verification@example.test');
 $servers = [];
 
 try {
@@ -359,6 +360,49 @@ try {
     $cookie = 'Cookie: __Host-fc_session=' . $sessionToken;
     $csrf = 'X-CSRF-Token: ' . $csrfToken;
     $originHeader = 'Origin: ' . $origin;
+
+    // Compare actual HTTP status, decoded shape and raw JSON bytes, without authentication.
+    $registerUrl = 'http://127.0.0.1:' . $httpsPort . '/api/v9/register';
+    $registerHeaders = [$contentType, $originHeader];
+    $newRegisterEmail = 'http-register-' . bin2hex(random_bytes(6)) . '@example.test';
+    $registerBody = static fn (string $address, string $password = 'Strong-Passphrase-42'): string =>
+        json_encode(['email' => $address, 'password' => $password], JSON_THROW_ON_ERROR);
+    $sessionCountBeforeRegister = (int) $pdo->query('SELECT COUNT(*) FROM fc_v9_sessions')->fetchColumn();
+    $firstRegister = http_request($registerUrl, $registerHeaders, $registerBody($newRegisterEmail));
+    $duplicateRegister = http_request($registerUrl, $registerHeaders, $registerBody($email, 'Different-Passphrase-42'));
+    $repeatRegister = http_request($registerUrl, $registerHeaders, $registerBody($newRegisterEmail, 'Different-Passphrase-42'));
+    http_check($firstRegister[0] === 202 && $firstRegister[1] === [
+        'ok' => true, 'status' => 'verification_pending', 'message' => 'If this address can be verified, instructions will be sent.',
+    ], 'new registration returns only the generic accepted envelope');
+    http_check($firstRegister === $duplicateRegister && $firstRegister === $repeatRegister,
+        'new, existing and repeated registration have identical HTTP status, shape and raw body');
+    http_check((int) $pdo->query('SELECT COUNT(*) FROM fc_v9_sessions')->fetchColumn() === $sessionCountBeforeRegister,
+        'register never issues a session');
+    $newLookup = $pdo->prepare("SELECT COUNT(*) FROM fc_v9_users WHERE email = :email AND account_status = 'pending_verification'");
+    $newLookup->execute(['email' => $newRegisterEmail]);
+    http_check((int) $newLookup->fetchColumn() === 1, 'new registration creates exactly one pending account');
+    http_check($firstRegister[1] !== null && !array_key_exists('user', $firstRegister[1]) &&
+        !array_key_exists('membership', $firstRegister[1]), 'no user or membership data returned');
+    http_expect(http_request($registerUrl, $registerHeaders, $registerBody($email, 'short')),
+        400, 'INVALID_INPUT', 'duplicate registration does not bypass password validation');
+    http_expect(http_request($registerUrl, $registerHeaders, $registerBody('not-an-email')),
+        400, 'INVALID_INPUT', 'invalid email remains rejected');
+
+    // Test the delivery-failure path with a disposable sender, never actual email.
+    [$failedMailProcess, $failedMailPort] = http_start_server($tempRoot, true, false);
+    $servers[] = $failedMailProcess;
+    $failedMailUrl = 'http://127.0.0.1:' . $failedMailPort . '/api/v9/register';
+    $failedMailHeaders = [$contentType, 'Origin: https://127.0.0.1:' . $failedMailPort];
+    $failedMailAddress = 'http-mail-failure-' . bin2hex(random_bytes(6)) . '@example.test';
+    $failedNew = http_request($failedMailUrl, $failedMailHeaders, $registerBody($failedMailAddress));
+    $failedExisting = http_request($failedMailUrl, $failedMailHeaders, $registerBody($email));
+    http_check($failedNew === $firstRegister && $failedExisting === $firstRegister,
+        'failed delivery and existing address have the same raw HTTP 202 response as accepted registration');
+    $failedLookup = $pdo->prepare('SELECT COUNT(*) FROM fc_v9_users WHERE email = :email');
+    $failedLookup->execute(['email' => $failedMailAddress]);
+    http_check((int) $failedLookup->fetchColumn() === 0, 'failed delivery rolls back account creation');
+    http_check((int) $pdo->query('SELECT COUNT(*) FROM fc_v9_sessions')->fetchColumn() === $sessionCountBeforeRegister,
+        'failed delivery does not issue a session');
 
     $authMeUrl = 'http://127.0.0.1:' . $httpsPort . '/api/v9/me';
     foreach (['on', 'On', 'oN', 'ON', '1'] as $acceptedHttpsValue) {

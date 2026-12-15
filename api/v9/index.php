@@ -215,7 +215,16 @@ try {
         if (!is_string($body['email']) || !is_string($body['password'])) {
             throw new AuthException('INVALID_INPUT', 400, 'Email and password must be strings.');
         }
-        $service->register($body['email'], $body['password']);
+        try {
+            $service->register($body['email'], $body['password']);
+        } catch (AuthException $error) {
+            if ($error->errorCode !== 'EMAIL_DELIVERY_UNAVAILABLE') {
+                throw $error;
+            }
+            // The transaction was rolled back. Do not disclose delivery failure
+            // only for new addresses; record an address-free operational signal.
+            error_log('V9 registration verification delivery unavailable');
+        }
         v9Respond(202, [
             'ok' => true,
             'status' => 'verification_pending',

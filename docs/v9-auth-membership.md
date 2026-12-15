@@ -41,7 +41,7 @@ No payment provider, billing, paid plans, paid entitlement grants, upgrade endpo
 
 ## Routes
 
-- POST /api/v9/register — JSON {email, password} only; creates pending account and returns a generic HTTP 202 response; no client-supplied role or plan.
+- POST /api/v9/register — JSON {email, password} only; returns identical generic HTTP 202 status and body for new, active, pending and delivery-failed addresses, without session or account data. New accounts remain pending; failed delivery rolls back account creation and emits a server-only address-free diagnostic. Input validation, rate limits and unavailable backend checks remain enforced.
 - POST /api/v9/resend-verification — JSON {email}; generic HTTP 202 response, 5-minute cooldown.
 - POST /api/v9/verify-email — JSON {token}; consumes a valid token once, activates the account, and creates the default quota assignment in the same transaction.
 - POST /api/v9/login — JSON {email, password}; issues the opaque HttpOnly session cookie and returns the CSRF token.
