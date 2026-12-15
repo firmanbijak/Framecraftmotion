@@ -65,7 +65,7 @@ jobs:
           .qa-venv/bin/pip install playwright==1.51.0
           .qa-venv/bin/playwright install --with-deps chromium
       - name: Run real-browser BFCache autosave E2E
-        run: .qa-venv/bin/python qa/v8-5/pagehide-e2e.py
+        run: xvfb-run -a .qa-venv/bin/python qa/v8-5/pagehide-e2e.py
       - name: Check syntax and run focused tests
         shell: bash
         run: |
