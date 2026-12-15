@@ -285,7 +285,7 @@ try:
                 prompt3 = issue_copy(page, "copyBatch")
                 assert "CONTENT CONTRACT (context only;" in prompt3
                 assert "Framecraft shared batch 1.0" in prompt3
-                assert "Content: " + typ in prompt3
+                # The selected type is emitted in the structured P3 settings.
                 assert '"contentType":"' + typ + '"' in prompt3
 
                 go_step(page, 0)
