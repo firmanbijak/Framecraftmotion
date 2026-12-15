@@ -105,6 +105,7 @@ Lakukan langkah ini setelah Firman memastikan hosting menyediakan MySQL dan PDO 
    - `fc_v9_asset_slots`
    - `fc_v9_persistence_records`
    - `fc_v9_auth_rate_limits` (ditambahkan oleh PR #118 yang sudah merged)
+   - `fc_v9_email_verifications` (ditambahkan oleh PR #120 yang sudah merged)
 5. Pastikan pengguna database aplikasi dapat mengakses database tersebut. Jangan menaruh password database di GitHub, HTML, JavaScript, atau chat.
 
 Checklist database:
@@ -128,6 +129,10 @@ PR #118 sudah MERGED 07:52:25 WIB ke develop (merge commit `9dd077d`). Skema `se
 - Batas menghasilkan HTTP 429 `RATE_LIMITED`; jika tabel/driver/IP/storage tidak siap, sistem fail-closed dengan HTTP 503.
 - Database baru memakai versi skema yang sudah memuat tabel tersebut. Database lama jangan diulang skema; migrasi manual hanya setelah backup, preflight, rencana terpisah, dan persetujuan Firman.
 - **Tidak ada migrasi yang dijalankan dalam pekerjaan ini.** Backend tetap OFF; merge kode tidak mengaktifkan API.
+
+### Verifikasi email — PR #120 (MERGED)
+
+Untuk database baru, `server/v9/schema.sql` sudah memuat status akun `pending_verification` dan tabel `fc_v9_email_verifications`. Untuk database lama, tersedia migrasi manual `server/v9/email-verification-migration.sql`; jalankan hanya setelah backup, preflight, dan persetujuan Firman. Registrasi baru tidak aktif dan tidak mendapat sesi sampai token satu-kali diverifikasi; token berlaku 24 jam. **Jangan jalankan migrasi sekarang** dan jangan mengaktifkan email/backend dalam tahap panduan ini.
 
 ## 3. Isi konfigurasi/environment server
 
@@ -319,14 +324,15 @@ Checklist tes API dan UI:
 7. **Environment:** kelima variabel sudah diatur dan terbaca PHP atau belum; koneksi database belum diuji.
 8. **Backend di hosting:** keberadaan dan kelengkapan seluruh berkas backend/API V9 di hosting belum diverifikasi. Situs statis yang terbuka bukan bukti backend terpasang.
 9. **Aktivasi dan login:** backend masih OFF; registrasi, login, `/api/v9/me`, dan Google callback belum diuji live.
-10. **UI login:** PR #119 (email/password) dan PR #122 (Google sign-in) masih DRAFT, belum merged/deployed. Keberadaan dan hasil uji keduanya pada situs live belum terverifikasi; tes API `curl` bukan pengujian UI.
+10. **UI Akun:** PR #119 sudah MERGED ke develop, tetapi keberadaannya pada situs live belum terverifikasi.
+11. **Google sign-in:** PR #122 OPEN / READY tetapi mergeability `dirty`; belum merged/deployed dan belum diuji live.
 
 Firman sudah login sendiri ke cPanel. Saya tidak mengakses cPanel dan tidak meminta atau menangani kredensial. Jangan mengirim password database, session secret, cookie, atau kredensial cPanel ke GitHub atau chat.
 
 
 ## 8. Login Google — Firman membuat kunci sendiri
 
-**Status saat diperiksa (15 Desember 2026, 08:00 WIB):** PR #121 yang menambahkan panduan Google sudah MERGED 07:52:08 WIB (merge commit `aa2fda5`), tetapi isinya dokumentasi saja. Implementasi OAuth berada di PR #122 yang masih OPEN / DRAFT / NOT MERGED / NOT DEPLOYED; exact HEAD `92e3ff58b0ad8a4adbfca9a5ef88deb86778c9b5`, base `feat/v10-auth-ui` pada HEAD #119 `665490e`, 13 file, 2/2 check-runs SUCCESS. Ini bukti CI draft, bukan bukti Google login tersedia atau sudah diuji live.
+**Status saat diperiksa (15 Desember 2026, sekitar 08:18 WIB):** PR #121 panduan Google sudah MERGED 07:52:08 WIB (merge `aa2fda5`), tetapi isinya dokumentasi saja. Implementasi OAuth berada di PR #122 yang OPEN / READY (`draft=false`), exact HEAD `92e3ff58b0ad8a4adbfca9a5ef88deb86778c9b5`, base `develop@0c29b406`, 13 file, 2/2 check-runs SUCCESS. GitHub saat pemeriksaan menyatakan `mergeable=false / dirty`; konflik belum selesai. Ini bukti CI pada kode draft/ready, bukan bukti Google login tersedia atau sudah diuji live.
 
 PR #122 memakai alur OAuth **server-side**. Nilai konfigurasi yang benar-benar dibaca kode:
 - `FC_GOOGLE_CLIENT_ID`
@@ -377,4 +383,4 @@ Catatan perilaku: identitas Google baru yang terverifikasi akan mendapat akun Fr
 
 ## Batas pekerjaan dokumen ini
 
-Pembaruan ini docs-only pada PR draft #124 yang sudah ada; tidak ada PR baru, perubahan source, upload, deploy, akses cPanel, database migration, aktivasi, pembayaran, atau merge. Recheck HTTP/HTTPS setelah 08:06 WIB tidak berhasil karena resolusi DNS gagal di lingkungan pemeriksaan termasuk domain kontrol; ini bukan bukti domain live down. Laporan Firman sekitar 07:27 WIB tetap satu-satunya pengamatan live yang tersedia. Fingerprint `dist/index.html`, voice status JS, dan `.htaccess` adalah bukti repositori saja, bukan bukti build yang sedang live. #114/#117/#118/#120/#121/#123/#119 sudah merged; #122 masih OPEN / READY tetapi mergeability dirty. PR #124 tetap DRAFT dan 30 commit di belakang develop terbaru pada perbandingan terakhir; sinkronisasi/recheck diperlukan sebelum keputusan merge. Backend, Paid API, dan Provider tetap OFF (`false`). Tidak ada kunci atau kredensial yang diminta atau ditangani; NO NOSE tetap `REVIEW_REQUIRED`.
+Pembaruan ini docs-only pada PR draft #124 yang sudah ada; tidak ada PR baru, perubahan source, upload, deploy, akses cPanel, database migration, aktivasi, pembayaran, atau merge. Recheck HTTP/HTTPS setelah 08:06 WIB tidak berhasil karena resolusi DNS gagal di lingkungan pemeriksaan termasuk domain kontrol; ini bukan bukti domain live down. Laporan Firman sekitar 07:27 WIB tetap satu-satunya pengamatan live yang tersedia. Fingerprint `dist/index.html`, voice status JS, dan `.htaccess` adalah bukti repositori saja, bukan bukti build yang sedang live. #114/#117/#118/#120/#121/#123/#119 sudah merged; #122 masih OPEN / READY tetapi mergeability dirty. PR #124 tetap DRAFT; perbandingan terakhir terhadap develop `0c29b406` menunjukkan 2 ahead / 30 behind meski GitHub mergeability clean, sehingga sinkronisasi/recheck diperlukan sebelum keputusan merge. Backend, Paid API, dan Provider tetap OFF (`false`). Tidak ada kunci atau kredensial yang diminta atau ditangani; NO NOSE tetap `REVIEW_REQUIRED`.
