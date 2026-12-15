@@ -232,6 +232,9 @@ try:
                 payload = storyboard_payload(typ, seconds)
                 invalid = json.loads(payload)
                 invalid["scenes"][0]["duration"] += 0.001
+                # Each paste consumes a one-shot P2 request context; re-issue it
+                # through the visible copy control before testing rejection.
+                issue_copy(page, "copyStoryboard")
                 before = project_snapshot(page)
                 set_clipboard_read(page, json.dumps(invalid))
                 page.locator("#pasteStoryboard").click()
@@ -243,6 +246,7 @@ try:
 
                 invalid = json.loads(payload)
                 invalid["attentionPlan"]["cta"] = "Follow akun"
+                issue_copy(page, "copyStoryboard")
                 set_clipboard_read(page, json.dumps(invalid))
                 page.locator("#pasteStoryboard").click()
                 page.wait_for_function(

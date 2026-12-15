@@ -126,7 +126,7 @@ try:
         downloads = []
         page.on("download", lambda download: downloads.append(download.suggested_filename))
 
-        cancel_code = """<!doctype html><html><body><canvas></canvas><script>
+        cancel_code = """<!doctype html><html><head></head><body><canvas></canvas><script>
           window.qaRenderGate=false;
           // Export capture requires a synchronous renderAt(seconds, size).
           // Keep the realtime export active with a longer scene, not an async renderer.
@@ -160,7 +160,7 @@ try:
         assert page.locator("#cancelVideoBtn").is_hidden()
         record("visible export cancellation stops an active realtime capture without partial output")
 
-        wrong_size_code = """<!doctype html><html><body><canvas width='32' height='32'></canvas><script>
+        wrong_size_code = """<!doctype html><html><head></head><body><canvas width='32' height='32'></canvas><script>
           window.renderAt=(t,size)=>{
             const c=document.querySelector('canvas');c.width=32;c.height=32;
             c.getContext('2d').fillStyle='#345678';c.getContext('2d').fillRect(0,0,32,32);

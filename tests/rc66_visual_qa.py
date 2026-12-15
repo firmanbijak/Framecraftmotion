@@ -82,9 +82,10 @@ def lock_style_with_public_storyboard(page,kind,transitions):
     assert project_snapshot(page)["creative"]["styleProfile"]==profile
     page.locator("#sfClose").click()
     # Issue a genuine P2 prompt so the app accepts the following clipboard paste.
+    capture_clipboard_write(page)
     page.locator("#creativeStart").click()
     page.wait_for_function(
-        "document.getElementById('storyboardOutput').value.includes('attentionPlan')",
+        "window.qaClipboardWrite.includes('attentionPlan')",
         timeout=15000
     )
     set_clipboard_read(page,visual_storyboard_payload(profile))
