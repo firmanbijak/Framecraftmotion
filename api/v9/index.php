@@ -37,7 +37,6 @@ if (!is_file($databaseFactory)) {
     v9Respond(503, ['ok' => false, 'code' => 'BACKEND_DISABLED']);
 }
 require_once __DIR__ . '/../../server/v9/AuthMembership.php';
-require_once __DIR__ . '/../../server/v9/GoogleOAuth.php';
 require_once $databaseFactory;
 
 function v9ReadJsonObject(): array
@@ -146,6 +145,14 @@ try {
     $route = substr($path, strlen('/api/v9'));
     if ($route === '' || $route === '/index.php') {
         $route = '/';
+    }
+
+    // OAuth is an optional route family; password/verification routes must not depend on it.
+    if (in_array($route, ['/oauth/google/status', '/oauth/google/start', '/oauth/google/callback'], true)) {
+        if (!is_file(__DIR__ . '/../../server/v9/GoogleOAuth.php')) {
+            v9Respond(503, ['ok' => false, 'code' => 'GOOGLE_OAUTH_FAILED']);
+        }
+        require_once __DIR__ . '/../../server/v9/GoogleOAuth.php';
     }
 
     if ($route === '/oauth/google/status') {
