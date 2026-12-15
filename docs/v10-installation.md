@@ -354,23 +354,23 @@ Firman sudah login sendiri ke cPanel. Saya tidak mengakses cPanel dan tidak memi
 - Login bersifat **link-only**: hanya akun Framecraft aktif yang sudah mempunyai pemetaan Google subject eksplisit. Tidak ada auto-create atau auto-link hanya berdasarkan email.
 - Linking akun memerlukan sesi aktif, CSRF same-origin, autentikasi ulang password, dan callback mengikat sesi asal. Ini tetap implementasi kandidat, belum tersedia di situs live.
 
-### Pembersihan kedaluwarsa OAuth — persiapan saja
+### Pembersihan kedaluwarsa OAuth — prasyarat sebelum aktivasi (belum dikonfigurasi)
 
 - Kode #122 yang sudah merged mencakup `server/v9/cleanup-google-oauth.php`: CLI-only, bukan route HTTP. Script skip sebelum membuka DB kecuali Backend dan Google OAuth sama-sama ON.
-- Jika suatu hari aktivasi disetujui, cron server cPanel perlu dijadwalkan tiap 5 menit (contoh perintah ada di `docs/v10-google-oauth.md`; PHP binary dan absolute path harus diverifikasi di hosting). **Jangan konfigurasi sekarang**; tidak ada cron live yang dibuat.
+- **Prasyarat wajib sebelum aktivasi Google OAuth:** cron server-side cPanel harus sudah dikonfigurasi untuk berjalan setiap 5 menit. PHP binary dan absolute path `server/v9/cleanup-google-oauth.php` wajib diverifikasi pada hosting; setidaknya satu eksekusi harus berhasil dan exit status/output setiap run harus dimonitor tanpa menekan kegagalan. Contoh perintah ada di `docs/v10-google-oauth.md`. **Jangan konfigurasi sekarang**; belum ada cron live dan Backend/Google OAuth tetap OFF. Cron cleanup adalah prasyarat sebelum aktivasi, bukan pekerjaan opsional setelah persetujuan aktivasi.
 - Setiap run membersihkan maksimal 500 baris per tabel secara transaksional: flow OAuth kedaluwarsa, jendela limiter OAuth, dan limiter link Google saja. Baris limiter login/registrasi tidak dihapus. Backend dan Google OAuth tetap OFF.
 
 ### Urutan rilis berikutnya — tetap HOLD
 
-1. PR #126 tetap OPEN / DRAFT pada exact HEAD `498b6625335d7483f8c9e70e44245821f36c59d2`; Jessica PASS hanya untuk dua UI fixes yang ditargetkan. Beaked harus re-review exact HEAD ini karena pin review terakhir `fbf0943...` sudah superseded.
-2. Tutup residual #118/#120 dan seluruh skenario #126 yang masih PENDING/FAIL sebelum menyatakan full auth acceptance. Positive Google-link success tetap tidak diklaim sampai ada konfirmasi server-authoritative.
+1. PR #126 tetap OPEN / DRAFT / NOT MERGED pada exact HEAD `498b6625335d7483f8c9e70e44245821f36c59d2`; Robert FREEZE, Jessica PASS scoped, Beaked AMAN scoped, dan Scans COCOK pada SHA yang sama. Exact-HEAD CI: 17/17 check-runs + 12/12 Actions SUCCESS. Disposisi tetap HOLD karena NO NOSE masih REVIEW_REQUIRED dan keputusan merge hanya milik Firman; CI atau review scoped bukan izin merge.
+2. Residual #118/#120 tetap HOLD sebagai gate terpisah sebelum aktivasi backend/auth; scoped PASS #126 tidak berarti full production/auth acceptance sudah lulus. Positive Google-link success hanya boleh dinyatakan berdasarkan konfirmasi server-authoritative.
 3. Keputusan merge PR #126 tetap milik Firman. CI hijau dan QA scoped PASS bukan izin merge.
 4. Sesudah merge dan persetujuan terpisah Firman, cocokkan ulang dist/manifest terhadap develop terbaru; verifikasi HTTPS/TLS dan fingerprint live secara langsung. Upload/deploy adalah tindakan terpisah.
 5. Backend, Paid API, Provider, Payment, dan Google OAuth tetap OFF. Secret/kunci hanya pada server environment, tidak di browser/chat.
 
 ### Yang harus dilakukan Firman nanti — jangan dilakukan sekarang
 
-1. Tunggu re-review Beaked pada exact HEAD PR #126 dan penyelesaian residual #118/#120; jangan menganggap review pin lama atau CI hijau sebagai clearance penuh.
+1. PR #126 sudah FREEZE; Jessica PASS scoped, Beaked AMAN scoped, Scans COCOK, dan CI exact-head 17/17 check-runs + 12/12 Actions SUCCESS. NO NOSE tetap REVIEW_REQUIRED sehingga PR tetap HOLD / DRAFT sampai keputusan Firman. Residual #118/#120 adalah gate aktivasi terpisah; jangan menyalakan Backend/OAuth.
 2. Setelah seluruh callback/HTTPS/security gates lulus dan ada persetujuan eksplisit Firman, Firman sendiri dapat menyiapkan OAuth Client ID tipe **Web application** di Google Cloud serta mendaftarkan redirect URI final. Jangan lakukan tahap ini sekarang.
 3. Simpan `FC_GOOGLE_CLIENT_ID` dan `FC_GOOGLE_CLIENT_SECRET` hanya pada server environment/PHP hosting. Firman mengelola nilainya sendiri; jangan meminta atau mengirim kunci/kredensial ke tim.
 
@@ -381,6 +381,7 @@ Pada `develop@3756a0b6ba09b05bba88e320c8e5fed283be6ea6`, `server/v9/provider-con
 - [x] CI #122 exact pre-merge HEAD `82c1822278bdfb06857da4752fd92b84c981af8e`: 20/20 check-runs SUCCESS; Actions 14/14 pull_request + 1/1 push SUCCESS.
 exact HEAD `82c1822278bdfb06857da4752fd92b84c981af8e`
 - [x] Source fix schema tetap ada: canonical `VARCHAR(32)`, upgrade migration dari `VARCHAR(16)`, strict-mode same-session fixture (3 allowed / 1 limited) dan migration round-trip; file schema/migration/fixture tidak berubah pada enam commit terakhir. Jangan jalankan migration produksi tanpa izin Firman.
+- [ ] Cron expiry cleanup OAuth server-side cPanel dijadwalkan setiap 5 menit; PHP binary dan absolute script path diverifikasi; setidaknya satu eksekusi berhasil dan exit status/output dimonitor. Ini wajib sebelum aktivasi Google OAuth; **jangan konfigurasi sekarang**.
 - [ ] HTTPS/SSL valid dan build live dicocokkan dengan artefak repositori.
 - [ ] Keputusan merge dan deploy diberikan Firman secara terpisah.
 - [ ] Backend/OAuth baru dipertimbangkan setelah semua gate di atas; Paid API dan Provider tetap OFF.
