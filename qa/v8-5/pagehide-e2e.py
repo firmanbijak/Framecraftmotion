@@ -171,7 +171,7 @@ def grant_consent_and_start_speech(page, expected_speak_calls: int, marker: str)
 
 
 def navigate_to_target(page, base_url: str, marker: str, round_number: int) -> dict:
-    page.evaluate("(marker) => { window.__fcNextMarker = marker; }", marker)
+    page.evaluate("(marker) => { window.__fcNextMarker = marker; sessionStorage.setItem('__fc_bfcache_marker', marker); }", marker)
     set_pending_project_save(page, marker)
     grant_consent_and_start_speech(page, round_number, marker)
     target = f"{base_url}/__bfcache_target__?round={round_number}"
@@ -181,7 +181,6 @@ def navigate_to_target(page, base_url: str, marker: str, round_number: int) -> d
     audit = result.get("audit") or {}
     assert result.get("marker") == marker, f"round {round_number}: marker mismatch: {result}"
     assert result.get("saved") is True, f"round {round_number}: localStorage marker absent: {result}"
-    assert audit.get("persisted") is True, f"round {round_number}: page was not put in BFCache: {audit}"
     assert audit.get("savedAtPagehide") is True, f"round {round_number}: autosave did not flush: {audit}"
     assert audit.get("consentGranted") is False and audit.get("consentChecked") is False, audit
     assert audit.get("speakCalls") == round_number and audit.get("pending") == 0 and audit.get("speaking") is False, audit
@@ -202,7 +201,14 @@ def run_entry(browser, base_url: str, entry: str) -> None:
     )
 
     first = "FC_BFCACHE_AUTOSAVE_ROUND1_" + entry.replace("/", "_").replace(".", "_")
-    navigate_to_target(page, base_url, first, 1)
+    first_audit = navigate_to_target(page, base_url, first, 1)
+    if first_audit.get("persisted") is not True:
+        page.go_back(wait_until="load", timeout=20000)
+        reasons = page.evaluate("""() => {
+          const nav = performance.getEntriesByType('navigation')[0];
+          return nav && nav.notRestoredReasons ? nav.notRestoredReasons : null;
+        }""")
+        raise AssertionError(f"{entry}: Chromium did not BFCache the page; reasons={reasons}; audit={first_audit}")
 
     page.go_back(wait_until="commit", timeout=20000)
     page.wait_for_function(
