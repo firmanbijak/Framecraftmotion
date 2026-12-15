@@ -209,7 +209,7 @@ ROUTER
     $revokedLinkQuery = [];
     parse_str((string) parse_url((string) ($revokedLinkPayload['authorizationUrl'] ?? ''), PHP_URL_QUERY), $revokedLinkQuery);
     googleCheck(preg_match('/Set-Cookie: (__Host-fc_google_binding=[a-f0-9]{64});/i',
-        implode("\\n", $revokedLinkStart[2]), $revokedBindingMatch) === 1, 'revoked-session flow has only an opaque binding cookie');
+        implode("\n", $revokedLinkStart[2]), $revokedBindingMatch) === 1, 'revoked-session flow has only an opaque binding cookie');
     $revokedJwt = signJwt(array_replace($claims, [
         'sub' => 'revoked-link-subject', 'email' => 'unlinked@example.test',
         'nonce' => (string) ($revokedLinkQuery['nonce'] ?? ''), 'iat' => time(), 'exp' => time() + 300,
@@ -222,7 +222,7 @@ ROUTER
         http_build_query(['state' => (string) ($revokedLinkQuery['state'] ?? ''), 'code' => 'qa-code']),
         ['Content-Type' => 'application/x-www-form-urlencoded']);
     googleCheck($publicResponse($revokedCallback) === $expected, 'revoked session callback has the same generic redirect');
-    googleCheck(!str_contains(implode("\\n", $revokedCallback[2]), '__Host-fc_session='),
+    googleCheck(!str_contains(implode("\n", $revokedCallback[2]), '__Host-fc_session='),
         'revoked session callback issues no session cookie');
     googleCheck((int) $httpDb->query('SELECT COUNT(*) FROM fc_v9_google_identities')->fetchColumn() === $identitiesBeforeRevokedCallback,
         'revoked session callback creates no Google identity mapping');
@@ -233,7 +233,7 @@ ROUTER
     $httpDb->prepare('INSERT INTO fc_v9_sessions (token_hash,user_id,expires_at,created_at) VALUES (:hash,2,:expires,:created)')
         ->execute(['hash' => $throttleSessionHash, 'expires' => time() + 3600, 'created' => time()]);
     $accountBucketHash = hash_hmac('sha256',
-        "framecraft-v9-auth-rate-limit:v1\\0g_link_reauth\\0\\0" . '2', str_repeat('g', 32));
+        "framecraft-v9-auth-rate-limit:v1\0g_link_reauth\0\0" . '2', str_repeat('g', 32));
     $nowForThrottle = time();
     $httpDb->prepare('INSERT INTO fc_v9_auth_rate_limits (action_key,bucket_hash,attempts,window_started_at,updated_at)
         VALUES (\'g_link_reauth\',:bucket,5,:started,:updated)
