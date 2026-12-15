@@ -212,7 +212,7 @@ googleCheck(str_contains($api, "setcookie('__Host-fc_google_state'"), 'OAuth sta
 googleCheck(str_contains($api, "setcookie('__Host-fc_google_verifier'"), 'PKCE verifier must be held in a server-issued HttpOnly cookie.');
 googleCheck(str_contains($api, "setcookie('__Host-fc_google_nonce'"), 'OIDC nonce must be held in a server-issued HttpOnly cookie.');
 googleCheck(str_contains($api, "'httponly' => true") && str_contains($api, "'secure' => true"), 'OAuth and session cookies must be Secure and HttpOnly.');
-googleCheck(str_contains($api, "header('Location: ' . \\$appOrigin . '/', true, 303)"), 'Successful OAuth must return to the exact app origin.');
+googleCheck(str_contains($api, "header('Location: ' . \$appOrigin . '/', true, 303)"), 'Successful OAuth must return to the exact app origin.');
 googleCheck(str_contains($config, 'const FRAMECRAFT_V9_BACKEND_ENABLED = false;'), 'Backend must remain hard OFF.');
 googleCheck(str_contains($config, 'const FRAMECRAFT_V9_PAID_API_ENABLED = false;'), 'Paid API must remain hard OFF.');
 googleCheck(str_contains($config, 'const FRAMECRAFT_V9_PROVIDER_ENABLED = false;'), 'Provider must remain hard OFF.');
