@@ -259,7 +259,7 @@ emptyPlayback.context.effectiveNarration = () => '';
 emptyPlayback.context.speakScene(0);
 assert.equal(emptyPlayback.calls.length, 0, 'Missing narration remains visual-only');
 
-assert.ok(previewSource.includes("$('playBtn').onclick=()=>play('all');$('scenePlayBtn').onclick=()=>play('scene');'),
+assert.ok(previewSource.includes("$('playBtn').onclick=()=>play('all');$('scenePlayBtn').onclick=()=>play('scene');"),
   'Play all and Play scene buttons use the preview controller');
 assert.ok(previewSource.includes("$('playBatchBtn').onclick=()=>{if(playing&&mode==='batch'){pause();return;}startBatchPlayback();};"),
   'Play batch uses batch playback');
