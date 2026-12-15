@@ -250,6 +250,8 @@ def extended_matrix(browser,origin):
     for unit in ("UTF16","UTF8"):
         for delta in (-1,0,1):
             c,p=open_page(browser,origin);init(p)
+            advanced=p.locator("#creativeAdvanced")
+            if not advanced.evaluate("(el)=>el.open"):advanced.locator("summary").click()
             p.evaluate("""()=>{const native=window.setTimeout;window.qaNativeTimeout=native;
               window.setTimeout=function(fn,ms,...args){if(ms===250){window.qaHeldSave=fn;return 987654;}return native(fn,ms,...args);};}""")
             base=p.evaluate("""()=>{const q={...window.project};q.global='';const raw=JSON.stringify(q,null,2);return {units:raw.length,bytes:new Blob([raw]).size};}""")
@@ -276,6 +278,8 @@ def extended_matrix(browser,origin):
         c,p=open_page(browser,origin);init(p)
         p.evaluate("""()=>{const native=window.setTimeout;window.qaNativeTimeout=native;
           window.setTimeout=function(fn,ms,...args){if(ms===250){window.qaHeldSave=fn;return 987654;}return native(fn,ms,...args);};}""")
+        advanced=p.locator("#creativeAdvanced")
+        if not advanced.evaluate("(el)=>el.open"):advanced.locator("summary").click()
         p.locator("#projectName").fill("Unsaved active");before=snap(p)
         p.evaluate("""kind=>{
           if(kind==='second-download'){const native=URL.createObjectURL.bind(URL);let n=0;URL.createObjectURL=b=>{if(++n===2)throw Error('QA second download');return native(b);};}
