@@ -338,6 +338,8 @@
 
   function detachSpeechListeners() {
     if (!listenersAttached) return;
+    // Mark detached first so a re-entrant pagehide cannot repeat teardown.
+    listenersAttached = false;
     if (typeof root.removeEventListener === 'function') {
       root.removeEventListener('pagehide', fcVoiceOnPageHide);
     }
@@ -351,7 +353,6 @@
       playButton.removeEventListener('click', fcVoiceOnPlayClick);
       muteButton.removeEventListener('click', fcVoiceOnMuteClick);
     }
-    listenersAttached = false;
   }
 
   function stopSpeech() { cancelActiveSpeech(); if (!muted) setStatus('Preview dihentikan', 'ready'); }

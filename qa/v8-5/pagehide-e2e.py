@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Real Chromium navigation test for autosave flush and speech-listener cleanup."""
+"""Real Chromium navigation test for pagehide speech teardown and existing autosave."""
 from __future__ import annotations
 
 import json
@@ -11,13 +11,16 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[2]
+
 AUDIT_INIT = r"""
 (() => {
   const active = [];
+  const removed = [];
   const nativeAdd = EventTarget.prototype.addEventListener;
   const nativeRemove = EventTarget.prototype.removeEventListener;
   const isVoiceHandler = listener =>
     typeof listener === 'function' && /^fcVoice/.test(listener.name || '');
+
   EventTarget.prototype.addEventListener = function(type, listener, options) {
     if (isVoiceHandler(listener)) active.push({ target: this, type, listener, name: listener.name });
     return nativeAdd.call(this, type, listener, options);
@@ -27,11 +30,45 @@ AUDIT_INIT = r"""
       const index = active.findIndex(item =>
         item.target === this && item.type === type && item.listener === listener);
       if (index !== -1) active.splice(index, 1);
+      removed.push(listener.name + ':' + type);
     }
     return nativeRemove.call(this, type, listener, options);
   };
+
+  const speech = { speakCalls: 0, cancelCalls: 0, pending: [], speaking: false };
+  class TestUtterance {
+    constructor(text) { this.text = text; }
+  }
+  const synthesis = {
+    getVoices() {
+      return [{ name: 'E2E local Indonesian', lang: 'id-ID', localService: true }];
+    },
+    speak(utterance) {
+      speech.speakCalls += 1;
+      speech.pending.push(utterance);
+      speech.speaking = true;
+      if (typeof utterance.onstart === 'function') utterance.onstart();
+    },
+    cancel() {
+      speech.cancelCalls += 1;
+      speech.pending.length = 0;
+      speech.speaking = false;
+    },
+    addEventListener() {},
+    removeEventListener() {}
+  };
+
+  Object.defineProperty(window, 'speechSynthesis', {
+    configurable: true, value: synthesis
+  });
+  Object.defineProperty(window, 'SpeechSynthesisUtterance', {
+    configurable: true, value: TestUtterance
+  });
+  Object.defineProperty(window, '__fcSpeechAudit', {
+    value: speech, configurable: false, enumerable: false, writable: false
+  });
   Object.defineProperty(window, '__fcVoiceListenerAudit', {
-    value: { active }, configurable: false, enumerable: false, writable: false
+    value: { active, removed }, configurable: false, enumerable: false, writable: false
   });
 })();
 """
@@ -84,17 +121,31 @@ def run_entry(browser, base_url: str, entry: str) -> None:
     page.wait_for_function(
         "() => !!window.FramecraftBrowserSpeech && "
         "!!document.getElementById('fcBrowserSpeechConsentCheckbox') && "
+        "!!document.getElementById('sceneNarration') && "
         "!!document.getElementById('projectName')",
         timeout=15000,
     )
 
     marker = "FC_PAGEHIDE_FLUSH_E2E_" + entry.replace("/", "_").replace(".", "_")
-    # An unload listener forces the real non-BFCache pagehide path so the test
-    # can assert that every speech listener is detached before the document dies.
+    # Force a real full navigation so Chromium dispatches pagehide with persisted=false.
     page.evaluate("window.addEventListener('unload', function forceFullUnloadForCleanupAssertion() {});")
     with page.expect_navigation(url=base_url + "/__pagehide_result__", wait_until="load", timeout=20000):
         page.evaluate(
             """marker => {
+              const narration = document.getElementById('sceneNarration');
+              narration.value = 'Narasi uji pagehide aktif';
+              narration.dispatchEvent(new Event('input', { bubbles: true }));
+
+              const name = document.getElementById('projectName');
+              name.value = marker;
+              name.dispatchEvent(new Event('input', { bubbles: true }));
+              if (document.getElementById('saveState').textContent !== 'Menyimpan…') {
+                throw new Error('debounced autosave was not pending');
+              }
+              const alreadySaved = Object.keys(localStorage).some(key =>
+                String(localStorage.getItem(key) || '').includes(marker));
+              if (alreadySaved) throw new Error('marker persisted before pagehide');
+
               const consent = document.getElementById('fcBrowserSpeechConsentCheckbox');
               consent.checked = true;
               consent.dispatchEvent(new Event('change', { bubbles: true }));
@@ -102,31 +153,33 @@ def run_entry(browser, base_url: str, entry: str) -> None:
                 throw new Error('explicit consent setup failed');
               }
 
-              sessionStorage.setItem('__fc_pagehide_marker', marker);
-              const name = document.getElementById('projectName');
-              name.value = marker;
-              name.dispatchEvent(new Event('input', { bubbles: true }));
-
-              const state = document.getElementById('saveState').textContent;
-              if (state !== 'Menyimpan…') {
-                throw new Error('debounced autosave was not pending: ' + state);
+              const play = document.getElementById('fcBrowserSpeechPlay');
+              play.click();
+              const speech = window.__fcSpeechAudit;
+              if (speech.speakCalls !== 1 || speech.pending.length !== 1 || !speech.speaking) {
+                throw new Error('speech did not become active before navigation: ' +
+                  JSON.stringify({ speakCalls: speech.speakCalls, pending: speech.pending.length, speaking: speech.speaking }));
               }
-              const alreadySaved = Object.keys(localStorage).some(key =>
-                String(localStorage.getItem(key) || '').includes(marker));
-              if (alreadySaved) throw new Error('marker persisted before pagehide; test did not exercise flush');
 
               window.addEventListener('pagehide', function recordPagehide(event) {
-                const active = window.__fcVoiceListenerAudit.active;
-                const checkbox = document.getElementById('fcBrowserSpeechConsentCheckbox');
+                const listenerAudit = window.__fcVoiceListenerAudit;
+                const beforeRestartAttempt = speech.speakCalls;
+                play.click();
                 const savedAtPagehide = Object.keys(localStorage).some(key =>
                   String(localStorage.getItem(key) || '').includes(marker));
                 sessionStorage.setItem('__fc_pagehide_audit', JSON.stringify({
                   persisted: event.persisted === true,
                   savedAtPagehide,
                   consentGranted: window.FramecraftBrowserSpeech.isConsentGranted(),
-                  consentChecked: checkbox.checked,
-                  activeListeners: active.map(item => item.name + ':' + item.type),
-                  saveState: document.getElementById('saveState').textContent
+                  consentChecked: consent.checked,
+                  speechSpeakCalls: speech.speakCalls,
+                  speechCancelCalls: speech.cancelCalls,
+                  speechPending: speech.pending.length,
+                  speechSpeaking: speech.speaking,
+                  restartBlockedAfterTeardown: speech.speakCalls === beforeRestartAttempt,
+                  pagehideListenerRemoved: listenerAudit.removed.includes('fcVoiceOnPageHide:pagehide'),
+                  activeListeners: listenerAudit.active.map(item => item.name + ':' + item.type),
+                  removedListeners: listenerAudit.removed.slice()
                 }));
               }, { once: true });
 
@@ -137,14 +190,43 @@ def run_entry(browser, base_url: str, entry: str) -> None:
 
     result = json.loads(page.locator("#result").inner_text())
     audit = result.get("audit")
-    assert isinstance(audit, dict), f"{entry}: pagehide audit was not recorded: {result}"
-    assert audit.get("savedAtPagehide") is True, f"{entry}: autosave did not flush on pagehide: {audit}"
+    assert isinstance(audit, dict), f"{entry}: pagehide audit missing: {result}"
+    assert audit.get("persisted") is False, f"{entry}: expected full navigation, not BFCache: {audit}"
+    assert audit.get("savedAtPagehide") is True, f"{entry}: existing autosave did not flush on pagehide: {audit}"
     assert result.get("savedAfterNavigation") is True, f"{entry}: project marker missing after navigation"
     assert audit.get("consentGranted") is False, f"{entry}: consent was not revoked: {audit}"
     assert audit.get("consentChecked") is False, f"{entry}: consent checkbox was not cleared: {audit}"
-    assert audit.get("persisted") is False, f"{entry}: expected full navigation, not BFCache: {audit}"
+    assert audit.get("speechSpeakCalls") == 1, f"{entry}: unexpected speech restart during pagehide: {audit}"
+    assert audit.get("speechCancelCalls", 0) >= 2, f"{entry}: active speech was not cancelled: {audit}"
+    assert audit.get("speechPending") == 0, f"{entry}: active utterance remained pending: {audit}"
+    assert audit.get("speechSpeaking") is False, f"{entry}: speech remained active after pagehide: {audit}"
+    assert audit.get("restartBlockedAfterTeardown") is True, f"{entry}: play restarted speech after teardown: {audit}"
+    assert audit.get("pagehideListenerRemoved") is True, f"{entry}: pagehide listener was not removed: {audit}"
     assert audit.get("activeListeners") == [], f"{entry}: speech listeners leaked: {audit}"
-    print(f"PASS_PAGEHIDE_E2E {entry}: flush=PASS consent=REVOKED listeners=0 bfcache={audit.get('persisted')}")
+
+    # The previous document was fully unloaded. A fresh document still requires
+    # explicit consent; a Play click alone must not call speechSynthesis.speak().
+    page.go_back(wait_until="load", timeout=30000)
+    page.wait_for_function(
+        "() => !!window.FramecraftBrowserSpeech && "
+        "!!document.getElementById('fcBrowserSpeechConsentCheckbox')",
+        timeout=15000,
+    )
+    page.locator("#fcBrowserSpeechPlay").click()
+    assert page.evaluate("window.FramecraftBrowserSpeech.isConsentGranted()") is False
+    assert page.evaluate("window.__fcSpeechAudit.speakCalls") == 0, (
+        f"{entry}: speech restarted without fresh explicit consent"
+    )
+    page.locator("#fcBrowserSpeechConsentCheckbox").check()
+    page.locator("#fcBrowserSpeechPlay").click()
+    assert page.evaluate("window.__fcSpeechAudit.speakCalls") == 1, (
+        f"{entry}: explicit consent did not enable local preview speech"
+    )
+
+    print(
+        f"PASS_PAGEHIDE_E2E {entry}: active-speech-cancelled, consent-revoked, "
+        "pagehide-listener-removed, no-restart-without-consent, existing-autosave-flushed"
+    )
     context.close()
 
 

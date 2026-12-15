@@ -3304,9 +3304,7 @@ const current=()=>project.scenes[selected], total=()=>project.scenes.reduce((a,s
 function toast(s,kind='info'){const el=$('toast');el.textContent=s;el.dataset.kind=kind;el.setAttribute('role',kind==='error'?'alert':'status');el.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.hidden=true,kind==='error'?6500:4000);}
 function save(){if(importApplying||resetInProgress)return;if(!checkStorageRaw()){showStorageState();return;}let raw;try{raw=serializeProject(project);}catch(e){$('saveState').textContent=e.code==='FC_COMPACT_LIMIT'?'Tidak tersimpan — batas backup compact; simpan JSON':'Tidak tersimpan — simpan JSON';return;}try{if(!checkStorageRaw())return;localStorage.setItem(KEY,raw);observeStorageWrite(raw);showStorageState();}catch(e){lockRam();}}
 function scheduleSave(){if(importApplying||resetInProgress)return;clearTimeout(saveTimer);saveTimer=null;if(!checkStorageRaw()){showStorageState();return;}saveTimer=setTimeout(save,250);$('saveState').textContent='Menyimpan…';}
-function flushPendingProjectSave(){clearTimeout(saveTimer);saveTimer=null;save();}
-window.addEventListener('pagehide',flushPendingProjectSave,{once:true});
-window.addEventListener('pageshow',function rearmPendingProjectSave(event){if(event.persisted)window.addEventListener('pagehide',flushPendingProjectSave,{once:true});});
+window.addEventListener('pagehide',save);
 window.addEventListener('storage',e=>{if(e.storageArea!==localStorage||(e.key!==KEY&&e.key!==null))return;if(e.key===null||e.newValue!==lastPersistedRaw)markStorageConflict();});
 window.addEventListener('focus',()=>{if(!storageLocked())checkStorageRaw();else if(!storageReadFailed){try{if(localStorage.getItem(KEY)!==lastPersistedRaw)markStorageConflict();}catch(e){storageReadFailed=true;lockRam();}}});
 function status(s,error=false){$('renderStatus').textContent=s;$('renderStatus').classList.toggle('error',error);}

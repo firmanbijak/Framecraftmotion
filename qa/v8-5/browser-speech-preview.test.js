@@ -480,6 +480,10 @@ test('pagehide cancels speech, revokes consent, and removes every speech listene
     'Izin diakhiri · halaman ditinggalkan');
   assert.equal(window.listenerCount('pagehide'), 0);
   assert.equal(window.listenerCount('pageshow'), 0);
+  const cancelCallsAfterTeardown = synthesis.cancelCalls;
+  window.dispatch('pagehide', { persisted: false });
+  assert.equal(synthesis.cancelCalls, cancelCallsAfterTeardown,
+    'The pagehide listener removed itself; repeated teardown is a no-op');
   assert.equal((document.listeners.input || []).length, 0);
   assert.equal((document.listeners.change || []).length, 0);
   assert.equal((document.listeners.click || []).length, 0);
