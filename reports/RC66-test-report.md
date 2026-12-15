@@ -1,3 +1,0 @@
-# Historical RC.6.6 QA record — retired browser encoder
-
-This file is an archival pointer, not a current runnable QA procedure. The [complete original report](https://github.com/firmanbijak/Framecraftmotion/blob/7514675b384acadc04b6e4da68747ed011d161ea/reports/RC66-test-report.md) remains unchanged in the pre-cleanup Git revision. Historical failures, blocked/unverified execution, and scoped native-bridge evidence remain exactly as recorded; native bridge is not actual browser encoder execution. FC-025/026 historical FAIL remain unresolved and deferred; no release, licensing or security gate is promoted by removing tooling. For current native-only QA see [setup](../docs/SETUP.md) and [transition evidence](../docs/WEBCODECS-FIRST-TRANSITION.md).
