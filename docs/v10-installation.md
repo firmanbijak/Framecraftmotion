@@ -2,11 +2,11 @@
 
 **Status dokumen:** panduan langkah-langkah untuk Firman. Dokumen ini bukan persetujuan deploy atau aktivasi dan tidak mengubah konfigurasi produksi.
 
-**Status pembaruan (15 Desember 2026, sekitar 06:20 WIB):** basis `develop` yang diperiksa adalah `78ae2b829464d69eeb374535e24ce74c69662190`. PR #112 panduan instalasi telah MERGED ke `develop`. PR #117–#120 yang relevan untuk suara dan autentikasi masih OPEN / DRAFT / NOT MERGED pada pemeriksaan ini. Penambahan panduan Google di bawah ini adalah dokumentasi persiapan, bukan bukti bahwa login Google sudah diimplementasikan atau tersedia di situs live.
+**Status pembaruan (15 Desember 2026, 07:27 WIB):** `develop` saat ini `5e3d0b8849febcf3c4665511aab9644e51a338c8`. PR #112 panduan instalasi sudah MERGED. PR #119 (dialog akun) masih OPEN / DRAFT, HEAD `665490e`; PR #122 (Google OAuth server-side) masih OPEN / DRAFT, HEAD `985f852`, bertumpu pada #119 HEAD `665490e`. Actions pada exact HEAD yang diperiksa: #119 **15/15 PASS**, #122 **2/2 PASS**. Keduanya belum merged/deployed, jadi fitur login belum boleh dianggap tersedia di situs live. PR #121 ini tetap PR dokumentasi yang sama; branch-nya masih memakai base lama `78ae2b8` (1 ahead / 12 behind terhadap develop saat pemeriksaan). Pembaruan ini hanya docs dan tidak menyinkronkan base atau memberi izin merge.
 
-**Status situs live (15 Desember 2026, laporan Firman):** situs statis terbuka melalui HTTP di `http://64.saiba.id/` dan menampilkan Framecraft Studio V5 RC.6.6. Pada pemeriksaan Firman, HTTPS belum berhasil dimuat. Baris status suara yang terlihat: `Suara: status unavailable · not connected`. Backend dan Paid API tetap OFF. Pengamatan ini bukan bukti bahwa backend/API, database, konfigurasi PHP, atau SSL sudah siap.
+**Status situs live (laporan Firman, 15 Desember 2026 sekitar 07:27 WIB):** domain `64.saiba.id` sudah dapat dibuka. Laporan terbaru ini tidak memastikan protokol yang berhasil, versi build, atau validitas HTTPS/SSL; jangan menganggap HTTPS sudah aktif tanpa uji sertifikat. Halaman yang dapat dibuka hanya membuktikan akses situs, bukan bahwa backend/API, database, login #119, atau Google OAuth #122 sudah terpasang. Kedua PR login masih DRAFT dan belum deployed. Backend, Paid API, dan Provider tetap OFF.
 
-**Basis pemeriksaan repositori:** branch `develop`, merge PR #110 `4f6b3088e1c82110cce7d745a7775ea7150a4f33` (15 Desember 2026).
+**Basis pemeriksaan repositori:** branch `develop` HEAD `5e3d0b8849febcf3c4665511aab9644e51a338c8` (15 Desember 2026).
 
 > **Penting:** file `README.md`, `docs/SETUP.md`, `index.html`, dan `dist/index.html` yang diperiksa masih berlabel V5 RC.6.6. Belum ada manifest paket produksi V10 yang disahkan. Situs statis yang sudah terbuka tidak membuktikan bahwa seluruh paket backend V10 sudah terpasang. Jangan menganggap folder `dist/` atau ZIP QA sebagai paket produksi.
 
@@ -206,9 +206,11 @@ Checklist:
 
 Tes ini **belum boleh dijalankan sekarang**. Jalankan hanya setelah Firman menyetujui aktivasi backend dan backend benar-benar ON melalui proses terpisah di atas.
 
-PR #119 sekarang memuat tombol **Akun** dan dialog login/registrasi di `js/auth-ui.js`, tetapi PR tersebut masih OPEN / DRAFT / NOT MERGED. Dialog itu **belum merged atau deployed**; jangan menganggapnya ada pada situs live sekarang.
+PR #119 memuat tombol **Akun** dan dialog login/registrasi. PR #122 menambahkan tombol Google dan alur OAuth di sisi server. **Keduanya masih OPEN / DRAFT / NOT MERGED / NOT DEPLOYED**; kode tersebut belum menjadi fitur situs live.
 
-Uji daftar/masuk melalui dialog hanya boleh dilakukan setelah PR #119 disetujui dan di-merge, artefak yang memuat UI benar-benar di-deploy, HTTPS `https://64.saiba.id` terbukti aktif, backend diaktifkan melalui persetujuan Firman yang terpisah, dan semua gate database/config/runtime lulus. Jika backend masih OFF, dialog harus menunjukkan status nonaktif dan menonaktifkan input/tombol; jangan menganggap dialog yang tampil, klik tombol, atau pesan selain respons sukses API sebagai keberhasilan akun. Pada HTTP, UI harus menolak login/registrasi karena HTTPS wajib.
+Implementasi saat ini tetap fail-closed: UI memerlukan HTTPS; saat backend OFF, route V9 berhenti dengan `503 BACKEND_DISABLED`. Dialog email/password dinonaktifkan dan Google status tidak memulai redirect atau membuat sesi. Jadi jangan mencoba login/registrasi live sekarang dan jangan menyatakan login berhasil hanya karena domain bisa dibuka atau tombol UI terlihat pada branch draft.
+
+Uji daftar/masuk hanya boleh dilakukan setelah PR terkait disetujui, di-merge dan artefak benar-benar di-deploy, HTTPS `https://64.saiba.id` valid, backend diaktifkan melalui keputusan Firman yang terpisah, serta gate database/config/runtime lulus. Tidak ada akun uji live, migrasi database, atau aktivasi dalam pekerjaan dokumentasi ini.
 
 Perintah berikut tetap merupakan tes **endpoint API** memakai `curl`, terpisah dari tes dialog. Jalankan hanya setelah gate backend/HTTPS di atas disetujui dan terpenuhi.
 
@@ -250,8 +252,8 @@ Checklist tes API dan UI:
 - [ ] Registrasi endpoint API menghasilkan HTTP 201.
 - [ ] Login endpoint API menghasilkan HTTP 200 dan cookie sesi aman.
 - [ ] `GET /api/v9/me` menghasilkan HTTP 200 untuk sesi yang sama.
-- [ ] Dialog PR #119 diuji hanya setelah merge/deploy yang disetujui, HTTPS valid, dan backend ON dengan izin Firman.
-- [ ] Dialog tidak menunjukkan sesi/akun aktif saat backend OFF atau status belum terverifikasi.
+- [ ] Dialog email/password PR #119 dan tombol Google PR #122 diuji hanya setelah merge/deploy yang disetujui, HTTPS valid, dan backend ON dengan izin Firman.
+- [ ] Dialog tidak menunjukkan sesi/akun aktif dan Google tidak memulai redirect saat backend OFF atau status belum terverifikasi.
 - [ ] Cookie uji dihapus setelah tes.
 - [ ] Tidak menggunakan akun admin atau kredensial produksi.
 
@@ -281,86 +283,63 @@ Checklist tes API dan UI:
 6. **Database:** `[DB_HOST]`, `[DB_NAME]`, `[DB_USER]`, database/tabel, dan hak akses pengguna belum diverifikasi.
 7. **Environment:** kelima variabel sudah diatur dan terbaca PHP atau belum; koneksi database belum diuji.
 8. **Backend di hosting:** keberadaan dan kelengkapan seluruh berkas backend/API V9 di hosting belum diverifikasi. Situs statis yang terbuka bukan bukti backend terpasang.
-9. **Aktivasi dan login:** backend masih OFF; registrasi, login, dan `/api/v9/me` belum diuji live.
-10. **UI login:** PR #119 memuat dialog Akun dalam status DRAFT, tetapi belum merged/deployed. Keberadaan dan hasil uji dialog pada situs live belum terverifikasi; tes API `curl` di atas bukan pengujian UI.
+9. **Aktivasi dan login:** backend masih OFF; registrasi, login, `/api/v9/me`, dan Google callback belum diuji live.
+10. **UI login:** PR #119 (email/password) dan PR #122 (Google sign-in) masih DRAFT, belum merged/deployed. Keberadaan dan hasil uji keduanya pada situs live belum terverifikasi; tes API `curl` bukan pengujian UI.
 
 Firman sudah login sendiri ke cPanel. Saya tidak mengakses cPanel dan tidak meminta atau menangani kredensial. Jangan mengirim password database, session secret, cookie, atau kredensial cPanel ke GitHub atau chat.
 
 
-## 7. Login Google — Firman membuat kunci sendiri
+## 8. Login Google — Firman membuat kunci sendiri
 
-**Status implementasi saat diperiksa (15 Desember 2026, sekitar 06:20 WIB): BELUM ADA.** Pada `develop` `78ae2b829464d69eeb374535e24ce74c69662190`, jalur autentikasi yang tersedia masih email/kata sandi. `api/v9/index.php` belum memiliki route Google OAuth/callback; `server/v9/AuthMembership.php` belum menangani pertukaran token atau akun Google. Tidak ada nama environment variable Google, lokasi Client ID, atau URI redirect/callback yang ditetapkan oleh implementasi saat ini.
+**Status saat diperiksa (15 Desember 2026, 07:27 WIB):** implementasi Google sign-in sudah ada di branch draft PR #122, tetapi PR #122 masih OPEN / DRAFT / NOT MERGED / NOT DEPLOYED. HEAD yang diperiksa `985f852`, base-nya branch #119 pada HEAD `665490e`; Actions exact HEAD **2/2 PASS**. Ini bukti tes kode draft, bukan bukti Google login tersedia atau sudah diuji di situs live.
 
-PR terkait yang diperiksa juga belum menambahkan Google login: PR #119 adalah dialog email/kata sandi, #118 rate limit, dan #120 verifikasi email; semuanya masih DRAFT. Karena itu, **jangan mengisi nama variabel atau URI buatan sendiri**. Placeholder di bawah menunggu konfirmasi tim dan bukan nilai yang dapat dipakai untuk login.
+PR #122 memakai alur OAuth **server-side**. Nilai konfigurasi yang benar-benar dibaca kode:
+- `FC_GOOGLE_CLIENT_ID`
+- `FC_GOOGLE_CLIENT_SECRET`
 
-### A. Siapkan proyek Google
+Callback yang dipatok kode:
+- Redirect URI: `https://64.saiba.id/api/v9/oauth/google/callback`
+- Setelah berhasil: kembali ke `https://64.saiba.id/`
+- Scope yang diminta kode: `openid email`
 
-1. Firman membuka Google Cloud Console dengan akun Google miliknya sendiri.
-2. Buat proyek baru atau pilih proyek yang memang akan dipakai untuk Framecraft.
-3. Buka pengaturan **OAuth consent screen / Google Auth Platform**:
-   - User type: **External**.
-   - App name: **Framecraft**.
-   - Isi **User support email** dengan alamat yang Firman kendalikan.
-   - Minta scope dasar saja: `openid`, `email`, dan `profile`.
-   - Jika aplikasi masih berstatus **Testing**, tambahkan akun Google Firman sendiri sebagai **Test user**.
-4. Buka **Credentials → Create credentials → OAuth client ID**.
-5. Pilih application type **Web application**.
-6. Isi **Authorized JavaScript origins** dengan:
-   - `https://64.saiba.id`
-   - **HTTPS/SSL harus aktif dan valid lebih dahulu.** Google tidak menerima origin HTTP biasa untuk domain ini; pengecualian HTTP hanya untuk localhost saat pengembangan.
-7. Isi **Authorized redirect URIs** hanya setelah tim mengonfirmasi callback yang benar. Saat ini implementasi belum menetapkan URI tersebut, jadi catat sebagai:
-   - `[REDIRECT_URI — tunggu konfirmasi tim]`
-   - Ini placeholder dokumentasi, **bukan URI sungguhan**. Jangan menyimpannya sebagai redirect URI aktif atau menebak path.
-8. Setelah tim mengonfirmasi implementasi dan konfigurasi, Firman dapat menyalin **Client ID** dan **Client Secret** dari Google Cloud Console.
+### Langkah Google Cloud (dilakukan Firman sendiri, setelah ada keputusan untuk menyiapkan OAuth)
 
-### B. Simpan kunci dengan aman
+1. Buka Google Cloud Console dan pilih atau buat project Framecraft.
+2. Atur OAuth consent screen / Google Auth Platform: nama aplikasi **Framecraft**, support email yang Firman kendalikan, dan scope minimum `openid` serta `email`. Jika status masih Testing, tambahkan akun Firman sebagai Test user.
+3. Buat OAuth Client ID dengan tipe **Web application**.
+4. Tambahkan Authorized redirect URI persis:
+   `https://64.saiba.id/api/v9/oauth/google/callback`
+5. Jangan menebak atau mengganti callback. Kode saat ini menolak origin/callback yang tidak sama persis.
 
-- **Client Secret adalah password.** Firman menyimpannya sendiri dan tidak mengirimkannya lewat chat, Issue, PR, email, atau GitHub. Jangan pernah commit ke repository.
-- Firman sendiri yang memasukkan Client Secret ke environment variable di cPanel, setelah tim mengonfirmasi nama variabel yang benar.
-- Nama variabel saat ini belum ada. Gunakan catatan sementara berikut, bukan nama environment variable yang diasumsikan:
-  - Client ID: `[GOOGLE_CLIENT_ID_ENV — tunggu konfirmasi nama variabel]`
-  - Client Secret: `[GOOGLE_CLIENT_SECRET_ENV — tunggu konfirmasi nama variabel]`
-- Client ID bukan rahasia dan boleh menjadi konfigurasi publik jika implementasi nanti memang menempatkannya di sana. Namun, lokasi dan nama konfigurasi publik juga belum ditentukan; jangan menambahkan sendiri.
-- Tidak seorang pun boleh meminta atau menangani password Google, Client Secret, maupun kredensial cPanel Firman. Firman mengelolanya sendiri.
+### Simpan konfigurasi dengan aman
 
-### C. Kapan login boleh diuji
+- Nama environment variable sudah ditetapkan di kode: `FC_GOOGLE_CLIENT_ID` dan `FC_GOOGLE_CLIENT_SECRET`.
+- Keduanya dikonfigurasi pada **server environment/PHP hosting**, bukan di HTML, JavaScript, localStorage, sessionStorage, build artifact, atau GitHub.
+- **Client Secret tidak pernah dikirim ke browser.** Client ID adalah identifier publik yang dipakai pada redirect ke Google; jangan menanamkannya sebagai konfigurasi JS sendiri.
+- Firman mengelola nilai sendiri di sisi hosting saat tahap aktivasi yang disetujui. Jangan kirim Client ID/Secret, password, atau kredensial cPanel ke chat atau Issue. Panduan ini tidak meminta Firman membagikan kunci kepada tim.
 
-**Jangan menguji atau mengaktifkan login Google sekarang.** Pengujian baru boleh dilakukan setelah semua syarat ini terpenuhi:
+### Mengapa belum bisa dipakai sekarang
 
-1. HTTPS/SSL untuk `https://64.saiba.id` aktif dan valid.
-2. Tim telah mengimplementasikan OAuth Google di sisi aplikasi/server, termasuk route callback, validasi token, dan nama environment variable yang tepat.
-3. Perubahan implementasi telah ditinjau, disetujui, di-merge oleh Firman, dan artefak yang benar telah di-deploy dengan persetujuan Firman.
-4. Backend telah dinyalakan melalui keputusan dan perubahan terpisah yang disetujui Firman.
-5. Redirect URI pada Google Cloud Console sama persis dengan URI callback implementasi.
+`server/v9/provider-config.php` menetapkan:
+- `FRAMECRAFT_V9_BACKEND_ENABLED = false`
+- `FRAMECRAFT_V9_PAID_API_ENABLED = false`
+- `FRAMECRAFT_V9_PROVIDER_ENABLED = false`
 
-Sebelum seluruh syarat itu terpenuhi, login Google harus tetap **nonaktif dan fail-closed**. Klik tombol, tampilan akun, atau redirect tanpa verifikasi server bukan bukti login berhasil. Jangan menampilkan status sukses palsu.
+`api/v9/index.php` memeriksa gate backend sebelum memproses route; saat OFF, Google status/start/callback juga berhenti dengan `503 BACKEND_DISABLED` sebelum state OAuth dibuat, panggilan Google, akses database, atau penerbitan sesi. Jadi jangan nyalakan backend atau mencoba callback sekarang.
 
-**Batas layanan:** panduan Google login ini tidak menyalakan backend, tidak mengaktifkan Google OAuth, dan tidak mengubah layanan berbayar. `FRAMECRAFT_V9_PAID_API_ENABLED` dan `FRAMECRAFT_V9_PROVIDER_ENABLED` tetap `false`; Paid API dan Provider tetap OFF.
+Belum ada bukti bahwa Google Client ID/Secret sudah dikonfigurasi di hosting, migration `server/v9/google-oauth-migration.sql` dijalankan, atau callback nyata berhasil. Jangan jalankan migrasi dan jangan deploy dari panduan ini.
 
-### D. Checklist Firman
+Catatan perilaku: identitas Google baru yang terverifikasi akan mendapat akun Free. Akun password yang sudah ada tidak otomatis ditautkan hanya karena email sama; kode mengembalikan kondisi `GOOGLE_ACCOUNT_LINK_REQUIRED` tanpa membuat sesi.
 
-- [ ] HTTPS/SSL `https://64.saiba.id` aktif dan valid.
-- [ ] Proyek Google Cloud dipilih/dibuat.
-- [ ] Consent screen External, nama Framecraft, support email, dan scope `openid email profile` diatur.
-- [ ] Akun Firman ditambahkan sebagai test user jika aplikasi masih Testing.
-- [ ] OAuth Client ID bertipe Web application dibuat.
-- [ ] Authorized JavaScript origin diisi `https://64.saiba.id` setelah HTTPS aktif.
-- [ ] URI callback persis dan nama environment variable telah dikonfirmasi tim; tidak ada placeholder yang dipakai sebagai nilai sungguhan.
-- [ ] Client ID dan Client Secret disimpan sendiri oleh Firman; Secret tidak masuk chat, GitHub, atau commit.
-- [ ] Pengujian hanya dilakukan setelah implementasi, persetujuan, deploy, HTTPS, dan backend ON disahkan secara terpisah.
-- [ ] Paid API dan Provider tetap OFF.
+### Checklist singkat
 
-### E. Masalah umum
-
-| Pesan/masalah | Yang perlu diperiksa |
-|---|---|
-| `redirect_uri_mismatch` | URI callback di Google Console harus sama persis dengan URI yang nanti ditetapkan implementasi, termasuk skema, host, path, dan slash. Jangan menebak path. |
-| `origin not allowed` / origin tidak diizinkan | Pastikan origin tepat `https://64.saiba.id`, tanpa path; pastikan HTTPS/SSL aktif. |
-| Akun ditolak saat consent screen Testing | Tambahkan alamat akun Google Firman sebagai Test user, atau tunggu proses publikasi/verification yang sesuai. |
-| HTTPS belum aktif atau sertifikat tidak valid | Hentikan konfigurasi/pengujian login untuk domain ini sampai HTTPS valid. Jangan menggantinya dengan HTTP. |
-| Login belum tersedia / callback tidak ditemukan | Itu sesuai kondisi saat ini: implementasi Google OAuth belum ada. Tunggu route dan konfigurasi resmi dari tim; jangan menganggap login berhasil. |
-
+- [ ] HTTPS/SSL `https://64.saiba.id` diverifikasi valid sebelum OAuth diuji.
+- [ ] Google Cloud Web application client disiapkan dengan callback URI yang persis.
+- [ ] Environment variable disimpan di server saja; Client Secret tidak pernah masuk browser/chat/GitHub.
+- [ ] PR #122 mendapat review dan keputusan merge Firman, lalu artefak disetujui untuk deploy.
+- [ ] Backend diaktifkan hanya melalui keputusan terpisah Firman; Paid API dan Provider tetap OFF.
+- [ ] Uji callback nyata baru dilakukan setelah seluruh syarat di atas terpenuhi.
 
 ## Batas pekerjaan dokumen ini
 
-Perubahan ini hanya memperbarui panduan dokumentasi. Situs statis yang sudah live merupakan fakta yang dilaporkan Firman; tidak ada upload atau deploy yang dilakukan oleh Scans. Tidak ada database, hosting, DNS, secret, environment produksi, atau backend yang diubah. Tidak ada registrasi/login live, aktivasi, atau merge yang dilakukan. PR #112 telah MERGED ke `develop`; PR #117, #118, #119, dan #120 masih DRAFT dan belum merged/deployed pada pemeriksaan ini. Panduan Google di bagian 7 hanya dokumentasi persiapan; implementasi Google OAuth belum tersedia. Backend, Paid API, dan Provider tetap OFF (`false`).
+Perubahan ini hanya memperbarui panduan dokumentasi pada branch PR #121 yang sudah ada; tidak ada PR baru, upload, deploy, database migration, aktivasi, atau merge. PR #112 telah MERGED. PR #119 dan #122 masih OPEN / DRAFT / belum deployed; PR #121 tetap DRAFT dan base-nya masih tertinggal 12 commit dari develop. Domain 64.saiba.id dapat dibuka menurut laporan Firman, tetapi HTTPS/SSL dan backend belum diverifikasi. Backend, Paid API, dan Provider tetap OFF (`false`). Tidak ada kunci atau kredensial yang diminta atau ditangani.
