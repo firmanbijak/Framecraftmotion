@@ -19,7 +19,26 @@ jobs:
   google-oauth:
     name: google-oauth-server-and-ui
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_ROOT_HOST: '%'
+          MYSQL_DATABASE: framecraft_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    env:
+      FC_TEST_DB_DSN: "mysql:host=127.0.0.1;port=3306;dbname=framecraft_test;charset=utf8mb4"
+      FC_TEST_DB_USER: root
+      FC_TEST_DB_PASSWORD: root
+      FC_TEST_DB_DISPOSABLE: "1"
     steps:
       - name: Checkout exact PR head
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -30,20 +49,22 @@ jobs:
       - name: Install PHP CLI and SQLite PDO driver
         run: |
           sudo apt-get update
-          sudo apt-get install -y php-cli php-sqlite3 php-curl
+          sudo apt-get install -y php-cli php-sqlite3 php-curl php-mysql
       - name: Verify PHP runtime and syntax
         run: |
-          php -r 'if (PHP_VERSION_ID < 80100 || !extension_loaded("pdo_sqlite") || !extension_loaded("openssl") || !extension_loaded("curl")) exit(1);'
+          php -r 'if (PHP_VERSION_ID < 80100 || !extension_loaded("pdo_sqlite") || !extension_loaded("pdo_mysql") || !extension_loaded("pcntl") || !extension_loaded("openssl") || !extension_loaded("curl")) exit(1);'
           php -l server/v9/AuthMembership.php
           php -l server/v9/GoogleOAuth.php
           php -l api/v9/index.php
           php -l qa/v9/google-oauth.test.php
           php -l qa/v9/google-oauth-http.fixture.php
+          php -l qa/v9/google-oauth-mysql-concurrency.test.php
           php -l qa/v9/auth-membership.test.php
       - name: Run server-side Google OAuth and V9 auth tests
         run: |
           php qa/v9/google-oauth.test.php
           php qa/v9/auth-membership.test.php
+          php qa/v9/google-oauth-mysql-concurrency.test.php
       - name: Run browser UI tests
         run: |
           node --check js/auth-ui.js
