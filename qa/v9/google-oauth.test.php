@@ -130,7 +130,12 @@ googleCheck($store->allowIdentity('unlinked-subject'), 'other identity separate'
 $now += 900;
 googleCheck($store->allowIp('start', '203.0.113.1') && $store->allowIdentity('linked-subject'), 'window resets');
 googleCheck(!str_contains(serialize($pdo->query('SELECT * FROM fc_v9_google_limits')->fetchAll()), 'linked-subject'), 'no raw subject in rate rows');
-$service = new AuthMembership($pdo, str_repeat('g', 32), $clock, 3600, null, '203.0.113.7');
+$reauthVerifierCalls = 0;
+$reauthVerifier = static function (string $password, string $hash) use (&$reauthVerifierCalls): bool {
+    $reauthVerifierCalls++;
+    return password_verify($password, $hash);
+};
+$service = new AuthMembership($pdo, str_repeat('g', 32), $clock, 3600, null, '203.0.113.7', $reauthVerifier);
 $unlinked = googleExpectCode('GOOGLE_OAUTH_FAILED', static fn () => $service->loginWithGoogleIdentity('unlinked-subject', 'unlinked@example.test'));
 $unknown = googleExpectCode('GOOGLE_OAUTH_FAILED', static fn () => $service->loginWithGoogleIdentity('unknown-subject', 'unknown@example.test'));
 $disabled = googleExpectCode('GOOGLE_OAUTH_FAILED', static fn () => $service->loginWithGoogleIdentity('disabled-subject', 'disabled@example.test'));
@@ -151,16 +156,19 @@ $pdo->prepare('INSERT INTO fc_v9_sessions (token_hash,user_id,expires_at,created
     ->execute(['hash' => $sessionTokenHash, 'expires' => $now + 3600, 'created' => $now]);
 $reauth = $service->reauthenticateForGoogleLink($sessionToken, 'LinkPass12345');
 googleCheck($reauth === ['userId' => 2, 'sessionTokenHash' => $sessionTokenHash], 'link flow binds to current authenticated session');
+googleCheck($reauthVerifierCalls === 1, 'valid reauthentication invokes password verifier once');
 for ($i = 0; $i < 4; $i++) {
     googleExpectCode('GOOGLE_OAUTH_FAILED', static fn () => $service->reauthenticateForGoogleLink($sessionToken, 'WrongPassword'));
 }
 googleExpectCode('RATE_LIMITED', static fn () => $service->reauthenticateForGoogleLink($sessionToken, 'LinkPass12345'));
+googleCheck($reauthVerifierCalls === 5, 'account budget rejects before password verifier after five attempts');
 $secondSessionToken = str_repeat('c', 64);
 $secondSessionHash = hash_hmac('sha256', $secondSessionToken, str_repeat('g', 32));
 $pdo->prepare('INSERT INTO fc_v9_sessions (token_hash,user_id,expires_at,created_at) VALUES (:hash,2,:expires,:created)')
     ->execute(['hash' => $secondSessionHash, 'expires' => $now + 3600, 'created' => $now]);
-$otherSessionService = new AuthMembership($pdo, str_repeat('g', 32), $clock, 3600, null, '203.0.113.8');
+$otherSessionService = new AuthMembership($pdo, str_repeat('g', 32), $clock, 3600, null, '203.0.113.8', $reauthVerifier);
 googleExpectCode('RATE_LIMITED', static fn () => $otherSessionService->reauthenticateForGoogleLink($secondSessionToken, 'WrongPassword'));
+googleCheck($reauthVerifierCalls === 5, 'account budget survives session and IP rotation and rejects before verifier');
 $pdo->prepare('UPDATE fc_v9_users SET password_hash = :hash WHERE id = 1')
     ->execute(['hash' => password_hash('LinkPass12345', PASSWORD_DEFAULT)]);
 $otherAccountToken = str_repeat('d', 64);
@@ -169,6 +177,35 @@ $pdo->prepare('INSERT INTO fc_v9_sessions (token_hash,user_id,expires_at,created
     ->execute(['hash' => $otherAccountHash, 'expires' => $now + 3600, 'created' => $now]);
 $otherAccountService = new AuthMembership($pdo, str_repeat('g', 32), $clock, 3600, null, '203.0.113.8');
 googleExpectCode('GOOGLE_OAUTH_FAILED', static fn () => $otherAccountService->reauthenticateForGoogleLink($otherAccountToken, 'WrongPassword'));
+
+$sessionBudgetPassword = 'SessionPass12345';
+$pdo->prepare('INSERT INTO fc_v9_users (id,email,password_hash,account_status,created_at) VALUES (4,:email,:hash,\'active\',:created)')
+    ->execute(['email' => 'session-budget@example.test', 'hash' => password_hash($sessionBudgetPassword, PASSWORD_DEFAULT), 'created' => $now]);
+$sessionAToken = str_repeat('e', 64);
+$sessionAHash = hash_hmac('sha256', $sessionAToken, str_repeat('g', 32));
+$pdo->prepare('INSERT INTO fc_v9_sessions (token_hash,user_id,expires_at,created_at) VALUES (:hash,4,:expires,:created)')
+    ->execute(['hash' => $sessionAHash, 'expires' => $now + 3600, 'created' => $now]);
+$sessionVerifierCalls = 0;
+$sessionVerifier = static function (string $password, string $hash) use (&$sessionVerifierCalls): bool {
+    $sessionVerifierCalls++;
+    return password_verify($password, $hash);
+};
+$sessionService = new AuthMembership($pdo, str_repeat('g', 32), $clock, 3600, null, '203.0.113.9', $sessionVerifier);
+for ($i = 0; $i < 3; $i++) {
+    googleExpectCode('GOOGLE_OAUTH_FAILED', static fn () => $sessionService->reauthenticateForGoogleLink($sessionAToken, 'WrongPassword'));
+}
+googleCheck($sessionVerifierCalls === 3, 'wrong passwords consume the per-session budget');
+$rotatedIpSessionService = new AuthMembership($pdo, str_repeat('g', 32), $clock, 3600, null, '203.0.113.10', $sessionVerifier);
+googleExpectCode('RATE_LIMITED', static fn () => $rotatedIpSessionService->reauthenticateForGoogleLink($sessionAToken, $sessionBudgetPassword));
+googleCheck($sessionVerifierCalls === 3, 'session budget survives IP rotation and rejects before verifier');
+$sessionBToken = str_repeat('f', 64);
+$sessionBHash = hash_hmac('sha256', $sessionBToken, str_repeat('g', 32));
+$pdo->prepare('INSERT INTO fc_v9_sessions (token_hash,user_id,expires_at,created_at) VALUES (:hash,4,:expires,:created)')
+    ->execute(['hash' => $sessionBHash, 'expires' => $now + 3600, 'created' => $now]);
+$secondSessionForAccountService = new AuthMembership($pdo, str_repeat('g', 32), $clock, 3600, null, '203.0.113.11', $sessionVerifier);
+$sessionBReauth = $secondSessionForAccountService->reauthenticateForGoogleLink($sessionBToken, $sessionBudgetPassword);
+googleCheck($sessionBReauth === ['userId' => 4, 'sessionTokenHash' => $sessionBHash], 'fresh session has an independent session budget within account budget');
+googleCheck($sessionVerifierCalls === 4, 'fresh session under account budget reaches verifier');
 $linkFlow = $oauth->start();
 $linkBinding = $store->save($linkFlow, 'link', $reauth['userId'], $reauth['sessionTokenHash']);
 $linkConsumed = $store->consume($linkFlow['state'], $linkBinding);
@@ -213,10 +250,13 @@ $ipLimitOffset = strpos($linkRoute, "allowIp('start'");
 $reauthOffset = strpos($linkRoute, 'reauthenticateForGoogleLink');
 googleCheck(str_contains($api, 'auth/google/link/start') && str_contains($api, 'verifyCsrf($sessionToken, $csrf)') && str_contains($linkRoute, 'reauthenticateForGoogleLink'), 'link route requires session, CSRF and fresh password');
 googleCheck(is_int($ipLimitOffset) && is_int($reauthOffset) && $ipLimitOffset < $reauthOffset, 'link route applies IP budget before password reauthentication');
+googleCheck(str_contains($linkRoute, 'catch (AuthException $error)') && str_contains($linkRoute, "['ok' => false, 'code' => 'GOOGLE_OAUTH_FAILED']"), 'throttle and limiter storage errors use generic link response');
 $authSource = file_get_contents($root . '/server/v9/AuthMembership.php');
 googleCheck(str_contains($authSource, "'g_link_reauth' => ['limit' => 5, 'window' => 900]") &&
-    str_contains($authSource, "recordRateLimitAttempt('g_link_reauth', (string) \$userId, false)"),
-    'Google link reauthentication has an account-wide five-per-15-minute budget before password verification');
+    str_contains($authSource, "'g_link_reauth_session' => ['limit' => 3, 'window' => 900]") &&
+    str_contains($authSource, "recordRateLimitAttempt('g_link_reauth', (string) \$userId, false)") &&
+    str_contains($authSource, "recordRateLimitAttempt('g_link_reauth_session', \$sessionTokenHash, false)"),
+    'Google link reauthentication has independent account and session budgets before password verification');
 googleCheck(str_contains($callback, "allowIp('callback'"), 'callback route has an IP budget');
 putenv('FC_GOOGLE_CLIENT_ID=qa-client-id');
 putenv('FC_GOOGLE_CLIENT_SECRET=qa-client-secret');
