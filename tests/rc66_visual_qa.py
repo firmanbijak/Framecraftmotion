@@ -5,7 +5,8 @@ from PIL import Image
 from playwright.sync_api import sync_playwright
 from rc66_ui_harness import (
     fresh_project, import_project, project_snapshot, go_step,
-    capture_clipboard_write, set_clipboard_read, configure_export, scene_html
+    capture_clipboard_write, set_clipboard_read, configure_export, scene_html,
+    project_storage_key
 )
 
 parser=argparse.ArgumentParser()
@@ -146,8 +147,14 @@ def import_batch(page,kind):
     page.locator("#stopBtn").click()
     snapshot=project_snapshot(page)
     assert len(snapshot["scenes"])==3,snapshot
-    assert snapshot.get("sharedSources") and len(snapshot["sharedSources"])==1,snapshot
-    assert all(scene.get("sharedCode") for scene in snapshot["scenes"]),snapshot
+    storage_key=project_storage_key(page)
+    page.wait_for_function(
+        """key=>{try{const raw=JSON.parse(localStorage.getItem(key));return raw?.sharedStorageVersion===1;}catch(_){return false;}}""",
+        arg=storage_key,timeout=10000
+    )
+    packed=page.evaluate("key=>JSON.parse(localStorage.getItem(key))",storage_key)
+    assert packed.get("sharedSources") and len(packed["sharedSources"])==1,packed
+    assert all(scene.get("sharedCode") for scene in packed["scenes"]),packed
     return snapshot
 
 def export_ui(page,target,engine,resolution,fps=24):

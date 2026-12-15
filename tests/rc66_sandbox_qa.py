@@ -179,7 +179,7 @@ try:
             timeout=60000
         )
         failure = page.locator("#videoStatus").inner_text()
-        assert "Frame tidak valid" in failure, failure
+        assert "Dimensi canvas tidak sesuai kontrak" in failure, failure
         assert not downloads and page.locator("#videoDownloadFallback").is_hidden()
         record("visible export rejects a scene canvas with incorrect dimensions", message=failure)
 

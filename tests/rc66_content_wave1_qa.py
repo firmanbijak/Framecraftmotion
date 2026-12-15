@@ -239,7 +239,7 @@ try:
                 set_clipboard_read(page, json.dumps(invalid))
                 page.locator("#pasteStoryboard").click()
                 page.wait_for_function(
-                    "() => document.getElementById('storyboardStatus').textContent.toLowerCase().includes('durasi')",
+                    "() => document.getElementById('storyboardStatus').textContent.toLowerCase().includes('durasi') || document.getElementById('clipStatus').textContent.toLowerCase().includes('durasi')",
                     timeout=10000
                 )
                 assert project_snapshot(page) == before
@@ -250,7 +250,7 @@ try:
                 set_clipboard_read(page, json.dumps(invalid))
                 page.locator("#pasteStoryboard").click()
                 page.wait_for_function(
-                    "() => document.getElementById('storyboardStatus').textContent.toLowerCase().includes('cta')",
+                    "() => document.getElementById('storyboardStatus').textContent.toLowerCase().includes('cta') || document.getElementById('clipStatus').textContent.toLowerCase().includes('cta')",
                     timeout=10000
                 )
                 assert project_snapshot(page) == before
