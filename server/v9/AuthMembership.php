@@ -34,6 +34,7 @@ final class AuthMembership
     private int $sessionTtlSeconds;
     private ?\Closure $verificationSender;
     private string $clientIp;
+    private \Closure $passwordVerifier;
 
     public function __construct(
         PDO $db,
@@ -41,7 +42,8 @@ final class AuthMembership
         ?callable $clock = null,
         int $sessionTtlSeconds = 28800,
         ?callable $verificationSender = null,
-        ?string $clientIp = null
+        ?string $clientIp = null,
+        ?callable $passwordVerifier = null
     ) {
         if (strlen($sessionSecret) < 32) {
             throw new AuthException('BACKEND_DISABLED', 503, 'Server session secret is not configured.');
@@ -61,6 +63,9 @@ final class AuthMembership
             ? null
             : \Closure::fromCallable($verificationSender);
         $this->clientIp = is_string($clientIp) ? trim($clientIp) : '';
+        $this->passwordVerifier = $passwordVerifier === null
+            ? static fn (string $password, string $hash): bool => password_verify($password, $hash)
+            : \Closure::fromCallable($passwordVerifier);
     }
 
     /**
@@ -312,7 +317,7 @@ final class AuthMembership
         if (
             !is_array($user) ||
             !is_string($user['password_hash'] ?? null) ||
-            !password_verify($password, $user['password_hash']) ||
+            !($this->passwordVerifier)($password, $user['password_hash']) ||
             ($user['account_status'] ?? '') !== 'active' ||
             ($user['membership_tier'] ?? '') !== 'free' ||
             !in_array($user['role'] ?? null, ['user', 'admin'], true)
@@ -395,8 +400,10 @@ final class AuthMembership
         if (!is_int($userId)) {
             throw new AuthException('GOOGLE_OAUTH_FAILED', 401, 'Google sign-in could not be completed.');
         }
-        // A user-wide bucket survives session and IP rotation; reserve before password verification.
+        // Independent account and session buckets are reserved before password verification.
+        $sessionTokenHash = $this->tokenHash($sessionToken);
         $this->recordRateLimitAttempt('g_link_reauth', (string) $userId, false);
+        $this->recordRateLimitAttempt('g_link_reauth_session', $sessionTokenHash, false);
         if ($password === '' || strlen($password) > 72 || strpos($password, chr(0)) !== false) {
             throw new AuthException('GOOGLE_OAUTH_FAILED', 401, 'Google sign-in could not be completed.');
         }
@@ -408,10 +415,10 @@ final class AuthMembership
         $statement->execute(['user_id' => $userId]);
         $row = $statement->fetch(PDO::FETCH_ASSOC);
         if (!is_array($row) || !is_string($row['password_hash'] ?? null) ||
-            !password_verify($password, $row['password_hash'])) {
+            !($this->passwordVerifier)($password, $row['password_hash'])) {
             throw new AuthException('GOOGLE_OAUTH_FAILED', 401, 'Google sign-in could not be completed.');
         }
-        return ['userId' => $userId, 'sessionTokenHash' => $this->tokenHash($sessionToken)];
+        return ['userId' => $userId, 'sessionTokenHash' => $sessionTokenHash];
     }
 
     /** Link a verified Google subject only to the still-active, reauthenticated session owner. */
@@ -639,6 +646,7 @@ final class AuthMembership
             'login' => ['limit' => 5, 'window' => 900],
             'register' => ['limit' => 5, 'window' => 3600],
             'g_link_reauth' => ['limit' => 5, 'window' => 900],
+            'g_link_reauth_session' => ['limit' => 3, 'window' => 900],
         ];
         if (!isset($policies[$action])) {
             throw new AuthException('BACKEND_UNAVAILABLE', 503, 'Authentication rate limit is unavailable.');
