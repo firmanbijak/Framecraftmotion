@@ -406,9 +406,9 @@ def extended_matrix(browser,origin):
         p.evaluate("()=>{File.prototype.text=window.qaNativeFileText;}");c.close()
 
     c,p=open_page(browser,origin);init(p,False);key=p.evaluate("()=>window.qaStorageKey")
-    original='{"broken":';p.evaluate("key,raw=>localStorage.setItem(key,raw)",key,original)
+    original='{"broken":';p.evaluate("(args)=>localStorage.setItem(args.key,args.raw)",{"key":key,"raw":original})
     p.reload();key=rearm(p);q=c.new_page();q.goto(origin+"/after/index.html");set_storage_key(q)
-    remote='{"external":"unparsed bytes"}';q.evaluate("key,raw=>localStorage.setItem(key,raw)",key,remote)
+    remote='{"external":"unparsed bytes"}';q.evaluate("(args)=>localStorage.setItem(args.key,args.raw)",{"key":key,"raw":remote})
     p.wait_for_function("()=>document.getElementById('saveState').textContent.includes('Konflik penyimpanan')")
     items=[];p.on("download",lambda d:items.append(d));click_project_menu_button(p,"Unduh backup raw awal dan lokal terbaru")
     data=downloads_bytes(p,items,2,"coexistence-read");assert data==[original.encode(),remote.encode()]
