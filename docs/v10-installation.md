@@ -11,27 +11,27 @@
 
 **Snapshot historis sebelum merge #125 (bukan status terkini):** PR #125 saat itu OPEN/DRAFT, HEAD `1446b5c36d28409f611d194dec1542df74d56965`, satu file `docs/v10-installation.md`, exact-HEAD CI **1/1 SUCCESS**. PR #125 kemudian MERGED oleh Firman 15 Desember 2026 12:08:07 WIB; final PR HEAD `d778600a926c81717fad3b33bf113813f48b8af7`; merge commit/develop pasca-merge `3756a0b6ba09b05bba88e320c8e5fed283be6ea6`. PR #122 sudah MERGED oleh Firman 11:52:07 WIB; pre-merge HEAD `82c1822278bdfb06857da4752fd92b84c981af8e`, merge commit #122 `a3c79f1d3b27f1d9a08da8e1f9cd31d9f2530868` (bukan HEAD develop terkini). #124 docs-only merge, bukan deploy.
 
-## Status terkini — 15 Desember 2026, recheck GitHub live setelah merge #128 dan pembaruan kandidat #131
+## Status terkini — 15 Desember 2026, recheck GitHub 20:23 WIB
 
-- **Develop:** exact HEAD `71b2cf37316cd9e38a967cb9e5573647214b194e`, merge commit PR #128 yang digabungkan Firman 16:55:30 WIB. #126 merge commit `a3fe53d...` tetap ancestor; #128 merge tidak berarti deploy atau aktivasi.
-- **PR #126 — Auth UI:** CLOSED / MERGED oleh Firman 15:47:07 WIB; exact PR HEAD `498b6625335d7483f8c9e70e44245821f36c59d2`; merge commit `a3fe53d6d71fedc21ba0b73fbbc7c9dcceecd7f5` (ancestor dari develop live `71b2cf3...`). Exact-HEAD CI saat merge: 17/17 check-runs + 12/12 Actions `pull_request` SUCCESS. Merge bukan deploy/aktivasi atau penutupan NO NOSE/residual #118/#120.
-- **PR #128 — Preview narration local-only:** CLOSED / MERGED oleh Firman 16:55:30 WIB; exact PR HEAD `095a28b92132a679a3b6b908bbe60431ee013fd9`; base saat merge `develop@a3fe53d6d71fedc21ba0b73fbbc7c9dcceecd7f5`; merge commit/current develop `71b2cf37316cd9e38a967cb9e5573647214b194e`. Exact-HEAD check-runs **16/16 COMPLETED / SUCCESS**; Actions `pull_request` **11/11 COMPLETED / SUCCESS**. Consent default-deny; hanya voice Indonesia `localService === true`, tanpa remote/non-local/browser-default fallback. Merge bukan deploy/aktivasi.
-- **PR #131 — pagehide consent cancellation:** OPEN / DRAFT / NOT MERGED; exact HEAD live `1c13d71b7c7cdfc24ef8098d6d88a0a36a10e7c5`; base `develop@71b2cf37316cd9e38a967cb9e5573647214b194e`; compare **6 ahead / 0 behind**, merge-base develop; scope 8 files: `.github/workflows/v8-5-voice-provider.yml`, `dist/index.html`, `index.html`, `js/storage.js`, `qa/v8-5/browser-speech-preview.test.js`, `qa/v8-5/pagehide-e2e.py`, `tools/assemble-v6-s1.py`, `v8/voice-provider-status.js`. Exact-HEAD check-runs **36/36 COMPLETED / SUCCESS**; Actions `pull_request` **22/22 COMPLETED / SUCCESS**; Actions `push` **1/1 COMPLETED / SUCCESS**. Jessica **FAIL** and Beaked **AMAN** were recorded only on superseded HEAD `af89aaf...`; no reviewer verdict is currently verified on `1c13d71...`. CI green is not QA/security approval; keep **HOLD** pending fresh exact-HEAD reviewer re-pin.
-- **PR #127 — panduan ini:** OPEN / DRAFT / NOT MERGED; branch `docs/v10-install-current-state-20261215`, base ref `develop`. Current sync commit uses `develop@71b2cf37316cd9e38a967cb9e5573647214b194e` as first parent and previous #127 HEAD `9acdbad7bd32cd22443939a0289ee21cfceea9bf` as second parent; the previous sync commit already had first parent develop and second parent `c6df76a...`. Effective diff terhadap develop tetap satu file `docs/v10-installation.md`. PR API `base.sha` may still show old snapshot `3756a0b...`; ancestry/compare is the sync evidence. Do not self-pin exact HEAD/CI in this document. DRAFT/HOLD until exact-HEAD CI and reviewer re-pin.
-- **PR #133 — child dokumentasi di atas #127:** OPEN / DRAFT / NOT MERGED; exact HEAD `a5bec4ce529285268a651971731b026b41139a9a`; base branch #127, tetapi base metadata `b16f4247...` masih stale. Parent #127 sedang disinkronkan ke develop live `71b2cf3...`; docs dan workflow #133 masih mem-pin parent lama `4ab5f5a...` / `b16f424...`. Scope 2 files: `.github/workflows/v10-installation-docs.yml` dan `docs/v10-installation.md`. Exact check-run **1/1 SUCCESS**; Actions `push` **1/1 SUCCESS**; Actions `pull_request` **0**. Base/ancestry/content belum cocok; **BEDA / HOLD**, jangan restack atau edit #133 dalam pekerjaan ini.
-- **Situs live:** laporan Firman menyebut domain dapat dibuka dan judul tab masih `V5 RC.6.6`; pemeriksaan Scans sebelumnya tidak dapat membuka origin melalui web fetch. HTTPS/TLS, judul, dan fingerprint build yang benar-benar terpasang belum diverifikasi independen. Kegagalan fetch bukan bukti situs down.
-- **Fingerprint repo (bukan bukti live):** pada develop `71b2cf37316cd9e38a967cb9e5573647214b194e`, `dist/index.html` berjudul `Framecraft`, blob SHA `35ed9e18d792aff08842a1fd82dce1b8971ebfec`; fingerprint repo, bukan bukti file sudah dipasang.
-- **Gate produksi:** pada develop `71b2cf37316cd9e38a967cb9e5573647214b194e`, `server/v9/provider-config.php` (blob `49c923f30091856ee2985ca9c61379bc0d967a67`) menetapkan Backend, Paid API, Provider, dan Google OAuth `false` / OFF. Payment tetap OFF. Secret/kunci server-side only; tidak ada deploy, upload, migrasi, konfigurasi kredensial/cron, pembayaran, atau aktivasi. **NO NOSE = REVIEW_REQUIRED.** Merge/deploy/aktivasi tetap keputusan Firman.
+- **Develop:** exact HEAD `71b2cf37316cd9e38a967cb9e5573647214b194e`. #128 sudah CLOSED / MERGED pada exact PR HEAD `095a28b92132a679a3b6b908bbe60431ee013fd9`; merge bukan deploy atau aktivasi.
+- **PR #131 — pagehide / consent lifecycle:** OPEN / READY (`draft=false`) / NOT MERGED; exact HEAD dan branch tip `e2c12791bb7d1a292b70767e7253c6b2892a7d08`; base develop@71b2cf3; compare 38 ahead / 0 behind; 9 changed files. Exact-HEAD check-runs **36 = 18 SUCCESS / 18 FAILURE**; Actions `pull_request` **22 = 13 SUCCESS / 9 FAILURE**; Actions `push` **1/1 SUCCESS**. Jessica 20:02 **HOLD overall** karena sembilan workflow PR gagal dengan JavaScript `ReferenceError` pada helper lama (`fcAuditCapabilities`, `goStep`, `options`, `project`, `freshProject`) setelah private-scope; Robert **PASS scoped** BFCache + login UI; Beaked **AMAN scoped**; Jarit 20:12 **HOLD serial**. Overall tetap HOLD / NOT GO. PR body masih stale: pin `c137b979...`, klaim “Draft only” dan CI 11/11 SUCCESS; pemilik #131 perlu menyinkronkannya.
+- **PR #127 — panduan ini:** OPEN / DRAFT / NOT MERGED; sebelum refresh dokumen ini, HEAD dan branch tip `dabf6c3028b29a6d7ef71dc0372007712dc02471`; base ref develop; PR API base.sha `3756a0b...` adalah snapshot lama, sedangkan compare develop live 16 ahead / 0 behind, merge-base develop. Effective diff sebelum refresh satu file `docs/v10-installation.md`. Check-run **1/1 SUCCESS** dan PR Actions **1/1 SUCCESS** (run `49519362970`, QA Character Studio generik, bukan docs/security QA); push runs 0. Jessica HOLD, Beaked HOLD overall, Robert PREP PASS; tetap DRAFT/HOLD dan tidak boleh merge sebelum keputusan Firman atas #131. Refresh dokumen ini menggerakkan HEAD #127; pin final baru dicatat di Issue #40 setelah write/read-back.
+- **PR #133 — child dokumentasi:** OPEN / DRAFT / NOT MERGED; exact HEAD dan branch tip `a5bec4ce529285268a651971731b026b41139a9a`; base branch #127 tetapi base SHA `b16f424...` bukan parent live #127 `dabf6c3...`. Compare parent lama → child **DIVERGED 3 ahead / 34 behind**, merge-base `4ab5f5a...`; GitHub mergeable=false / dirty. Exact check-run 1/1 SUCCESS, Actions push 1/1 SUCCESS, PR-event Actions 0. Docs/workflow/body masih memakai pin lama; HOLD sampai #127 final lalu child disinkronkan oleh pemiliknya.
+- **Situs live 64.saiba.id — laporan Firman run 20:23 WIB:** situs statis sudah live/dapat dibuka; judul tab masih **V5 RC.6.6** dan tampilan/entry login masih perlu dibereskan. Scans tidak berhasil mengambil halaman origin melalui HTTP/HTTPS, sehingga laporan ini belum merupakan verifikasi independen atas title, HTTPS/TLS, file yang benar-benar dilayani, atau fungsi login. Jangan menyamakan status situs statis live dengan login/backend aktif.
+- **Fingerprint repositori (bukan bukti live):** pada develop@71b2cf3, root `index.html` blob `2dc6d5c97d7e4f4d9d790659d0989fe7eedf2f95` berjudul `Framecraft` tetapi belum memuat Auth UI; `dist/index.html` blob `35ed9e18d792aff08842a1fd82dce1b8971ebfec` berjudul `Framecraft` dan memuat Auth UI. Kandidat #131 membuat root/dist konsisten memuat Auth UI (root blob `91b0bfe3944b13785b50dafdc6ba40b7db9239da`, dist blob `2100c60b5fb85672f8b87aba88bab2f78abc0de2`), tetapi #131 belum merged dan overall CI masih merah. Ini bukan bukti bahwa kandidat tersebut sudah dipasang di hosting.
+- **Gate produksi:** pada develop@71b2cf3, `server/v9/provider-config.php` blob `49c923f30091856ee2985ca9c61379bc0d967a67` menetapkan Backend, Paid API, Provider, dan Google OAuth `false` / OFF. Payment tetap OFF. Secret/kunci server-side only. Tidak ada deploy, upload, migrasi, pembayaran, atau aktivasi. NO NOSE tetap `REVIEW_REQUIRED`.
 
 ## Ringkasan cepat
 
-- **Develop:** `71b2cf37316cd9e38a967cb9e5573647214b194e`, merge #128 oleh Firman; bukan deploy/aktivasi.
-- **Auth UI #126:** CLOSED/MERGED oleh Firman pada exact HEAD `498b662`; 17/17 check-runs + 12/12 Actions pull_request SUCCESS.
-- **Voice stack:** #128 `095a28b` MERGED ke develop `71b2cf3` (16/16 checks, 11/11 PR Actions). #131 live HEAD `1c13d71`, OPEN/DRAFT, base develop tepat, 6 ahead/0 behind, 8 files; exact CI 36/36 checks + 22/22 PR Actions + 1/1 push SUCCESS. Jessica FAIL / Beaked AMAN hanya tercatat pada superseded `af89aaf`, bukan HEAD sekarang; fresh reviewer re-pin belum ada. HOLD.
-- **Dokumentasi:** #127 disinkronkan ke develop `71b2cf3`, efektif satu file panduan; exact HEAD/CI tetap dirujuk ke PR API/checkpoint, bukan self-pin. #133 `a5bec4c` masih memakai base `b16f424` dan pin parent lama; BEDA/HOLD sampai pemiliknya menyinkronkan child.
-- **Situs:** laporan Firman menyebut situs statis terbuka dengan judul tab `V5 RC.6.6`; HTTPS/TLS dan fingerprint build live belum diverifikasi independen.
-- **Paket:** develop `dist/index.html` berjudul `Framecraft`, blob SHA `35ed9e18d792aff08842a1fd82dce1b8971ebfec`; fingerprint repo, bukan bukti live. Manifest #114 masih baseline lama.
-- **OAuth:** #122 dan #126 sudah MERGED; Backend, Paid API, Provider, Payment, Google OAuth tetap OFF. Jangan jalankan migrasi, email nyata, cron, deploy, atau pembayaran.
+- **Develop:** `71b2cf37316cd9e38a967cb9e5573647214b194e`; #128 sudah MERGED, tetapi belum berarti build live diperbarui.
+- **#131:** READY / belum merged; exact HEAD `e2c1279...`; CI 18 SUCCESS / 18 FAILURE dan PR Actions 13 SUCCESS / 9 FAILURE. Jessica HOLD overall; Robert PASS scoped; Beaked AMAN scoped; Jarit HOLD. PR body masih stale.
+- **#127:** DRAFT; dokumen diperbarui pada branch PR yang sama, tanpa membuat PR duplikat. Tetap HOLD dan perlu exact-HEAD CI/review ulang setelah commit dokumen.
+- **#133:** DRAFT; HEAD `a5bec4c...`; parent/base/docs/workflow masih stale dan diverged. Jangan restack sebelum #127 final.
+- **Situs 64.saiba.id:** menurut laporan Firman situs statis live; title masih V5 RC.6.6 dan login/account presentation perlu diperbaiki. Belum ada fingerprint live atau HTTPS/TLS yang diverifikasi independen.
+- **Repo vs live:** develop root index.html belum memuat Auth UI, dist/index.html memuatnya; #131 kandidat menyamakan root/dist tetapi belum merged. Jangan klaim login siap di situs.
+- **Backend, Paid API, Provider, Payment, Google OAuth:** tetap OFF. Tidak ada kunci di browser/chat.
+
+**Merge/deploy/aktivasi hanya dengan keputusan Firman.**
 
 **Merge/deploy/aktivasi hanya dengan keputusan Firman.**
 
@@ -46,13 +46,13 @@
 - PR #125 — MERGED 12:08:07 WIB; merge / develop `3756a0b6ba09b05bba88e320c8e5fed283be6ea6` (docs-only: `docs/v10-installation.md`; bukan deploy).
 - PR #126 — MERGED oleh Firman 15:47:07 WIB; exact PR HEAD `498b6625335d7483f8c9e70e44245821f36c59d2`; merge commit/current develop `a3fe53d6d71fedc21ba0b73fbbc7c9dcceecd7f5`; merge kode bukan deploy atau aktivasi.
 
-**Status pemasangan di situs:**
-- **Suara #123:** sudah MERGED ke repositori, tetapi menurut laporan Firman belum dipasang/diunggah ulang ke hosting setelah merge. Karena itu fallback bahasa Indonesia dari #123 belum boleh diklaim aktif di situs live.
-- **Kandidat suara #128/#131:** consent eksplisit + local-only dan pembatalan `pagehide` ada pada kandidat PR, tetapi keduanya belum merge/deploy. #128 OPEN/non-draft; #131 tetap DRAFT dan parent pin-nya stale. Jangan klaim perilaku ini aktif di situs live.
-- **Login UI #119:** sudah MERGED ke develop. Source `js/auth-ui.js` menampilkan tombol `Akun` dan dialog `Akun Framecraft`; `dist/index.html` pada develop juga memuat UI tersebut. Pemasangan build ini di situs live belum dikonfirmasi: judul tab yang dilaporkan Firman masih `V5 RC.6.6`, sedangkan judul artefak repo adalah `Framecraft`. Karena itu jangan mengklaim tombol Akun sudah tampil di live. Jika tampil, login/daftar tetap fail-closed karena Backend OFF; tidak ada login sukses yang dapat diklaim.
-- **Tombol Google:** label `Lanjutkan dengan Google` sudah masuk ke `develop` melalui merge #122 (`a3c79f1`); pemasangannya di situs live belum diverifikasi. Jangan klaim tombol tersedia di live.
-- **Email verification #120 dan rate limit #118:** kode sudah MERGED, tetapi backend OFF; tidak ada migrasi database atau pengiriman email nyata yang dilakukan.
-- **Paket statis #114:** PR ini menyiapkan manifest berdasarkan baseline lama. Manifest tersebut bukan paket terbaru yang sudah diverifikasi untuk memuat perubahan #119 dan #123. Jangan menganggap merge #114 otomatis memasang fitur terbaru.
+**Status pemasangan di situs (laporan Firman 20:23 WIB; bukan verifikasi independen Scans):**
+- **Situs statis:** `64.saiba.id` dilaporkan sudah live/dapat dibuka. Judul tab masih **V5 RC.6.6**; ini belum cocok dengan judul `Framecraft` pada artefak repositori develop@71b2cf3. Jangan menyimpulkan file live hanya dari status domain dapat dibuka.
+- **Login / Account UI:** Firman melaporkan tampilan/entry login masih perlu dibereskan. Di develop, root `index.html` belum memuat Auth UI, sementara `dist/index.html` memuatnya. Manifest cPanel #114 memetakan `dist/index.html` ke `<DOCROOT>/index.html`, tetapi file yang benar-benar dilayani hosting belum diverifikasi. Kandidat #131 membawa Auth UI pada root dan dist, tetapi belum merged dan overall CI HOLD. Jangan klaim login sudah tampil/berfungsi di live.
+- **Suara:** #128 sudah MERGED dengan consent default-deny dan local Indonesian voice only. #131 pagehide cancellation masih kandidat READY tetapi belum merged; tidak ada klaim bahwa perilaku #131 sudah terpasang di live.
+- **Tombol Google:** kode #122 sudah MERGED ke develop; pemasangannya pada situs live belum diverifikasi. Jangan klaim tombol atau OAuth tersedia/aktif di live.
+- **Email verification #120 dan rate limit #118:** kode sudah MERGED, tetapi backend OFF; tidak ada migrasi database atau email nyata yang dilakukan.
+- **Paket statis #114:** manifest baseline lama bukan bukti paket terkini atau file yang sedang dilayani. Jangan upload ulang atau mengganti file live tanpa paket yang cocok, verifikasi document root, dan keputusan terpisah Firman.
 
 **Implementasi dan status PR terkait:**
 - [#122 Google OAuth](https://github.com/firmanbijak/Framecraftmotion/pull/122) — **MERGED 11:52:07 WIB oleh Firman**, branch `feat/v10-google-oauth` → `develop`; pre-merge HEAD `82c1822278bdfb06857da4752fd92b84c981af8e`; merge commit `a3c79f1d3b27f1d9a08da8e1f9cd31d9f2530868`; base sebelum merge `develop@c788f563d15a317fea76922a28e7a992d24dc020`; **19 files, 54 commits, 54 ahead / 0 behind** terhadap base tersebut. Exact pre-merge CI **20/20 SUCCESS**; Actions **14/14 pull_request + 1/1 push SUCCESS**. Callback/start IP budgets tetap 120/600 dan 10/900 detik; cleanup CLI bounded termasuk dalam merge, tetapi cron belum live. Merge tidak berarti deploy atau aktivasi; backend, Paid API, Provider, dan Google OAuth tetap OFF.
@@ -64,24 +64,25 @@
 - [#127 install guide](https://github.com/firmanbijak/Framecraftmotion/pull/127) — OPEN/DRAFT; branch synced with live `develop@71b2cf3`; latest sync commit first parent develop, second parent previous #127 HEAD `9acdbad`. Effective diff remains only `docs/v10-installation.md`; PR API base SHA snapshot `3756a0b...` may remain stale. Exact HEAD/CI tracked from PR API/Actions and Issue #40, not self-pinned here.
 - [#133 docs child](https://github.com/firmanbijak/Framecraftmotion/pull/133) — OPEN/DRAFT, exact HEAD `a5bec4ce529285268a651971731b026b41139a9a`; base metadata `b16f424...` stale versus #127 synced to `develop@71b2cf3`; docs/workflow still pin old parent. Exact check-run 1/1 SUCCESS, push Actions 1/1 SUCCESS, PR Actions 0. BEDA/HOLD; do not edit or restack #133 in this task.
 
-**HTTPS dan build live:** laporan Firman menyatakan domain dapat dibuka dan judul tab masih `V5 RC.6.6`; pada recheck ini Scans tidak berhasil membuka origin melalui web fetch. Karena itu judul tab, HTTPS/SSL, fingerprint build live, dan pemasangan paket terbaru belum terverifikasi independen. Kegagalan fetch bukan bukti situs down. Firman perlu memeriksa HTTPS/sertifikat langsung di browser sebelum autentikasi.
+**HTTPS, title, dan build live:** Firman melaporkan pada 20:23 WIB bahwa situs statis `64.saiba.id` live/dapat dibuka, tetapi title tab masih `V5 RC.6.6` dan tampilan/entry login masih perlu dibereskan. Scans tidak berhasil mengambil origin melalui HTTP/HTTPS; karena itu HTTPS/TLS, response/header, title live, UI login live, dan fingerprint file yang dilayani belum diverifikasi independen. Perbedaan title live yang dilaporkan dengan title `Framecraft` di repo menunjukkan hal yang perlu dicocokkan, bukan bukti pasti file mana yang terpasang.
 
 **Fingerprint repositori (bukan bukti build live):**
-- `develop@a3fe53d6d71fedc21ba0b73fbbc7c9dcceecd7f5` `dist/index.html`: judul `Framecraft`, blob SHA `67b248b0ae6790a3580e2dbb922c7e4444603739`; berisi Account UI #119 dan perubahan #126. Ini fingerprint repo, bukan bukti build live.
-- `v8/voice-provider-status.js`: blob SHA `8b2d067cd7beab8058d6b1a752eb3130b854b9b0`, berisi fallback #123.
-- README/manifest #114 masih dipatok ke baseline lama `develop@5e3d0b8`; jangan menganggap manifest itu memuat artefak #119/#123 terbaru.
+- Develop@71b2cf3 root `index.html`: title `Framecraft`, blob `2dc6d5c97d7e4f4d9d790659d0989fe7eedf2f95`; Auth UI belum ada pada root entry.
+- Develop@71b2cf3 `dist/index.html`: title `Framecraft`, blob `35ed9e18d792aff08842a1fd82dce1b8971ebfec`; paket distribusi memuat Auth UI.
+- Kandidat #131 e2c1279: root blob `91b0bfe3944b13785b50dafdc6ba40b7db9239da` dan dist blob `2100c60b5fb85672f8b87aba88bab2f78abc0de2`; keduanya memuat Auth UI. #131 belum merged, jadi ini bukan build yang boleh diklaim live.
+- README/manifest #114 masih mematok dist baseline lama SHA `ba01fd4ad86663df256fa62a564569c8a7f5f776`; jangan menganggap manifest itu sudah memuat paket terbaru.
 - `deploy/cpanel/public_html/.htaccess` masih membiarkan redirect HTTP→HTTPS dikomentari sampai sertifikat AutoSSL valid diverifikasi langsung.
 
-**Status gate:** pada current `develop@a3fe53d6d71fedc21ba0b73fbbc7c9dcceecd7f5`, `server/v9/provider-config.php` menetapkan Backend, Paid API, Provider, dan Google OAuth semuanya `false`. Tidak ada migrasi, email nyata, aktivasi, deploy, atau pembayaran. NO NOSE tetap `REVIEW_REQUIRED`.
+**Status gate:** pada current `develop@71b2cf37316cd9e38a967cb9e5573647214b194e`, `server/v9/provider-config.php` menetapkan Backend, Paid API, Provider, dan Google OAuth semuanya `false`. Tidak ada migrasi, email nyata, aktivasi, deploy, atau pembayaran. NO NOSE tetap `REVIEW_REQUIRED`.
 
-> **Penting:** judul tab `V5 RC.6.6` yang dilaporkan Firman (belum terverifikasi ulang oleh Scans) berbeda dari judul `Framecraft` pada artefak repositori terkini `develop@a3fe53d6d71fedc21ba0b73fbbc7c9dcceecd7f5`; keduanya tidak membuktikan fingerprint build yang benar-benar terpasang. Domain yang dilaporkan dapat dibuka bukan bukti bahwa file terbaru telah dipasang, HTTPS valid, API/backend aktif, atau login/suara sudah berfungsi. Jangan upload berdasarkan asumsi; pemasangan ulang artefak terbaru memerlukan paket yang sesuai dan keputusan terpisah Firman.
+> **Penting:** situs statis yang dapat dibuka tidak membuktikan title/build terbaru, Auth UI tampil, HTTPS valid, API/backend aktif, atau login/suara berfungsi. Jangan memperbaiki title atau login dengan edit langsung di hosting dan jangan upload berdasarkan asumsi. Urutan aman: pemilik #131 menyelesaikan/men-disposisikan CI merah; Firman memutuskan merge; sesudah itu cocokkan artefak `dist/index.html`, title, dan Auth UI dengan file yang benar-benar dilayani; upload/deploy tetap tindakan terpisah yang memerlukan keputusan Firman.
 
 ## 0. Yang sudah diketahui dan yang perlu dicek
 
 **Sudah diketahui:**
 
 - Domain aplikasi: `64.saiba.id`.
-- Situs statis sudah diunggah dan dapat dibuka — berdasarkan laporan Firman.
+- Situs statis `64.saiba.id` dilaporkan Firman sudah live/dapat dibuka; pada laporan 20:23 WIB title tab masih `V5 RC.6.6` dan tampilan/entry login masih perlu dibereskan. Ini laporan pemilik, bukan verifikasi HTTP independen Scans.
 - Firman sudah login sendiri ke cPanel. Panduan ini tidak meminta atau menangani kredensial dan tidak mengakses cPanel.
 
 **Belum diverifikasi; Firman periksa sendiri melalui cPanel atau alat hosting terkait:**
@@ -97,7 +98,7 @@
 ## 1. Upload situs
 
 
-**Status: SELESAI untuk situs statis saja.** Firman melaporkan situs statis sudah diunggah dan dapat dibuka di `64.saiba.id`. Tidak perlu mengulang upload situs statis hanya untuk mengikuti panduan ini.
+**Status: situs statis live, title/login masih perlu koreksi.** Firman melaporkan `64.saiba.id` sudah dapat dibuka; title tab masih `V5 RC.6.6` dan tampilan/entry login belum sesuai. Jangan mengulang upload hanya untuk mengikuti panduan ini atau mengedit file langsung di hosting. Cocokkan artefak yang disetujui dengan document root terlebih dahulu; upload memerlukan keputusan terpisah Firman.
 
 **Paket statis cPanel — PR #114 MERGED 07:51:51 WIB** (merge commit `49c64f2`). Merge hanya memasukkan manifest dan QA; tidak mengunggah atau men-deploy apa pun. Manifest paket statis yang disiapkan PR #114 terdiri dari empat berkas:
 - `dist/index.html` → `<DOCROOT>/index.html`
@@ -109,18 +110,20 @@ Jangan unggah `config.env.example`, PHP/backend, folder API/server, database, se
 
 Checklist:
 
-- [x] Situs statis sudah diunggah dan dapat dibuka — berdasarkan laporan Firman.
-- [ ] Firman memastikan document root yang digunakan untuk `64.saiba.id`.
-- [ ] Firman memastikan record DNS mengarah ke hosting yang dimaksud.
-- [ ] Firman memeriksa dan menguji HTTPS/SSL secara langsung. Laporan terbaru menyatakan domain dapat dibuka, tetapi belum memastikan protokol atau validitas sertifikat.
-- [ ] Paket backend/API dan manifest berkas produksi V10 dipastikan benar sebelum ada upload backend tambahan.
+- [x] Situs statis `64.saiba.id` dilaporkan live/dapat dibuka oleh Firman.
+- [ ] Cocokkan title yang dilayani (laporan: `V5 RC.6.6`) dengan title artefak `Framecraft`; pastikan file `index.html` di document root berasal dari paket yang disetujui.
+- [ ] Verifikasi tampilan/entry Account UI pada halaman live; jangan melakukan login/registrasi karena Backend tetap OFF.
+- [ ] Firman memastikan document root dan record DNS mengarah ke hosting yang dimaksud.
+- [ ] Firman memeriksa HTTPS/SSL secara langsung; domain dapat dibuka tidak membuktikan protokol atau sertifikat valid.
+- [ ] Paket backend/API dan manifest V10 dipastikan benar sebelum upload backend tambahan; tidak ada upload/deploy dalam tugas dokumen ini.
 
 Catatan struktur repositori:
 
-- Pada current `develop@a3fe53d6d71fedc21ba0b73fbbc7c9dcceecd7f5`, `index.html` berjudul `Framecraft` (blob SHA `2dc6d5c97d7e4f4d9d790659d0989fe7eedf2f95`); ini file sumber, bukan otomatis paket upload.
-- `dist/index.html` di current `develop@a3fe53d6d71fedc21ba0b73fbbc7c9dcceecd7f5` berjudul `Framecraft`, blob SHA `67b248b0ae6790a3580e2dbb922c7e4444603739`; isinya mencakup UI Akun #119 dan perubahan #126, memakai referensi relatif ke aset. Ini fingerprint repo, bukan identitas build live.
-- Manifest #114 masih mematok dist lama SHA `ba01fd4ad86663df256fa62a564569c8a7f5f776`; file voice status di manifest baseline juga berbeda dari develop sesudah #123. Jangan menganggap manifest empat file #114 sudah membawa UI Akun/fallback Indonesia terbaru.
-- Laporan terbaru Firman menyatakan domain dapat dibuka, tetapi isi/fingerprint build live belum dicocokkan dengan artefak develop.
+- Pada current `develop@71b2cf37316cd9e38a967cb9e5573647214b194e`, `index.html` berjudul `Framecraft`, blob SHA `2dc6d5c97d7e4f4d9d790659d0989fe7eedf2f95`; root entry ini belum memuat Auth UI.
+- `dist/index.html` pada develop yang sama berjudul `Framecraft`, blob SHA `35ed9e18d792aff08842a1fd82dce1b8971ebfec`; paket distribusi memuat Auth UI. Ini fingerprint repo, bukan identitas build live.
+- Kandidat #131 e2c1279 membuat root dan dist sama-sama memuat Auth UI (root blob `91b0bfe...`, dist blob `2100c60...`), tetapi kandidat belum merged dan CI overall HOLD.
+- Manifest #114 masih mematok dist lama SHA `ba01fd4ad86663df256fa62a564569c8a7f5f776`; jangan menganggap manifest empat file #114 sudah membawa paket terbaru.
+- Laporan Firman 20:23 menyatakan title live masih `V5 RC.6.6` dan tampilan/entry login masih perlu dibereskan; Scans belum bisa mencocokkan file live dengan fingerprint repo.
 - API autentikasi berada di `api/v9/index.php`; modul server-only berada di `server/v9/`; skema database berada di `server/v9/` dan `backend/v9/`.
 - `server/v9/.htaccess` menolak akses HTTP langsung. Jika hosting bukan Apache, aturan deny yang setara harus disiapkan.
 - `setup-native.py --qa-only` menghasilkan ZIP internal QA dengan `distribution_approved=false`. Jangan upload atau distribusikan ZIP QA tersebut.
@@ -282,8 +285,8 @@ Tes live **belum boleh dijalankan**. Backend tetap OFF. Domain dilaporkan dapat 
 
 Status implementasi GitHub:
 - **#120 Email verification API:** MERGED 08:15:20 WIB (merge `363fb449`). Registrasi baru masuk status `pending_verification`; token sekali pakai berlaku 24 jam, hanya hash token yang disimpan, dan resend memiliki cooldown 5 menit. Email memakai PHP native `mail()` hanya di balik backend gate ON dan konfigurasi server `FC_EMAIL_FROM`; QA memakai fake sender. Tidak ada email nyata yang dikirim dalam pekerjaan ini.
-- **#119 Account UI:** MERGED 08:17:59 WIB (merge `0c29b406`, ancestor dari `develop@3756a0b6ba09b05bba88e320c8e5fed283be6ea6`). Source tombol/dialog Akun sudah ada di develop; pemasangannya pada situs live belum dikonfirmasi. UI mewajibkan HTTPS dan status API yang valid; backend OFF berarti form tidak aktif/fail-closed.
-- **#122 Google sign-in:** MERGED 11:52:07 WIB; pre-merge HEAD `82c1822278bdfb06857da4752fd92b84c981af8e`, merge commit #122 `a3c79f1d3b27f1d9a08da8e1f9cd31d9f2530868` (ancestor dari develop saat recheck ini `a3fe53d6d71fedc21ba0b73fbbc7c9dcceecd7f5`). Exact pre-merge CI 20/20 check-runs PASS; Actions 14/14 pull_request + 1/1 push PASS. Callback 120/600, start 10/900; cleanup CLI bounded included, cron not live. Merge belum membuktikan pemasangan atau aktivasi di situs live.
+- **#119 Account UI:** MERGED 08:17:59 WIB (merge `0c29b406`, ancestor dari develop@71b2cf3). Pada develop, `dist/index.html` memuat Auth UI tetapi root `index.html` belum; kandidat #131 menyamakan root/dist namun belum merged. Firman melaporkan tampilan/entry login di situs live masih perlu dibereskan; pemasangan UI belum diverifikasi. UI mewajibkan HTTPS dan status API valid; Backend OFF berarti form harus tetap nonaktif/fail-closed.
+- **#122 Google sign-in:** MERGED 11:52:07 WIB; pre-merge HEAD `82c1822278bdfb06857da4752fd92b84c981af8e`, merge commit #122 `a3c79f1d3b27f1d9a08da8e1f9cd31d9f2530868` (ancestor dari develop@71b2cf3). Exact pre-merge CI 20/20 check-runs PASS; Actions 14/14 pull_request + 1/1 push PASS. Callback 120/600, start 10/900; cleanup CLI bounded included, cron not live. Merge belum membuktikan pemasangan atau aktivasi di situs live.
 - **#121** yang sudah merged adalah panduan Google saja, bukan implementasi OAuth.
 
 Semua hasil CI adalah pemeriksaan kode, bukan uji situs live. Saat backend OFF, route V9 mengembalikan `503 BACKEND_DISABLED`. Tidak ada sesi sukses, email nyata, atau redirect Google yang boleh diklaim.
@@ -350,9 +353,9 @@ Checklist tes API dan UI:
 6. **Database:** `[DB_HOST]`, `[DB_NAME]`, `[DB_USER]`, database/tabel, dan hak akses pengguna belum diverifikasi.
 7. **Environment:** keenam variabel sudah diatur dan terbaca PHP atau belum; koneksi database belum diuji.
 8. **Backend di hosting:** keberadaan dan kelengkapan seluruh berkas backend/API V9 di hosting belum diverifikasi. Situs statis yang terbuka bukan bukti backend terpasang.
-9. **Aktivasi dan login:** backend masih OFF; registrasi, login, `/api/v9/me`, dan Google callback belum diuji live.
-10. **UI Akun:** PR #119 sudah MERGED ke develop; pemasangannya pada situs live belum dikonfirmasi. Backend tetap OFF sehingga login tidak boleh dianggap berfungsi.
-11. **Google sign-in:** MERGED 11:52:07 WIB; pre-merge HEAD `82c1822278bdfb06857da4752fd92b84c981af8e`, merge commit #122 `a3c79f1d3b27f1d9a08da8e1f9cd31d9f2530868`; develop saat recheck ini `a3fe53d6d71fedc21ba0b73fbbc7c9dcceecd7f5` adalah 35 commits ahead / 0 behind dari merge #122. 19 files, 54 commits, 54 ahead / 0 behind terhadap base lama. Exact pre-merge CI 20/20 check-runs PASS; Actions 14/14 pull_request + 1/1 push PASS. Callback 120/600, start 10/900; cleanup CLI bounded termasuk, cron belum live. Tidak berarti sudah deploy/live-tested.
+9. **Aktivasi dan login:** backend masih OFF; registrasi, login, `/api/v9/me`, dan Google callback belum diuji live. Firman melaporkan tampilan/entry login masih perlu dibereskan.
+10. **UI Akun:** #119 sudah MERGED; pada develop dist memuat Auth UI tetapi root entry belum. Kandidat #131 menyamakan root/dist tetapi belum merged dan overall CI HOLD. Pemasangan pada situs live belum dikonfirmasi.
+11. **Google sign-in:** MERGED 11:52:07 WIB; pre-merge HEAD `82c1822278bdfb06857da4752fd92b84c981af8e`, merge commit #122 `a3c79f1d3b27f1d9a08da8e1f9cd31d9f2530868`; develop terkini `71b2cf37316cd9e38a967cb9e5573647214b194e`. Exact pre-merge CI 20/20 check-runs PASS; Actions 14/14 pull_request + 1/1 push PASS. Callback 120/600, start 10/900; cleanup CLI bounded termasuk, cron belum live. Tidak berarti sudah deploy/live-tested.
 
 Firman sudah login sendiri ke cPanel. Saya tidak mengakses cPanel dan tidak meminta atau menangani kredensial. Jangan mengirim password database, session secret, cookie, atau kredensial cPanel ke GitHub atau chat.
 
@@ -387,10 +390,10 @@ Firman sudah login sendiri ke cPanel. Saya tidak mengakses cPanel dan tidak memi
 ### Urutan rilis berikutnya — serial #131 → #127 → #133; tetap HOLD
 
 1. **PR #128** sudah CLOSED / MERGED oleh Firman; exact PR HEAD `095a28b92132a679a3b6b908bbe60431ee013fd9`, merge commit/current develop `71b2cf37316cd9e38a967cb9e5573647214b194e`; exact-head CI 16/16 check-runs dan 11/11 Actions `pull_request` SUCCESS. Merge tidak deploy/aktivasi dan tidak menutup NO NOSE.
-2. **PR #131** OPEN / DRAFT / NOT MERGED, exact HEAD `1c13d71b7c7cdfc24ef8098d6d88a0a36a10e7c5`; base `develop@71b2cf3`; compare 6 ahead / 0 behind; 8 files. Exact CI: 36/36 check-runs, 22/22 Actions pull_request, 1/1 Actions push SUCCESS. Jessica FAIL / Beaked AMAN were scoped to superseded `af89aaf`; no current exact-HEAD reviewer verdict is verified. **Serial pertama; HOLD pending fresh re-review.**
-3. **PR #127** parent dokumentasi, OPEN/DRAFT; synced to `develop@71b2cf3` with prior #127 HEAD `9acdbad` as second parent; effective diff one file `docs/v10-installation.md`. PR API base SHA snapshot `3756a0b...` may remain stale. Exact HEAD/CI in PR API/Actions + Issue #40, not self-pin. **Serial kedua; DRAFT/HOLD pending fresh reviewer re-pin.**
-4. **PR #133** child dokumentasi di atas #127, OPEN/DRAFT; exact HEAD `a5bec4ce529285268a651971731b026b41139a9a`; base metadata `b16f424...` dan docs/workflow masih memakai pin parent lama. Exact check-run 1/1 SUCCESS; Actions push 1/1 SUCCESS; PR Actions 0. Base/ancestry/content BEDA; **serial ketiga; HOLD** sampai parent stabil dan child disinkronkan oleh pemiliknya.
-5. **Urutan serial berikutnya tetap #131 → #127 → #133.** CI/QA scoped bukan izin mark-ready, merge, deploy, atau aktivasi. Keputusan merge tetap Firman.
+2. **PR #131** OPEN / READY (`draft=false`) / NOT MERGED; exact HEAD `e2c12791bb7d1a292b70767e7253c6b2892a7d08`; base develop@71b2cf3; compare 38 ahead / 0 behind; 9 files. Exact CI: 36 check-runs **18 SUCCESS / 18 FAILURE**, Actions pull_request **13 SUCCESS / 9 FAILURE**, push 1/1 SUCCESS. Jessica HOLD overall (9 workflow ReferenceError), Robert PASS scoped BFCache/login UI, Beaked AMAN scoped, Jarit HOLD. PR body stale (`c137b979...`, Draft only, 11/11 success). **Serial pertama; HOLD / NOT GO.**
+3. **PR #127** parent dokumentasi, OPEN/DRAFT; sebelum refresh ini HEAD `dabf6c3028b29a6d7ef71dc0372007712dc02471`; base develop live, compare 16 ahead / 0 behind; effective diff satu file `docs/v10-installation.md`. Exact check-run 1/1 SUCCESS dan PR Actions 1/1 SUCCESS (generic Character Studio QA, bukan docs/security QA); push 0. Dokumen ini diperbarui pada branch yang sama; final new HEAD/CI dicatat di Issue #40. **Serial kedua; DRAFT/HOLD**, tidak merge sebelum keputusan Firman atas #131.
+4. **PR #133** child dokumentasi di atas #127, OPEN/DRAFT; exact HEAD `a5bec4ce529285268a651971731b026b41139a9a`; base metadata `b16f424...` belum sama dengan parent #127. Compare parent lama → child DIVERGED 3 ahead / 34 behind, merge-base `4ab5f5a...`; mergeable=false/dirty. Exact check-run 1/1 SUCCESS; Actions push 1/1 SUCCESS; PR-event Actions 0. Docs/workflow/body masih mem-pin parent/registry lama. **Serial ketiga; HOLD** sampai #127 final, lalu owner restack/sinkron dan re-gate.
+5. **Urutan serial tetap #131 → #127 → #133.** CI/QA scoped bukan izin mark-ready, merge, deploy, atau aktivasi. Keputusan merge tetap Firman.
 6. Residual #118/#120 tetap HOLD sebagai gate terpisah sebelum aktivasi backend/auth; scoped PASS PR lain tidak berarti full production/auth acceptance sudah lulus. Positive Google-link success hanya boleh dinyatakan berdasarkan konfirmasi server-authoritative.
 7. CI hijau dan QA scoped PASS bukan izin merge/mark-ready. Keputusan merge setiap PR tetap milik Firman.
 8. Sesudah merge dan persetujuan terpisah Firman, cocokkan ulang dist/manifest terhadap develop terbaru; verifikasi HTTPS/TLS dan fingerprint live secara langsung. Upload/deploy adalah tindakan terpisah.
@@ -398,13 +401,13 @@ Firman sudah login sendiri ke cPanel. Saya tidak mengakses cPanel dan tidak memi
 
 ### Yang harus dilakukan Firman nanti — jangan dilakukan sekarang
 
-1. PR #126 sudah MERGED oleh Firman 15:47:07 WIB pada exact HEAD `498b6625335d7483f8c9e70e44245821f36c59d2` (merge/current develop `a3fe53d6d71fedc21ba0b73fbbc7c9dcceecd7f5`). Merge bukan deploy/aktivasi. NO NOSE tetap REVIEW_REQUIRED dan residual #118/#120 tetap gate terpisah; jangan menyalakan Backend/OAuth.
+1. PR #126 sudah MERGED oleh Firman 15:47:07 WIB pada exact HEAD `498b6625335d7483f8c9e70e44245821f36c59d2` (merge commit `a3fe53d6d71fedc21ba0b73fbbc7c9dcceecd7f5`, ancestor develop@71b2cf3). Merge bukan deploy/aktivasi. NO NOSE tetap REVIEW_REQUIRED dan residual #118/#120 tetap gate terpisah; jangan menyalakan Backend/OAuth.
 2. Setelah seluruh callback/HTTPS/security gates lulus dan ada persetujuan eksplisit Firman, Firman sendiri dapat menyiapkan OAuth Client ID tipe **Web application** di Google Cloud serta mendaftarkan redirect URI final. Jangan lakukan tahap ini sekarang.
 3. Simpan `FC_GOOGLE_CLIENT_ID` dan `FC_GOOGLE_CLIENT_SECRET` hanya pada server environment/PHP hosting. Firman mengelola nilainya sendiri; jangan meminta atau mengirim kunci/kredensial ke tim.
 
 ### Status OFF dan checklist
 
-Pada current `develop@a3fe53d6d71fedc21ba0b73fbbc7c9dcceecd7f5`, `server/v9/provider-config.php` menetapkan Backend, Paid API, Provider, dan Google OAuth `false`. Jangan menyalakan flag atau menjalankan migration `server/v9/google-oauth-migration.sql`.
+Pada current `develop@71b2cf37316cd9e38a967cb9e5573647214b194e`, `server/v9/provider-config.php` menetapkan Backend, Paid API, Provider, dan Google OAuth `false`. Jangan menyalakan flag atau menjalankan migration `server/v9/google-oauth-migration.sql`.
 
 - [x] CI #122 exact pre-merge HEAD `82c1822278bdfb06857da4752fd92b84c981af8e`: 20/20 check-runs SUCCESS; Actions 14/14 pull_request + 1/1 push SUCCESS.
 exact HEAD `82c1822278bdfb06857da4752fd92b84c981af8e`
@@ -417,8 +420,6 @@ exact HEAD `82c1822278bdfb06857da4752fd92b84c981af8e`
 Tidak ada Google Client ID/Secret yang dikonfigurasi atau dibagikan sebagai bagian pekerjaan ini; konfigurasi hosting belum diverifikasi. Tidak ada migrasi, panggilan Google nyata, atau callback live. **Jangan membuat OAuth client, mengisi kunci, atau mencoba login sekarang.** NO NOSE tetap `REVIEW_REQUIRED`.
 ## Batas pekerjaan dokumen ini
 
-Pembaruan ini hanya menyentuh PR draft #127 pada satu file, `docs/v10-installation.md`. Recheck sebelum registry refresh: PR #127 HEAD/branch `9acdbad7bd32cd22443939a0289ee21cfceea9bf`; develop `71b2cf37316cd9e38a967cb9e5573647214b194e`; compare **15 ahead / 0 behind**, merge-base develop. Registry refresh ini menggabungkan develop sebagai first parent dan prior #127 HEAD `9acdbad...` sebagai second parent; effective diff tetap satu file. Tidak ada source/runtime atau PR lain yang diubah.
+Pembaruan ini hanya mengubah `docs/v10-installation.md` pada branch PR #127 yang sudah ada; tidak membuat PR baru. Perubahan menyelaraskan registry #131/#127/#133 dan mencatat keadaan situs statis `64.saiba.id` berdasarkan laporan Firman 20:23 WIB, dengan pemisahan tegas antara laporan live dan fingerprint repositori. Update ini menggerakkan HEAD #127 dari pin sebelum edit `dabf6c3028b29a6d7ef71dc0372007712dc02471`; exact new HEAD, branch-tip equality, dan CI baru harus dire-pin setelah commit di Issue #40. PR #133 tidak diubah dan tetap menunggu parent #127 final.
 
-Teks gate NO NOSE yang sudah ada dipertahankan: **NO NOSE = REVIEW_REQUIRED**, wajib fail-closed, dan tidak dapat dilewati lewat risk acceptance. Registry live: #128 MERGED; #131 current HEAD `1c13d71` with 36/36 checks + 22/22 PR Actions + 1/1 push SUCCESS, but no fresh reviewer re-pin on this SHA (Jessica FAIL / Beaked AMAN were on superseded `af89aaf`); #133 remains stale child. PR #128/#131/#133 tidak diedit.
-
-Pembaruan ini tidak mengubah aplikasi/backend/config produksi, database, secret, upload, deploy, pembayaran, atau aktivasi. Backend, Paid API, Provider, Payment, dan Google OAuth tetap OFF; secret/kunci server-side only. PR #127 tetap OPEN/DRAFT/HOLD; exact HEAD/CI dicatat di PR API dan checkpoint Issue #40, bukan di dokumen ini. Tidak mark-ready atau merge; merge/deploy/aktivasi tetap keputusan Firman.
+Tidak ada perubahan aplikasi/source/runtime, backend, konfigurasi produksi, database, secret, workflow, upload, deploy, pembayaran, migrasi, cron, atau aktivasi. Backend, Paid API, Provider, Payment, dan Google OAuth tetap OFF; secret/kunci server-side only. NO NOSE = REVIEW_REQUIRED tetap wajib fail-closed dan tidak dapat di-waive. Situs statis yang live bukan bukti bahwa login aktif. Merge/deploy/aktivasi tetap keputusan Firman.
