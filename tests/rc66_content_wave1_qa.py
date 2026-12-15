@@ -218,8 +218,11 @@ try:
                 page.locator("#pasteIdeas").click()
                 page.wait_for_function("document.querySelectorAll('#ideaCards .idea-card').length === 3", timeout=15000)
                 page.locator("#ideaCards .idea-card").first.click()
+                # The ideas paste replaced navigator.clipboard. Re-arm the public
+                # write observer before Select Idea copies the P2 storyboard prompt.
+                capture_clipboard_write(page)
                 page.locator("#selectIdea").click()
-                page.wait_for_function("document.getElementById('storyboardStatus') !== null", timeout=5000)
+                page.wait_for_function("window.qaClipboardWrite.includes('attentionPlan')", timeout=15000)
                 prompt2 = copied_prompt(page)
                 assert "WAVE 1 CONTENT CONTRACT" in prompt2 and typ + ":" in prompt2
                 assert "STORYBOARD BEAT BUDGET (" + str(seconds) + "s total" in prompt2

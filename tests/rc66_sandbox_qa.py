@@ -128,15 +128,16 @@ try:
 
         cancel_code = """<!doctype html><html><body><canvas></canvas><script>
           window.qaRenderGate=false;
-          window.renderAt=async(t,size)=>{
+          // Export capture requires a synchronous renderAt(seconds, size).
+          // Keep the realtime export active with a longer scene, not an async renderer.
+          window.renderAt=(t,size)=>{
             window.qaRenderGate=true;
             const c=document.querySelector('canvas');c.width=size?.width||480;c.height=size?.height||854;
-            await new Promise(resolve=>{window.qaRenderRelease=resolve;setTimeout(resolve,5000)});
             c.getContext('2d').fillStyle='#345678';c.getContext('2d').fillRect(0,0,c.width,c.height);
           };
         </script></body></html>"""
         cancel_fixture = fresh_project(
-            page, "Sandbox cancellation UI", 1, 2, [cancel_code],
+            page, "Sandbox cancellation UI", 1, 10, [cancel_code],
             story_mode="story", story_text="Synthetic cancellation story.", storyboard_imported=True
         )
         import_project(page, cancel_fixture)
@@ -157,7 +158,7 @@ try:
         assert not downloads
         assert page.locator("#videoDownloadFallback").is_hidden()
         assert page.locator("#cancelVideoBtn").is_hidden()
-        record("visible export cancellation releases a pending scene render without partial output")
+        record("visible export cancellation stops an active realtime capture without partial output")
 
         wrong_size_code = """<!doctype html><html><body><canvas width='32' height='32'></canvas><script>
           window.renderAt=(t,size)=>{

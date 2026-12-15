@@ -37,6 +37,69 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         result["requests"].append(fmt%values)
         super().log_message(fmt,*values)
 
+def visual_storyboard_payload(profile):
+    style="Cinematic 2D" if profile=="livingtoon-cinematic@2" else "Flat vector"
+    scenes=[]
+    for i in range(1,4):
+        scenes.append({
+            "id":i,"title":"Visual beat "+str(i),"duration":3,
+            "role":"Beat","narration":"Synthetic narration "+str(i),
+            "visual":"Synthetic visual beat "+str(i),"motion":"Purposeful movement",
+            "camera":"Framing","tempo":"Normal / balanced","transition":"Hard cut",
+            "startState":"Start","endState":"End","attentionRole":"Progress",
+            "focalPoint":"Subject","beatPurpose":"Advance the visual story",
+            "screenText":"","visualChange":"Visible change","openLoop":"","payoffRef":""
+        })
+    return json.dumps({
+        "title":"Visual public UI storyboard",
+        "creativeSettings":{
+            "contentType":"Motivasi","language":"Indonesia","style":style,
+            "template":"Storytelling","character":"Tanpa karakter",
+            "brandColors":"Pastel soft","tempo":"Normal / balanced",
+            "transition":"Hard cut","cta":"Tanpa CTA",
+            "visualQuality":"Simple & Clean","animationEnergy":"Balanced",
+            "styleProfile":profile
+        },
+        "storyBible":{},
+        "attentionPlan":{
+            "hook":"A clear opening image","openQuestion":"What changes next?",
+            "payoff":"The visual resolves","shareReason":"A clear visual payoff",
+            "cta":"","loopIntent":"","verificationNotes":[]
+        },
+        "scenes":scenes
+    },ensure_ascii=False)
+
+def lock_style_with_public_storyboard(page,kind,transitions):
+    profile,display_name={
+        "cinematic":("livingtoon-cinematic@2","LivingToon Cinematic"),
+        "classic":("livingtoon-classic@2","LivingToon Classic")
+    }[kind]
+    go_step(page,0)
+    if not page.locator("#sfCards").is_visible():
+        page.locator("button.sf-open").click()
+    page.get_by_role("button",name="Pilih "+display_name,exact=True).click()
+    page.locator("#sfApply").click()
+    assert project_snapshot(page)["creative"]["styleProfile"]==profile
+    page.locator("#sfClose").click()
+    # Issue a genuine P2 prompt so the app accepts the following clipboard paste.
+    page.locator("#creativeStart").click()
+    page.wait_for_function(
+        "document.getElementById('storyboardOutput').value.includes('attentionPlan')",
+        timeout=15000
+    )
+    set_clipboard_read(page,visual_storyboard_payload(profile))
+    page.locator("#pasteStoryboard").click()
+    page.wait_for_function(
+        "document.getElementById('storyboardStatus').textContent.startsWith('Berhasil:')",
+        timeout=15000
+    )
+    for i,transition in enumerate(transitions):
+        page.locator("#sceneList .scene").nth(i).click()
+        page.locator("#transition").select_option(transition)
+    snapshot=project_snapshot(page)
+    assert snapshot["creative"]["styleProfile"]==profile
+    assert [scene["transition"] for scene in snapshot["scenes"]]==transitions
+
 def import_batch(page,kind):
     raw=(fixtures/("rc66-"+kind+"-batch.html")).read_text().strip()
     project=fresh_project(
@@ -49,6 +112,7 @@ def import_batch(page,kind):
         scene["transition"]=transition
         scene["description"]="Synthetic "+kind+" visual beat"
     import_project(page,project)
+    lock_style_with_public_storyboard(page,kind,transitions)
     go_step(page,4)
     page.locator("#copyBatch").click()
     page.wait_for_timeout(200)
