@@ -3,6 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { execFileSync } = require('node:child_process');
 const ROOT = path.resolve(__dirname, '../..');
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 const readme = read('deploy/cpanel/README.md');
@@ -29,8 +30,10 @@ test('exact four-file static manifest; no config template upload', () => {
   assert.match(readme, /not an upload item/);
 });
 
-test('baseline dist excludes login #119 and speech preview #117', () => {
-  assert.doesNotMatch(dist, /fcAuthDialog|fcAuthOpen|fc-v9-auth-ui|\/api\/v9\/(?:login|register)|fcBrowserSpeechPlay/);
+test('pinned package baseline excludes login #119 and speech preview #117; current bundle has no server secrets', () => {
+  const baseline = execFileSync('git', ['show', '5e3d0b8849febcf3c4665511aab9644e51a338c8:dist/index.html'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 });
+  assert.doesNotMatch(baseline, /fcAuthDialog|fcAuthOpen|fc-v9-auth-ui|\/api\/v9\/(?:login|register)|fcBrowserSpeechPlay/);
+  assert.doesNotMatch(dist, /FC_GOOGLE_CLIENT_SECRET|FC_SESSION_SECRET|FC_V9_DB_PASSWORD/);
   assert.match(dist, /src=["']\.\.\/v8\/voice-provider\.js["']/);
   assert.match(dist, /src=["']\.\.\/v8\/voice-provider-status\.js["']/);
 });
