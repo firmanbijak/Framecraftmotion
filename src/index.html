@@ -37,12 +37,21 @@ if (legacyQaHost) {
     }
     return snapshot;
   }
+  function readonlyOptionsSnapshot() {
+    const snapshot = Object.create(null);
+    for (const select of document.querySelectorAll('select[id]')) {
+      snapshot[select.id] = Object.freeze(Array.from(select.options, option => option.value));
+    }
+    Object.freeze(snapshot);
+    const empty = Object.freeze([]);
+    return Object.freeze(id => snapshot[id] || empty);
+  }
   const legacyQaBindings = Object.freeze({
     get freshProject(){return freshProject},
     get goStep(){return goStep},
     get project(){return readonlyQaSnapshot(project)},
     get fcAuditCapabilities(){return fcAuditCapabilities},
-    get options(){return options}
+    get options(){return readonlyOptionsSnapshot()}
   });
   for (const [name, descriptor] of Object.entries(Object.getOwnPropertyDescriptors(legacyQaBindings))) {
     const existing = Object.getOwnPropertyDescriptor(window, name);

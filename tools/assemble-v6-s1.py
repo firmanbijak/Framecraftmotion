@@ -84,11 +84,11 @@ ORDER = (
     ("css/host.css", 1498),
     ("src/index.html", 1),
     ("css/host.css", 9781),
-    ("src/index.html", 37267),
+    ("src/index.html", 37268),
     ("css/host.css", 257),
     ("src/index.html", 6),
     ("css/host.css", 1806),
-    ("src/index.html", 3350),
+    ("src/index.html", 3349),
     ("js/core.js", 537),
     ("js/character-model.js", 30001),
     ("js/character-voice-profile.js", 10780),
@@ -183,7 +183,7 @@ ORDER = (
     ("js/character-compatibility.js", 82694),
     ("v8/dialogue-model.js", 7395),
     ("js/dialogue-studio.js", 6400),
-    ("src/index.html", 1749),
+    ("src/index.html", 2142),
 )
 
 

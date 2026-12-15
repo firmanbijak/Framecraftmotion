@@ -1352,6 +1352,9 @@ test('workflow inspector ignores quoted mapping-key decoys inside comments', () 
 test('legacy QA bridge on loopback dist root exposes only five read-only helpers', () => {
   const vm = require('node:vm');
   const distribution = fs.readFileSync(path.join(preflight.ROOT, 'dist/index.html'), 'utf8');
+  assert.ok(distribution.includes('</a><style>#videoDownloadFallback[hidden]'), 'fallback anchor closes before injected CSS');
+  assert.ok(distribution.includes('</style></div><style>#fcDeviceAudit'), 'diagnostic wrapper closes before injected CSS');
+  assert.doesNotMatch(distribution, /<\/a<style|<\/div<style/, 'assembler CSS boundaries must remain valid HTML');
   const marker = '// Legacy QA compatibility: expose only the five approved helpers on loopback root pages.';
   const endMarker = '})(); // End Framecraft private scope';
   const start = distribution.lastIndexOf(marker);
@@ -1361,17 +1364,26 @@ test('legacy QA bridge on loopback dist root exposes only five read-only helpers
   const allowed = ['freshProject', 'goStep', 'project', 'fcAuditCapabilities', 'options'];
   const liveProject = { name: 'QA fixture', scenes: [{ id: 'scene-1', title: 'Original' }] };
 
+  const bridgeTestData = new WeakMap();
   function runBridge(hostname, pathname) {
     const targetWindow = {};
+    const selects = {
+      contentType: { id: 'contentType', options: [{ value: 'Motivasi' }, { value: 'Fakta Unik' }] },
+      ratio: { id: 'ratio', options: [{ value: '16:9' }, { value: '9:16' }] }
+    };
+    const internalOptions = id => [...(selects[id]?.options || [])].map(option => option.value);
+    internalOptions.marker = 'internal';
     vm.runInNewContext(bridge, {
       window: targetWindow,
       location: { hostname, pathname },
+      document: { querySelectorAll(selector) { assert.equal(selector, 'select[id]'); return Object.values(selects); } },
       freshProject() { return { name: 'New project' }; },
       goStep() {},
       project: liveProject,
       fcAuditCapabilities() { return { available: true }; },
-      options: ['one', 'two']
+      options: internalOptions
     }, { timeout: 1000 });
+    bridgeTestData.set(targetWindow, { selects, internalOptions });
     return targetWindow;
   }
 
@@ -1395,6 +1407,24 @@ test('legacy QA bridge on loopback dist root exposes only five read-only helpers
   assert.equal(Reflect.set(snapshot.scenes[0], 'title', 'Tampered'), false);
   assert.equal(liveProject.scenes[0].title, 'Original');
   assert.notEqual(rootWindow.project, snapshot, 'each project read returns a detached snapshot');
+
+  const optionSnapshot = rootWindow.options;
+  const { selects, internalOptions } = bridgeTestData.get(rootWindow);
+  assert.equal(typeof optionSnapshot, 'function');
+  assert.notEqual(optionSnapshot, internalOptions, 'the bridge must not return the internal options function');
+  assert.equal(Object.isFrozen(optionSnapshot), true, 'options wrapper is read-only');
+  assert.equal(internalOptions.marker, 'internal');
+  const contentTypes = optionSnapshot('contentType');
+  assert.deepEqual([...contentTypes], ['Motivasi', 'Fakta Unik']);
+  assert.equal(Object.isFrozen(contentTypes), true, 'option values are a frozen snapshot');
+  assert.equal(Reflect.set(optionSnapshot, 'marker', 'tampered'), false);
+  assert.equal(Reflect.set(contentTypes, 0, 'Tampered'), false);
+  selects.contentType.options[0].value = 'Mutated DOM';
+  assert.equal(contentTypes[0], 'Motivasi', 'existing snapshot is detached from later DOM mutation');
+  assert.equal(rootWindow.options('contentType')[0], 'Mutated DOM', 'a new getter read captures a fresh snapshot');
+  assert.equal(internalOptions.marker, 'internal', 'window.options mutation cannot alter internal function state');
+  selects.contentType.options[0].value = 'Motivasi';
+  assert.notEqual(rootWindow.options, optionSnapshot, 'each getter read returns a detached wrapper');
 
   for (const name of [
     'replace', 'parseProjectRaw', 'serializeProject', 'save', 'scheduleSave',
