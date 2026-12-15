@@ -2,9 +2,19 @@
 
 **Status dokumen:** panduan langkah demi langkah untuk Firman. Dokumen ini bukan persetujuan deploy atau aktivasi dan tidak mengubah konfigurasi produksi.
 
-**Pemeriksaan repositori (15 Desember 2026, 2026-12-15 08:32 WIB):** `develop` = `0c29b4068a039ba2a45eac37ed0336d59a145176` (merge #119).
+**Pemeriksaan repositori (15 Desember 2026, 2026-12-15 08:54 WIB):** `develop` = `0c29b4068a039ba2a45eac37ed0336d59a145176` (merge #119).
 
-**Laporan live terbaru dari Firman:** `64.saiba.id` sudah berjalan/dapat dibuka. Ini adalah laporan pemilik situs; protokol yang dipakai dan fingerprint build yang sedang terpasang belum dikonfirmasi secara independen. Jangan menyimpulkan semua perubahan terbaru di `develop` sudah terpasang hanya karena domain dapat dibuka.
+**Laporan live dari Firman:** halaman statis `64.saiba.id` dapat dibuka. Ini laporan pemilik situs; protokol/HTTPS dan fingerprint build belum diverifikasi secara independen. Paket statis terbaru setelah merge #119/#123 belum terbukti dipasang ulang. Jangan menyimpulkan perubahan terbaru di `develop` sudah live hanya karena domain dapat dibuka.
+
+## Ringkasan cepat
+
+- **Situs:** halaman statis `64.saiba.id` dilaporkan dapat dibuka. HTTPS dan fingerprint build live belum diverifikasi.
+- **Paket:** belum ada bukti paket terbaru setelah merge #119/#123 dipasang ulang. Manifest #114 masih baseline lama; jangan unggah ulang berdasarkan asumsi.
+- **Repository:** #119, #120, #123 sudah MERGED, tetapi itu bukan bukti fitur tersebut sudah terpasang di situs.
+- **OAuth:** #122 masih OPEN / DRAFT dan CI exact HEAD belum lulus penuh. Jangan buat/daftarkan OAuth client atau coba login.
+- **Sekarang:** Backend, Paid API, Provider, Payment tetap OFF. Jangan migrasi database, kirim email nyata, deploy, atau melakukan pembayaran.
+
+**Merge/deploy/aktivasi hanya dengan keputusan Firman.**
 
 **Merge terkonfirmasi:**
 - PR #114 — MERGED 07:51:51 WIB; merge `49c64f2` (persiapan paket statis cPanel; bukan upload/deploy).
@@ -21,7 +31,7 @@
 - **Paket statis #114:** PR ini menyiapkan manifest berdasarkan baseline lama. Manifest tersebut bukan paket terbaru yang sudah diverifikasi untuk memuat perubahan #119 dan #123. Jangan menganggap merge #114 otomatis memasang fitur terbaru.
 
 **Implementasi yang belum merged:**
-- [#122 Google OAuth](https://github.com/firmanbijak/Framecraftmotion/pull/122) — OPEN / READY, exact HEAD `76bdfd0074f50aa019046855cad24e3abfa4c59d`, base `develop@0c29b406`, 15 file, compare 16 ahead / 0 behind. Pada pemeriksaan exact HEAD: **14/20 check-runs SUCCESS, 6 IN PROGRESS**; Actions menampilkan 13 workflow SUCCESS dan 1 IN PROGRESS. Tidak ada failure pada check-runs yang terlihat saat pemeriksaan, tetapi CI belum seluruhnya selesai. Belum merged/deployed. #121 tetap hanya panduan, bukan implementasi OAuth.
+- [#122 Google OAuth](https://github.com/firmanbijak/Framecraftmotion/pull/122) — **OPEN / DRAFT / NOT MERGED**, exact HEAD `7c8c42c9e3427d1aa071c6b75c9dcab4eae4026f`, base `develop@0c29b406`, **16 file**, compare **19 ahead / 0 behind**, mergeable=true. Exact HEAD: **16/20 check-runs SUCCESS, 2 FAILURE, 2 IN PROGRESS**; Actions **12/14 workflow SUCCESS, 1 FAILURE, 1 IN PROGRESS**. Failure pada `V9 Google OAuth QA`: `qa/v9/google-oauth.test.php:180` melaporkan `$redirect` undefined dan assertion “one fixed generic callback response” gagal. #122 belum merged/deployed; CI belum lulus. PR body masih memuat pin lama `985f852` dan keterangan stack lama. Jessica/Beaked belum memberi review pada SHA ini; review lama tidak diwariskan. #121 tetap hanya panduan, bukan implementasi OAuth.
 - [#124 panduan instalasi](https://github.com/firmanbijak/Framecraftmotion/pull/124) — PR docs-only yang sama; hanya `docs/v10-installation.md`. Review PR ini tidak berarti persetujuan deploy atau aktivasi.
 
 **HTTPS dan build live:** laporan terbaru hanya memastikan domain dapat dibuka; tidak menetapkan bahwa HTTPS/SSL valid atau bahwa artefak repo terbaru sudah terpasang. Firman perlu memeriksa HTTPS/sertifikat langsung di browser sebelum mencoba autentikasi. Pemeriksaan jaringan Scans sebelumnya gagal pada resolver lingkungan pemeriksaan termasuk domain kontrol; kegagalan itu bukan bukti situs down dan tidak menggantikan laporan live terbaru Firman.
@@ -143,6 +153,7 @@ FC_V9_DB_USER=[DB_USER]
 FC_V9_DB_PASSWORD=[DB_PASSWORD]
 FC_SESSION_SECRET=[RANDOM_SECRET_MINIMAL_32_BYTE]
 FC_APP_ORIGIN=https://64.saiba.id
+FC_EMAIL_FROM=[SENDER_EMAIL_VALID]
 ```
 
 Periksa satu per satu:
@@ -151,12 +162,14 @@ Periksa satu per satu:
 2. `FC_V9_DB_USER` dan `FC_V9_DB_PASSWORD` cocok dengan pengguna database yang dibuat.
 3. `FC_SESSION_SECRET` adalah nilai acak rahasia dengan panjang **minimal 32 byte**. Buat dan simpan langsung di fasilitas rahasia hosting.
 4. `FC_APP_ORIGIN` harus persis `https://64.saiba.id` — tanpa path, query, atau fragment.
-5. Pastikan environment variable benar-benar diteruskan ke proses PHP. Repositori tidak menyediakan pembaca file `.env`; membuat file `.env` saja tidak otomatis mengatur environment PHP.
-6. Pastikan koneksi database dapat diuji dari sisi server dengan aman. Jangan menampilkan atau mencatat password, DSN lengkap yang berisi rahasia, atau session secret.
+5. `FC_EMAIL_FROM` harus berupa alamat email pengirim yang valid. PHP memakai fungsi bawaan `mail()`; hosting harus memiliki mail transport yang berfungsi. Ini belum diuji live.
+6. Pastikan keenam environment variable benar-benar diteruskan ke proses PHP. Repositori tidak menyediakan pembaca file `.env`; membuat file `.env` saja tidak otomatis mengatur environment PHP.
+7. Pastikan koneksi database dapat diuji dari sisi server dengan aman. Jangan menampilkan atau mencatat password, DSN lengkap yang berisi rahasia, atau session secret.
 
 Checklist konfigurasi:
 
-- [ ] Kelima environment variable diatur pada sisi server/PHP.
+- [ ] Keenam environment variable diatur pada sisi server/PHP, termasuk `FC_EMAIL_FROM`.
+- [ ] Hosting/PHP `mail()` sudah dikonfigurasi dan email uji benar-benar diterima sebelum aktivasi.
 - [ ] Nilai database cocok dengan database dan pengguna yang sudah dibuat.
 - [ ] Session secret acak, minimal 32 byte, dan hanya disimpan privat.
 - [ ] `FC_APP_ORIGIN=https://64.saiba.id`.
@@ -182,10 +195,13 @@ Flag backend adalah konstanta di source PHP, bukan environment variable yang dap
 
 1. Situs statis tetap dapat dibuka di `64.saiba.id`.
 2. Database dan pengguna database sudah dibuat; tiga skema dijalankan dengan urutan yang benar; semua tabel wajib terlihat.
-3. Kelima environment variable sudah diatur dan dapat dibaca oleh proses PHP; koneksi database dan hak akses pengguna sudah diverifikasi secara aman.
+3. Keenam environment variable sudah diatur dan dapat dibaca oleh proses PHP; koneksi database dan hak akses pengguna sudah diverifikasi secara aman.
 4. Firman sudah memastikan HTTPS/SSL benar-benar aktif, PHP 8.1+, PDO MySQL, aturan route/rewrite API, dan perlindungan akses langsung ke `server/v9/`.
-5. Firman memberi keputusan eksplisit untuk mempertimbangkan aktivasi backend.
-6. **Hanya setelah semua langkah di atas lulus dan ada persetujuan Firman**, aktivasi backend dilakukan melalui perubahan source terpisah yang ditinjau dan disetujui. Perubahan itu hanya boleh mengubah `FRAMECRAFT_V9_BACKEND_ENABLED` menjadi `true`.
+5. `FC_EMAIL_FROM` valid dan mail transport PHP terbukti menerima email uji; HTTP 202 saja bukan bukti akun dibuat atau email terkirim.
+6. Residual keamanan #118/#120 ditutup dengan perbaikan dan review exact-HEAD, atau Firman memberi risk acceptance tertulis: limiter #118 belum punya batas agregat IP-only/global; resend #120 hanya cooldown 5 menit per akun, belum memakai limiter IP/global; urutan lock resend/verify berlawanan dan belum ada bukti MySQL concurrency resend/verify.
+7. Jessica dan Beaked meninjau bukti perbaikan/risk disposition pada exact HEAD.
+8. Firman memberi keputusan eksplisit untuk mempertimbangkan aktivasi backend.
+9. **Hanya setelah semua langkah di atas lulus dan ada persetujuan Firman**, aktivasi backend dilakukan melalui perubahan source terpisah yang ditinjau dan disetujui. Perubahan itu hanya boleh mengubah `FRAMECRAFT_V9_BACKEND_ENABLED` menjadi `true`.
 7. `FRAMECRAFT_V9_PAID_API_ENABLED` dan `FRAMECRAFT_V9_PROVIDER_ENABLED` harus tetap `false`. Paid API dan Provider tidak ikut diaktifkan.
 
 Checklist gate backend:
@@ -193,13 +209,15 @@ Checklist gate backend:
 - [ ] Database dan seluruh tabel terverifikasi.
 - [ ] Environment variable dan koneksi database terverifikasi.
 - [ ] HTTPS/SSL, versi PHP, PDO MySQL, routing API, dan perlindungan `server/v9/` terverifikasi.
+- [ ] `FC_EMAIL_FROM` dan mail transport terbukti berfungsi melalui tes yang disetujui.
+- [ ] Residual #118/#120 ditutup atau ada risk acceptance tertulis dari Firman, ditinjau Jessica/Beaked.
 - [ ] Ada keputusan eksplisit Firman.
 - [ ] Perubahan aktivasi ditinjau dan disetujui secara terpisah.
 - [ ] Backend tetap OFF sampai seluruh syarat di atas terpenuhi.
 - [ ] Paid API tetap OFF (`false`).
 - [ ] Provider tetap OFF (`false`).
 
-Panduan ini tidak mengubah konstanta, tidak menyalakan backend, dan tidak melakukan deploy. Saat backend masih OFF, respons API `BACKEND_DISABLED` adalah tanda bahwa gate masih menutup akses, bukan instruksi untuk melewatinya.
+Panduan ini tidak mengubah konstanta, tidak menyalakan backend, dan tidak melakukan deploy. Saat backend masih OFF, respons API `BACKEND_DISABLED` adalah tanda bahwa gate masih menutup akses, bukan instruksi untuk melewatinya. Residual keamanan #118/#120 di atas adalah blocker tambahan; CI hijau untuk fitur lain tidak menutupnya.
 
 ## 5. Preview suara dan status provider
 
@@ -227,7 +245,7 @@ Tes live **belum boleh dijalankan**. Backend tetap OFF. Domain dilaporkan dapat 
 Status implementasi GitHub:
 - **#120 Email verification API:** MERGED 08:15:20 WIB (merge `363fb449`). Registrasi baru masuk status `pending_verification`; token sekali pakai berlaku 24 jam, hanya hash token yang disimpan, dan resend memiliki cooldown 5 menit. Email memakai PHP native `mail()` hanya di balik backend gate ON dan konfigurasi server `FC_EMAIL_FROM`; QA memakai fake sender. Tidak ada email nyata yang dikirim dalam pekerjaan ini.
 - **#119 Account UI:** MERGED 08:17:59 WIB (merge/develop `0c29b406`). Source tombol/dialog Akun sudah ada di develop; pemasangannya pada situs live belum dikonfirmasi. UI mewajibkan HTTPS dan status API yang valid; backend OFF berarti form tidak aktif/fail-closed.
-- **#122 Google sign-in:** OPEN / READY (`draft=false`), HEAD `76bdfd0074f50aa019046855cad24e3abfa4c59d`, base `develop@0c29b406`, 15 file; compare 16 ahead / 0 behind. Exact-HEAD check-runs **14/20 SUCCESS, 6 IN PROGRESS**; 13/14 Actions workflows SUCCESS dan 1 IN PROGRESS. Tidak ada failure pada check-runs yang terlihat; CI belum seluruhnya selesai. GitHub `mergeable=true / clean`; belum merged/deployed.
+- **#122 Google sign-in:** OPEN / DRAFT (`draft=true`), HEAD `7c8c42c9e3427d1aa071c6b75c9dcab4eae4026f`, base `develop@0c29b406`, 16 file; compare **19 ahead / 0 behind**. Exact-HEAD check-runs **16 SUCCESS / 2 FAILURE / 2 IN PROGRESS**; Actions **12 SUCCESS / 1 FAILURE / 1 IN PROGRESS**. Failure ada pada `V9 Google OAuth QA`; belum merged/deployed. Mergeable=true hanya berarti GitHub tidak melihat konflik, bukan persetujuan merge.
 - **#121** yang sudah merged adalah panduan Google saja, bukan implementasi OAuth.
 
 Semua hasil CI adalah pemeriksaan kode, bukan uji situs live. Saat backend OFF, route V9 mengembalikan `503 BACKEND_DISABLED`. Tidak ada sesi sukses, email nyata, atau redirect Google yang boleh diklaim.
@@ -238,41 +256,13 @@ Setelah ada persetujuan terpisah Firman, HTTPS valid, backend ON, dan konfiguras
 3. Jika perlu, kirim ulang melalui POST `/api/v9/resend-verification` dengan JSON `{"email":"[EMAIL]"}`; respons generik HTTP `202`, dengan cooldown 5 menit.
 4. Setelah email diverifikasi, pengguna dapat login. Login mengembalikan cookie sesi aman dan CSRF token; sesi dapat diperiksa melalui `GET /api/v9/me`.
 
-Perintah API di bawah hanya contoh untuk tahap setelah semua gate di atas disetujui dan terpenuhi. Jalankan hanya dengan akun uji; jangan menjalankannya sekarang.
+Tes live belum boleh dijalankan sekarang. Setelah HTTPS, backend, email sender, dan persetujuan Firman benar-benar siap, gunakan akun uji sekali pakai:
 
-Gunakan akun uji. Registrasi menerima tepat dua field JSON: `email` dan `password`. Password harus 12–72 byte.
-
-**A. Registrasi — setelah backend dan email sender disetujui/aktif**
-
-```sh
-curl -i -H 'Content-Type: application/json' -H 'Origin: https://64.saiba.id' --data '{"email":"[EMAIL]","password":"[PASSWORD]"}' 'https://64.saiba.id/api/v9/register'
-```
-
-Berhasil jika respons HTTP `202` dan JSON generik berisi `"status": "verification_pending"`. Respons ini tidak membuktikan email terkirim; jangan menganggap akun aktif atau memiliki sesi.
-
-**B. Verifikasi email — hanya dengan token yang diterima**
-
-```sh
-curl -i -X POST -H 'Content-Type: application/json' -H 'Origin: https://64.saiba.id' --data '{"token":"[TOKEN]"}' 'https://64.saiba.id/api/v9/verify-email'
-```
-
-Berhasil jika respons HTTP `200` dan `"status": "verified"`. Token kedaluwarsa/tidak valid atau yang sudah dipakai harus ditolak.
-
-**C. Login dan simpan cookie sesi — setelah verifikasi email berhasil**
-
-```sh
-curl -i -c cookies.txt -H 'Content-Type: application/json' -H 'Origin: https://64.saiba.id' --data '{"email":"[EMAIL]","password":"[PASSWORD]"}' 'https://64.saiba.id/api/v9/login'
-```
-
-Berhasil jika respons HTTP `200`, JSON berisi `"ok": true`, user, membership, `csrfToken`, dan cookie `__Host-fc_session`. Cookie harus memiliki atribut Secure, HttpOnly, SameSite=Strict, dan Path=/.
-
-**D. Periksa sesi login**
-
-```sh
-curl -i -b cookies.txt 'https://64.saiba.id/api/v9/me'
-```
-
-Berhasil jika respons HTTP `200` dan JSON berisi `"ok": true`, user yang sama, serta membership. Jika cookie tidak ada atau sesi kedaluwarsa, hasil yang diharapkan adalah `UNAUTHENTICATED`.
+1. Registrasi memakai `POST /api/v9/register`. Respons HTTP `202` generik **tidak membuktikan akun berhasil dibuat atau email terkirim**; pastikan email/token benar-benar diterima.
+2. Verifikasi memakai `POST /api/v9/verify-email` dengan token; hasil sukses HTTP `200` dan status `verified`.
+3. Resend memakai `POST /api/v9/resend-verification`; respons generik `202`, cooldown saat ini 5 menit per akun. Namun jalur resend masih punya blocker rate-limit/concurrency di atas; jangan aktifkan backend sebelum ditutup atau disetujui secara tertulis.
+4. Setelah verifikasi, login dan periksa sesi melalui `GET /api/v9/me`. Jangan menganggap HTTP 202 sebagai sesi aktif.
+5. Jika tes API memakai `curl`, jangan menaruh password di command line atau shell history. Hindari `curl -i` yang dapat menampilkan header `Set-Cookie`. Bila cookie jar memang diperlukan, mulai dengan `umask 077`, simpan di file privat, jangan bagikan, dan hapus setelah tes. Jangan pernah menyalin cookie/session token ke chat atau Issue.
 
 **E. Uji dialog Akun (hanya setelah syarat merge/deploy/HTTPS/backend ON di atas terpenuhi)**
 
@@ -320,66 +310,50 @@ Checklist tes API dan UI:
 4. **HTTPS/SSL:** sertifikat dan HTTPS benar-benar aktif dan valid atau belum; laporan bahwa domain dapat dibuka tidak menetapkan status TLS.
 5. **Runtime:** PHP 8.1+, PDO MySQL, MySQL/InnoDB, environment variable PHP, rewrite API, dan aturan deny untuk `server/v9/`.
 6. **Database:** `[DB_HOST]`, `[DB_NAME]`, `[DB_USER]`, database/tabel, dan hak akses pengguna belum diverifikasi.
-7. **Environment:** kelima variabel sudah diatur dan terbaca PHP atau belum; koneksi database belum diuji.
+7. **Environment:** keenam variabel sudah diatur dan terbaca PHP atau belum; koneksi database belum diuji.
 8. **Backend di hosting:** keberadaan dan kelengkapan seluruh berkas backend/API V9 di hosting belum diverifikasi. Situs statis yang terbuka bukan bukti backend terpasang.
 9. **Aktivasi dan login:** backend masih OFF; registrasi, login, `/api/v9/me`, dan Google callback belum diuji live.
 10. **UI Akun:** PR #119 sudah MERGED ke develop; pemasangannya pada situs live belum dikonfirmasi. Backend tetap OFF sehingga login tidak boleh dianggap berfungsi.
-11. **Google sign-in:** PR #122 OPEN / READY, HEAD `76bdfd0074f50aa019046855cad24e3abfa4c59d`; 14/20 check-runs SUCCESS dan 6 masih berjalan pada pemeriksaan terakhir. Belum merged/deployed atau diuji live.
+11. **Google sign-in:** PR #122 OPEN / DRAFT, HEAD `7c8c42c9e3427d1aa071c6b75c9dcab4eae4026f`; 16/20 check-runs SUCCESS, 2 gagal, 2 masih berjalan. Belum merged/deployed atau diuji live. UI dan route backend pada branch #122 juga belum selaras.
 
 Firman sudah login sendiri ke cPanel. Saya tidak mengakses cPanel dan tidak meminta atau menangani kredensial. Jangan mengirim password database, session secret, cookie, atau kredensial cPanel ke GitHub atau chat.
 
 
-## 8. Login Google — Firman membuat kunci sendiri
+## 8. Login Google — persiapan saja, belum boleh dikonfigurasi
 
-**Status saat diperiksa (15 Desember 2026, ${wib} WIB):** PR #121 panduan Google sudah MERGED 07:52:08 WIB (merge `aa2fda5`), tetapi isinya dokumentasi saja. Implementasi OAuth berada di PR #122 yang OPEN / READY (`draft=false`), exact HEAD `76bdfd0074f50aa019046855cad24e3abfa4c59d`, base `develop@0c29b406`, 15 file, compare 16 ahead / 0 behind. Exact-HEAD check-runs **14/20 SUCCESS, 6 IN PROGRESS**; Actions menampilkan 13 workflow SUCCESS dan 1 IN PROGRESS. Tidak ada failure pada check-runs yang terlihat, tetapi CI belum seluruhnya selesai. GitHub `mergeable=true / clean`; belum merged/deployed. Ini status CI pada kode PR, bukan bukti Google login tersedia atau sudah diuji live.
+**Status exact HEAD saat diperiksa (15 Desember 2026, 08:54 WIB):** PR [#122](https://github.com/firmanbijak/Framecraftmotion/pull/122) OPEN / DRAFT / NOT MERGED; HEAD `7c8c42c9e3427d1aa071c6b75c9dcab4eae4026f`; base `develop@0c29b406`; 16 file; compare 19 ahead / 0 behind; mergeable=true. CI exact HEAD **16/20 SUCCESS, 2 FAILURE, 2 IN PROGRESS**. Workflow `V9 Google OAuth QA` gagal: `qa/v9/google-oauth.test.php:180` menghasilkan PHP Warning `Undefined variable $redirect`, lalu assertion “one fixed generic callback response” gagal. Dua check-runs gagal pada job yang sama; dua check-runs browser export masih berjalan. PR body #122 sendiri masih memuat pin lama `985f852`.
 
-PR #122 memakai alur OAuth **server-side**. Nilai konfigurasi yang benar-benar dibaca kode:
-- `FC_GOOGLE_CLIENT_ID`
-- `FC_GOOGLE_CLIENT_SECRET`
+**Ada mismatch integrasi yang belum selesai:** `js/auth-ui.js` masih memanggil `/api/v9/oauth/google/status` dan `/api/v9/oauth/google/start`, sedangkan API pada branch #122 mendefinisikan `/api/v9/auth/google/status` dan `/api/v9/auth/google/start`. Jangan menganggap tombol Google sudah terhubung atau OAuth siap dipakai.
 
-Callback yang dipatok kode:
-- Redirect URI: `https://64.saiba.id/api/v9/oauth/google/callback`
-- Setelah berhasil: kembali ke `https://64.saiba.id/`
-- Scope yang diminta kode: `openid email`
+### Informasi kode kandidat #122 — bukan konfigurasi live
 
-### Langkah Google Cloud (dilakukan Firman sendiri, setelah ada keputusan untuk menyiapkan OAuth)
+- Environment server saja: `FC_GOOGLE_CLIENT_ID` dan `FC_GOOGLE_CLIENT_SECRET`. Jangan masukkan Client Secret ke browser, JavaScript, build, GitHub, atau chat.
+- Branch #122 menambahkan flag server `FRAMECRAFT_V9_GOOGLE_OAUTH_ENABLED = false`. Backend global juga tetap OFF. Flag ini berada di PR yang belum merged, bukan bukti konfigurasi produksi.
+- Callback yang saat ini ditetapkan oleh kode kandidat: `https://64.saiba.id/api/v9/auth/google/callback`. Google mengirim callback sebagai POST `form_post`. Ini **kandidat kode yang belum lulus CI/review**, bukan instruksi untuk mendaftarkan URI sekarang.
+- Login hanya untuk akun aktif yang sudah memiliki pemetaan Google subject. Tidak ada auto-create atau auto-link berdasarkan email.
+- Endpoint linking kandidat: `POST /api/v9/auth/google/link/start`. Memerlukan sesi aktif, CSRF same-origin, pengguna memasukkan ulang password, lalu menyelesaikan persetujuan Google. Callback memeriksa sesi yang sama sebelum membuat pemetaan. Alur ini belum terhubung dengan UI karena mismatch route di atas.
 
-1. Buka Google Cloud Console dan pilih atau buat project Framecraft.
-2. Atur OAuth consent screen / Google Auth Platform: nama aplikasi **Framecraft**, support email yang Firman kendalikan, dan scope minimum `openid` serta `email`. Jika status masih Testing, tambahkan akun Firman sebagai Test user.
-3. Buat OAuth Client ID dengan tipe **Web application**.
-4. Tambahkan Authorized redirect URI persis:
-   `https://64.saiba.id/api/v9/oauth/google/callback`
-5. Jangan menebak atau mengganti callback. Kode saat ini menolak origin/callback yang tidak sama persis.
+### Yang harus dilakukan Firman nanti — jangan dilakukan sekarang
 
-### Simpan konfigurasi dengan aman
+1. **Tunggu** Robert memperbaiki kegagalan CI dan menyelaraskan route UI/API pada satu exact HEAD.
+2. Minta Jessica dan Beaked memeriksa SHA yang sama; jangan memakai verdict dari SHA lama.
+3. Tunggu keputusan Firman untuk merge dan persetujuan terpisah untuk konfigurasi/deploy.
+4. Baru setelah callback final dikonfirmasi, HTTPS valid, dan seluruh gate lulus, Firman dapat membuat OAuth Client ID tipe **Web application** di Google Cloud dan mendaftarkan redirect URI yang sudah disetujui. Jangan gunakan kandidat URI di atas sebelum dikonfirmasi ulang.
+5. Simpan `FC_GOOGLE_CLIENT_ID` dan `FC_GOOGLE_CLIENT_SECRET` hanya di server environment/PHP hosting. Firman mengelola nilainya sendiri; jangan mengirim kunci atau kredensial cPanel ke tim.
 
-- Nama environment variable sudah ditetapkan di kode: `FC_GOOGLE_CLIENT_ID` dan `FC_GOOGLE_CLIENT_SECRET`.
-- Keduanya dikonfigurasi pada **server environment/PHP hosting**, bukan di HTML, JavaScript, localStorage, sessionStorage, build artifact, atau GitHub.
-- **Client Secret tidak pernah dikirim ke browser.** Client ID adalah identifier publik yang dipakai pada redirect ke Google; jangan menanamkannya sebagai konfigurasi JS sendiri.
-- Firman mengelola nilai sendiri di sisi hosting saat tahap aktivasi yang disetujui. Jangan kirim Client ID/Secret, password, atau kredensial cPanel ke chat atau Issue. Panduan ini tidak meminta Firman membagikan kunci kepada tim.
+### Status OFF dan checklist
 
-### Mengapa belum bisa dipakai sekarang
+Pada `develop`, `server/v9/provider-config.php` menetapkan Backend, Paid API, dan Provider `false`. Branch #122 juga menetapkan Google OAuth `false`. Jangan menyalakan salah satu flag atau menjalankan migration `server/v9/google-oauth-migration.sql`.
 
-`server/v9/provider-config.php` menetapkan:
-- `FRAMECRAFT_V9_BACKEND_ENABLED = false`
-- `FRAMECRAFT_V9_PAID_API_ENABLED = false`
-- `FRAMECRAFT_V9_PROVIDER_ENABLED = false`
+- [ ] CI #122 lulus pada exact HEAD final.
+- [ ] Route UI/API dan callback final sudah sama dan ditinjau.
+- [ ] Jessica dan Beaked memberi review pada SHA yang sama.
+- [ ] HTTPS/SSL valid dan konfigurasi Google disetujui Firman.
+- [ ] Keputusan merge dan deploy diberikan Firman secara terpisah.
+- [ ] Backend/OAuth baru dipertimbangkan setelah semua gate di atas; Paid API dan Provider tetap OFF.
 
-`api/v9/index.php` memeriksa gate backend sebelum memproses route; saat OFF, Google status/start/callback juga berhenti dengan `503 BACKEND_DISABLED` sebelum state OAuth dibuat, panggilan Google, akses database, atau penerbitan sesi. Jadi jangan nyalakan backend atau mencoba callback sekarang.
-
-Belum ada bukti bahwa Google Client ID/Secret sudah dikonfigurasi di hosting, migration `server/v9/google-oauth-migration.sql` dijalankan, atau callback nyata berhasil. Jangan jalankan migrasi dan jangan deploy dari panduan ini.
-
-Catatan perilaku pada implementasi PR #122 saat ini: hanya akun Framecraft aktif yang sudah ditautkan secara eksplisit sebelumnya dan memiliki email Google terverifikasi yang cocok yang dapat memperoleh sesi. Tidak ada pembuatan akun otomatis atau auto-link berdasarkan email yang sama. Akun pending/disabled gagal tertutup; linking/provisioning eksplisit memerlukan alur dan persetujuan terpisah.
-
-### Checklist singkat
-
-- [ ] HTTPS/SSL `https://64.saiba.id` diverifikasi valid sebelum OAuth diuji.
-- [ ] Google Cloud Web application client disiapkan dengan callback URI yang persis.
-- [ ] Environment variable disimpan di server saja; Client Secret tidak pernah masuk browser/chat/GitHub.
-- [ ] PR #122 menyelesaikan CI dan review pada exact HEAD final, mendapat keputusan merge Firman, lalu artefak disetujui untuk deploy.
-- [ ] Backend diaktifkan hanya melalui keputusan terpisah Firman; Paid API dan Provider tetap OFF.
-- [ ] Uji callback nyata baru dilakukan setelah seluruh syarat di atas terpenuhi.
+Belum ada Google Client ID/Secret yang dikonfigurasi, migration dijalankan, panggilan Google nyata, atau callback live. **Jangan membuat OAuth client, mengisi kunci, atau mencoba login sekarang.** NO NOSE tetap `REVIEW_REQUIRED`.
 
 ## Batas pekerjaan dokumen ini
 
-Pembaruan ini docs-only pada PR #124 yang sudah ada; tidak ada PR baru, perubahan source, upload, deploy, akses cPanel, database migration, aktivasi, pembayaran, atau merge. Domain `64.saiba.id` dilaporkan Firman sudah berjalan/dapat dibuka, tetapi protokol dan fingerprint build live belum dikonfirmasi secara independen. PR #123 sudah MERGED tetapi belum dipasang ulang ke hosting setelah merge; fallback suara Indonesia tidak diklaim aktif live. PR #119 sudah MERGED ke develop; pemasangannya di situs belum dikonfirmasi dan backend tetap OFF, sehingga login/registrasi tidak boleh diklaim berhasil. #114/#118/#120/#121/#123/#119 sudah merged; #122 masih OPEN / READY, HEAD `76bdfd0074f50aa019046855cad24e3abfa4c59d`, 15 file, 14/20 check-runs SUCCESS dan 6 IN PROGRESS pada pemeriksaan terakhir. Backend, Paid API, dan Provider tetap OFF (`false`). Tidak ada kunci atau kredensial yang diminta atau ditangani; NO NOSE tetap `REVIEW_REQUIRED`.
+Pembaruan ini docs-only pada PR #124 yang sudah ada; tidak ada PR baru, perubahan source, upload, deploy, akses cPanel, database migration, aktivasi, pembayaran, atau merge. Menurut laporan Firman, halaman statis `64.saiba.id` dapat dibuka, tetapi HTTPS dan fingerprint build live belum diverifikasi; paket terbaru setelah merge #119/#123 belum terbukti dipasang ulang. PR #123 MERGED tetapi belum dipasang ulang ke hosting; fallback suara Indonesia tidak diklaim aktif live. PR #119 MERGED ke develop tetapi pemasangannya belum dikonfirmasi; backend OFF sehingga login/registrasi tidak boleh diklaim berhasil. #114/#118/#120/#121/#123/#119 sudah merged. #122 masih OPEN / DRAFT, HEAD `7c8c42c9e3427d1aa071c6b75c9dcab4eae4026f`, 16 file, 19 ahead / 0 behind, mergeable=true, CI 16/20 SUCCESS, 2 FAILURE, 2 IN PROGRESS. Google route UI/API belum selaras dan CI callback gagal; tidak ada review Jessica/Beaked pada SHA ini. Backend, Paid API, Provider dan Payment tetap OFF; branch #122 juga menetapkan Google OAuth OFF. Tidak ada kunci atau kredensial yang diminta atau ditangani; NO NOSE tetap `REVIEW_REQUIRED`.
