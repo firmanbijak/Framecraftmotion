@@ -64,6 +64,7 @@
     '    <button id="fcAuthClose" class="fc-auth-close" type="button" aria-label="Tutup">×</button>',
     '  </div>',
     '  <p id="fcAuthStatus" class="fc-auth-status" role="status" aria-live="polite">Login belum diperiksa.</p>',
+    '  <button id="fcAuthVerifyConfirm" class="primary fc-auth-submit" type="button" hidden>Verifikasi email</button>',
     '  <section id="fcAuthFormView">',
     '    <div class="fc-auth-tabs" role="group" aria-label="Pilihan akun">',
     '      <button id="fcAuthLoginTab" type="button" aria-pressed="true">Masuk</button>',
@@ -93,6 +94,7 @@
   document.body.append(dialog);
 
   const statusNode = dialog.querySelector('#fcAuthStatus');
+  const verifyConfirmButton = dialog.querySelector('#fcAuthVerifyConfirm');
   const formView = dialog.querySelector('#fcAuthFormView');
   const sessionView = dialog.querySelector('#fcAuthSession');
   const form = dialog.querySelector('#fcAuthForm');
@@ -114,6 +116,8 @@
   let apiReady = false;
   let busy = false;
   let csrfToken = '';
+  let pendingVerificationToken = '';
+  let verificationSubmitting = false;
 
   function setStatus(message, kind) {
     statusNode.textContent = message;
@@ -236,7 +240,7 @@
   }
 
 
-  async function verifyEmailFromFragment() {
+  function verifyEmailFromFragment() {
     const hash = typeof window.location.hash === 'string' ? window.location.hash : '';
     if (!hash.startsWith('#verify=')) return;
 
@@ -265,7 +269,21 @@
       return;
     }
 
+    pendingVerificationToken = token;
     if (!dialog.open) dialog.showModal();
+    formView.hidden = true;
+    sessionView.hidden = true;
+    verifyConfirmButton.hidden = false;
+    verifyConfirmButton.disabled = false;
+    setStatus('Tautan siap diverifikasi. Klik tombol "Verifikasi email" untuk melanjutkan.', 'info');
+  }
+
+  async function submitEmailVerification() {
+    if (!pendingVerificationToken || verificationSubmitting || !secureOrigin) return;
+
+    verificationSubmitting = true;
+    const token = pendingVerificationToken;
+    verifyConfirmButton.disabled = true;
     setBusy(true);
     setStatus('Memverifikasi email…', 'info');
     try {
@@ -283,6 +301,8 @@
 
       if (response.status === 200 && response.ok && payload &&
           payload.ok === true && payload.status === 'verified') {
+        pendingVerificationToken = '';
+        verifyConfirmButton.hidden = true;
         mode = 'login';
         passwordInput.value = '';
         showForm();
@@ -290,6 +310,9 @@
         return;
       }
       if (response.status === 400 && payload && payload.code === 'VERIFICATION_INVALID') {
+        pendingVerificationToken = '';
+        verifyConfirmButton.hidden = true;
+        showForm();
         setStatus('Tautan verifikasi tidak valid atau kedaluwarsa. Minta tautan baru.', 'error');
       } else if (isUnavailable(response, payload)) {
         setStatus('Verifikasi email belum tersedia. Backend masih OFF; tidak ada sesi dibuat.', 'warning');
@@ -299,9 +322,15 @@
     } catch {
       setStatus('Koneksi layanan akun gagal. Status verifikasi belum dapat dipastikan.', 'error');
     } finally {
+      verificationSubmitting = false;
       setBusy(false);
+      verifyConfirmButton.disabled = !pendingVerificationToken;
     }
   }
+
+  verifyConfirmButton.addEventListener('click', () => {
+    void submitEmailVerification();
+  });
 
   loginTab.addEventListener('click', () => {
     mode = 'login';
@@ -515,6 +544,10 @@
 
   openButton.addEventListener('click', async () => {
     if (!dialog.open) dialog.showModal();
+    if (pendingVerificationToken) {
+      setStatus('Tautan siap diverifikasi. Klik tombol "Verifikasi email" untuk melanjutkan.', 'info');
+      return;
+    }
     await refreshSession();
     const search = typeof window.location.search === 'string' ? window.location.search : '';
     if (search.includes('google=done')) {
