@@ -108,6 +108,8 @@ class Handler(SimpleHTTPRequestHandler):
 def set_pending_project_save(page, marker: str) -> None:
     page.evaluate(
         """marker => {
+          const storyMode = document.getElementById('storyMode');
+          if (storyMode) storyMode.value = 'scene';
           const narration = document.getElementById('sceneNarration');
           narration.value = 'Narasi uji BFCache aktif';
           narration.dispatchEvent(new Event('input', { bubbles: true }));
