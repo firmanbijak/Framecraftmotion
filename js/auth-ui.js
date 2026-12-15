@@ -235,6 +235,74 @@
     }
   }
 
+
+  async function verifyEmailFromFragment() {
+    const hash = typeof window.location.hash === 'string' ? window.location.hash : '';
+    if (!hash.startsWith('#verify=')) return;
+
+    const token = hash.slice('#verify='.length);
+    try {
+      if (!window.history || typeof window.history.replaceState !== 'function') {
+        throw new Error('history unavailable');
+      }
+      const pathname = typeof window.location.pathname === 'string' ? window.location.pathname : '/';
+      const search = typeof window.location.search === 'string' ? window.location.search : '';
+      window.history.replaceState(window.history.state, '', pathname + search);
+    } catch {
+      if (!dialog.open) dialog.showModal();
+      setStatus('Tautan verifikasi tidak dapat diproses. Buka ulang email melalui HTTPS.', 'error');
+      return;
+    }
+
+    if (!/^[a-f0-9]{64}$/.test(token)) {
+      if (!dialog.open) dialog.showModal();
+      setStatus('Tautan verifikasi tidak valid atau kedaluwarsa. Minta tautan baru.', 'error');
+      return;
+    }
+    if (!secureOrigin) {
+      if (!dialog.open) dialog.showModal();
+      setStatus(httpsRequiredMessage, 'warning');
+      return;
+    }
+
+    if (!dialog.open) dialog.showModal();
+    setBusy(true);
+    setStatus('Memverifikasi email…', 'info');
+    try {
+      const response = await fetch(API_ROOT + '/verify-email', {
+        method: 'POST',
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ token })
+      });
+      const payload = await readPayload(response);
+
+      if (response.status === 200 && response.ok && payload &&
+          payload.ok === true && payload.status === 'verified') {
+        mode = 'login';
+        passwordInput.value = '';
+        showForm();
+        setStatus('Email berhasil diverifikasi. Silakan masuk.', 'success');
+        return;
+      }
+      if (response.status === 400 && payload && payload.code === 'VERIFICATION_INVALID') {
+        setStatus('Tautan verifikasi tidak valid atau kedaluwarsa. Minta tautan baru.', 'error');
+      } else if (isUnavailable(response, payload)) {
+        setStatus('Verifikasi email belum tersedia. Backend masih OFF; tidak ada sesi dibuat.', 'warning');
+      } else {
+        setStatus('Verifikasi email belum berhasil. Silakan coba lagi atau minta tautan baru.', 'error');
+      }
+    } catch {
+      setStatus('Koneksi layanan akun gagal. Status verifikasi belum dapat dipastikan.', 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   loginTab.addEventListener('click', () => {
     mode = 'login';
     renderMode();
@@ -455,4 +523,6 @@
       setStatus('Proses Google selesai. Gunakan status sesi akun untuk melanjutkan.', 'info');
     }
   });
+
+  void verifyEmailFromFragment();
 })();

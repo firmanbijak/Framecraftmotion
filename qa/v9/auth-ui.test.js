@@ -40,6 +40,12 @@ assert.doesNotMatch(ui, /https?:\/\//, 'No external service URL is permitted.');
 assert.ok(ui.includes("openButton.textContent = 'Akun';"), 'The account entry must be visible in the app header.');
 assert.ok(ui.includes("dialog.showModal()"), 'The account panel must use an accessible native dialog.');
 
+assert.ok(ui.includes("hash.startsWith('#verify=')"), 'Email verification must be read from the URL fragment.');
+assert.ok(ui.includes("fetch(API_ROOT + '/verify-email'"), 'Email verification must call the existing same-origin POST route.');
+assert.ok(ui.includes('window.history.replaceState'), 'The one-time verification token must be removed from browser history before the request.');
+assert.ok(ui.includes('JSON.stringify({ token })'), 'The verification token must be sent only in the POST JSON body.');
+
+
 class MockElement {
   constructor(tagName, ownerDocument) {
     this.tagName = String(tagName).toUpperCase();
@@ -191,12 +197,29 @@ class MockDocument {
   }
 }
 
-function renderAuthUi({ secure = true, protocol = 'https:', fetchImpl } = {}) {
+function renderAuthUi({
+  secure = true,
+  protocol = 'https:',
+  fetchImpl,
+  hash = '',
+  pathname = '/',
+  search = ''
+} = {}) {
   const document = new MockDocument();
   const redirects = [];
+  const historyCalls = [];
+  const location = { protocol, hash, pathname, search, assign: url => redirects.push(url) };
+  const history = {
+    state: { qa: 'preserved' },
+    replaceState(state, title, url) {
+      historyCalls.push({ state, title, url });
+      location.hash = '';
+    }
+  };
   const window = {
     isSecureContext: secure,
-    location: { protocol, search: '', assign: url => redirects.push(url) }
+    location,
+    history
   };
   vm.runInNewContext(ui, {
     document,
@@ -205,6 +228,8 @@ function renderAuthUi({ secure = true, protocol = 'https:', fetchImpl } = {}) {
   });
   return {
     document,
+    window,
+    historyCalls,
     openButton: document.getElementById('fcAuthOpen'),
     dialog: document.getElementById('fcAuthDialog'),
     status: document.getElementById('fcAuthStatus'),
@@ -440,7 +465,110 @@ async function verifyV9LoginAndRegistrationFlow() {
   console.log('V9 login/register/logout integration checks passed (same-origin API contract mocks; backend remains OFF).');
 }
 
+
+async function verifyEmailFragmentFlow() {
+  const token = 'a'.repeat(64);
+  const successRequests = [];
+  const success = renderAuthUi({
+    hash: '#verify=' + token,
+    pathname: '/account',
+    search: '?source=email',
+    fetchImpl: async (url, init = {}) => {
+      successRequests.push({ url, init });
+      return {
+        status: 200,
+        ok: true,
+        json: async () => ({ ok: true, status: 'verified' })
+      };
+    }
+  });
+  await flushUiTasks();
+  assert.equal(successRequests.length, 1, 'A valid verification fragment must make one API request.');
+  assert.equal(successRequests[0].url, '/api/v9/verify-email');
+  assert.equal(successRequests[0].init.method, 'POST');
+  assert.equal(successRequests[0].init.credentials, 'same-origin');
+  assert.equal(successRequests[0].init.cache, 'no-store');
+  assert.equal(successRequests[0].init.headers['Content-Type'], 'application/json');
+  assert.deepEqual(JSON.parse(successRequests[0].init.body), { token });
+  assert.deepEqual(success.historyCalls.map(call => ({ title: call.title, url: call.url })), [
+    { title: '', url: '/account?source=email' }
+  ], 'The fragment token must be removed before the POST while preserving path and query.');
+  assert.equal(success.window.location.hash, '');
+  assert.equal(success.dialog.open, true);
+  assert.match(success.status.textContent, /Email berhasil diverifikasi/);
+  assert.doesNotMatch(success.status.textContent, new RegExp(token));
+
+  const failureRequests = [];
+  const failure = renderAuthUi({
+    hash: '#verify=' + token,
+    fetchImpl: async (url, init = {}) => {
+      failureRequests.push({ url, init });
+      return {
+        status: 400,
+        ok: false,
+        json: async () => ({ ok: false, code: 'VERIFICATION_INVALID' })
+      };
+    }
+  });
+  await flushUiTasks();
+  assert.equal(failureRequests.length, 1, 'Invalid/expired server tokens must reach the endpoint once.');
+  assert.match(failure.status.textContent, /tidak valid atau kedaluwarsa/);
+  assert.equal(failure.window.location.hash, '');
+  assert.equal(failure.historyCalls.length, 1);
+  assert.doesNotMatch(failure.status.textContent, new RegExp(token));
+
+  let invalidFetches = 0;
+  const invalid = renderAuthUi({
+    hash: '#verify=not-a-token',
+    fetchImpl: async () => { invalidFetches += 1; throw new Error('Invalid token must not be sent.'); }
+  });
+  await flushUiTasks();
+  assert.equal(invalidFetches, 0, 'Malformed tokens must be rejected before network access.');
+  assert.equal(invalid.window.location.hash, '');
+  assert.equal(invalid.historyCalls.length, 1);
+  assert.match(invalid.status.textContent, /tidak valid/);
+
+  let emptyFetches = 0;
+  const empty = renderAuthUi({
+    hash: '#verify=',
+    fetchImpl: async () => { emptyFetches += 1; throw new Error('Empty token must not be sent.'); }
+  });
+  await flushUiTasks();
+  assert.equal(emptyFetches, 0, 'An empty verification token must not be sent.');
+  assert.equal(empty.window.location.hash, '');
+  assert.equal(empty.historyCalls.length, 1);
+  assert.match(empty.status.textContent, /tidak valid/);
+
+  let disabledFetches = 0;
+  const disabled = renderAuthUi({
+    hash: '#verify=' + token,
+    fetchImpl: async () => {
+      disabledFetches += 1;
+      return { status: 503, ok: false, json: async () => ({ ok: false, code: 'BACKEND_DISABLED' }) };
+    }
+  });
+  await flushUiTasks();
+  assert.equal(disabledFetches, 1);
+  assert.match(disabled.status.textContent, /Backend masih OFF/);
+  assert.equal(disabled.window.location.hash, '');
+
+  let insecureFetches = 0;
+  const insecure = renderAuthUi({
+    secure: false,
+    protocol: 'http:',
+    hash: '#verify=' + token,
+    fetchImpl: async () => { insecureFetches += 1; throw new Error('HTTP must not send verification tokens.'); }
+  });
+  await flushUiTasks();
+  assert.equal(insecureFetches, 0, 'Verification tokens must never be sent over HTTP.');
+  assert.equal(insecure.window.location.hash, '');
+  assert.match(insecure.status.textContent, /HTTPS/);
+
+  console.log('V9 email verification fragment checks passed (same-origin POST mocks; backend remains OFF).');
+}
+
 (async () => {
+  await verifyEmailFragmentFlow();
   await verifyAuthUiDomInteractions();
   await verifyV9LoginAndRegistrationFlow();
 })().catch(error => {
