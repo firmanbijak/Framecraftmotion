@@ -225,10 +225,10 @@ def navigate_to_target(page, base_url: str, marker: str, round_number: int) -> d
         timeout=5000,
     )
     result = json.loads(page.locator("#result").inner_text())
-    audit = result.get("audit") or {}
-    assert result.get("marker") == marker, f"round {round_number}: marker mismatch: {result}"
-    assert result.get("saved") is True, f"round {round_number}: localStorage marker absent: {result}"
-    assert audit.get("savedAtPagehide") is True, f"round {round_number}: autosave did not flush: {audit}"
+    audit = result
+    assert audit.get("marker") == marker, f"round {round_number}: marker mismatch: {audit}"
+    assert audit.get("persisted") is True, f"round {round_number}: pagehide was not BFCache-persisted: {audit}"
+    assert audit.get("savedAtPagehide") is True, f"round {round_number}: autosave marker was not stored at pagehide: {audit}"
     assert audit.get("consentGranted") is False and audit.get("consentChecked") is False, audit
     assert audit.get("speakCalls") == round_number and audit.get("pending") == 0 and audit.get("speaking") is False, audit
     assert audit.get("restartBlocked") is True, audit
