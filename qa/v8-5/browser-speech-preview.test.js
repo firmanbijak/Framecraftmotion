@@ -52,6 +52,9 @@ class MockElement {
   addEventListener(name, callback) {
     (this.listeners[name] ||= []).push(callback);
   }
+  removeEventListener(name, callback) {
+    this.listeners[name] = (this.listeners[name] || []).filter(item => item !== callback);
+  }
   click() {
     if (this.disabled) return;
     for (const callback of this.listeners.click || []) callback({ target: this });
@@ -101,8 +104,11 @@ class MockDocument {
   addEventListener(name, callback) {
     (this.listeners[name] ||= []).push(callback);
   }
+  removeEventListener(name, callback) {
+    this.listeners[name] = (this.listeners[name] || []).filter(item => item !== callback);
+  }
   dispatch(name, target) {
-    for (const callback of this.listeners[name] || []) callback({ type: name, target });
+    for (const callback of [...(this.listeners[name] || [])]) callback({ type: name, target });
   }
   createElement(tagName) {
     return new MockElement(this, tagName);
@@ -154,11 +160,24 @@ function render(options = {}) {
       throw new Error('Browser preview must not call provider synthesize.');
     }
   };
+  const windowListeners = {};
   const window = {
     document,
     FramecraftVoiceProvider: provider,
     speechSynthesis: synthesis,
-    SpeechSynthesisUtterance
+    SpeechSynthesisUtterance,
+    addEventListener(name, callback) {
+      (windowListeners[name] ||= []).push(callback);
+    },
+    removeEventListener(name, callback) {
+      windowListeners[name] = (windowListeners[name] || []).filter(item => item !== callback);
+    },
+    listenerCount(name) {
+      return (windowListeners[name] || []).length;
+    },
+    dispatch(name, event = {}) {
+      for (const callback of [...(windowListeners[name] || [])]) callback({ type: name, ...event });
+    }
   };
   vm.runInNewContext(source, { window });
   const consent = document.getElementById('fcBrowserSpeechConsentCheckbox');
@@ -433,6 +452,70 @@ test('empty narration does not produce audio', () => {
   document.getElementById('fcBrowserSpeechPlay').click();
   assert.equal(synthesis.utterances.length, 0);
   assert.equal(document.getElementById('fcBrowserSpeechStatus').textContent, 'Isi narasi scene atau cerita dahulu');
+});
+
+test('pagehide cancels speech, revokes consent, and removes every speech listener', () => {
+  const { document, synthesis, window } = render();
+  const play = document.getElementById('fcBrowserSpeechPlay');
+  const mute = document.getElementById('fcBrowserSpeechMute');
+  const consent = document.getElementById('fcBrowserSpeechConsentCheckbox');
+
+  play.click();
+  assert.equal(synthesis.pending.length, 1);
+  assert.equal(window.FramecraftBrowserSpeech.isConsentGranted(), true);
+  assert.equal(window.listenerCount('pagehide'), 1);
+  assert.equal((document.listeners.input || []).length, 1);
+  assert.equal((document.listeners.change || []).length, 1);
+  assert.equal((document.listeners.click || []).length, 1);
+  assert.equal((consent.listeners.change || []).length, 1);
+  assert.equal((play.listeners.click || []).length, 1);
+  assert.equal((mute.listeners.click || []).length, 1);
+
+  window.dispatch('pagehide', { persisted: false });
+
+  assert.equal(synthesis.pending.length, 0, 'Leaving the page cancels the active utterance');
+  assert.equal(consent.checked, false, 'Leaving the page clears the consent checkbox');
+  assert.equal(window.FramecraftBrowserSpeech.isConsentGranted(), false, 'Leaving the page revokes in-page consent');
+  assert.equal(document.getElementById('fcBrowserSpeechStatus').textContent,
+    'Izin diakhiri · halaman ditinggalkan');
+  assert.equal(window.listenerCount('pagehide'), 0);
+  assert.equal(window.listenerCount('pageshow'), 0);
+  const cancelCallsAfterTeardown = synthesis.cancelCalls;
+  window.dispatch('pagehide', { persisted: false });
+  assert.equal(synthesis.cancelCalls, cancelCallsAfterTeardown,
+    'The pagehide listener removed itself; repeated teardown is a no-op');
+  assert.equal((document.listeners.input || []).length, 0);
+  assert.equal((document.listeners.change || []).length, 0);
+  assert.equal((document.listeners.click || []).length, 0);
+  assert.equal((consent.listeners.change || []).length, 0);
+  assert.equal((play.listeners.click || []).length, 0);
+  assert.equal((mute.listeners.click || []).length, 0);
+  play.click();
+  assert.equal(synthesis.utterances.length, 1, 'Speech cannot restart after pagehide');
+});
+
+test('BFCache pagehide removes speech listeners and persisted pageshow restores them', () => {
+  const { document, window } = render();
+  const play = document.getElementById('fcBrowserSpeechPlay');
+  const consent = document.getElementById('fcBrowserSpeechConsentCheckbox');
+
+  window.dispatch('pagehide', { persisted: true });
+  assert.equal(window.listenerCount('pagehide'), 0);
+  assert.equal(window.listenerCount('pageshow'), 1);
+  assert.equal((document.listeners.input || []).length, 0);
+  assert.equal((play.listeners.click || []).length, 0);
+  assert.equal(consent.checked, false);
+
+  window.dispatch('pageshow', { persisted: true });
+  assert.equal(window.listenerCount('pagehide'), 1);
+  assert.equal(window.listenerCount('pageshow'), 0);
+  assert.equal((document.listeners.input || []).length, 1);
+  assert.equal((document.listeners.change || []).length, 1);
+  assert.equal((document.listeners.click || []).length, 1);
+  assert.equal((play.listeners.click || []).length, 1);
+  assert.equal((consent.listeners.change || []).length, 1);
+  assert.equal(window.FramecraftBrowserSpeech.isConsentGranted(), false,
+    'Restoring from BFCache still requires fresh consent');
 });
 
 test('missing browser speech API disables controls and does not enable the provider', () => {
