@@ -18,13 +18,19 @@
 
 Urutan Firman: **#120 → #119 → #122 → #123**. Ini catatan urutan, bukan izin merge. CI hijau tidak membuktikan deployment, live acceptance, atau NO NOSE.
 
-**Status situs live — laporan Firman terakhir sekitar 07:27 WIB:** HTTP `64.saiba.id` terbuka sebagai situs statis Framecraft Studio V5 RC.6.6; status suara terlihat `Suara: status unavailable · not connected`; HTTPS belum berhasil dimuat pada pemeriksaan tersebut. Pemeriksaan live baru tidak berhasil dilakukan pada checkpoint ini, jadi protokol, build aktif, SSL, dan keberadaan fitur dari merge terbaru tetap **belum terverifikasi**. Jangan menganggap merge #114/#117 berarti paket sudah diunggah.
+**Laporan live terakhir dari Firman (sekitar 07:27 WIB):** HTTP `64.saiba.id` terbuka sebagai situs statis yang dilaporkan berlabel Framecraft Studio V5 RC.6.6; status suara terlihat `Suara: status unavailable · not connected`; HTTPS belum berhasil dimuat pada pemeriksaan tersebut.
+
+**Pemeriksaan ulang Scans (15 Desember 2026, setelah 08:06 WIB):** dicoba membuka `http://64.saiba.id/` dan `https://64.saiba.id/`. Keduanya tidak berhasil diambil. Permintaan `curl` dari lingkungan pemeriksaan gagal pada resolusi DNS; pemeriksaan kontrol ke `example.com` juga gagal dengan kondisi sama. Ini menunjukkan keterbatasan jaringan/resolver lingkungan pemeriksaan, **bukan** bukti bahwa DNS domain rusak atau situs pasti down. Tidak ada HTTP status, redirect, header, isi halaman, TLS handshake, atau sertifikat live yang berhasil dibaca. Karena itu HTTPS/SSL dan build aktual di hosting tetap **UNVERIFIED**; jangan menandainya PASS atau FAIL dari percobaan ini.
+
+**Fingerprint artefak repositori (bukan bukti artefak live):** pada `develop@9dd077d1dc636ffef29684f3a62ffb45729c823a`, `dist/index.html` memiliki judul `Framecraft`, ukuran 1.070.410 byte, blob SHA `ba01fd4ad86663df256fa62a564569c8a7f5f776`. Blob tersebut sama dengan baseline `develop@5e3d0b8` yang dipatok README paket statis #114. `index.html` sumber juga berjudul `Framecraft` (blob SHA `2dc6d5c97d7e4f4d9d790659d0989fe7eedf2f95`). Artefak `dist` masih memakai referensi aset relatif; ini bukan bukti file tersebut sudah diunggah ke document root.
+
+**HTTPS dari paket #114:** `deploy/cpanel/public_html/.htaccess` (blob SHA `4809099bf59116dfda3299ff24b157b5c9ee0aea`) sengaja membiarkan blok redirect HTTP→HTTPS tetap dikomentari. README #114 menyatakan redirect baru boleh diaktifkan setelah AutoSSL menerbitkan sertifikat valid dan browser nyata berhasil membuka `https://64.saiba.id` tanpa peringatan. Jangan aktifkan redirect sebelum syarat itu dibuktikan.
 
 **Status gate:** `server/v9/provider-config.php` pada develop menetapkan Backend, Paid API, dan Provider semuanya `false`. Tidak ada migrasi, email nyata, aktivasi, deploy, atau pembayaran. NO NOSE tetap `REVIEW_REQUIRED`.
 
 **Basis pemeriksaan repositori:** branch `develop` HEAD `9dd077d1dc636ffef29684f3a62ffb45729c823a` (15 Desember 2026).
 
-> **Penting:** file `README.md`, `docs/SETUP.md`, `index.html`, dan `dist/index.html` yang diperiksa masih berlabel V5 RC.6.6. Belum ada manifest paket produksi V10 yang disahkan. Situs statis yang sudah terbuka tidak membuktikan bahwa seluruh paket backend V10 sudah terpasang. Jangan menganggap folder `dist/` atau ZIP QA sebagai paket produksi.
+> **Penting:** pada `develop@9dd077d`, `index.html` dan `dist/index.html` sama-sama berjudul `Framecraft`; jangan menyalin label V5 RC.6.6 dari laporan live lama ke identitas artefak repositori. PR #114 sudah menyediakan README dan manifest **statis saja** yang dipatok ke baseline `develop@5e3d0b8`; itu bukan paket backend V10, bukan persetujuan rilis penuh, dan bukan bukti upload/deploy. Halaman `dist/` memakai aset relatif, jadi bukan file HTML mandiri. Jangan menganggap folder `dist/` atau ZIP QA sebagai paket produksi backend.
 
 ## 0. Yang sudah diketahui dan yang perlu dicek
 
@@ -67,8 +73,9 @@ Checklist:
 
 Catatan struktur repositori:
 
-- `index.html` pada basis repositori masih berjudul **Framecraft Studio — V5 RC.6.6 Device Audit** dan memakai berkas relatif di `js/` serta `v8/`. Jangan menganggap satu file HTML itu sebagai paket lengkap.
-- `dist/index.html` juga masih berlabel V5 RC.6.6 dan memiliki referensi relatif. Jangan memindahkannya ke root atau menganggapnya paket mandiri.
+- Pada `develop@9dd077d`, `index.html` berjudul `Framecraft` (blob SHA `2dc6d5c97d7e4f4d9d790659d0989fe7eedf2f95`); ini file sumber, bukan otomatis paket upload.
+- `dist/index.html` berjudul `Framecraft`, berukuran 1.070.410 byte (blob SHA `ba01fd4ad86663df256fa62a564569c8a7f5f776`). Artefak itu sama dengan baseline yang dipatok README #114, dan memuat referensi relatif ke aset `../v8/`; jangan memindahkannya ke root tanpa mengikuti manifest empat file atau menganggapnya mandiri.
+- Laporan live Firman yang menyebut V5 RC.6.6 belum dapat dicocokkan dengan fingerprint artefak ini karena isi situs live tidak berhasil diambil saat recheck.
 - API autentikasi berada di `api/v9/index.php`; modul server-only berada di `server/v9/`; skema database berada di `server/v9/` dan `backend/v9/`.
 - `server/v9/.htaccess` menolak akses HTTP langsung. Jika hosting bukan Apache, aturan deny yang setara harus disiapkan.
 - `setup-native.py --qa-only` menghasilkan ZIP internal QA dengan `distribution_approved=false`. Jangan upload atau distribusikan ZIP QA tersebut.
@@ -190,7 +197,7 @@ Panduan ini tidak mengubah konstanta, tidak menyalakan backend, dan tidak melaku
 
 **PR #123 — OPEN / DRAFT**, exact HEAD `c3af1f76fcf8a91a95ab8644ac6decf21199d229`, 5 file, 2/2 check-runs SUCCESS. PR ini belum merged/deployed dan base-nya masih `develop@5e3d0b8` (tertinggal 41 commit dari develop sekarang). Perubahannya memperluas fallback bahasa Indonesia: voice lokal `id-ID` lebih dulu, lalu voice Indonesia lain termasuk non-lokal, lalu voice default browser dengan permintaan bahasa `id-ID`. Voice non-lokal/default dapat memakai layanan jaringan yang dikelola browser. Ini **bukan** Framecraft Provider, tidak memakai API key Framecraft, dan tidak mengaktifkan Paid API.
 
-**Status live terakhir yang dilaporkan Firman sekitar 07:27 WIB:** halaman HTTP V5 RC.6.6 menampilkan `Suara: status unavailable · not connected`; HTTPS belum berhasil dimuat pada pemeriksaan itu. Tidak ada bukti bahwa build live sudah memuat #117 atau #123. #117 merged bukan berarti sudah ter-deploy; #123 masih draft. CI #123 memakai mock/browser headless, bukan bukti audio nyata. NO NOSE tetap `REVIEW_REQUIRED`.
+**Status live terakhir yang dapat dilaporkan:** sekitar 07:27 WIB Firman melihat HTTP terbuka dan status suara `Suara: status unavailable · not connected`; HTTPS belum berhasil dimuat. Recheck Scans setelah 08:06 WIB tidak memperoleh respons karena resolver jaringan lingkungan pemeriksaan juga gagal untuk domain kontrol. Jadi status HTTPS dan build aktual tetap **UNVERIFIED**. Belum ada bukti live memuat #117 atau #123. #117 merged bukan berarti sudah ter-deploy; #123 masih draft. CI #123 memakai mock/browser headless, bukan bukti audio nyata. NO NOSE tetap `REVIEW_REQUIRED`.
 
 Jika preview yang disetujui tidak bersuara, periksa:
 1. Browser mendukung `speechSynthesis` dan `SpeechSynthesisUtterance`.
@@ -345,4 +352,4 @@ Catatan perilaku: identitas Google baru yang terverifikasi akan mendapat akun Fr
 
 ## Batas pekerjaan dokumen ini
 
-Pembaruan ini docs-only pada PR draft terpisah karena PR #121 sudah MERGED. Tidak ada perubahan source, upload, deploy, akses cPanel, database migration, aktivasi, pembayaran, atau merge. Status live hanya mengacu pada laporan Firman sekitar 07:27 WIB; protokol/build/HTTPS terbaru belum diverifikasi pada checkpoint ini. PR #114 paket statis, #117 preview suara browser, #118 rate limit, dan #121 panduan Google sudah merged ke develop, tetapi merge tidak sama dengan deploy. #119/#120/#122/#123 tetap mengikuti status exact HEAD di bagian atas. Backend, Paid API, dan Provider tetap OFF (`false`). Tidak ada kunci atau kredensial yang diminta atau ditangani; NO NOSE tetap `REVIEW_REQUIRED`.
+Pembaruan ini docs-only pada PR draft #124 yang sudah ada; tidak ada PR baru, perubahan source, upload, deploy, akses cPanel, database migration, aktivasi, pembayaran, atau merge. Recheck HTTP/HTTPS setelah 08:06 WIB tidak berhasil karena resolusi DNS gagal di lingkungan pemeriksaan, termasuk untuk domain kontrol; hal itu bukan bukti domain live down. Laporan Firman sekitar 07:27 WIB tetap satu-satunya pengamatan live yang tersedia. Fingerprint repo `dist/index.html` dan `.htaccess` dicatat terpisah dan tidak dianggap bukti build yang sedang live. PR #114 paket statis, #117 preview suara browser, #118 rate limit, dan #121 panduan Google sudah merged ke develop, tetapi merge tidak sama dengan deploy. #119/#120/#122/#123 tetap mengikuti status exact HEAD di bagian atas. Backend, Paid API, dan Provider tetap OFF (`false`). Tidak ada kunci atau kredensial yang diminta atau ditangani; NO NOSE tetap `REVIEW_REQUIRED`.
