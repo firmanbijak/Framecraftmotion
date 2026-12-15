@@ -62,7 +62,14 @@ def init(page,content=True):
     page.on("download",capture_download)
 
 def snap(page):
-    return page.evaluate("""()=>({active:JSON.stringify(window.project),raw:localStorage.getItem(qaStorageKey),step:uxStep,selected,globalTime,batchIndex})""")
+    return page.evaluate("""()=>({
+      active:JSON.stringify(window.project),
+      raw:localStorage.getItem(qaStorageKey),
+      step:Array.from(document.querySelectorAll('[data-page]')).findIndex(el=>!el.hidden),
+      selected:Array.from(document.querySelectorAll('#sceneList .scene')).findIndex(el=>el.classList.contains('active')),
+      globalTime:Number(document.getElementById('seek')?.value||0),
+      batchIndex:Number(document.getElementById('batchPick')?.value||0)
+    })""")
 def unchanged(page,before):
     assert snap(page)==before,(snap(page),before)
     assert page.evaluate("qaWrites.length")==0
@@ -373,8 +380,8 @@ def extended_matrix(browser,origin):
             p.evaluate("""()=>{goStep(2,false);window.confirm=()=>true;const settings=resolveConcrete({...rawSettings()},'QA');const sb={title:'QA pasted storyboard',creativeSettings:settings,storyBible:Object.fromEntries(Object.keys(bibleKeys).map(k=>[k,'QA guidance'])),attentionPlan:{hook:'Question',openQuestion:'Question',payoff:'Answer',shareReason:'Insight',cta:'',loopIntent:'',verificationNotes:[]},scenes:Array.from({length:5},(_,i)=>({id:i+1,title:'QA scene '+(i+1),duration:12,role:'Beat',narration:'One line',visual:'A visible action',motion:'Movement',camera:'Framing',tempo:'Normal / balanced',transition:'Hard cut',startState:'Start',endState:'End',attentionRole:'Beat',focalPoint:'Subject',beatPurpose:'Progress',screenText:'',visualChange:'Change',openLoop:'',payoffRef:''}))};window.qaPayload=JSON.stringify(sb);readStoryboard(qaPayload);window.qaPasteReads=0;Object.defineProperty(navigator.clipboard,'readText',{configurable:true,value:async()=>{qaPasteReads++;return qaPayload;}});}""")
             old_name=p.evaluate("project.name")
             paste.press("Enter")
-            try:p.wait_for_function("project.storyboardImported&&uxStep===3",timeout=10000)
-            except Exception as e:raise AssertionError(p.evaluate("""()=>({step:uxStep,name:project.name,imported:project.storyboardImported,reads:qaPasteReads,clipStatus:$('clipStatus').textContent,storyboardStatus:$('storyboardStatus').textContent,dialog:$('clipboardDialog').open})""")) from e
+            try:p.wait_for_function("project.storyboardImported&&!document.querySelector('[data-page="3"]').hidden",timeout=10000)
+            except Exception as e:raise AssertionError(p.evaluate("""()=>({step:Array.from(document.querySelectorAll('[data-page]')).findIndex(el=>!el.hidden),name:window.project.name,imported:window.project.storyboardImported,reads:qaPasteReads,clipStatus:$('clipStatus').textContent,storyboardStatus:$('storyboardStatus').textContent,dialog:$('clipboardDialog').open})""")) from e
             # Existing importStoryboardDirect intentionally preserves the current project name.
             assert p.evaluate("project.name")==old_name
             assert p.evaluate("qaPasteReads===1&&project.scenes.length===5&&project.scenes[0].name==='QA scene 1'&&project.scenes[0].description==='A visible action'&&total()===60&&frame===null&&!playing")
@@ -422,7 +429,7 @@ try:
             assert p.locator("#newProjectBtn").is_visible() and p.locator("#newProjectBtn").bounding_box()["height"]>=44
             p.evaluate("goStep(1,false)");assert not p.locator("#newProjectBtn").is_visible()
             p.evaluate("goStep(0,false)");assert p.evaluate("document.getElementById('newBtn').onclick===document.getElementById('newProjectBtn').onclick")
-            click_new_project(p);assert p.evaluate("qaWrites.length===1 && qaConfirms.length===0 && qaDownloads.length===0 && uxStep===0")
+            click_new_project(p);assert p.evaluate("qaWrites.length===1 && qaConfirms.length===0 && qaDownloads.length===0 && Array.from(document.querySelectorAll('[data-page]')).findIndex(el=>!el.hidden)===0")
             p.reload();assert p.evaluate("document.getElementById('toast').hidden && project.name==='Proyek baru'")
             record("blank reset single write and no restore toast; shared entrypoints");c.close()
             for second in [False,True]:
@@ -435,7 +442,7 @@ try:
             c,p=open_page(browser,origin);init(p);before=snap(p)
             p.evaluate("document.getElementById('newBtn').click()")
             wait_download_events(p,1)
-            assert p.evaluate("qaWrites.length===1 && qaConfirms.length===2 && qaDownloads.length===1 && uxStep===0")
+            assert p.evaluate("qaWrites.length===1 && qaConfirms.length===2 && qaDownloads.length===1 && Array.from(document.querySelectorAll('[data-page]')).findIndex(el=>!el.hidden)===0")
             assert p.evaluate("JSON.parse(qaDownloads[0].c).creative.brief")== "Backup this active project"
             assert p.evaluate("window.project.name==='Proyek baru' && localStorage.getItem(qaStorageKey)===qaWrites[0]")
             p.reload();assert p.evaluate("project.name==='Proyek baru' && document.getElementById('toast').hidden")
