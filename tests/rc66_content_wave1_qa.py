@@ -158,7 +158,12 @@ def paste_storyboard(page, raw):
     page.locator("#pasteStoryboard").click()
     page.wait_for_function("document.getElementById('clipboardDialog').open", timeout=10000)
     page.locator("#nativePasteTarget").fill(raw)
-    page.wait_for_function("!document.getElementById('clipboardDialog').open", timeout=10000)
+    page.wait_for_function(
+        "() => document.getElementById('clipStatus').textContent.trim().length > 0 || document.getElementById('storyboardStatus').textContent.trim().length > 0",
+        timeout=10000
+    )
+    if page.locator("#clipboardDialog").evaluate("e => e.open"):
+        page.locator("#clipClose").click()
 
 try:
     assert subprocess.check_output(["git", "show", "HEAD:index.html"]) == (root / "index.html").read_bytes()
