@@ -445,7 +445,7 @@ try:
             assert p.evaluate("qaWrites.length===1 && qaConfirms.length===2 && qaDownloads.length===1 && Array.from(document.querySelectorAll('[data-page]')).findIndex(el=>!el.hidden)===0")
             assert p.evaluate("JSON.parse(qaDownloads[0].c).creative.brief")== "Backup this active project"
             assert p.evaluate("window.project.name==='Proyek baru' && localStorage.getItem(qaStorageKey)===qaWrites[0]")
-            p.reload();assert p.evaluate("project.name==='Proyek baru' && document.getElementById('toast').hidden")
+            p.reload();assert p.evaluate("window.project.name==='Proyek baru' && document.getElementById('toast').hidden")
             record("menu reset exact active backup roundtrip; single durable write; blank reload");c.close()
             for failure in ["download","ui","quota"]:
                 c,p=open_page(browser,origin);init(p);before=snap(p)
@@ -455,7 +455,7 @@ try:
                 assert snap(p)==before
                 assert p.evaluate("qaWrites.length")==int(failure=="quota")
                 assert "gagal" in p.locator("#toast").inner_text()
-                if failure=="quota":assert p.evaluate("storageLocked()")
+                if failure=="quota":assert p.locator("#saveState").inner_text().startswith("Proyek belum tersimpan permanen.")
                 record("failed "+failure+" preserves active and exact durable bytes; no rollback write");c.close()
             c,p=open_page(browser,origin);init(p);before=snap(p)
             p.evaluate("projectIO=1");click_new_project(p);p.evaluate("projectIO=0");unchanged(p,before)
