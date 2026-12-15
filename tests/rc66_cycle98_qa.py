@@ -1,9 +1,10 @@
 """Cycle98 reset protection + scoped storyboard computed-style evidence. Local synthetic QA."""
 import base64,functools,hashlib,http.server,json,pathlib,re,subprocess,tempfile,threading,traceback
 from playwright.sync_api import sync_playwright
-from rc66_ui_harness import go_step
+from rc66_ui_harness import click_project_action, fresh_project, go_step, import_project, project_storage_key
 
 BASE="1d6a2b784115e2e7a8c0921623da447289e15507"
+STORAGE_KEY="framecraft-v45-creative"
 OUT=pathlib.Path("evidence/cycle98");OUT.mkdir(parents=True,exist_ok=True)
 git=lambda *args:subprocess.check_output(["git",*args])
 r={"tested_sha":git("rev-parse","HEAD").decode().strip(),"base":BASE,"source_sha256":hashlib.sha256(pathlib.Path("index.html").read_bytes()).hexdigest(),"cases":[],"page_errors":[],"status":"FAIL"}
@@ -37,10 +38,31 @@ def storyboard_ui(page, full=False):
     go_step(page,2)
 def style(page,sel):
     return page.locator(sel).evaluate("""e=>{const s=getComputedStyle(e);return {bg:s.backgroundColor,color:s.color,border:s.borderTopColor,shadow:s.boxShadow,transform:s.transform,height:e.getBoundingClientRect().height,disabled:e.disabled}}""")
+def set_storage_key(page):
+    key=project_storage_key(page) or STORAGE_KEY
+    page.evaluate("key=>{window.qaStorageKey=key}",key)
+    return key
+
 def init(page,content=True):
-    page.evaluate("""content=>{if(content){project.name='QA active';project.creative.brief='Backup this active project';project.scenes[0].description='Original visual';refresh();save();}window.qaWrites=[];window.qaDownloads=[];window.qaConfirms=[];window.qaNativeSet=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k===KEY)qaWrites.push(v);return qaNativeSet.call(this,k,v)};window.qaNativeDownload=download;download=(n,c,t)=>qaDownloads.push({n,c,t});window.confirm=msg=>{qaConfirms.push(msg);return true;};}""",content)
+    if content:
+        fixture=fresh_project(page,"QA active",1,4)
+        fixture["creative"]["brief"]="Backup this active project"
+        fixture["scenes"][0]["description"]="Original visual"
+        import_project(page,fixture)
+    set_storage_key(page)
+    page.evaluate("""()=>{window.qaWrites=[];window.qaDownloads=[];window.qaConfirms=[];window.qaNativeSet=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k===qaStorageKey)qaWrites.push(v);return qaNativeSet.call(this,k,v)};window.confirm=msg=>{qaConfirms.push(msg);return true;};}""")
+    page._fc_download_events=[]
+    def capture_download(download):
+        page._fc_download_events.append(download)
+        path=OUT/f"browser-download-{id(page)}-{len(page._fc_download_events):03d}.bin"
+        download.save_as(path)
+        payload=path.read_bytes().decode("utf-8")
+        page.evaluate("""entry=>{if(!Array.isArray(window.qaDownloads))window.qaDownloads=[];window.qaDownloads.push(entry);}""",
+                      {"n":download.suggested_filename,"c":payload,"t":"application/json"})
+    page.on("download",capture_download)
+
 def snap(page):
-    return page.evaluate("""()=>({active:JSON.stringify(project),raw:localStorage.getItem(KEY),step:uxStep,selected,globalTime,batchIndex})""")
+    return page.evaluate("""()=>({active:JSON.stringify(window.project),raw:localStorage.getItem(qaStorageKey),step:uxStep,selected,globalTime,batchIndex})""")
 def unchanged(page,before):
     assert snap(page)==before,(snap(page),before)
     assert page.evaluate("qaWrites.length")==0
@@ -48,7 +70,15 @@ def open_page(browser,origin,path="after",viewport=(1280,800)):
     c=browser.new_context(viewport={"width":viewport[0],"height":viewport[1]},accept_downloads=True)
     p=c.new_page();p.on("pageerror",lambda e:r["page_errors"].append(str(e)))
     p.goto(origin+"/"+path+"/index.html",wait_until="load")
+    set_storage_key(p)
     return c,p
+
+def click_new_project(page):
+    click_project_action(page,"newBtn")
+
+def wait_download_events(page,expected):
+    page.wait_for_function("n=>Array.isArray(window.qaDownloads)&&window.qaDownloads.length>=n",
+                           arg=expected,timeout=10000)
 
 def downloads_bytes(page,items,expected,label):
     # Download events are real browser downloads; confirmations may be scripted.
@@ -75,16 +105,16 @@ def extended_matrix(browser,origin):
           if(kind.startsWith('compact')){q.name='Compact source';const source='<!doctype html><html><head><meta name="framecraft-batch" content="1"></head><body></body></html>';q.scenes[0].code=source.replace('</body>',sharedAdapter(1)+'</body>');const packed=packLocalProject(q);if(kind==='compact-unused')packed.sharedSources.push('unused source bytes');else packed.scenes[0].sharedCode.qaLegacyNote='reference';return JSON.stringify(packed);}
           const raw=JSON.stringify(q);return kind==='duplicate-key'?'{"qaLegacyNote":"one","qaLegacyNote":"two",'+raw.slice(1):raw;
         }""",kind)
-        p.evaluate("raw=>localStorage.setItem(KEY,raw)",raw);p.reload()
-        assert p.evaluate("raw=>recoveryRaw===raw&&storageLocked()&&localStorage.getItem(KEY)===raw",raw)
+        p.evaluate("raw=>localStorage.setItem(qaStorageKey,raw)",raw);p.reload()
+        assert p.evaluate("raw=>recoveryRaw===raw&&storageLocked()&&localStorage.getItem(qaStorageKey)===raw",raw)
         assert "Proyek sebelumnya dibuka otomatis" not in p.locator("#toast").inner_text()
-        init(p,False);p.evaluate("save();scheduleSave();requestNewProject();window.dispatchEvent(new Event('pagehide'))")
+        init(p,False);p.evaluate("save();scheduleSave()");click_new_project(p);p.evaluate("window.dispatchEvent(new Event('pagehide'))")
         assert p.evaluate("qaWrites.length===0 && qaConfirms.length===0")
-        assert p.evaluate("localStorage.getItem(KEY)")==raw
+        assert p.evaluate("localStorage.getItem(qaStorageKey)")==raw
         # Check real navigation/pagehide, not merely the synthetic dispatch.
         p.goto("about:blank");p.goto(origin+"/after/index.html")
-        assert p.evaluate("raw=>recoveryRaw===raw&&localStorage.getItem(KEY)===raw",raw)
-        items=[];p.on("download",lambda d:items.append(d));p.evaluate("recoverBtn.click()")
+        assert p.evaluate("raw=>recoveryRaw===raw&&localStorage.getItem(qaStorageKey)===raw",raw)
+        items=[];p.on("download",lambda d:items.append(d));p.locator("#recoverBtn").click()
         data=downloads_bytes(p,items,1,"raw-"+kind)[0]
         assert data==raw.encode("utf-8")
         record("U01 raw protected and exact recovery bytes "+kind,sha256=hashlib.sha256(data).hexdigest(),bytes=len(data))
@@ -93,11 +123,11 @@ def extended_matrix(browser,origin):
         c,p=open_page(browser,origin)
         raw=p.evaluate("""kind=>{if(kind==='legacy')return JSON.stringify({name:'Legacy QA',scenes:[{id:'legacy-id',name:'Legacy scene',duration:6,description:'Legacy visual'}]});
           const q=normalize(freshProject());q.name='Compact QA';const source='<!doctype html><html><head><meta name="framecraft-batch" content="1"></head><body></body></html>';q.scenes[0].code=source.replace('</body>',sharedAdapter(1)+'</body>');return JSON.stringify(packLocalProject(q));}""",kind)
-        p.evaluate("raw=>localStorage.setItem(KEY,raw)",raw);p.reload()
+        p.evaluate("raw=>localStorage.setItem(qaStorageKey,raw)",raw);p.reload()
         assert p.evaluate("raw=>!storageLocked()&&rawProjectPreserved(raw,project)&&frame===null&&!playing",raw)
         assert "Proyek sebelumnya dibuka otomatis" in p.locator("#toast").inner_text()
-        init(p,False);active=p.evaluate("JSON.stringify(project,null,2)")
-        items=[];p.on("download",lambda d:items.append(d));p.evaluate("download=qaNativeDownload;requestNewProject()")
+        init(p,False);active=p.evaluate("JSON.stringify(window.project,null,2)")
+        items=[];p.on("download",lambda d:items.append(d));click_new_project(p)
         data=downloads_bytes(p,items,1,"known-"+kind)[0]
         assert data==active.encode("utf-8") and p.evaluate("qaWrites.length===1")
         assert p.evaluate("raw=>parseProjectRaw(raw).name",data.decode())==("Legacy QA" if kind=="legacy" else "Compact QA")
@@ -106,13 +136,13 @@ def extended_matrix(browser,origin):
     # Distinct active / durable: durable backup must be original raw, not reserialized.
     for blank in (False,True):
         c,p=open_page(browser,origin);init(p)
-        durable=p.evaluate("localStorage.getItem(KEY)")
+        durable=p.evaluate("localStorage.getItem(qaStorageKey)")
         p.locator("#projectName").fill("Proyek baru" if blank else "Unsaved active")
         active=p.evaluate("JSON.stringify(project,null,2)")
-        items=[];p.on("download",lambda d:items.append(d));p.evaluate("download=qaNativeDownload;requestNewProject()")
+        items=[];p.on("download",lambda d:items.append(d));click_new_project(p)
         data=downloads_bytes(p,items,2,"distinct-"+str(blank))
         assert data[0]==active.encode() and data[1]==durable.encode()
-        assert p.evaluate("qaWrites.length===1&&qaConfirms.length===2&&project.name==='Proyek baru'")
+        assert p.evaluate("qaWrites.length===1&&qaConfirms.length===2&&window.project.name==='Proyek baru'")
         assert p.evaluate("raw=>parseProjectRaw(raw).name",data[0].decode())==("Proyek baru" if blank else "Unsaved active")
         assert p.evaluate("raw=>parseProjectRaw(raw).name",data[1].decode())=="QA active"
         record("U01 actual distinct downloads "+("blank active" if blank else "unsaved active"),hashes=[hashlib.sha256(x).hexdigest() for x in data])
@@ -143,15 +173,15 @@ def extended_matrix(browser,origin):
     # Both backup initiation paths, snapshot/raw change and pending save on cancellation.
     for kind in ("second-download","first-cancel-pending","second-cancel-pending","snapshot-change","raw-change","serialize","read-denied","invalid-write","security-write"):
         c,p=open_page(browser,origin);init(p)
-        p.evaluate("project.name='Unsaved active'")
+        p.locator("#projectName").fill("Unsaved active")
         before=snap(p)
-        p.evaluate("""kind=>{if(kind==='second-download'){download=(n,c,t)=>{qaDownloads.push({n,c,t});if(qaDownloads.length===2)throw Error('second initiation failure');};}
+        p.evaluate("""kind=>{if(kind==='second-download'){const native=URL.createObjectURL.bind(URL);let count=0;URL.createObjectURL=blob=>{if(++count===2)throw Error('second initiation failure');return native(blob);};}
           if(kind.includes('cancel-pending')){scheduleSave();window.confirm=msg=>{qaConfirms.push(msg);return kind.startsWith('second')&&qaConfirms.length===1;};}
-          if(kind==='snapshot-change'||kind==='raw-change')window.confirm=msg=>{qaConfirms.push(msg);if(qaConfirms.length===2){if(kind==='snapshot-change')project.name='Edited during consent';else qaNativeSet.call(localStorage,KEY,'remote raw');}return true;};
+          if(kind==='snapshot-change'||kind==='raw-change')window.confirm=msg=>{qaConfirms.push(msg);if(qaConfirms.length===2){if(kind==='snapshot-change'){const field=document.getElementById('projectName');field.value='Edited during consent';field.dispatchEvent(new Event('input',{bubbles:true}));}else qaNativeSet.call(localStorage,qaStorageKey,'remote raw');}return true;};
           if(kind==='serialize'){const f=serializeProject;serializeProject=q=>{if(q!==project)throw Error('QA candidate serialization');return f(q);};}
-          if(kind==='read-denied'){window.qaGet=Storage.prototype.getItem;Storage.prototype.getItem=function(k){if(k===KEY)throw new DOMException('read denied','SecurityError');return qaGet.call(this,k);};}
-          if(kind.endsWith('-write'))Storage.prototype.setItem=function(k,v){if(k===KEY){qaWrites.push(v);throw new DOMException('write denied',kind==='invalid-write'?'InvalidStateError':'SecurityError');}return qaNativeSet.call(this,k,v);};
-          requestNewProject();if(kind==='read-denied')Storage.prototype.getItem=qaGet;
+          if(kind==='read-denied'){window.qaGet=Storage.prototype.getItem;Storage.prototype.getItem=function(k){if(k===qaStorageKey)throw new DOMException('read denied','SecurityError');return qaGet.call(this,k);};}
+          if(kind.endsWith('-write'))Storage.prototype.setItem=function(k,v){if(k===qaStorageKey){qaWrites.push(v);throw new DOMException('write denied',kind==='invalid-write'?'InvalidStateError':'SecurityError');}return qaNativeSet.call(this,k,v);};
+          
         }""",kind)
         state=snap(p)
         if kind=="snapshot-change":
@@ -162,19 +192,22 @@ def extended_matrix(browser,origin):
         assert p.evaluate("qaWrites.length")==int(kind.endswith("-write"))
         if kind.endswith("-pending"):
             p.wait_for_timeout(400)
-            assert p.evaluate("qaWrites.length===1 && JSON.parse(localStorage.getItem(KEY)).name==='Unsaved active'")
+            assert p.evaluate("qaWrites.length===1 && JSON.parse(localStorage.getItem(qaStorageKey)).name==='Unsaved active'")
         record("U01/C2/C4 fault "+kind,transport="injected fault")
         c.close()
     # F04: failure during UI snapshot must release the reset guard before any mutation.
     c,p=open_page(browser,origin);init(p)
     before=snap(p)
-    p.evaluate("""()=>{const capture=captureResetView;try{captureResetView=()=>{throw Error('QA F04 snapshot failure')};requestNewProject();}finally{captureResetView=capture;}}""")
+    p.evaluate("""()=>{const native=Document.prototype.querySelectorAll;window.qaNativeQueryAll=native;Document.prototype.querySelectorAll=function(selector){if(selector==='[data-page]')throw Error('QA F04 snapshot failure');return native.call(this,selector);};}""")
+    click_new_project(p)
+    p.evaluate("Document.prototype.querySelectorAll=window.qaNativeQueryAll")
     unchanged(p,before)
     assert p.evaluate("!resetInProgress && !importApplying && qaConfirms.length===0 && qaDownloads.length===0")
     assert "QA F04 snapshot failure" in p.locator("#toast").inner_text()
-    p.evaluate("requestNewProject()")
-    assert p.evaluate("!resetInProgress && !importApplying && qaWrites.length===1 && qaConfirms.length===2 && qaDownloads.length===1 && project.name==='Proyek baru' && localStorage.getItem(KEY)===qaWrites[0]")
-    assert p.evaluate("parseProjectRaw(qaDownloads[0].c).name")=="QA active"
+    click_new_project(p)
+    wait_download_events(p,1)
+    assert p.evaluate("!resetInProgress && !importApplying && qaWrites.length===1 && qaConfirms.length===2 && qaDownloads.length===1 && window.project.name==='Proyek baru' && localStorage.getItem(qaStorageKey)===qaWrites[0]")
+    assert p.evaluate("JSON.parse(qaDownloads[0].c).name")=="QA active"
     record("F04 snapshot exception preserves active/raw, zero durable writes, guard released and retry commits once");c.close()
     # Failed preparation restores the actual review page and request context.
     c,p=open_page(browser,origin);init(p)
@@ -182,15 +215,17 @@ def extended_matrix(browser,origin):
     before=snap(p);request=p.evaluate("JSON.stringify([ideaRequest,storyRequest,copiedTarget,$('storyboardInput').value,$('storyboardStatus').textContent])")
     view_expr="""()=>JSON.stringify({pages:[...document.querySelectorAll('[data-page]')].map(e=>e.hidden),nav:[...document.getElementById('stepNav').children].map(e=>[e.hidden,e.classList.contains('active'),e.getAttribute('aria-current'),e.querySelector('.step-index').textContent]),labels:['stepKicker','stepTitle','stepDesc','uxNext'].map(id=>document.getElementById(id).textContent),newHidden:document.getElementById('newProjectBtn').hidden})"""
     view=p.evaluate(view_expr)
-    p.evaluate("""()=>{const old=refresh;let first=true;refresh=()=>{if(first){first=false;throw Error('QA UI failure with request context')}return old()};requestNewProject()}""")
+    p.evaluate("""()=>{const descriptor=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value');window.qaInputValueDescriptor=descriptor;Object.defineProperty(HTMLInputElement.prototype,'value',{configurable:true,get:descriptor.get,set:function(value){if(this.id==='projectName')throw Error('QA UI failure with request context');return descriptor.set.call(this,value);}});}""")
+    click_new_project(p)
+    p.evaluate("Object.defineProperty(HTMLInputElement.prototype,'value',window.qaInputValueDescriptor)")
     unchanged(p,before)
     assert p.evaluate("JSON.stringify([ideaRequest,storyRequest,copiedTarget,$('storyboardInput').value,$('storyboardStatus').textContent])")==request
     assert p.evaluate(view_expr)==view
     record("C4 failed preparation preserves review page and request context");c.close()
     c,p=open_page(browser,origin);init(p)
-    p.evaluate("""()=>{project.scenes[0].code=demoCode(1);project.scenes[0].codeStamp='';refresh();save();deferImportedPreview=true;goStep(5,false);deferImportedPreview=false;qaWrites.length=0;window.qaLoads=0;const load=loadScene;loadScene=(...args)=>{qaLoads++;return load(...args);};Storage.prototype.setItem=function(k,v){if(k===KEY){qaWrites.push(v);throw new DOMException('QA quota','QuotaExceededError')}return qaNativeSet.call(this,k,v)};}""")
+    p.evaluate("""()=>{project.scenes[0].code=demoCode(1);project.scenes[0].codeStamp='';refresh();save();deferImportedPreview=true;goStep(5,false);deferImportedPreview=false;qaWrites.length=0;window.qaLoads=0;const load=loadScene;loadScene=(...args)=>{qaLoads++;return load(...args);};Storage.prototype.setItem=function(k,v){if(k===qaStorageKey){qaWrites.push(v);throw new DOMException('QA quota','QuotaExceededError')}return qaNativeSet.call(this,k,v)};}""")
     before=snap(p);view=p.evaluate(view_expr)
-    p.evaluate("requestNewProject()")
+    click_new_project(p)
     assert snap(p)==before and p.evaluate(view_expr)==view
     assert p.evaluate("qaWrites.length===1&&qaLoads===0&&frame===null&&!playing&&storageLocked()")
     record("C4 failed commit restores video view without passive scene execution");c.close()
@@ -198,7 +233,7 @@ def extended_matrix(browser,origin):
     for present,hit in ((p,h) for p in (True,False) for h in (0,1,2,3)):
         c,p=open_page(browser,origin);init(p,present);before=snap(p)
         assert (before["raw"] is not None)==present
-        result=p.evaluate("""hit=>{const get=Storage.prototype.getItem,remote=JSON.stringify({...project,name:'Remote B'}),candidate=normalize({...freshProject(),name:'Imported C'});let reads=0,saved=null,error=null;Storage.prototype.getItem=function(k){if(k===KEY&&++reads===hit)qaNativeSet.call(this,k,remote);return get.call(this,k);};try{saved=commitImportedProject(candidate)}catch(e){error=String(e.message||e)}finally{Storage.prototype.getItem=get;}return {reads,saved,error,raw:localStorage.getItem(KEY),remote,writes:qaWrites.length,conflict:storageConflict,name:project.name,locked:storageLocked()};}""",hit)
+        result=p.evaluate("""hit=>{const get=Storage.prototype.getItem,remote=JSON.stringify({...project,name:'Remote B'}),candidate=normalize({...freshProject(),name:'Imported C'});let reads=0,saved=null,error=null;Storage.prototype.getItem=function(k){if(k===qaStorageKey&&++reads===hit)qaNativeSet.call(this,k,remote);return get.call(this,k);};try{saved=commitImportedProject(candidate)}catch(e){error=String(e.message||e)}finally{Storage.prototype.getItem=get;}return {reads,saved,error,raw:localStorage.getItem(qaStorageKey),remote,writes:qaWrites.length,conflict:storageConflict,name:project.name,locked:storageLocked()};}""",hit)
         if hit:
             assert result["writes"]==0 and result["raw"]==result["remote"] and result["conflict"] and result["locked"] and result["saved"] is not True,result
             assert result["name"]==("Imported C" if hit==3 else ("QA active" if present else "Proyek baru")),result
@@ -212,17 +247,17 @@ def extended_matrix(browser,origin):
         p.evaluate("""()=>{const orig=File.prototype.text;File.prototype.text=async function(){const raw=await orig.call(this);await new Promise(r=>window.qaRelease=r);return raw;};}""")
         p.locator("#importFile").set_input_files({"name":"delayed.json","mimeType":"application/json","buffer":payload.encode()})
         p.wait_for_function("projectIO>0&&typeof qaRelease==='function'")
-        p.evaluate("requestNewProject()");unchanged(p,old)
+        click_new_project(p);unchanged(p,old)
         if race:
             p.evaluate("window.addEventListener('storage',e=>e.stopImmediatePropagation(),true)")
-            q=c.new_page();q.goto(origin+"/after/index.html")
-            remote=q.evaluate("()=>{const raw=JSON.stringify({...project,name:'Actual remote'});localStorage.setItem(KEY,raw);return raw;}")
+            q=c.new_page();q.goto(origin+"/after/index.html");set_storage_key(q)
+            remote=q.evaluate("()=>{const raw=JSON.stringify({...project,name:'Actual remote'});localStorage.setItem(qaStorageKey,raw);return raw;}")
             p.evaluate("qaRelease()")
             p.wait_for_function("projectIO===0")
             assert p.evaluate("storageConflict&&qaWrites.length===0&&project.name==='QA active'")
-            assert q.evaluate("localStorage.getItem(KEY)")==remote
+            assert q.evaluate("localStorage.getItem(qaStorageKey)")==remote
             p.goto("about:blank");p.goto(origin+"/after/index.html")
-            assert p.evaluate("project.name")=="Actual remote" and q.evaluate("localStorage.getItem(KEY)")==remote
+            assert p.evaluate("project.name")=="Actual remote" and q.evaluate("localStorage.getItem(qaStorageKey)")==remote
         else:
             p.evaluate("qaRelease()");p.wait_for_function("projectIO===0&&project.name==='File import QA'")
             assert p.evaluate("qaWrites.length===1 && frame===null&&!playing")
@@ -230,21 +265,21 @@ def extended_matrix(browser,origin):
         c.close()
     # U03: recovery raw and external replacement must remain distinct until explicit resolution.
     c,p=open_page(browser,origin);original='{"broken":'
-    p.evaluate("raw=>localStorage.setItem(KEY,raw)",original);p.reload();init(p,False)
-    q=c.new_page();q.goto(origin+"/after/index.html");remote='{"external":"unparsed bytes"}'
-    q.evaluate("raw=>localStorage.setItem(KEY,raw)",remote);p.wait_for_function("storageConflict")
+    p.evaluate("raw=>localStorage.setItem(qaStorageKey,raw)",original);p.reload();init(p,False)
+    q=c.new_page();q.goto(origin+"/after/index.html");set_storage_key(q);remote='{"external":"unparsed bytes"}'
+    q.evaluate("raw=>localStorage.setItem(qaStorageKey,raw)",remote);p.wait_for_function("storageConflict")
     assert p.evaluate("raw=>recoveryRaw===raw",original)
     p.evaluate("recoverBtn.click()")
     assert p.evaluate("qaDownloads.map(x=>x.c)")==[original,remote]
     # Cancellation after two downloads and failure initiating second preserve both.
-    p.evaluate("qaDownloads.length=0;window.confirm=msg=>{qaConfirms.push(msg);return qaConfirms.length===1};resetStorageBtn.click()")
+    p.evaluate("qaDownloads.length=0;window.confirm=msg=>{qaConfirms.push(msg);return qaConfirms.length===1}");p.locator("#resetStorageBtn").click()
     assert p.evaluate("qaWrites.length===0&&storageConflict") and p.evaluate("qaDownloads.map(x=>x.c)")==[original,remote]
-    p.evaluate("""()=>{qaDownloads.length=0;qaConfirms.length=0;window.confirm=()=>true;download=(n,c,t)=>{qaDownloads.push({n,c,t});if(qaDownloads.length===2)throw Error('QA second download');};resetStorageBtn.click();}""")
-    assert p.evaluate("qaWrites.length===0&&storageConflict") and p.evaluate("recoveryRaw")==original and q.evaluate("localStorage.getItem(KEY)")==remote
-    p.evaluate("""()=>{const get=Storage.prototype.getItem;Storage.prototype.getItem=function(k){if(k===KEY)throw new DOMException('read denied','SecurityError');return get.call(this,k)};qaDownloads.length=0;download=(n,c,t)=>qaDownloads.push({n,c,t});recoverBtn.click();resetStorageBtn.click();Storage.prototype.getItem=get;}""")
+    p.evaluate("""()=>{qaDownloads.length=0;qaConfirms.length=0;window.confirm=()=>true;const native=URL.createObjectURL.bind(URL);let count=0;URL.createObjectURL=blob=>{if(++count===2)throw Error('QA second download');return native(blob);};}""");p.locator("#resetStorageBtn").click()
+    assert p.evaluate("qaWrites.length===0&&storageConflict") and p.evaluate("recoveryRaw")==original and q.evaluate("localStorage.getItem(qaStorageKey)")==remote
+    p.evaluate("""()=>{const get=Storage.prototype.getItem;window.qaGet=Storage.prototype.getItem;Storage.prototype.getItem=function(k){if(k===qaStorageKey)throw new DOMException('read denied','SecurityError');return get.call(this,k)};qaDownloads.length=0;}""");p.locator("#recoverBtn").click();p.locator("#resetStorageBtn").click();p.evaluate("Storage.prototype.getItem=qaGet")
     assert p.evaluate("qaDownloads.map(x=>x.c)")==[original] and p.evaluate("qaWrites.length===0&&storageLocked()")
     items=[];p.on("download",lambda d:items.append(d))
-    p.evaluate("download=qaNativeDownload;window.confirm=()=>true;resetStorageBtn.click()")
+    p.evaluate("window.confirm=()=>true");p.locator("#resetStorageBtn").click()
     data=downloads_bytes(p,items,2,"coexistence")
     assert data==[original.encode(),remote.encode()]
     assert p.evaluate("qaWrites.length===1&&!storageLocked()&&recoveryRaw===null")
@@ -269,7 +304,7 @@ def extended_matrix(browser,origin):
             p.evaluate("""()=>{project.scenes[0].code=demoCode(1);project.scenes[0].codeStamp='';refresh();goStep(5,false);$('videoScope').value='all';chooseVideoPath=()=>new Promise((r,j)=>window.qaRelease=j);window.qaPending=runVideoExport();}""")
             p.wait_for_function("exportController!==null&&typeof qaRelease==='function'",timeout=10000)
         before=snap(p);writes=p.evaluate("qaWrites.length")
-        p.evaluate("requestNewProject()")
+        click_new_project(p)
         assert snap(p)==before and p.evaluate("qaWrites.length")==writes
         if kind=="export-probe":
             p.evaluate("exportController.abort();qaRelease(Error('QA cancelled encoder probe'))");p.wait_for_function("exportController===null")
@@ -278,14 +313,16 @@ def extended_matrix(browser,origin):
         else:
             p.evaluate("qaRelease()");p.wait_for_function("projectIO===0")
             if kind=="env-decode":assert p.evaluate("!!envDraft"),p.locator("#toast").inner_text()
-        p.evaluate("requestNewProject()")
+        click_new_project(p)
         assert p.evaluate("project.name==='Proyek baru' && !playing")
         assert p.evaluate("qaWrites.length")==writes+1
         record("C4 actual delayed handler blocks reset until settled "+kind,transport="gated test transport")
         c.close()
     for kind in ("framecheck","preflight","probe","play","clipboard-dialog"):
         c,p=open_page(browser,origin);init(p);before=snap(p)
-        p.evaluate("""kind=>{if(kind==='framecheck')frameCheckController=new AbortController();if(kind==='preflight')preflight=new AbortController();if(kind==='probe')$('probeDeviceBtn').disabled=true;if(kind==='play')playing=true;if(kind==='clipboard-dialog')$('clipboardDialog').showModal();requestNewProject();if(kind==='framecheck')frameCheckController=null;if(kind==='preflight')preflight=null;if(kind==='probe')$('probeDeviceBtn').disabled=false;if(kind==='play')playing=false;if(kind==='clipboard-dialog')$('clipboardDialog').close();}""",kind)
+        p.evaluate("""kind=>{if(kind==='framecheck')frameCheckController=new AbortController();if(kind==='preflight')preflight=new AbortController();if(kind==='probe')$('probeDeviceBtn').disabled=true;if(kind==='play')playing=true;if(kind==='clipboard-dialog')$('clipboardDialog').showModal();}""",kind)
+        click_new_project(p)
+        p.evaluate("""kind=>{if(kind==='framecheck')frameCheckController=null;if(kind==='preflight')preflight=null;if(kind==='probe')$('probeDeviceBtn').disabled=false;if(kind==='play')playing=false;if(kind==='clipboard-dialog')$('clipboardDialog').close();}""",kind)
         unchanged(p,before);record("C4 active guard "+kind,transport="state injection");c.close()
     # C5 restore generic/unsafe name and denied startup (no masking).
     for name in ("Proyek baru","<img src=x onerror=alert(1)>"):
@@ -297,13 +334,13 @@ def extended_matrix(browser,origin):
         assert toast.is_hidden()
         record("C5 once per load generic or escaped name "+("generic" if name=="Proyek baru" else "escaped"));c.close()
     c,p=open_page(browser,origin);init(p)
-    raw=p.evaluate("localStorage.getItem(KEY)")
-    q=c.new_page();q.add_init_script("""(()=>{const g=Storage.prototype.getItem;Storage.prototype.getItem=function(k){if(k==='framecraft-v45-creative')throw new DOMException('QA deny read','SecurityError');return g.call(this,k)}})()""")
+    raw=p.evaluate("localStorage.getItem(qaStorageKey)")
+    q=c.new_page();q.add_init_script("""(()=>{window.qaStorageKey='framecraft-v45-creative';const g=Storage.prototype.getItem;Storage.prototype.getItem=function(k){if(k==='framecraft-v45-creative')throw new DOMException('QA deny read','SecurityError');return g.call(this,k)}})()""")
     q.on("pageerror",lambda e:r["page_errors"].append(str(e)));q.goto(origin+"/after/index.html")
     assert q.evaluate("storageReadFailed&&storageLocked()")
     assert "Proyek sebelumnya dibuka otomatis" not in q.locator("#toast").inner_text()
-    q.evaluate("requestNewProject();save();scheduleSave()");q.goto("about:blank")
-    assert p.evaluate("localStorage.getItem(KEY)")==raw
+    click_new_project(q);q.evaluate("save();scheduleSave()");q.goto("about:blank")
+    assert p.evaluate("localStorage.getItem(qaStorageKey)")==raw
     record("C5 read-denied startup and actual navigation do not overwrite");c.close()
     # Keyboard/focus/reduced motion; secondary visual styles and prompt unchanged.
     for w,h in ((1280,800),(1440,900),(360,800),(390,844)):
@@ -380,43 +417,48 @@ try:
             assert p.locator("#newProjectBtn").is_visible() and p.locator("#newProjectBtn").bounding_box()["height"]>=44
             p.evaluate("goStep(1,false)");assert not p.locator("#newProjectBtn").is_visible()
             p.evaluate("goStep(0,false)");assert p.evaluate("document.getElementById('newBtn').onclick===document.getElementById('newProjectBtn').onclick")
-            p.evaluate("requestNewProject()");assert p.evaluate("qaWrites.length===1 && qaConfirms.length===0 && qaDownloads.length===0 && uxStep===0")
+            click_new_project(p);assert p.evaluate("qaWrites.length===1 && qaConfirms.length===0 && qaDownloads.length===0 && uxStep===0")
             p.reload();assert p.evaluate("document.getElementById('toast').hidden && project.name==='Proyek baru'")
             record("blank reset single write and no restore toast; shared entrypoints");c.close()
             for second in [False,True]:
                 c,p=open_page(browser,origin);init(p);before=snap(p)
                 p.evaluate("""second=>{window.confirm=msg=>{qaConfirms.push(msg);return second&&qaConfirms.length===1};document.getElementById('newProjectBtn').click()}""",second)
-                unchanged(p,before);assert p.evaluate("qaDownloads.length")==int(second)
+                unchanged(p,before)
+                if second:wait_download_events(p,1)
+                assert p.evaluate("qaDownloads.length")==int(second)
                 record("cancel second confirmation" if second else "cancel first confirmation");c.close()
             c,p=open_page(browser,origin);init(p);before=snap(p)
             p.evaluate("document.getElementById('newBtn').click()")
+            wait_download_events(p,1)
             assert p.evaluate("qaWrites.length===1 && qaConfirms.length===2 && qaDownloads.length===1 && uxStep===0")
-            assert p.evaluate("parseProjectRaw(qaDownloads[0].c).creative.brief")== "Backup this active project"
-            assert p.evaluate("project.name==='Proyek baru' && localStorage.getItem(KEY)===qaWrites[0]")
+            assert p.evaluate("JSON.parse(qaDownloads[0].c).creative.brief")== "Backup this active project"
+            assert p.evaluate("window.project.name==='Proyek baru' && localStorage.getItem(qaStorageKey)===qaWrites[0]")
             p.reload();assert p.evaluate("project.name==='Proyek baru' && document.getElementById('toast').hidden")
             record("menu reset exact active backup roundtrip; single durable write; blank reload");c.close()
             for failure in ["download","ui","quota"]:
                 c,p=open_page(browser,origin);init(p);before=snap(p)
-                p.evaluate("""failure=>{if(failure==='download')download=()=>{throw Error('QA download failure')};if(failure==='ui'){const orig=refresh;let once=true;refresh=()=>{if(once){once=false;throw Error('QA UI failure')}return orig()};}if(failure==='quota')Storage.prototype.setItem=function(k,v){if(k===KEY){qaWrites.push(v);throw new DOMException('QA quota','QuotaExceededError')}return qaNativeSet.call(this,k,v)};requestNewProject()}""",failure)
+                p.evaluate("""failure=>{if(failure==='download')URL.createObjectURL=()=>{throw Error('QA download failure')};if(failure==='ui'){const descriptor=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value');window.qaInputValueDescriptor=descriptor;Object.defineProperty(HTMLInputElement.prototype,'value',{configurable:true,get:descriptor.get,set:function(value){if(this.id==='projectName')throw Error('QA UI failure');return descriptor.set.call(this,value);}});}if(failure==='quota')Storage.prototype.setItem=function(k,v){if(k===qaStorageKey){qaWrites.push(v);throw new DOMException('QA quota','QuotaExceededError')}return qaNativeSet.call(this,k,v)};}""",failure)
+                click_new_project(p)
+                if failure=="ui":p.evaluate("Object.defineProperty(HTMLInputElement.prototype,'value',window.qaInputValueDescriptor)")
                 assert snap(p)==before
                 assert p.evaluate("qaWrites.length")==int(failure=="quota")
                 assert "gagal" in p.locator("#toast").inner_text()
                 if failure=="quota":assert p.evaluate("storageLocked()")
                 record("failed "+failure+" preserves active and exact durable bytes; no rollback write");c.close()
             c,p=open_page(browser,origin);init(p);before=snap(p)
-            p.evaluate("projectIO=1;requestNewProject();projectIO=0");unchanged(p,before)
+            p.evaluate("projectIO=1");click_new_project(p);p.evaluate("projectIO=0");unchanged(p,before)
             record("in-flight project IO blocks reset");c.close()
             c,p=open_page(browser,origin);init(p);before=snap(p)
-            q=c.new_page();q.goto(origin+"/after/index.html");q.evaluate("project.name='Other tab';save()")
-            p.wait_for_function("storageConflict");remote=q.evaluate("localStorage.getItem(KEY)")
-            p.evaluate("project.name='Unsaved stale';scheduleSave();save();window.dispatchEvent(new PageTransitionEvent('pagehide'));requestNewProject()")
-            assert p.evaluate("localStorage.getItem(KEY)")==remote and p.evaluate("qaWrites.length===0 && storageLocked()")
+            q=c.new_page();q.goto(origin+"/after/index.html");set_storage_key(q);q.evaluate("project.name='Other tab';save()")
+            p.wait_for_function("storageConflict");remote=q.evaluate("localStorage.getItem(qaStorageKey)")
+            p.locator("#projectName").fill("Unsaved stale");p.evaluate("scheduleSave();save();window.dispatchEvent(new PageTransitionEvent('pagehide'))");click_new_project(p)
+            assert p.evaluate("localStorage.getItem(qaStorageKey)")==remote and p.evaluate("qaWrites.length===0 && storageLocked()")
             assert "Konflik" in p.locator("#saveState").inner_text()
-            p.evaluate("resetStorageBtn.click()")
-            assert p.evaluate("!storageLocked() && qaWrites.length===1 && JSON.parse(localStorage.getItem(KEY)).name==='Unsaved stale'")
+            p.locator("#resetStorageBtn").click()
+            assert p.evaluate("!storageLocked() && qaWrites.length===1 && JSON.parse(localStorage.getItem(qaStorageKey)).name==='Unsaved stale'")
             record("real same-origin two-tab conflict blocks autosave/pagehide/reset; explicit resolution");c.close()
             c,p=open_page(browser,origin);init(p)
-            p.evaluate("""()=>{qaNativeSet.call(localStorage,KEY,JSON.stringify({...project,name:'External focus change'}));window.dispatchEvent(new Event('focus'));}""")
+            p.evaluate("""()=>{qaNativeSet.call(localStorage,qaStorageKey,JSON.stringify({...project,name:'External focus change'}));window.dispatchEvent(new Event('focus'));}""")
             assert p.evaluate("storageConflict && qaWrites.length===0")
             record("focus recheck detects raw mismatch without storage event");c.close()
             c,p=open_page(browser,origin);init(p);p.reload()
@@ -424,10 +466,10 @@ try:
             assert p.evaluate("document.getElementById('toast').getAttribute('role')")== "status"
             p.wait_for_timeout(4100);assert p.locator("#toast").is_hidden()
             record("meaningful successful restore toast four seconds");c.close()
-            c,p=open_page(browser,origin);p.evaluate("localStorage.setItem(KEY,'{corrupt')");p.reload()
+            c,p=open_page(browser,origin);p.evaluate("localStorage.setItem(qaStorageKey,'{corrupt')");p.reload()
             assert p.evaluate("storageLocked() && recoveryRaw==='{corrupt'")
             assert "Proyek sebelumnya dibuka otomatis" not in p.locator("#toast").inner_text()
-            p.evaluate("requestNewProject()");assert p.evaluate("localStorage.getItem(KEY)==='{corrupt'")
+            click_new_project(p);assert p.evaluate("localStorage.getItem(qaStorageKey)==='{corrupt'")
             record("corrupt restore protects bytes and suppresses success toast");c.close()
             # R52-QA04 actual browser A/B/C: old baseline, accepted #98 base, candidate.
             # Reproduce a controlled queued timer overwriting raw only on old baseline.
@@ -435,15 +477,15 @@ try:
             for tag in ("before","integrated-base","after"):
                 c,p=open_page(browser,origin,tag)
                 p.evaluate("""()=>{project.name='QA previous writer';save();window.qaWrites=0;const native=Storage.prototype.setItem;
-                  Storage.prototype.setItem=function(k,v){if(k===KEY)qaWrites++;return native.call(this,k,v)};
+                  Storage.prototype.setItem=function(k,v){if(k===qaStorageKey)qaWrites++;return native.call(this,k,v)};
                   addEventListener('storage',e=>e.stopImmediatePropagation(),true);
                   const real=setTimeout;window.qaQueued=null;window.setTimeout=function(fn,ms,...a){if(fn===save&&ms===250){qaQueued=fn;return real(()=>{},60000);}return real(fn,ms,...a)};
                   project.name='QA stale timer';scheduleSave();window.setTimeout=real;if(!qaQueued)throw Error('No scheduled save captured');}""")
-                q=c.new_page();q.on("pageerror",lambda e:r["page_errors"].append(str(e)));q.goto(origin+"/"+tag+"/index.html")
+                q=c.new_page();q.on("pageerror",lambda e:r["page_errors"].append(str(e)));q.goto(origin+"/"+tag+"/index.html");set_storage_key(q)
                 raw='{"synthetic-broken":'
-                q.evaluate("raw=>localStorage.setItem(KEY,raw)",raw)
+                q.evaluate("raw=>localStorage.setItem(qaStorageKey,raw)",raw)
                 p.evaluate("qaQueued();save();window.dispatchEvent(new PageTransitionEvent('pagehide'))")
-                actual=q.evaluate("localStorage.getItem(KEY)");writes=p.evaluate("qaWrites")
+                actual=q.evaluate("localStorage.getItem(qaStorageKey)");writes=p.evaluate("qaWrites")
                 same=actual==raw
                 assert same==(tag!="before") and (writes==0)==(tag!="before"),(tag,same,writes)
                 if tag!="before":assert p.evaluate("storageConflict&&storageLocked()")
