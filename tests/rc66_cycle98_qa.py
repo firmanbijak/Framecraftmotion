@@ -524,6 +524,7 @@ try:
             p.wait_for_timeout(4100);assert p.locator("#toast").is_hidden()
             record("meaningful successful restore toast four seconds");c.close()
             c,p=open_page(browser,origin);p.evaluate("localStorage.setItem(qaStorageKey,'{corrupt')");p.reload()
+            set_storage_key(p)
             close_picker=p.locator("#sfClose")
             if close_picker.is_visible():
                 close_picker.click()
