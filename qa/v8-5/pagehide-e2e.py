@@ -164,7 +164,7 @@ def set_pending_project_save(page, marker: str) -> None:
     )
 
 
-def grant_consent_and_start_speech(page, expected_speak_calls: int, marker: str, round_number: int) -> None:
+def grant_consent_and_start_speech(page, expected_speak_calls: int, marker: str, audit_key: str) -> None:
     page.evaluate("""expected => {
       const consent = document.getElementById('fcBrowserSpeechConsentCheckbox');
       consent.checked = true;
@@ -208,15 +208,17 @@ def grant_consent_and_start_speech(page, expected_speak_calls: int, marker: str,
           keepalive: true
         }).catch(() => {});
       }, { once: true });
-    }""", {"marker": marker, "round": str(round_number)})
+    }""", {"marker": marker, "round": audit_key})
 
 
 def navigate_to_target(page, base_url: str, marker: str, round_number: int) -> dict:
+    assert marker and marker.strip(), "autosave marker must be non-empty"
+    AUDIT_RESULTS.pop(marker, None)
     page.evaluate("(marker) => { window.__fcNextMarker = marker; }", marker)
     set_pending_project_save(page, marker)
-    grant_consent_and_start_speech(page, round_number, marker, round_number)
+    grant_consent_and_start_speech(page, round_number, marker, marker)
     target_base_url = base_url.replace("127.0.0.1", "localhost")
-    target = f"{target_base_url}/__bfcache_target__?round={round_number}"
+    target = f"{target_base_url}/__bfcache_target__?round={marker}"
     with page.expect_navigation(url=target, wait_until="load", timeout=20000):
         page.evaluate("(url) => location.assign(url)", target)
     page.wait_for_function(
