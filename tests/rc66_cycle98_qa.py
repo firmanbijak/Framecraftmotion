@@ -608,6 +608,7 @@ def extended_matrix(browser,origin):
                 assert style(p,"#copyStoryboard")["transform"]=="none"
                 go_step(p,0);p.locator("#newProjectBtn").focus();p.keyboard.press("Tab");p.keyboard.press("Shift+Tab")
                 assert p.locator("#newProjectBtn").evaluate("e=>e.matches(':focus-visible')")
+            go_step(p,2)
             old_name=p.locator("#projectName").input_value()
             paste_storyboard_ui(p,storyboard_payload())
             assert p.locator("#storyboardStatus").inner_text().startswith("Berhasil:")
