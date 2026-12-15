@@ -543,20 +543,27 @@ try:
             # Report synthetic hashes/operand equality, never raw contents.
             for tag in ("before","integrated-base","after"):
                 c,p=open_page(browser,origin,tag)
-                p.evaluate("""()=>{project.name='QA previous writer';save();window.qaWrites=0;const native=Storage.prototype.setItem;
+                p.locator("#creativeAdvanced summary").click()
+                p.evaluate("""()=>{window.qaWrites=0;const native=Storage.prototype.setItem;
                   Storage.prototype.setItem=function(k,v){if(k===qaStorageKey)qaWrites++;return native.call(this,k,v)};
-                  addEventListener('storage',e=>e.stopImmediatePropagation(),true);
-                  const real=setTimeout;window.qaQueued=null;window.setTimeout=function(fn,ms,...a){if(fn===save&&ms===250){qaQueued=fn;return real(()=>{},60000);}return real(fn,ms,...a)};
-                  project.name='QA stale timer';scheduleSave();window.setTimeout=real;if(!qaQueued)throw Error('No scheduled save captured');}""")
+                  addEventListener('storage',e=>e.stopImmediatePropagation(),true);}""")
+                p.locator("#projectName").fill("QA previous writer")
+                p.wait_for_function("""()=>{try{return JSON.parse(localStorage.getItem(qaStorageKey)).name==='QA previous writer'}catch{return false}}""",timeout=5000)
+                assert p.evaluate("qaWrites===1")
+                p.evaluate("qaWrites=0")
                 q=c.new_page();q.on("pageerror",lambda e:r["page_errors"].append(str(e)));q.goto(origin+"/"+tag+"/index.html");set_storage_key(q)
+                p.bring_to_front()
+                p.locator("#projectName").fill("QA stale timer")
+                assert p.locator("#saveState").inner_text()=="Menyimpan…"
                 raw='{"synthetic-broken":'
                 q.evaluate("raw=>localStorage.setItem(qaStorageKey,raw)",raw)
-                p.evaluate("qaQueued();save();window.dispatchEvent(new PageTransitionEvent('pagehide'))")
+                p.wait_for_function("()=>window.qaWrites>0||document.getElementById('saveState').textContent.includes('Konflik')",timeout=5000)
                 actual=q.evaluate("localStorage.getItem(qaStorageKey)");writes=p.evaluate("qaWrites")
                 same=actual==raw
                 assert same==(tag!="before") and (writes==0)==(tag!="before"),(tag,same,writes)
                 if tag!="before":assert "Konflik" in p.locator("#saveState").inner_text() and p.evaluate("qaWrites===0")
-                record("R52-QA04 controlled queued autosave differential "+tag,expected_sha256=hashlib.sha256(raw.encode()).hexdigest(),actual_sha256=hashlib.sha256(actual.encode()).hexdigest(),rawEqual=same,oldWriterWrites=writes,expected_old_exposure=tag=="before")
+                else:assert json.loads(actual)["name"]=="QA stale timer"
+                record("R52-QA04 real browser debounce autosave differential "+tag,expected_sha256=hashlib.sha256(raw.encode()).hexdigest(),actual_sha256=hashlib.sha256(actual.encode()).hexdigest(),rawEqual=same,oldWriterWrites=writes,expected_old_exposure=tag=="before")
                 c.close()
             extended_matrix(browser,origin)
             browser.close()
