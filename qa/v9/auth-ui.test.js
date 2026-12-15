@@ -12,6 +12,12 @@ assert.ok(assembler.includes('AUTH_UI_SOURCE'), 'Assembler must include the logi
 assert.ok(bundle.includes(ui.trim()), 'Generated static bundle must contain the exact login UI source.');
 assert.ok(bundle.includes('FC_V10_AUTH_UI'), 'Generated bundle must identify the login UI module.');
 assert.ok(ui.includes("const API_ROOT = '/api/v9';"), 'Only the same-origin V9 API is allowed.');
+assert.ok(ui.includes('fcAuthGoogle'), 'Google sign-in button must be present in the existing account dialog.');
+assert.ok(ui.includes("/auth/google/status"), 'Google availability must be checked through the same-origin V9 API.');
+assert.ok(ui.includes("/auth/google/start"), 'OAuth navigation must use the same-origin V9 start route.');
+assert.ok(ui.includes("/auth/google/link/start"), 'Account linking must use the authenticated same-origin V9 route.');
+assert.ok(ui.includes("'X-CSRF-Token': csrfToken"), 'Account linking must send the current CSRF token.');
+assert.doesNotMatch(ui, /client_secret|client_id|accounts\\.google\\.com|id_token/i, 'Google credentials and tokens must never enter browser code.');
 assert.ok(ui.includes("window.isSecureContext === true && window.location.protocol === 'https:'"), 'Credentials require an HTTPS secure context.');
 const refreshStart = ui.indexOf('async function refreshSession()');
 const refreshHttpsGuard = ui.indexOf('if (!secureOrigin)', refreshStart);
@@ -33,6 +39,12 @@ assert.doesNotMatch(ui, /AuthMembership/, 'Server-only auth implementation must 
 assert.doesNotMatch(ui, /https?:\/\//, 'No external service URL is permitted.');
 assert.ok(ui.includes("openButton.textContent = 'Akun';"), 'The account entry must be visible in the app header.');
 assert.ok(ui.includes("dialog.showModal()"), 'The account panel must use an accessible native dialog.');
+
+assert.ok(ui.includes("hash.startsWith('#verify=')"), 'Email verification must be read from the URL fragment.');
+assert.ok(ui.includes("fetch(API_ROOT + '/verify-email'"), 'Email verification must call the existing same-origin POST route.');
+assert.ok(ui.includes('window.history.replaceState'), 'The one-time verification token must be removed from browser history before the request.');
+assert.ok(ui.includes('JSON.stringify({ token })'), 'The verification token must be sent only in the POST JSON body.');
+
 
 class MockElement {
   constructor(tagName, ownerDocument) {
@@ -185,11 +197,29 @@ class MockDocument {
   }
 }
 
-function renderAuthUi({ secure = true, protocol = 'https:', fetchImpl } = {}) {
+function renderAuthUi({
+  secure = true,
+  protocol = 'https:',
+  fetchImpl,
+  hash = '',
+  pathname = '/',
+  search = ''
+} = {}) {
   const document = new MockDocument();
+  const redirects = [];
+  const historyCalls = [];
+  const location = { protocol, hash, pathname, search, assign: url => redirects.push(url) };
+  const history = {
+    state: { qa: 'preserved' },
+    replaceState(state, title, url) {
+      historyCalls.push({ state, title, url });
+      location.hash = '';
+    }
+  };
   const window = {
     isSecureContext: secure,
-    location: { protocol }
+    location,
+    history
   };
   vm.runInNewContext(ui, {
     document,
@@ -198,6 +228,8 @@ function renderAuthUi({ secure = true, protocol = 'https:', fetchImpl } = {}) {
   });
   return {
     document,
+    window,
+    historyCalls,
     openButton: document.getElementById('fcAuthOpen'),
     dialog: document.getElementById('fcAuthDialog'),
     status: document.getElementById('fcAuthStatus'),
@@ -208,7 +240,15 @@ function renderAuthUi({ secure = true, protocol = 'https:', fetchImpl } = {}) {
     submit: document.getElementById('fcAuthSubmit'),
     loginTab: document.getElementById('fcAuthLoginTab'),
     registerTab: document.getElementById('fcAuthRegisterTab'),
-    closeButton: document.getElementById('fcAuthClose')
+    closeButton: document.getElementById('fcAuthClose'),
+    googleButton: document.getElementById('fcAuthGoogle'),
+    googleLinkPassword: document.getElementById('fcAuthGoogleLinkPassword'),
+    googleLinkButton: document.getElementById('fcAuthGoogleLinkButton'),
+    formView: document.getElementById('fcAuthFormView'),
+    sessionView: document.getElementById('fcAuthSession'),
+    sessionEmail: document.getElementById('fcAuthSessionEmail'),
+    logoutButton: document.getElementById('fcAuthLogout'),
+    redirects
   };
 }
 
@@ -243,6 +283,8 @@ async function verifyAuthUiDomInteractions() {
   assert.equal(secure.email.disabled, true, 'Email input remains disabled while backend is OFF.');
   assert.equal(secure.password.disabled, true, 'Password input remains disabled while backend is OFF.');
   assert.equal(secure.submit.disabled, true, 'Submit remains disabled while backend is OFF.');
+  assert.ok(secure.googleButton, 'Google sign-in button must be visible in the account dialog.');
+  assert.equal(secure.googleButton.disabled, false, 'Secure origin may inspect Google availability even while backend is OFF.');
 
   await secure.registerTab.dispatch('click');
   assert.equal(secure.registerTab.getAttribute('aria-pressed'), 'true');
@@ -254,7 +296,13 @@ async function verifyAuthUiDomInteractions() {
 
   await secure.form.dispatch('submit');
   assert.equal(requests.length, 1, 'A disabled form must not send credentials.');
-  assert.ok(requests.every(request => request.url.startsWith('/api/v9/')), 'No external endpoint may be called.');
+  await secure.googleButton.dispatch('click');
+  await flushUiTasks();
+  assert.equal(requests.length, 2, 'Google click checks status once through the same-origin API.');
+  assert.equal(requests[1].url, '/api/v9/auth/google/status');
+  assert.match(secure.status.textContent, /Login Google belum aktif/);
+  assert.equal(secure.redirects.length, 0, 'Backend OFF must never start OAuth navigation or fabricate a session.');
+  assert.ok(requests.every(request => request.url.startsWith('/api/v9/')), 'No external endpoint may be called by browser code.');
 
   await secure.closeButton.dispatch('click');
   assert.equal(secure.dialog.open, false, 'Close button must close the dialog.');
@@ -276,13 +324,254 @@ async function verifyAuthUiDomInteractions() {
   assert.match(insecure.status.textContent, /hanya tersedia melalui HTTPS/);
   assert.equal(insecure.email.disabled, true);
   assert.equal(insecure.password.disabled, true);
+  assert.equal(insecure.googleButton.disabled, true, 'Google sign-in must be disabled on HTTP.');
+  await insecure.googleButton.dispatch('click');
+  assert.equal(insecureRequests.length, 0, 'HTTP must never query Google status or start OAuth.');
   await insecure.form.dispatch('submit');
   assert.equal(insecureRequests.length, 0, 'HTTP must never send login/register credentials.');
+
+  const linkRequests = [];
+  const authenticatedFetch = async (url, init) => {
+    linkRequests.push({ url, init });
+    if (url === '/api/v9/me') {
+      return {
+        status: 200,
+        ok: true,
+        json: async () => ({
+          ok: true,
+          user: { email: 'linked-user@example.test' },
+          membership: { tier: 'free' },
+          csrfToken: 'csrf-test-token'
+        })
+      };
+    }
+    if (url === '/api/v9/auth/google/link/start') {
+      return {
+        status: 200,
+        ok: true,
+        json: async () => ({
+          ok: true,
+          authorizationUrl: 'https://accounts.google.com/o/oauth2/v2/auth?state=qa'
+        })
+      };
+    }
+    return { status: 503, ok: false, json: async () => ({ ok: false, code: 'BACKEND_DISABLED' }) };
+  };
+  const authenticated = renderAuthUi({ fetchImpl: authenticatedFetch });
+  await authenticated.openButton.dispatch('click');
+  await flushUiTasks();
+  assert.equal(authenticated.googleLinkButton.disabled, false, 'An authenticated HTTPS session may start explicit account linking.');
+  authenticated.googleLinkPassword.value = 'LinkPass12345';
+  await authenticated.googleLinkButton.dispatch('click');
+  await flushUiTasks();
+  const linkRequest = linkRequests.find(request => request.url === '/api/v9/auth/google/link/start');
+  assert.ok(linkRequest, 'Account linking must call the authenticated V9 route.');
+  assert.equal(linkRequest.init.method, 'POST');
+  assert.equal(linkRequest.init.credentials, 'same-origin');
+  assert.equal(linkRequest.init.headers['X-CSRF-Token'], 'csrf-test-token');
+  assert.deepEqual(JSON.parse(linkRequest.init.body), { password: 'LinkPass12345' });
+  assert.deepEqual(authenticated.redirects, ['https://accounts.google.com/o/oauth2/v2/auth?state=qa']);
+  assert.equal(authenticated.googleLinkPassword.value, '', 'Re-entered password is cleared after the link request.');
 
   console.log('V10 login UI DOM-interaction checks passed (mock DOM; not a real-browser certification).');
 }
 
-verifyAuthUiDomInteractions().catch(error => {
+async function verifyV9LoginAndRegistrationFlow() {
+  const requests = [];
+  const fetchImpl = async (url, init = {}) => {
+    requests.push({ url, init });
+    if (url === '/api/v9/me') {
+      return { status: 401, ok: false, json: async () => ({ ok: false, code: 'UNAUTHENTICATED' }) };
+    }
+    if (url === '/api/v9/login') {
+      return {
+        status: 200,
+        ok: true,
+        json: async () => ({
+          ok: true,
+          user: { email: 'member@example.test' },
+          membership: { tier: 'free' },
+          csrfToken: 'v9-csrf-token'
+        })
+      };
+    }
+    if (url === '/api/v9/logout') {
+      return { status: 200, ok: true, json: async () => ({ ok: true, status: 'logged_out' }) };
+    }
+    if (url === '/api/v9/register') {
+      return {
+        status: 202,
+        ok: true,
+        json: async () => ({
+          ok: true,
+          status: 'verification_pending',
+          message: 'If this address can be verified, instructions will be sent.'
+        })
+      };
+    }
+    return { status: 503, ok: false, json: async () => ({ ok: false, code: 'BACKEND_DISABLED' }) };
+  };
+
+  const ui = renderAuthUi({ fetchImpl });
+  await ui.openButton.dispatch('click');
+  await flushUiTasks();
+  assert.equal(ui.email.disabled, false, 'A V9 UNAUTHENTICATED response enables the account form on HTTPS.');
+  assert.equal(ui.password.disabled, false);
+  assert.equal(requests[0].url, '/api/v9/me');
+
+  ui.email.value = 'member@example.test';
+  ui.password.value = 'CorrectPass12345';
+  await ui.form.dispatch('submit');
+  await flushUiTasks();
+  const login = requests.find(request => request.url === '/api/v9/login');
+  assert.ok(login, 'Login form must call the existing V9 login route.');
+  assert.equal(login.init.method, 'POST');
+  assert.equal(login.init.credentials, 'same-origin');
+  assert.deepEqual(JSON.parse(login.init.body), {
+    email: 'member@example.test',
+    password: 'CorrectPass12345'
+  });
+  assert.equal(ui.formView.hidden, true, 'Successful V9 login displays the authenticated session view.');
+  assert.equal(ui.sessionView.hidden, false);
+  assert.equal(ui.sessionEmail.textContent, 'member@example.test');
+
+  await ui.logoutButton.dispatch('click');
+  await flushUiTasks();
+  const logout = requests.find(request => request.url === '/api/v9/logout');
+  assert.ok(logout, 'Logout must call the existing V9 logout route.');
+  assert.equal(logout.init.method, 'POST');
+  assert.equal(logout.init.headers['X-CSRF-Token'], 'v9-csrf-token');
+  assert.equal(ui.formView.hidden, false, 'Successful logout returns to the login form.');
+  assert.equal(ui.sessionView.hidden, true);
+
+  await ui.registerTab.dispatch('click');
+  ui.email.value = 'new-member@example.test';
+  ui.password.value = 'NewMemberPass123';
+  await ui.form.dispatch('submit');
+  await flushUiTasks();
+  const register = requests.find(request => request.url === '/api/v9/register');
+  assert.ok(register, 'Registration form must call the existing V9 register route.');
+  assert.equal(register.init.method, 'POST');
+  assert.deepEqual(JSON.parse(register.init.body), {
+    email: 'new-member@example.test',
+    password: 'NewMemberPass123'
+  });
+  assert.match(ui.status.textContent, /Permintaan diterima/);
+  assert.match(ui.status.textContent, /email terverifikasi/);
+  assert.equal(ui.formView.hidden, false);
+  assert.equal(ui.sessionView.hidden, true, 'HTTP 202 verification-pending must never fabricate a login session.');
+  assert.equal(ui.submit.textContent, 'Masuk', 'After pending registration the dialog returns to login mode.');
+
+  console.log('V9 login/register/logout integration checks passed (same-origin API contract mocks; backend remains OFF).');
+}
+
+
+async function verifyEmailFragmentFlow() {
+  const token = 'a'.repeat(64);
+  const successRequests = [];
+  const success = renderAuthUi({
+    hash: '#verify=' + token,
+    pathname: '/account',
+    search: '?source=email',
+    fetchImpl: async (url, init = {}) => {
+      successRequests.push({ url, init });
+      return {
+        status: 200,
+        ok: true,
+        json: async () => ({ ok: true, status: 'verified' })
+      };
+    }
+  });
+  await flushUiTasks();
+  assert.equal(successRequests.length, 1, 'A valid verification fragment must make one API request.');
+  assert.equal(successRequests[0].url, '/api/v9/verify-email');
+  assert.equal(successRequests[0].init.method, 'POST');
+  assert.equal(successRequests[0].init.credentials, 'same-origin');
+  assert.equal(successRequests[0].init.cache, 'no-store');
+  assert.equal(successRequests[0].init.headers['Content-Type'], 'application/json');
+  assert.deepEqual(JSON.parse(successRequests[0].init.body), { token });
+  assert.deepEqual(success.historyCalls.map(call => ({ title: call.title, url: call.url })), [
+    { title: '', url: '/account?source=email' }
+  ], 'The fragment token must be removed before the POST while preserving path and query.');
+  assert.equal(success.window.location.hash, '');
+  assert.equal(success.dialog.open, true);
+  assert.match(success.status.textContent, /Email berhasil diverifikasi/);
+  assert.doesNotMatch(success.status.textContent, new RegExp(token));
+
+  const failureRequests = [];
+  const failure = renderAuthUi({
+    hash: '#verify=' + token,
+    fetchImpl: async (url, init = {}) => {
+      failureRequests.push({ url, init });
+      return {
+        status: 400,
+        ok: false,
+        json: async () => ({ ok: false, code: 'VERIFICATION_INVALID' })
+      };
+    }
+  });
+  await flushUiTasks();
+  assert.equal(failureRequests.length, 1, 'Invalid/expired server tokens must reach the endpoint once.');
+  assert.match(failure.status.textContent, /tidak valid atau kedaluwarsa/);
+  assert.equal(failure.window.location.hash, '');
+  assert.equal(failure.historyCalls.length, 1);
+  assert.doesNotMatch(failure.status.textContent, new RegExp(token));
+
+  let invalidFetches = 0;
+  const invalid = renderAuthUi({
+    hash: '#verify=not-a-token',
+    fetchImpl: async () => { invalidFetches += 1; throw new Error('Invalid token must not be sent.'); }
+  });
+  await flushUiTasks();
+  assert.equal(invalidFetches, 0, 'Malformed tokens must be rejected before network access.');
+  assert.equal(invalid.window.location.hash, '');
+  assert.equal(invalid.historyCalls.length, 1);
+  assert.match(invalid.status.textContent, /tidak valid/);
+
+  let emptyFetches = 0;
+  const empty = renderAuthUi({
+    hash: '#verify=',
+    fetchImpl: async () => { emptyFetches += 1; throw new Error('Empty token must not be sent.'); }
+  });
+  await flushUiTasks();
+  assert.equal(emptyFetches, 0, 'An empty verification token must not be sent.');
+  assert.equal(empty.window.location.hash, '');
+  assert.equal(empty.historyCalls.length, 1);
+  assert.match(empty.status.textContent, /tidak valid/);
+
+  let disabledFetches = 0;
+  const disabled = renderAuthUi({
+    hash: '#verify=' + token,
+    fetchImpl: async () => {
+      disabledFetches += 1;
+      return { status: 503, ok: false, json: async () => ({ ok: false, code: 'BACKEND_DISABLED' }) };
+    }
+  });
+  await flushUiTasks();
+  assert.equal(disabledFetches, 1);
+  assert.match(disabled.status.textContent, /Backend masih OFF/);
+  assert.equal(disabled.window.location.hash, '');
+
+  let insecureFetches = 0;
+  const insecure = renderAuthUi({
+    secure: false,
+    protocol: 'http:',
+    hash: '#verify=' + token,
+    fetchImpl: async () => { insecureFetches += 1; throw new Error('HTTP must not send verification tokens.'); }
+  });
+  await flushUiTasks();
+  assert.equal(insecureFetches, 0, 'Verification tokens must never be sent over HTTP.');
+  assert.equal(insecure.window.location.hash, '');
+  assert.match(insecure.status.textContent, /HTTPS/);
+
+  console.log('V9 email verification fragment checks passed (same-origin POST mocks; backend remains OFF).');
+}
+
+(async () => {
+  await verifyEmailFragmentFlow();
+  await verifyAuthUiDomInteractions();
+  await verifyV9LoginAndRegistrationFlow();
+})().catch(error => {
   console.error(error);
   process.exitCode = 1;
 });

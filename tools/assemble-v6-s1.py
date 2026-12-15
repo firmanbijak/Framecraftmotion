@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v128)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v129)."""
 import argparse
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
+# v129: append the same-origin email-verification fragment handler to the auth UI source pack.
 # v127: add fail-closed V8-5 provider status adapter to the source pack.
 # v126: include the V8-2 character voice profile model before the main Character Studio UI.
 # v125: add authority-gated V8-1 dialogue validation to the main UI.
@@ -74,7 +75,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # Each entry consumes the next N bytes from that source pack.
 # M25 is a candidate extension appended after the merged M20-M22 core packs.
 M25_SOURCE = ("js/character-portability.js", 53729)
-AUTH_UI_SOURCE = ("js/auth-ui.js", 13741)
+AUTH_UI_SOURCE = ("js/auth-ui.js", 21145)
 
 ORDER = (
     ("src/index.html", 193),

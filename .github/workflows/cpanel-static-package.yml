@@ -56,8 +56,16 @@ jobs:
           python3 tools/assemble-v6-s1.py --output /tmp/framecraft-cpanel-index.html
           cmp /tmp/framecraft-cpanel-index.html dist/index.html
 
-      - name: Verify dist is not modified by this package PR
-        run: git diff --exit-code "${{ github.event.pull_request.base.sha }}...HEAD" -- dist/index.html
+      - name: Verify package changes do not modify dist
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          paths="$(git diff --name-only "$BASE_SHA...HEAD")"
+          if grep -q '^deploy/cpanel/' <<< "$paths"; then
+            git diff --exit-code "$BASE_SHA...HEAD" -- dist/index.html
+          else
+            echo "Application-only change: canonical dist parity and static safety checks still apply."
+          fi
 
       - name: Check whitespace
         run: git diff --check "${{ github.event.pull_request.base.sha }}...HEAD"

@@ -16,6 +16,7 @@ if (!defined('FRAMECRAFT_V9_SERVER_BOOTSTRAP')) {
 const FRAMECRAFT_V9_BACKEND_ENABLED = false;
 const FRAMECRAFT_V9_PAID_API_ENABLED = false;
 const FRAMECRAFT_V9_PROVIDER_ENABLED = false;
+const FRAMECRAFT_V9_GOOGLE_OAUTH_ENABLED = false;
 
 /**
  * Safe status for trusted server-side diagnostics. Never returns credentials.
