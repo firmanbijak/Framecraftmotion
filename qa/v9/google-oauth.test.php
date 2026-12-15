@@ -40,9 +40,10 @@ function fixtureDb(PDO $pdo): void
     $pdo->exec("CREATE TABLE fc_v9_users (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL, membership_tier TEXT NOT NULL DEFAULT 'free', account_status TEXT NOT NULL DEFAULT 'active', role TEXT NOT NULL DEFAULT 'user', created_at INTEGER NOT NULL)");
     $pdo->exec('CREATE TABLE fc_v9_sessions (token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL, expires_at INTEGER NOT NULL, created_at INTEGER NOT NULL)');
     $pdo->exec('CREATE TABLE fc_v9_google_identities (google_sub TEXT PRIMARY KEY, user_id INTEGER NOT NULL UNIQUE, created_at INTEGER NOT NULL)');
-    $pdo->exec('CREATE TABLE fc_v9_google_flows (state_hash TEXT PRIMARY KEY, binding_hash TEXT NOT NULL, verifier TEXT NOT NULL, nonce TEXT NOT NULL, expires_at INTEGER NOT NULL)');
+    $pdo->exec("CREATE TABLE fc_v9_google_flows (state_hash TEXT PRIMARY KEY, binding_hash TEXT NOT NULL, verifier TEXT NOT NULL, nonce TEXT NOT NULL, expires_at INTEGER NOT NULL, purpose TEXT NOT NULL DEFAULT 'login', user_id INTEGER NULL, session_token_hash TEXT NULL)");
     $pdo->exec('CREATE TABLE fc_v9_google_limits (bucket_hash TEXT NOT NULL, window_start INTEGER NOT NULL, attempts INTEGER NOT NULL, PRIMARY KEY (bucket_hash, window_start))');
     $pdo->exec("INSERT INTO fc_v9_users (id,email,password_hash,account_status,created_at) VALUES (1,'linked@example.test','unused','active',1),(2,'unlinked@example.test','unused','active',1),(3,'disabled@example.test','unused','disabled',1)");
+    $pdo->prepare('UPDATE fc_v9_users SET password_hash = :hash WHERE id = 2')->execute(['hash' => password_hash('LinkPass12345', PASSWORD_DEFAULT)]);
     $pdo->exec("INSERT INTO fc_v9_google_identities VALUES ('linked-subject',1,1),('disabled-subject',3,1)");
 }
 $key = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
@@ -57,7 +58,7 @@ $token = '';
 $calls = [];
 $keys = [$jwk];
 $oauth = new GoogleOAuth('google-client-id-placeholder', 'google-client-secret-placeholder',
-    'https://64.saiba.id/api/v9/oauth/google/callback',
+    'https://64.saiba.id/api/v9/auth/google/callback',
     static function (string $method, string $url, ?array $form) use (&$token, &$calls, &$keys): array {
         $calls[] = [$method, $url, $form];
         return ['status' => 200, 'body' => $method === 'POST' ? ['id_token' => $token] : ['keys' => $keys]];
@@ -68,7 +69,8 @@ $store = new GoogleOAuthStore($pdo, str_repeat('g', 32), $clock);
 $flow = $oauth->start();
 parse_str((string) parse_url($flow['authorizationUrl'], PHP_URL_QUERY), $query);
 googleCheck(str_starts_with($flow['authorizationUrl'], 'https://accounts.google.com/o/oauth2/v2/auth?'), 'fixed Google URL');
-googleCheck($query['redirect_uri'] === 'https://64.saiba.id/api/v9/oauth/google/callback', 'fixed callback');
+googleCheck($query['redirect_uri'] === 'https://64.saiba.id/api/v9/auth/google/callback', 'fixed callback');
+googleCheck($query['response_mode'] === 'form_post', 'callback response uses POST body, not query string');
 googleCheck($query['code_challenge_method'] === 'S256' && $query['code_challenge'] === b64(hash('sha256', $flow['verifier'], true)), 'PKCE S256');
 googleCheck($query['nonce'] === $flow['nonce'] && $query['state'] === $flow['state'], 'nonce and state');
 $binding = $store->save($flow);
@@ -77,7 +79,7 @@ googleCheck($row['state_hash'] !== $flow['state'] && $row['binding_hash'] !== $b
 googleExpectCode('GOOGLE_OAUTH_FAILED', static fn () => $store->consume($flow['state'], str_repeat('0', 64)));
 googleCheck(count($calls) === 0, 'wrong binding stops before upstream');
 $consumed = $store->consume($flow['state'], $binding);
-googleCheck($consumed === ['verifier' => $flow['verifier'], 'nonce' => $flow['nonce']], 'server state recovered');
+googleCheck($consumed === ['verifier' => $flow['verifier'], 'nonce' => $flow['nonce'], 'purpose' => 'login', 'userId' => null, 'sessionTokenHash' => null], 'server state recovered as login flow');
 googleExpectCode('GOOGLE_OAUTH_FAILED', static fn () => $store->consume($flow['state'], $binding));
 googleCheck((int) $pdo->query('SELECT COUNT(*) FROM fc_v9_google_flows')->fetchColumn() === 0, 'state deleted before exchange');
 $expired = $oauth->start();
@@ -140,21 +142,46 @@ $result = $service->loginWithGoogleIdentity('linked-subject', 'linked@example.te
 googleCheck(array_keys($result) === ['sessionToken', 'expiresAt'], 'only server session material, no email');
 googleCheck($service->authenticate($result['sessionToken'])['user']['id'] === '1', 'existing linked account receives real session');
 
+$sessionToken = str_repeat('b', 64);
+$sessionTokenHash = hash_hmac('sha256', $sessionToken, str_repeat('g', 32));
+$pdo->prepare('INSERT INTO fc_v9_sessions (token_hash,user_id,expires_at,created_at) VALUES (:hash,2,:expires,:created)')
+    ->execute(['hash' => $sessionTokenHash, 'expires' => $now + 3600, 'created' => $now]);
+$reauth = $service->reauthenticateForGoogleLink($sessionToken, 'LinkPass12345');
+googleCheck($reauth === ['userId' => 2, 'sessionTokenHash' => $sessionTokenHash], 'link flow binds to current authenticated session');
+googleExpectCode('GOOGLE_OAUTH_FAILED', static fn () => $service->reauthenticateForGoogleLink($sessionToken, 'WrongPassword'));
+$linkFlow = $oauth->start();
+$linkBinding = $store->save($linkFlow, 'link', $reauth['userId'], $reauth['sessionTokenHash']);
+$linkConsumed = $store->consume($linkFlow['state'], $linkBinding);
+googleCheck($linkConsumed['purpose'] === 'link' && $linkConsumed['userId'] === 2 &&
+    hash_equals($linkConsumed['sessionTokenHash'], $sessionTokenHash), 'one-time flow carries server-side link intent');
+$service->linkGoogleIdentityForSession(2, $sessionTokenHash, 'new-link-subject');
+googleCheck((int) $pdo->query("SELECT user_id FROM fc_v9_google_identities WHERE google_sub = 'new-link-subject'")->fetchColumn() === 2,
+    'explicit reauthenticated link maps verified subject to existing user');
+$linkedAgain = $service->loginWithGoogleIdentity('new-link-subject', 'unlinked@example.test');
+googleCheck($service->authenticate($linkedAgain['sessionToken'])['user']['id'] === '2', 'new explicit link can sign in to same existing account');
+$service->logout($sessionToken);
+googleExpectCode('GOOGLE_OAUTH_FAILED', static fn () => $service->linkGoogleIdentityForSession(2, $sessionTokenHash, 'revoked-session-sub'));
+googleCheck((int) $pdo->query('SELECT COUNT(*) FROM fc_v9_users')->fetchColumn() === 3 &&
+    (int) $pdo->query('SELECT COUNT(*) FROM fc_v9_google_identities')->fetchColumn() === 3,
+    'linking never creates a user and retains unique identity mapping');
+
 $root = dirname(__DIR__, 2);
 $api = file_get_contents($root . '/api/v9/index.php');
 $config = file_get_contents($root . '/server/v9/provider-config.php');
 $ui = file_get_contents($root . '/js/auth-ui.js');
 $dist = file_get_contents($root . '/dist/index.html');
 googleCheck(strpos($api, 'FRAMECRAFT_V9_BACKEND_ENABLED !== true') < strpos($api, "require_once __DIR__ . '/../../server/v9/GoogleOAuth.php'"), 'hard OFF before OAuth');
-foreach (['BACKEND', 'PAID_API', 'PROVIDER'] as $flag) googleCheck(str_contains($config, 'const FRAMECRAFT_V9_' . $flag . '_ENABLED = false;'), 'hard OFF ' . $flag);
+foreach (['BACKEND', 'PAID_API', 'PROVIDER', 'GOOGLE_OAUTH'] as $flag) googleCheck(str_contains($config, 'const FRAMECRAFT_V9_' . $flag . '_ENABLED = false;'), 'hard OFF ' . $flag);
 googleCheck(!str_contains($ui, 'google=link_required') && !str_contains($dist, 'google=link_required'), 'no existence hint in canonical or dist');
 googleCheck(!str_contains($dist, 'FC_GOOGLE_CLIENT_SECRET') && !str_contains($dist, 'google-client-secret'), 'no Google secret in dist');
-$callbackStart = strpos($api, "if (\$route === '/oauth/google/callback')");
+$callbackStart = strpos($api, "if (\$route === '/auth/google/callback')");
 $callbackEnd = strpos($api, "if (\$route === '/register')", $callbackStart);
 $callback = substr($api, $callbackStart, $callbackEnd - $callbackStart);
-googleCheck(substr_count($callback, "header('Location: '") === 1 && str_contains($callback, "'/?google=done', true, 303"), 'one fixed callback response');
+googleCheck(substr_count($callback, "header('Location: '") === 1 && str_contains($callback, "header('Location: ' . $redirect, true, 303"), 'one fixed generic callback response');
 googleCheck(!str_contains($callback, 'v9Respond(') && !str_contains($callback, 'echo ') && !str_contains($callback, 'json_encode('), 'callback cannot emit email or per-account body');
 googleCheck(strpos($callback, '$store->consume(') < strpos($callback, '$oauth->finish(') && strpos($callback, '$store->allowIdentity(') < strpos($callback, '$service->loginWithGoogleIdentity('), 'consume before exchange, verified identity limit before lookup');
+    googleCheck(str_contains($callback, '$_POST') && !str_contains($callback, '$_GET'), 'form_post callback never reads query parameters');
+    googleCheck(str_contains($api, 'auth/google/link/start') && str_contains($api, 'verifyCsrf($sessionToken, $csrf)') && str_contains($api, 'reauthenticateForGoogleLink'), 'link route requires session, CSRF and fresh password');
 googleCheck(str_contains($callback, "allowIp('callback'") && str_contains($api, "allowIp('start'"), 'both routes IP-limited');
 putenv('FC_GOOGLE_CLIENT_ID');
 putenv('FC_GOOGLE_CLIENT_SECRET');
