@@ -12249,6 +12249,18 @@ return Object.freeze({format:FORMAT,schemaVersion:SCHEMA_VERSION,limits:Object.f
   void verifyEmailFromFragment();
 })();
 window.mountStyleStudioPersistenceQA=mountStyleStudioPersistenceQA;
+// Legacy QA compatibility: preserve the pre-private-scope browser globals.
+Object.defineProperties(window, {
+  freshProject: { configurable: true, value: freshProject },
+  goStep: { configurable: true, value: goStep },
+  project: {
+    configurable: true,
+    get: () => project,
+    set: value => { project = value; }
+  },
+  fcAuditCapabilities: { configurable: true, value: fcAuditCapabilities },
+  options: { configurable: true, value: options }
+});
 })(); // End Framecraft private scope
 </script><script src="../v8/voice-provider.js"></script>
 <script src="../v8/voice-provider-status.js"></script>
