@@ -82,7 +82,7 @@ def batch_html(nums,gate=False):
 def project_snapshot(target):
     return target.evaluate("()=>window.project?JSON.parse(JSON.stringify(window.project)):null")
 def storage_snapshot(target):
-    return target.evaluate("""()=>JSON.stringify(Object.keys(localStorage).sort().map(k=>[k,localStorage.getItem(k)]))""")
+    return target.evaluate("""()=>window.qaPref?.snapshot?window.qaPref.snapshot():JSON.stringify(Object.keys(localStorage).sort().map(k=>[k,localStorage.getItem(k)]))""")
 def ui_state(target):
     return target.evaluate("""()=>({step:Array.from(document.querySelectorAll('#stepNav button')).findIndex(b=>b.classList.contains('active')),iframeCount:document.querySelectorAll('#stage iframe').length,markers:(window.qaImportMarkers||[]).slice(),playing:['scenePlayBtn','playBtn','playBatchBtn'].some(id=>/Pause/.test(document.getElementById(id)?.textContent||'')),exporting:!!document.getElementById('videoProgress')&&!document.getElementById('videoProgress').hidden,project:window.project?JSON.parse(JSON.stringify(window.project)):null})""")
 def import_project(target,obj,confirm=True,valid=True,dialogs=None,accept=None):
@@ -138,7 +138,7 @@ try:
         page.on("download",lambda d:downloads.append(d.suggested_filename))
         if a.mode=="candidate":
             page.on("console",lambda msg:pref_ops.append(msg.text) if msg.text.startswith("QA legacy preference access:") else None)
-            page.add_init_script("""(()=>{if(window!==window.top)return;const k='framecraft-auto-batch-download',g=Storage.prototype.getItem,s=Storage.prototype.setItem,d=Storage.prototype.removeItem;if(g.call(localStorage,k)===null)s.call(localStorage,k,'true');window.qaPref={ops:[],get:()=>g.call(localStorage,k),seed:v=>s.call(localStorage,k,v)};const track=op=>{qaPref.ops.push(op);console.warn('QA legacy preference access:'+op);};Storage.prototype.getItem=function(key){if(key===k)track('get');return g.call(this,key)};Storage.prototype.setItem=function(key,v){if(key===k)track('set');return s.call(this,key,v)};Storage.prototype.removeItem=function(key){if(key===k)track('remove');return d.call(this,key)};})();""")
+            page.add_init_script("""(()=>{if(window!==window.top)return;const k='framecraft-auto-batch-download',g=Storage.prototype.getItem,s=Storage.prototype.setItem,d=Storage.prototype.removeItem;if(g.call(localStorage,k)===null)s.call(localStorage,k,'true');window.qaPref={ops:[],get:()=>g.call(localStorage,k),seed:v=>s.call(localStorage,k,v),snapshot:()=>JSON.stringify(Object.keys(localStorage).sort().map(key=>[key,g.call(localStorage,key)]))};const track=op=>{qaPref.ops.push(op);console.warn('QA legacy preference access:'+op);};Storage.prototype.getItem=function(key){if(key===k)track('get');return g.call(this,key)};Storage.prototype.setItem=function(key,v){if(key===k)track('set');return s.call(this,key,v)};Storage.prototype.removeItem=function(key){if(key===k)track('remove');return d.call(this,key)};})();""")
         page.goto(f"https://127.0.0.1:{server.server_port}/index.html",wait_until="load")
         caps=page.evaluate("()=>fcAuditCapabilities()") if a.mode=="candidate" else {"secureContext":page.evaluate("()=>isSecureContext")}
         assert caps["secureContext"]
