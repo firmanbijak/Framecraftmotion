@@ -260,7 +260,9 @@ try:
             initial=video.evaluate("e=>({muted:e.muted,loop:e.loop,controls:e.controls,inline:e.playsInline,width:e.videoWidth,src:e.getAttribute('src')})")
             assert not initial["muted"] and initial["loop"] and initial["controls"] and initial["inline"] and initial["width"]>0 and initial["src"]
             q.locator("#sfApply").click()
-            if not video.evaluate("e=>e.paused"):q.locator("#sfPause").click()
+            if video.evaluate("e=>e.paused"):q.locator("#sfPause").click()
+            q.wait_for_function("!document.querySelector('#sfPreviewStage video').paused")
+            q.locator("#sfPause").click()
             q.wait_for_function("document.querySelector('#sfPreviewStage video').paused")
             source_before=video.get_attribute("src")
             all_tab=q.locator("#sfTabs button").filter(has_text="Semua").first
@@ -277,7 +279,7 @@ try:
             if video.evaluate("e=>e.paused"):q.locator("#sfPause").click()
             q.wait_for_function("!document.querySelector('#sfPreviewStage video').paused&&document.querySelector('#sfPreviewStage video').readyState>=2")
             released="()=>{const e=document.querySelector('#sfPreviewStage video');return !!e&&e.paused&&!e.hasAttribute('src')&&e.readyState===0&&e.networkState===0&&e.parentElement.hidden}"
-            q.locator("#stepNav button").nth(2).click();q.wait_for_function(released)
+            q.locator("#stepNav button").nth(2).focus();q.locator("#stepNav button").nth(2).press("Enter");q.wait_for_function(released)
             record("R3 leaving the setup step releases the media resource")
             q.evaluate("()=>goStep(0,false)")
             classic.click()
@@ -404,8 +406,8 @@ try:
             import_project(stale,p2fallback,dialogs=dialogs,accept=accept);stale.evaluate("()=>goStep(2,false)");stale.locator("#copyStoryboard").click()
             story=storyboard_payload(p2fallback);read_clipboard(stale,"")
             stale.locator("#pasteStoryboard").click();stale.wait_for_function("document.getElementById('clipboardDialog').open")
-            snap=project_snapshot(stale);storage=storage_snapshot(stale)
-            stale.evaluate("()=>goStep(0,false)");stale.locator("#creativeBrief").fill("Changed fallback context");stale.evaluate("()=>goStep(2,false)")
+            stale.evaluate("()=>goStep(0,false)");stale.locator("#creativeBrief").fill("Changed fallback context");stale.locator("#creativeBrief").fill("Synthetic narrative");stale.evaluate("()=>goStep(2,false)")
+            stale.wait_for_timeout(1100);snap=project_snapshot(stale);storage=storage_snapshot(stale)
             dispatch_native_paste(stale,story);stale.wait_for_timeout(250)
             assert project_snapshot(stale)==snap and storage_snapshot(stale)==storage
             assert not stale.locator("#clipboardDialog").evaluate("e=>e.open")
@@ -453,7 +455,7 @@ try:
             stale.evaluate("""()=>{const native=window.createImageBitmap.bind(window);window.qaGateReached=false;window.qaGateResolve=null;let first=true;window.createImageBitmap=async(...args)=>{const bitmap=await native(...args);if(first){first=false;window.qaGateReached=true;await new Promise(resolve=>window.qaGateResolve=resolve);}return bitmap;};}""")
             read_clipboard(stale,batch_html([1,2,3]));stale.locator("#pasteBatch").click()
             stale.wait_for_function("window.qaGateReached&&typeof window.qaGateResolve==='function'",timeout=20000)
-            stale.evaluate("()=>goStep(0,false)");stale.locator("#creativeBrief").fill("Temporary browser-check setting");stale.locator("#creativeBrief").fill("Synthetic narrative");stale.evaluate("()=>goStep(4,false)")
+            stale.locator("#batchPick").select_option("1");stale.locator("#batchPick").select_option("0")
             stale.wait_for_timeout(1100);snap=project_snapshot(stale);storage=storage_snapshot(stale)
             stale.evaluate("""()=>{window.qaWrites=0;const native=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){window.qaWrites++;return native.call(this,k,v);};}""")
             stale.evaluate("()=>window.qaWrites=0");stale.evaluate("()=>qaGateResolve()")
