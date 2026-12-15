@@ -37,7 +37,7 @@ No payment provider, billing, paid plans, paid entitlement grants, upgrade endpo
 
 ## Routes
 
-- POST /api/v9/register — JSON {email, password} only; no client-supplied role or plan.
+- POST /api/v9/register — JSON {email, password} only; no client-supplied role or plan. Valid new and existing addresses receive the same generic HTTP 202 body, without user/membership details or a session. Login is a separate request; invalid inputs and rate limits remain enforced.
 - POST /api/v9/login — JSON {email, password}; issues the opaque HttpOnly session cookie and returns the CSRF token.
 - GET /api/v9/me — validates the opaque session and returns the authenticated user and Free membership.
 - GET /api/v9/membership — returns the same server-authoritative Free membership status.
