@@ -63,8 +63,15 @@ CREATE TABLE IF NOT EXISTS fc_v9_google_flows (
     verifier CHAR(43) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
     nonce CHAR(43) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
     expires_at BIGINT UNSIGNED NOT NULL,
+    purpose VARCHAR(8) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'login',
+    user_id BIGINT UNSIGNED NULL,
+    session_token_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL,
     PRIMARY KEY (state_hash),
-    KEY idx_fc_v9_google_flow_expiry (expires_at)
+    KEY idx_fc_v9_google_flow_expiry (expires_at),
+    KEY idx_fc_v9_google_flow_user (user_id),
+    CONSTRAINT fk_fc_v9_google_flow_user
+        FOREIGN KEY (user_id) REFERENCES fc_v9_users (id)
+        ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS fc_v9_google_limits (

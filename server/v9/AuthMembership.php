@@ -383,6 +383,101 @@ final class AuthMembership
         return ['sessionToken' => $token, 'expiresAt' => $expiresAt];
     }
 
+    /** Verify a fresh password before starting an explicit Google account link. */
+    public function reauthenticateForGoogleLink(string $sessionToken, string $password): array
+    {
+        $session = $this->authenticate($sessionToken);
+        $userId = filter_var(
+            $session['user']['id'] ?? null,
+            FILTER_VALIDATE_INT,
+            ['options' => ['min_range' => 1]]
+        );
+        if (!is_int($userId) || $password === '' || strlen($password) > 72 || strpos($password, chr(0)) !== false) {
+            throw new AuthException('GOOGLE_OAUTH_FAILED', 401, 'Google sign-in could not be completed.');
+        }
+        $statement = $this->db->prepare(
+            "SELECT password_hash FROM fc_v9_users
+             WHERE id = :user_id AND account_status = 'active' AND membership_tier = 'free'
+             LIMIT 1"
+        );
+        $statement->execute(['user_id' => $userId]);
+        $row = $statement->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($row) || !is_string($row['password_hash'] ?? null) ||
+            !password_verify($password, $row['password_hash'])) {
+            throw new AuthException('GOOGLE_OAUTH_FAILED', 401, 'Google sign-in could not be completed.');
+        }
+        return ['userId' => $userId, 'sessionTokenHash' => $this->tokenHash($sessionToken)];
+    }
+
+    /** Link a verified Google subject only to the still-active, reauthenticated session owner. */
+    public function linkGoogleIdentityForSession(int $userId, string $sessionTokenHash, string $googleSub): void
+    {
+        if (
+            $userId < 1 || !preg_match('/^[a-f0-9]{64}$/D', $sessionTokenHash) ||
+            !preg_match('/^[A-Za-z0-9._-]{6,255}$/D', $googleSub) || $this->db->inTransaction()
+        ) {
+            throw new AuthException('GOOGLE_OAUTH_FAILED', 401, 'Google sign-in could not be completed.');
+        }
+        $driver = $this->db->getAttribute(PDO::ATTR_DRIVER_NAME);
+        if (!in_array($driver, ['mysql', 'sqlite'], true)) {
+            throw new AuthException('GOOGLE_OAUTH_FAILED', 401, 'Google sign-in could not be completed.');
+        }
+        $lock = $driver === 'mysql' ? ' FOR UPDATE' : '';
+        $this->db->beginTransaction();
+        try {
+            $sessionLookup = $this->db->prepare(
+                "SELECT u.id FROM fc_v9_sessions AS s
+                 INNER JOIN fc_v9_users AS u ON u.id = s.user_id
+                 WHERE s.token_hash = :token_hash AND s.user_id = :user_id
+                   AND s.expires_at > :now AND u.account_status = 'active'
+                   AND u.membership_tier = 'free' AND u.role IN ('user', 'admin')
+                 LIMIT 1" . $lock
+            );
+            $sessionLookup->execute([
+                'token_hash' => $sessionTokenHash,
+                'user_id' => $userId,
+                'now' => $this->now(),
+            ]);
+            if ($sessionLookup->fetchColumn() === false) {
+                throw new AuthException('GOOGLE_OAUTH_FAILED', 401, 'Google sign-in could not be completed.');
+            }
+            $bySubject = $this->db->prepare(
+                'SELECT user_id FROM fc_v9_google_identities WHERE google_sub = :subject LIMIT 1' . $lock
+            );
+            $bySubject->execute(['subject' => $googleSub]);
+            $existingUserId = $bySubject->fetchColumn();
+            $bySubject->closeCursor();
+            $byUser = $this->db->prepare(
+                'SELECT google_sub FROM fc_v9_google_identities WHERE user_id = :user_id LIMIT 1' . $lock
+            );
+            $byUser->execute(['user_id' => $userId]);
+            $existingSubject = $byUser->fetchColumn();
+            $byUser->closeCursor();
+            if ($existingUserId !== false || $existingSubject !== false) {
+                if ((int) $existingUserId === $userId && is_string($existingSubject) &&
+                    hash_equals($existingSubject, $googleSub)) {
+                    $this->db->commit();
+                    return;
+                }
+                throw new AuthException('GOOGLE_OAUTH_FAILED', 401, 'Google sign-in could not be completed.');
+            }
+            $insert = $this->db->prepare(
+                'INSERT INTO fc_v9_google_identities (google_sub, user_id, created_at)
+                 VALUES (:subject, :user_id, :created_at)'
+            );
+            $insert->execute(['subject' => $googleSub, 'user_id' => $userId, 'created_at' => $this->now()]);
+            $this->db->commit();
+        } catch (\Throwable $error) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            if ($error instanceof AuthException) {
+                throw $error;
+            }
+            throw new AuthException('GOOGLE_OAUTH_FAILED', 401, 'Google sign-in could not be completed.');
+        }
+    }
+
     public function authenticate(string $token): array
     {
         if (!preg_match('/\A[a-f0-9]{64}\z/D', $token)) {

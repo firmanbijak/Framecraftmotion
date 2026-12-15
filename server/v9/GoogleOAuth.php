@@ -9,7 +9,7 @@ use PDO;
 final class GoogleOAuth
 {
     private const APP_ORIGIN = 'https://64.saiba.id';
-    private const CALLBACK_PATH = '/api/v9/oauth/google/callback';
+    private const CALLBACK_PATH = '/api/v9/auth/google/callback';
 
     private string $clientId;
     private string $clientSecret;
@@ -45,7 +45,11 @@ final class GoogleOAuth
         $clientId = getenv('FC_GOOGLE_CLIENT_ID');
         $clientSecret = getenv('FC_GOOGLE_CLIENT_SECRET');
 
-        return $appOrigin === self::APP_ORIGIN &&
+        return defined('FRAMECRAFT_V9_BACKEND_ENABLED') &&
+            FRAMECRAFT_V9_BACKEND_ENABLED === true &&
+            defined('FRAMECRAFT_V9_GOOGLE_OAUTH_ENABLED') &&
+            FRAMECRAFT_V9_GOOGLE_OAUTH_ENABLED === true &&
+            $appOrigin === self::APP_ORIGIN &&
             is_string($clientId) && trim($clientId) !== '' &&
             is_string($clientSecret) && trim($clientSecret) !== '' &&
             function_exists('curl_init') && function_exists('openssl_verify');
@@ -78,6 +82,7 @@ final class GoogleOAuth
             'client_id' => $this->clientId,
             'redirect_uri' => $this->redirectUri,
             'response_type' => 'code',
+            'response_mode' => 'form_post',
             'scope' => 'openid email',
             'state' => $state,
             'nonce' => $nonce,
@@ -335,12 +340,27 @@ final class GoogleOAuthStore
         return new AuthException('GOOGLE_OAUTH_FAILED', 401, 'Google sign-in could not be completed.');
     }
 
-    public function save(array $flow): string
-    {
+    public function save(
+        array $flow,
+        string $purpose = 'login',
+        ?int $userId = null,
+        ?string $sessionTokenHash = null
+    ): string {
+        if (
+            !in_array($purpose, ['login', 'link'], true) ||
+            ($purpose === 'login' && ($userId !== null || $sessionTokenHash !== null)) ||
+            ($purpose === 'link' && (
+                !is_int($userId) || $userId < 1 ||
+                !is_string($sessionTokenHash) || !preg_match('/^[a-f0-9]{64}$/D', $sessionTokenHash)
+            ))
+        ) {
+            throw $this->reject();
+        }
         $binding = bin2hex(random_bytes(32));
         $statement = $this->db->prepare(
-            'INSERT INTO fc_v9_google_flows (state_hash, binding_hash, verifier, nonce, expires_at)
-             VALUES (:state, :binding, :verifier, :nonce, :expires)'
+            'INSERT INTO fc_v9_google_flows
+                (state_hash, binding_hash, verifier, nonce, expires_at, purpose, user_id, session_token_hash)
+             VALUES (:state, :binding, :verifier, :nonce, :expires, :purpose, :user_id, :session_hash)'
         );
         $statement->execute([
             'state' => $this->digest('state', $flow['state']),
@@ -348,6 +368,9 @@ final class GoogleOAuthStore
             'verifier' => $flow['verifier'],
             'nonce' => $flow['nonce'],
             'expires' => $this->now() + 300,
+            'purpose' => $purpose,
+            'user_id' => $userId,
+            'session_hash' => $sessionTokenHash,
         ]);
         return $binding;
     }
@@ -366,7 +389,9 @@ final class GoogleOAuthStore
                 throw $this->reject();
             }
             $lookup = $this->db->prepare(
-                'SELECT verifier, nonce, expires_at FROM fc_v9_google_flows WHERE state_hash = :state AND binding_hash = :binding' .
+                'SELECT verifier, nonce, expires_at, purpose, user_id, session_token_hash
+                 FROM fc_v9_google_flows
+                 WHERE state_hash = :state AND binding_hash = :binding' .
                 ($driver === 'mysql' ? ' FOR UPDATE' : '')
             );
             $lookup->execute($params);
@@ -390,7 +415,24 @@ final class GoogleOAuthStore
         if ((int) $row['expires_at'] <= $this->now()) {
             throw $this->reject();
         }
-        return ['verifier' => $row['verifier'], 'nonce' => $row['nonce']];
+        if (
+            !in_array($row['purpose'] ?? null, ['login', 'link'], true) ||
+            ($row['purpose'] === 'link' && (
+                !is_numeric($row['user_id']) || (int) $row['user_id'] < 1 ||
+                !is_string($row['session_token_hash']) ||
+                !preg_match('/^[a-f0-9]{64}$/D', $row['session_token_hash'])
+            )) ||
+            ($row['purpose'] === 'login' && ($row['user_id'] !== null || $row['session_token_hash'] !== null))
+        ) {
+            throw $this->reject();
+        }
+        return [
+            'verifier' => $row['verifier'],
+            'nonce' => $row['nonce'],
+            'purpose' => $row['purpose'],
+            'userId' => $row['user_id'] === null ? null : (int) $row['user_id'],
+            'sessionTokenHash' => $row['session_token_hash'],
+        ];
     }
 
     public function allowIp(string $route, string $ip): bool

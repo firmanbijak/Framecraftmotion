@@ -140,26 +140,27 @@ try {
         $route = '/';
     }
 
-    // The top-level Google redirect may carry Google's Origin; all other cross-origin GETs stay rejected.
-    $isGoogleCallback = $method === 'GET' && $route === '/oauth/google/callback';
-    $isTrustedGoogleCallbackOrigin = $isGoogleCallback &&
-        ($origin === '' || hash_equals('https://accounts.google.com', $origin));
+    // Only Google's form_post callback may cross the origin boundary; state, nonce and PKCE bind it.
+    $isGoogleCallback = $method === 'POST' && $route === '/auth/google/callback';
     if (
-        ($method !== 'GET' && !hash_equals($appOrigin, $origin)) ||
-        ($method === 'GET' && $origin !== '' && !hash_equals($appOrigin, $origin) && !$isTrustedGoogleCallbackOrigin)
+        ($isGoogleCallback && !hash_equals('https://accounts.google.com', $origin)) ||
+        (!$isGoogleCallback && (
+            ($method !== 'GET' && !hash_equals($appOrigin, $origin)) ||
+            ($method === 'GET' && $origin !== '' && !hash_equals($appOrigin, $origin))
+        ))
     ) {
         v9Respond(403, ['ok' => false, 'code' => 'ORIGIN_REJECTED']);
     }
 
     // OAuth is an optional route family; password/verification routes must not depend on it.
-    if (in_array($route, ['/oauth/google/status', '/oauth/google/start', '/oauth/google/callback'], true)) {
+    if (in_array($route, ['/auth/google/status', '/auth/google/start', '/auth/google/link/start', '/auth/google/callback'], true)) {
         if (!is_file(__DIR__ . '/../../server/v9/GoogleOAuth.php')) {
             v9Respond(503, ['ok' => false, 'code' => 'GOOGLE_OAUTH_FAILED']);
         }
         require_once __DIR__ . '/../../server/v9/GoogleOAuth.php';
     }
 
-    if ($route === '/oauth/google/status') {
+    if ($route === '/auth/google/status') {
         v9RequireMethod($method, 'GET');
         if (!GoogleOAuth::isConfigured($appOrigin)) {
             v9Respond(503, ['ok' => false, 'code' => 'GOOGLE_OAUTH_NOT_CONFIGURED']);
@@ -214,8 +215,8 @@ try {
             if (!is_string($payload)) {
                 return false;
             }
-            $message = "Verify your Framecraft email within 24 hours.\n\n" .
-                "Send an HTTPS POST request to {$endpoint} with this JSON body:\n{$payload}\n\n" .
+            $verificationLink = $appOrigin . '/#verify=' . $token;
+            $message = "Verify your Framecraft email within 24 hours by opening this secure link:\n{$verificationLink}\n\n" .
                 "If you did not request this account, ignore this message.";
             $headers = "From: Framecraft <{$emailFrom}>\r\nContent-Type: text/plain; charset=UTF-8";
             return mail($recipient, 'Verify your Framecraft email', $message, $headers);
@@ -229,7 +230,7 @@ try {
         clientIp: is_string($remoteAddress) ? $remoteAddress : ''
     );
 
-    if ($route === '/oauth/google/start') {
+    if ($route === '/auth/google/start') {
         v9RequireMethod($method, 'GET');
         try {
             $oauth = GoogleOAuth::fromEnvironment($appOrigin);
@@ -242,7 +243,7 @@ try {
             $binding = $store->save($flow);
             if (!setcookie('__Host-fc_google_binding', $binding, [
                 'expires' => time() + 300, 'path' => '/', 'secure' => true,
-                'httponly' => true, 'samesite' => 'Lax',
+                'httponly' => true, 'samesite' => 'None',
             ])) {
                 $store->consume($flow['state'], $binding);
                 v9Respond(503, ['ok' => false, 'code' => 'GOOGLE_OAUTH_FAILED']);
@@ -256,15 +257,56 @@ try {
         }
     }
 
-    if ($route === '/oauth/google/callback') {
-        v9RequireMethod($method, 'GET');
-        $state = $_GET['state'] ?? '';
-        $code = $_GET['code'] ?? '';
+    if ($route === '/auth/google/link/start') {
+        v9RequireMethod($method, 'POST');
+        $sessionToken = v9SessionCookie();
+        $service->authenticate($sessionToken);
+        $csrf = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
+        if (!is_string($csrf) || !$service->verifyCsrf($sessionToken, $csrf)) {
+            throw new AuthException('CSRF_REJECTED', 403, 'CSRF token is invalid.');
+        }
+        $body = v9ReadJsonObject();
+        v9RequireExactKeys($body, ['password']);
+        if (!is_string($body['password'])) {
+            throw new AuthException('GOOGLE_OAUTH_FAILED', 401, 'Google sign-in could not be completed.');
+        }
+        $link = $service->reauthenticateForGoogleLink($sessionToken, $body['password']);
+        try {
+            $oauth = GoogleOAuth::fromEnvironment($appOrigin);
+            $store = new \Framecraft\V9\GoogleOAuthStore($pdo, $sessionSecret);
+            $ip = $_SERVER['REMOTE_ADDR'] ?? '';
+            if (!is_string($ip) || !$store->allowIp('start', $ip)) {
+                v9Respond(429, ['ok' => false, 'code' => 'GOOGLE_OAUTH_FAILED']);
+            }
+            $flow = $oauth->start();
+            $binding = $store->save($flow, 'link', $link['userId'], $link['sessionTokenHash']);
+            if (!setcookie('__Host-fc_google_binding', $binding, [
+                'expires' => time() + 300, 'path' => '/', 'secure' => true,
+                'httponly' => true, 'samesite' => 'None',
+            ])) {
+                $store->consume($flow['state'], $binding);
+                v9Respond(503, ['ok' => false, 'code' => 'GOOGLE_OAUTH_FAILED']);
+            }
+            header('Cache-Control: no-store, private');
+            header('Referrer-Policy: no-referrer');
+            v9Respond(200, ['ok' => true, 'authorizationUrl' => $flow['authorizationUrl']]);
+        } catch (\Throwable) {
+            v9Respond(503, ['ok' => false, 'code' => 'GOOGLE_OAUTH_FAILED']);
+        }
+    }
+
+    if ($route === '/auth/google/callback') {
+        v9RequireMethod($method, 'POST');
+        $contentType = strtolower(trim(explode(';', (string) ($_SERVER['CONTENT_TYPE'] ?? ''))[0]));
+        $state = $contentType === 'application/x-www-form-urlencoded' ? ($_POST['state'] ?? '') : '';
+        $code = $contentType === 'application/x-www-form-urlencoded' ? ($_POST['code'] ?? '') : '';
+        $error = $contentType === 'application/x-www-form-urlencoded' ? ($_POST['error'] ?? null) : 'invalid_response';
         $binding = $_COOKIE['__Host-fc_google_binding'] ?? '';
         setcookie('__Host-fc_google_binding', '', [
             'expires' => 1, 'path' => '/', 'secure' => true,
-            'httponly' => true, 'samesite' => 'Lax',
+            'httponly' => true, 'samesite' => 'None',
         ]);
+        $redirect = $appOrigin . '/?google=done';
         try {
             $store = new \Framecraft\V9\GoogleOAuthStore($pdo, $sessionSecret);
             $ip = $_SERVER['REMOTE_ADDR'] ?? '';
@@ -273,7 +315,7 @@ try {
                 throw new AuthException('GOOGLE_OAUTH_FAILED', 401, 'Google sign-in could not be completed.');
             }
             $flow = $store->consume($state, $binding);
-            if (!$allowed || !is_string($code) || isset($_GET['error'])) {
+            if (!$allowed || !is_string($code) || $code === '' || $error !== null) {
                 throw new AuthException('GOOGLE_OAUTH_FAILED', 401, 'Google sign-in could not be completed.');
             }
             $oauth = GoogleOAuth::fromEnvironment($appOrigin);
@@ -281,20 +323,33 @@ try {
             if (!$store->allowIdentity($identity['sub'])) {
                 throw new AuthException('GOOGLE_OAUTH_FAILED', 401, 'Google sign-in could not be completed.');
             }
-            $result = $service->loginWithGoogleIdentity($identity['sub'], $identity['email']);
-            $sessionToken = $result['sessionToken'];
-            if (!setcookie('__Host-fc_session', $sessionToken, [
-                'expires' => $result['expiresAt'], 'path' => '/', 'secure' => true,
-                'httponly' => true, 'samesite' => 'Strict',
-            ])) {
-                $service->logout($sessionToken);
+            if (($flow['purpose'] ?? null) === 'link') {
+                $userId = $flow['userId'] ?? null;
+                $sessionHash = $flow['sessionTokenHash'] ?? null;
+                if (!is_int($userId) || !is_string($sessionHash)) {
+                    throw new AuthException('GOOGLE_OAUTH_FAILED', 401, 'Google sign-in could not be completed.');
+                }
+                $service->linkGoogleIdentityForSession($userId, $sessionHash, $identity['sub']);
+                $redirect = $appOrigin . '/?google=linked';
+            } elseif (($flow['purpose'] ?? null) === 'login') {
+                $result = $service->loginWithGoogleIdentity($identity['sub'], $identity['email']);
+                $sessionToken = $result['sessionToken'];
+                if (!setcookie('__Host-fc_session', $sessionToken, [
+                    'expires' => $result['expiresAt'], 'path' => '/', 'secure' => true,
+                    'httponly' => true, 'samesite' => 'Strict',
+                ])) {
+                    $service->logout($sessionToken);
+                    throw new AuthException('GOOGLE_OAUTH_FAILED', 401, 'Google sign-in could not be completed.');
+                }
+            } else {
+                throw new AuthException('GOOGLE_OAUTH_FAILED', 401, 'Google sign-in could not be completed.');
             }
         } catch (\Throwable) {
-            // All failed attempts get the same redirect as success, without identity or account hints.
+            // All failures use the same generic destination; no identity or account hint is returned.
         }
         header('Cache-Control: no-store, private');
         header('Referrer-Policy: no-referrer');
-        header('Location: ' . $appOrigin . '/?google=done', true, 303);
+        header('Location: ' . $redirect, true, 303);
         exit;
     }
 
