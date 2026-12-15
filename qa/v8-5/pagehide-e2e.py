@@ -11,6 +11,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[2]
+AUDIT_RESULTS = {}
 
 AUDIT_INIT = r"""
 (() => {
@@ -68,18 +69,20 @@ AUDIT_INIT = r"""
 TARGET_HTML = b"""<!doctype html>
 <meta charset="utf-8">
 <title>BFCache E2E checkpoint</title>
-<pre id="result"></pre>
+<pre id="result">waiting for pagehide audit</pre>
 <script>
-(() => {
-  const marker = sessionStorage.getItem('__fc_bfcache_marker') || '';
-  const auditRaw = sessionStorage.getItem('__fc_bfcache_audit');
-  const audit = auditRaw ? JSON.parse(auditRaw) : null;
-  let saved = false;
-  for (let i = 0; i < localStorage.length; i += 1) {
-    const key = localStorage.key(i);
-    if (key !== null && String(localStorage.getItem(key) || '').includes(marker)) saved = true;
+(async () => {
+  const round = new URL(location.href).searchParams.get('round');
+  const output = document.getElementById('result');
+  for (let attempt = 0; attempt < 60; attempt += 1) {
+    const response = await fetch('/__bfcache_audit__?round=' + encodeURIComponent(round), { cache: 'no-store' });
+    if (response.ok) {
+      output.textContent = await response.text();
+      return;
+    }
+    await new Promise(resolve => setTimeout(resolve, 50));
   }
-  document.getElementById('result').textContent = JSON.stringify({ marker, audit, saved });
+  output.textContent = JSON.stringify({ error: 'pagehide audit was not received', round });
 })();
 </script>
 """
@@ -87,7 +90,8 @@ TARGET_HTML = b"""<!doctype html>
 
 class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):
-        if self.path.split("?", 1)[0] == "/__bfcache_target__":
+        path = self.path.split("?", 1)[0]
+        if path == "/__bfcache_target__":
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Cache-Control", "public, max-age=60")
@@ -95,7 +99,37 @@ class Handler(SimpleHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(TARGET_HTML)
             return
+        if path == "/__bfcache_audit__":
+            from urllib.parse import parse_qs, urlsplit
+            round_number = parse_qs(urlsplit(self.path).query).get("round", [""])[0]
+            payload = AUDIT_RESULTS.get(round_number)
+            if payload is None:
+                self.send_response(202)
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                return
+            body = json.dumps(payload).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         return super().do_GET()
+
+    def do_POST(self):
+        from urllib.parse import parse_qs, urlsplit
+        parsed = urlsplit(self.path)
+        if parsed.path != "/__bfcache_audit__":
+            self.send_error(404)
+            return
+        round_number = parse_qs(parsed.query).get("round", [""])[0]
+        length = int(self.headers.get("Content-Length", "0"))
+        AUDIT_RESULTS[round_number] = json.loads(self.rfile.read(length).decode("utf-8"))
+        self.send_response(204)
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
 
     def end_headers(self):
         self.send_header("Cache-Control", "public, max-age=60")
@@ -130,7 +164,7 @@ def set_pending_project_save(page, marker: str) -> None:
     )
 
 
-def grant_consent_and_start_speech(page, expected_speak_calls: int, marker: str) -> None:
+def grant_consent_and_start_speech(page, expected_speak_calls: int, marker: str, round_number: int) -> None:
     page.evaluate("""expected => {
       const consent = document.getElementById('fcBrowserSpeechConsentCheckbox');
       consent.checked = true;
@@ -142,7 +176,7 @@ def grant_consent_and_start_speech(page, expected_speak_calls: int, marker: str)
         throw new Error('speech did not start before BFCache navigation');
       }
     }""", expected_speak_calls)
-    page.evaluate("""marker => {
+    page.evaluate("""payload => {
       window.addEventListener('pagehide', event => {
         const speech = window.__fcSpeechAudit;
         const listeners = window.__fcVoiceListenerAudit;
@@ -153,9 +187,10 @@ def grant_consent_and_start_speech(page, expected_speak_calls: int, marker: str)
           const key = localStorage.key(i);
           if (key !== null) keyValues.push(String(localStorage.getItem(key) || ''));
         }
-        sessionStorage.setItem('__fc_bfcache_audit', JSON.stringify({
+        const audit = {
+          marker: payload.marker,
           persisted: event.persisted === true,
-          savedAtPagehide: keyValues.some(value => value.includes(marker)),
+          savedAtPagehide: keyValues.some(value => value.includes(payload.marker)),
           consentGranted: window.FramecraftBrowserSpeech.isConsentGranted(),
           consentChecked: document.getElementById('fcBrowserSpeechConsentCheckbox').checked,
           speakCalls: speech.speakCalls,
@@ -165,16 +200,23 @@ def grant_consent_and_start_speech(page, expected_speak_calls: int, marker: str)
           restartBlocked: speech.speakCalls === beforePlay,
           activeVoiceListeners: listeners.active.filter(item => item.name !== 'fcVoiceOnPageShow').map(item => item.name + ':' + item.type),
           pagehideListenerRemoved: listeners.removed.includes('fcVoiceOnPageHide:pagehide')
-        }));
+        };
+        fetch('/__bfcache_audit__?round=' + payload.round, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(audit),
+          keepalive: true
+        }).catch(() => {});
       }, { once: true });
-    }""", marker)
+    }""", {"marker": marker, "round": String(round_number)})
 
 
 def navigate_to_target(page, base_url: str, marker: str, round_number: int) -> dict:
-    page.evaluate("(marker) => { window.__fcNextMarker = marker; sessionStorage.setItem('__fc_bfcache_marker', marker); }", marker)
+    page.evaluate("(marker) => { window.__fcNextMarker = marker; }", marker)
     set_pending_project_save(page, marker)
-    grant_consent_and_start_speech(page, round_number, marker)
-    target = f"{base_url}/__bfcache_target__?round={round_number}"
+    grant_consent_and_start_speech(page, round_number, marker, round_number)
+    target_base_url = base_url.replace("127.0.0.1", "localhost")
+    target = f"{target_base_url}/__bfcache_target__?round={round_number}"
     with page.expect_navigation(url=target, wait_until="load", timeout=20000):
         page.evaluate("(url) => location.assign(url)", target)
     result = json.loads(page.locator("#result").inner_text())
@@ -238,7 +280,7 @@ def run_entry(browser, base_url: str, entry: str) -> None:
 
 def main() -> None:
     handler = partial(Handler, directory=str(ROOT))
-    server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    server = ThreadingHTTPServer(("0.0.0.0", 0), handler)
     server.daemon_threads = True
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
