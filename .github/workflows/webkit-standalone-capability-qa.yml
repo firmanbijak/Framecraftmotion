@@ -1,0 +1,33 @@
+name: Standalone WebKit capability diagnostic
+on:
+  pull_request:
+    branches: [develop]
+    paths: ['tests/webkit_standalone_capability_qa.py','.github/workflows/webkit-standalone-capability-qa.yml']
+permissions:
+  contents: read
+jobs:
+  standalone-webkit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Setup same isolated QA environment
+        run: |
+          python3 -m venv .qa-venv
+          .qa-venv/bin/pip install playwright==1.51.0
+          .qa-venv/bin/playwright install --with-deps webkit
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+      - name: Exact checkout and bounded standalone diagnostic
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          .qa-venv/bin/python tests/webkit_standalone_capability_qa.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: webkit-standalone-capability
+          path: evidence/webkit-standalone/
+          retention-days: 14
+          if-no-files-found: warn
