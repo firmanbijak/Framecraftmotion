@@ -228,11 +228,11 @@
 
   function speakText(value) {
     if (!supported) { cancelActiveSpeech(); setStatus('Browser tidak mendukung speechSynthesis', 'unavailable'); return false; }
+    var text = typeof value === 'string' ? value.trim() : '';
+    if (!text) { cancelActiveSpeech(); setStatus('Isi narasi scene atau cerita dahulu', 'empty'); return false; }
     if (!consentGranted) { cancelActiveSpeech(); setStatus('Izin suara belum diberikan · playback tetap visual', 'consent'); return false; }
     if (muted) { cancelActiveSpeech(); setStatus('Mute aktif · suara tidak diputar', 'muted'); return false; }
-    var text = typeof value === 'string' ? value.trim() : '';
     var token = cancelActiveSpeech();
-    if (!text) { setStatus('Isi narasi scene atau cerita dahulu', 'empty'); return false; }
     try {
       var selectedVoice = null, localExact = null, localIndonesian = null;
       try {
