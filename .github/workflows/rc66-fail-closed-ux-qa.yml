@@ -1,0 +1,36 @@
+name: FC031 isolated fail-closed UX prototype
+on:
+  pull_request:
+    branches: [develop]
+    paths: ['index.html','tests/fc031_fail_closed_prototype.js','tests/rc66_fail_closed_ux_qa.py','.github/workflows/rc66-fail-closed-ux-qa.yml']
+permissions:
+  contents: read
+jobs:
+  prototype:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Setup isolated QA environment
+        run: |
+          python3 -m venv .qa-venv
+          .qa-venv/bin/pip install playwright==1.51.0
+          .qa-venv/bin/playwright install --with-deps ${{ matrix.browser }}
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+      - name: Exact checkout and synthetic prototype test
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          .qa-venv/bin/python tests/rc66_fail_closed_ux_qa.py --browser ${{ matrix.browser }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: fc031-fail-closed-${{ matrix.browser }}
+          path: evidence/fail-closed/result.json
+          retention-days: 14
