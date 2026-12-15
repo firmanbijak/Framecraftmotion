@@ -12,6 +12,10 @@ assert.ok(assembler.includes('AUTH_UI_SOURCE'), 'Assembler must include the logi
 assert.ok(bundle.includes(ui.trim()), 'Generated static bundle must contain the exact login UI source.');
 assert.ok(bundle.includes('FC_V10_AUTH_UI'), 'Generated bundle must identify the login UI module.');
 assert.ok(ui.includes("const API_ROOT = '/api/v9';"), 'Only the same-origin V9 API is allowed.');
+assert.ok(ui.includes('fcAuthGoogle'), 'Google sign-in button must be present in the existing account dialog.');
+assert.ok(ui.includes("/oauth/google/status"), 'Google availability must be checked through the same-origin V9 API.');
+assert.ok(ui.includes("/oauth/google/start"), 'OAuth navigation must use the same-origin V9 start route.');
+assert.doesNotMatch(ui, /client_secret|client_id|accounts\\.google\\.com|id_token/i, 'Google credentials and tokens must never enter browser code.');
 assert.ok(ui.includes("window.isSecureContext === true && window.location.protocol === 'https:'"), 'Credentials require an HTTPS secure context.');
 const refreshStart = ui.indexOf('async function refreshSession()');
 const refreshHttpsGuard = ui.indexOf('if (!secureOrigin)', refreshStart);
@@ -187,9 +191,10 @@ class MockDocument {
 
 function renderAuthUi({ secure = true, protocol = 'https:', fetchImpl } = {}) {
   const document = new MockDocument();
+  const redirects = [];
   const window = {
     isSecureContext: secure,
-    location: { protocol }
+    location: { protocol, search: '', assign: url => redirects.push(url) }
   };
   vm.runInNewContext(ui, {
     document,
@@ -208,7 +213,9 @@ function renderAuthUi({ secure = true, protocol = 'https:', fetchImpl } = {}) {
     submit: document.getElementById('fcAuthSubmit'),
     loginTab: document.getElementById('fcAuthLoginTab'),
     registerTab: document.getElementById('fcAuthRegisterTab'),
-    closeButton: document.getElementById('fcAuthClose')
+    closeButton: document.getElementById('fcAuthClose'),
+    googleButton: document.getElementById('fcAuthGoogle'),
+    redirects
   };
 }
 
@@ -243,6 +250,8 @@ async function verifyAuthUiDomInteractions() {
   assert.equal(secure.email.disabled, true, 'Email input remains disabled while backend is OFF.');
   assert.equal(secure.password.disabled, true, 'Password input remains disabled while backend is OFF.');
   assert.equal(secure.submit.disabled, true, 'Submit remains disabled while backend is OFF.');
+  assert.ok(secure.googleButton, 'Google sign-in button must be visible in the account dialog.');
+  assert.equal(secure.googleButton.disabled, false, 'Secure origin may inspect Google availability even while backend is OFF.');
 
   await secure.registerTab.dispatch('click');
   assert.equal(secure.registerTab.getAttribute('aria-pressed'), 'true');
@@ -254,7 +263,13 @@ async function verifyAuthUiDomInteractions() {
 
   await secure.form.dispatch('submit');
   assert.equal(requests.length, 1, 'A disabled form must not send credentials.');
-  assert.ok(requests.every(request => request.url.startsWith('/api/v9/')), 'No external endpoint may be called.');
+  await secure.googleButton.dispatch('click');
+  await flushUiTasks();
+  assert.equal(requests.length, 2, 'Google click checks status once through the same-origin API.');
+  assert.equal(requests[1].url, '/api/v9/oauth/google/status');
+  assert.match(secure.status.textContent, /Login Google belum aktif/);
+  assert.equal(secure.redirects.length, 0, 'Backend OFF must never start OAuth navigation or fabricate a session.');
+  assert.ok(requests.every(request => request.url.startsWith('/api/v9/')), 'No external endpoint may be called by browser code.');
 
   await secure.closeButton.dispatch('click');
   assert.equal(secure.dialog.open, false, 'Close button must close the dialog.');
@@ -276,6 +291,9 @@ async function verifyAuthUiDomInteractions() {
   assert.match(insecure.status.textContent, /hanya tersedia melalui HTTPS/);
   assert.equal(insecure.email.disabled, true);
   assert.equal(insecure.password.disabled, true);
+  assert.equal(insecure.googleButton.disabled, true, 'Google sign-in must be disabled on HTTP.');
+  await insecure.googleButton.dispatch('click');
+  assert.equal(insecureRequests.length, 0, 'HTTP must never query Google status or start OAuth.');
   await insecure.form.dispatch('submit');
   assert.equal(insecureRequests.length, 0, 'HTTP must never send login/register credentials.');
 

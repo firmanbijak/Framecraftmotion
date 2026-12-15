@@ -32,6 +32,7 @@
     '.fc-auth-field label{margin:0}',
     '.fc-auth-field input{width:100%}',
     '.fc-auth-submit{width:100%}',
+    '.fc-auth-google{width:100%;background:var(--surface);border:1px solid var(--line)}',
     '.fc-auth-session{display:grid;gap:10px;padding:14px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}',
     '.fc-auth-session strong{overflow-wrap:anywhere}',
     '.fc-auth-foot{line-height:1.5}',
@@ -73,6 +74,7 @@
     '      <p id="fcAuthPasswordHint" class="fc-auth-foot">Gunakan kata sandi akunmu.</p>',
     '      <button id="fcAuthSubmit" class="primary fc-auth-submit" type="submit" disabled>Masuk</button>',
     '    </form>',
+    '    <button id="fcAuthGoogle" class="fc-auth-google" type="button">Lanjutkan dengan Google</button>',
     '  </section>',
     '  <section id="fcAuthSession" class="fc-auth-session" hidden>',
     '    <p>Anda masuk sebagai</p><strong id="fcAuthSessionEmail"></strong>',
@@ -92,6 +94,7 @@
   const passwordInput = dialog.querySelector('#fcAuthPassword');
   const passwordHint = dialog.querySelector('#fcAuthPasswordHint');
   const submitButton = dialog.querySelector('#fcAuthSubmit');
+  const googleButton = dialog.querySelector('#fcAuthGoogle');
   const loginTab = dialog.querySelector('#fcAuthLoginTab');
   const registerTab = dialog.querySelector('#fcAuthRegisterTab');
   const logoutButton = dialog.querySelector('#fcAuthLogout');
@@ -122,6 +125,7 @@
     emailInput.disabled = !apiReady || busy;
     passwordInput.disabled = !apiReady || busy;
     submitButton.disabled = !apiReady || busy;
+    googleButton.disabled = busy || !secureOrigin;
     loginTab.disabled = busy;
     registerTab.disabled = busy;
   }
@@ -161,7 +165,7 @@
   function isUnavailable(response, payload) {
     const code = payload && payload.code;
     return response.status === 503 ||
-      ['BACKEND_DISABLED', 'HTTPS_REQUIRED', 'BACKEND_NOT_CONFIGURED', 'BACKEND_UNAVAILABLE'].includes(code);
+      ['BACKEND_DISABLED', 'HTTPS_REQUIRED', 'BACKEND_NOT_CONFIGURED', 'BACKEND_UNAVAILABLE', 'GOOGLE_OAUTH_NOT_CONFIGURED'].includes(code);
   }
 
   function disableAccount(message) {
@@ -298,6 +302,41 @@
     }
   });
 
+  googleButton.addEventListener('click', async () => {
+    if (!secureOrigin) {
+      disableAccount(httpsRequiredMessage);
+      return;
+    }
+    if (busy) return;
+
+    setBusy(true);
+    setStatus('Memeriksa ketersediaan Google Login…', 'info');
+    try {
+      const response = await fetch(API_ROOT + '/oauth/google/status', {
+        method: 'GET',
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: { Accept: 'application/json' }
+      });
+      const payload = await readPayload(response);
+
+      if (response.ok && payload && payload.ok === true && payload.enabled === true) {
+        setStatus('Mengalihkan ke Google…', 'info');
+        window.location.assign(API_ROOT + '/oauth/google/start');
+        return;
+      }
+      if (isUnavailable(response, payload)) {
+        setStatus('Login Google belum aktif. Backend atau konfigurasi Google belum tersedia. Tidak ada sesi dibuat.', 'warning');
+        return;
+      }
+      setStatus('Login Google belum dapat diverifikasi. Tidak ada sesi dibuat.', 'warning');
+    } catch {
+      setStatus('Login Google belum tersedia. Tidak ada sesi dibuat.', 'warning');
+    } finally {
+      setBusy(false);
+    }
+  });
+
   logoutButton.addEventListener('click', async () => {
     if (!apiReady || busy || !csrfToken) return;
     setBusy(true);
@@ -342,8 +381,14 @@
   });
   dialog.addEventListener('close', () => openButton.focus());
 
-  openButton.addEventListener('click', () => {
+  openButton.addEventListener('click', async () => {
     if (!dialog.open) dialog.showModal();
-    refreshSession();
+    await refreshSession();
+    const search = typeof window.location.search === 'string' ? window.location.search : '';
+    if (search.includes('google=link_required')) {
+      setStatus('Akun ini sudah terdaftar. Masuk dengan email/kata sandi; Google tidak ditautkan otomatis.', 'warning');
+    } else if (search.includes('google=failed')) {
+      setStatus('Login Google belum berhasil. Tidak ada sesi dibuat.', 'warning');
+    }
   });
 })();

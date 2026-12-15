@@ -36,6 +36,7 @@ if (!is_file($databaseFactory)) {
     v9Respond(503, ['ok' => false, 'code' => 'BACKEND_DISABLED']);
 }
 require_once __DIR__ . '/../../server/v9/AuthMembership.php';
+require_once __DIR__ . '/../../server/v9/GoogleOAuth.php';
 require_once $databaseFactory;
 
 function v9ReadJsonObject(): array
@@ -130,13 +131,6 @@ try {
 
     $method = (string) ($_SERVER['REQUEST_METHOD'] ?? '');
     $origin = (string) ($_SERVER['HTTP_ORIGIN'] ?? '');
-    if (
-        ($method !== 'GET' && !hash_equals($appOrigin, $origin)) ||
-        ($method === 'GET' && $origin !== '' && !hash_equals($appOrigin, $origin))
-    ) {
-        v9Respond(403, ['ok' => false, 'code' => 'ORIGIN_REJECTED']);
-    }
-
     $path = parse_url((string) ($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH);
     if (!is_string($path) || !str_starts_with($path, '/api/v9')) {
         v9Respond(404, ['ok' => false, 'code' => 'NOT_FOUND']);
@@ -146,7 +140,126 @@ try {
         $route = '/';
     }
 
+    // Google is the only cross-site GET callback; state + nonce + PKCE protect this route.
+    $isGoogleCallback = $method === 'GET' && $route === '/oauth/google/callback';
+    if (
+        ($method !== 'GET' && !hash_equals($appOrigin, $origin)) ||
+        ($method === 'GET' && $origin !== '' && !hash_equals($appOrigin, $origin) && !$isGoogleCallback)
+    ) {
+        v9Respond(403, ['ok' => false, 'code' => 'ORIGIN_REJECTED']);
+    }
+
+    if ($route === '/oauth/google/status') {
+        v9RequireMethod($method, 'GET');
+        if (!GoogleOAuth::isConfigured($appOrigin)) {
+            v9Respond(503, ['ok' => false, 'code' => 'GOOGLE_OAUTH_NOT_CONFIGURED']);
+        }
+        v9Respond(200, ['ok' => true, 'enabled' => true]);
+    }
+
+    if ($route === '/oauth/google/start') {
+        v9RequireMethod($method, 'GET');
+        $oauth = GoogleOAuth::fromEnvironment($appOrigin);
+        $flow = $oauth->start();
+        $cookieOptions = [
+            'expires' => time() + 300,
+            'path' => '/',
+            'secure' => true,
+            'httponly' => true,
+            'samesite' => 'Lax',
+        ];
+        $cookieSet =
+            setcookie('__Host-fc_google_state', $flow['state'], $cookieOptions) &&
+            setcookie('__Host-fc_google_verifier', $flow['verifier'], $cookieOptions) &&
+            setcookie('__Host-fc_google_nonce', $flow['nonce'], $cookieOptions);
+        if (!$cookieSet) {
+            foreach (['__Host-fc_google_state', '__Host-fc_google_verifier', '__Host-fc_google_nonce'] as $cookieName) {
+                setcookie($cookieName, '', [
+                    'expires' => 1,
+                    'path' => '/',
+                    'secure' => true,
+                    'httponly' => true,
+                    'samesite' => 'Lax',
+                ]);
+            }
+            v9Respond(503, ['ok' => false, 'code' => 'OAUTH_COOKIE_UNAVAILABLE']);
+        }
+        header('Location: ' . $flow['authorizationUrl'], true, 302);
+        exit;
+    }
+
     // Registration must atomically create the default quota assignment owned by #101.
+    if ($route === '/oauth/google/callback') {
+        v9RequireMethod($method, 'GET');
+        $state = $_GET['state'] ?? '';
+        $code = $_GET['code'] ?? '';
+        $cookieState = $_COOKIE['__Host-fc_google_state'] ?? '';
+        $verifier = $_COOKIE['__Host-fc_google_verifier'] ?? '';
+        $nonce = $_COOKIE['__Host-fc_google_nonce'] ?? '';
+
+        foreach (['__Host-fc_google_state', '__Host-fc_google_verifier', '__Host-fc_google_nonce'] as $cookieName) {
+            setcookie($cookieName, '', [
+                'expires' => 1,
+                'path' => '/',
+                'secure' => true,
+                'httponly' => true,
+                'samesite' => 'Lax',
+            ]);
+        }
+
+        try {
+            $oauth = GoogleOAuth::fromEnvironment($appOrigin);
+            if (
+                !is_string($state) || !is_string($code) ||
+                !is_string($cookieState) || !is_string($verifier) || !is_string($nonce)
+            ) {
+                throw new AuthException('OAUTH_STATE_REJECTED', 403, 'Google OAuth state is invalid.');
+            }
+            $identity = $oauth->finish($code, $state, $cookieState, $verifier, $nonce, $nonce);
+
+            $quotaRoot = dirname(__DIR__, 2) . '/backend/v9';
+            $quotaServicePath = $quotaRoot . '/QuotaService.php';
+            $quotaPolicyPath = $quotaRoot . '/QuotaPolicy.php';
+            if (!is_file($quotaServicePath) || !is_file($quotaPolicyPath)) {
+                throw new AuthException('BACKEND_DISABLED', 503, 'Free membership assignment is unavailable.');
+            }
+            require_once $quotaServicePath;
+            if (!is_callable(['V9QuotaService', 'ensureDefaultAssignment'])) {
+                throw new AuthException('BACKEND_DISABLED', 503, 'Free membership assignment is unavailable.');
+            }
+
+            $result = $service->loginWithGoogleIdentity(
+                $identity['sub'],
+                $identity['email'],
+                static function (\PDO $transaction, int $userId): void {
+                    V9QuotaService::ensureDefaultAssignment($transaction, $userId);
+                }
+            );
+            $sessionToken = $result['sessionToken'];
+            $cookieSet = setcookie('__Host-fc_session', $sessionToken, [
+                'expires' => $result['expiresAt'],
+                'path' => '/',
+                'secure' => true,
+                'httponly' => true,
+                'samesite' => 'Strict',
+            ]);
+            if (!$cookieSet) {
+                $service->logout($sessionToken);
+                throw new AuthException('SESSION_COOKIE_UNAVAILABLE', 503, 'Secure session cookie could not be issued.');
+            }
+
+            header('Location: ' . $appOrigin . '/', true, 303);
+            exit;
+        } catch (AuthException $error) {
+            $resultCode = $error->errorCode === 'GOOGLE_ACCOUNT_LINK_REQUIRED' ? 'link_required' : 'failed';
+            header('Location: ' . $appOrigin . '/?google=' . $resultCode, true, 303);
+            exit;
+        } catch (\Throwable) {
+            header('Location: ' . $appOrigin . '/?google=failed', true, 303);
+            exit;
+        }
+    }
+
     if ($route === '/register') {
         $quotaRoot = dirname(__DIR__, 2) . '/backend/v9';
         $quotaServicePath = $quotaRoot . '/QuotaService.php';

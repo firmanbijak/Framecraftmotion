@@ -1,0 +1,56 @@
+name: V9 Google OAuth QA
+on:
+  pull_request:
+    branches: [develop, feat/v10-auth-ui]
+    paths:
+      - 'api/v9/**'
+      - 'server/v9/**'
+      - 'qa/v9/**'
+      - 'docs/v10-google-oauth.md'
+      - 'js/auth-ui.js'
+      - 'tools/assemble-v6-s1.py'
+      - 'dist/index.html'
+      - '.github/workflows/v9-google-oauth.yml'
+permissions:
+  contents: read
+jobs:
+  google-oauth:
+    name: google-oauth-server-and-ui
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout exact PR head
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: \${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install PHP CLI and SQLite PDO driver
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y php-cli php-sqlite3
+      - name: Verify PHP runtime and syntax
+        run: |
+          php -r 'if (PHP_VERSION_ID < 80100 || !extension_loaded("pdo_sqlite")) exit(1);'
+          php -l server/v9/AuthMembership.php
+          php -l server/v9/GoogleOAuth.php
+          php -l api/v9/index.php
+          php -l qa/v9/google-oauth.test.php
+          php -l qa/v9/auth-membership.test.php
+      - name: Run server-side Google OAuth and V9 auth tests
+        run: |
+          php qa/v9/google-oauth.test.php
+          php qa/v9/auth-membership.test.php
+      - name: Run browser UI tests
+        run: |
+          node --check js/auth-ui.js
+          node qa/v9/auth-ui.test.js
+      - name: Rebuild and verify canonical bundle
+        run: |
+          python3 tools/assemble-v6-s1.py
+          git diff --exit-code -- dist/index.html
+      - name: Check whitespace
+        run: |
+          base="$(git merge-base HEAD origin/\${{ github.event.pull_request.base.ref }})"
+          test -n "$base"
+          git diff --check "$base"...HEAD

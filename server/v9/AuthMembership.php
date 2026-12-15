@@ -146,27 +146,120 @@ final class AuthMembership
             throw new AuthException('INVALID_CREDENTIALS', 401, 'Email or password is invalid.');
         }
 
-        $token = bin2hex(random_bytes(32));
-        $expiresAt = $this->now() + $this->sessionTtlSeconds;
-        $statement = $this->db->prepare(
-            'INSERT INTO fc_v9_sessions (token_hash, user_id, expires_at, created_at)
-             VALUES (:token_hash, :user_id, :expires_at, :created_at)'
-        );
-        $statement->execute([
-            'token_hash' => $this->tokenHash($token),
-            'user_id' => $user['id'],
-            'expires_at' => $expiresAt,
-            'created_at' => $this->now(),
-        ]);
+        return $this->issueSession($user);
+    }
 
-        return [
-            'sessionToken' => $token,
-            'csrfToken' => $this->csrfTokenFor($token),
-            'expiresAt' => $expiresAt,
-            'user' => $this->publicUser($user),
-            'principal' => $this->principalFor($user),
-            'membership' => $this->membershipFor($user),
-        ];
+    /**
+     * Sign in by a verified Google subject. New Google identities receive Free only.
+     * Existing password accounts are never auto-linked by matching email.
+     *
+     * @param callable(PDO, int): void $afterAccountCreated
+     */
+    public function loginWithGoogleIdentity(string $googleSub, string $email, callable $afterAccountCreated): array
+    {
+        if (!preg_match('/\A[A-Za-z0-9._-]{6,255}\z/D', $googleSub)) {
+            throw new AuthException('INVALID_INPUT', 400, 'Google identity is invalid.');
+        }
+        $email = $this->normalizeEmail($email);
+
+        $statement = $this->db->prepare(
+            'SELECT u.id, u.email, u.membership_tier, u.account_status, u.role
+             FROM fc_v9_google_identities AS g
+             INNER JOIN fc_v9_users AS u ON u.id = g.user_id
+             WHERE g.google_sub = :google_sub
+             LIMIT 1'
+        );
+        $statement->execute(['google_sub' => $googleSub]);
+        $linkedUser = $statement->fetch(PDO::FETCH_ASSOC);
+        if (is_array($linkedUser)) {
+            return $this->issueSession($linkedUser);
+        }
+
+        $emailStatement = $this->db->prepare('SELECT id FROM fc_v9_users WHERE email = :email LIMIT 1');
+        $emailStatement->execute(['email' => $email]);
+        if ($emailStatement->fetchColumn() !== false) {
+            throw new AuthException(
+                'GOOGLE_ACCOUNT_LINK_REQUIRED',
+                409,
+                'This email already has an account and requires an explicit linking flow.'
+            );
+        }
+
+        $ownsTransaction = !$this->db->inTransaction();
+        if ($ownsTransaction) {
+            $this->db->beginTransaction();
+        }
+
+        try {
+            $randomPassword = bin2hex(random_bytes(32));
+            $passwordHash = password_hash($randomPassword, PASSWORD_DEFAULT);
+            if (!is_string($passwordHash)) {
+                throw new AuthException('BACKEND_UNAVAILABLE', 503, 'Account credential initialization failed.');
+            }
+
+            $insertUser = $this->db->prepare(
+                "INSERT INTO fc_v9_users
+                    (email, password_hash, membership_tier, account_status, role, created_at)
+                 VALUES
+                    (:email, :password_hash, 'free', 'active', 'user', :created_at)"
+            );
+            $insertUser->execute([
+                'email' => $email,
+                'password_hash' => $passwordHash,
+                'created_at' => $this->now(),
+            ]);
+            $userId = filter_var(
+                $this->db->lastInsertId(),
+                FILTER_VALIDATE_INT,
+                ['options' => ['min_range' => 1]]
+            );
+            if (!is_int($userId)) {
+                throw new AuthException('BACKEND_UNAVAILABLE', 503, 'Account ID cannot be represented safely.');
+            }
+
+            $insertIdentity = $this->db->prepare(
+                'INSERT INTO fc_v9_google_identities (google_sub, user_id, created_at)
+                 VALUES (:google_sub, :user_id, :created_at)'
+            );
+            $insertIdentity->execute([
+                'google_sub' => $googleSub,
+                'user_id' => $userId,
+                'created_at' => $this->now(),
+            ]);
+
+            $afterAccountCreated($this->db, $userId);
+            if ($ownsTransaction) {
+                $this->db->commit();
+            }
+        } catch (PDOException $error) {
+            if ($ownsTransaction && $this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            $sqlState = (string) ($error->errorInfo[0] ?? $error->getCode());
+            if ($sqlState === '23000' || $sqlState === '23505') {
+                throw new AuthException('GOOGLE_ACCOUNT_LINK_REQUIRED', 409, 'Google identity or email is already in use.');
+            }
+            throw $error;
+        } catch (\Throwable $error) {
+            if ($ownsTransaction && $this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $error;
+        }
+
+        $lookup = $this->db->prepare(
+            'SELECT id, email, membership_tier, account_status, role
+             FROM fc_v9_users
+             WHERE id = :user_id
+             LIMIT 1'
+        );
+        $lookup->execute(['user_id' => $userId]);
+        $user = $lookup->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($user)) {
+            throw new AuthException('BACKEND_UNAVAILABLE', 503, 'Created Google account could not be reloaded.');
+        }
+
+        return $this->issueSession($user);
     }
 
     public function authenticate(string $token): array
@@ -227,6 +320,39 @@ final class AuthMembership
             'DELETE FROM fc_v9_sessions WHERE token_hash = :token_hash'
         );
         $statement->execute(['token_hash' => $this->tokenHash($token)]);
+    }
+
+    private function issueSession(array $user): array
+    {
+        if (
+            ($user['account_status'] ?? '') !== 'active' ||
+            ($user['membership_tier'] ?? '') !== 'free' ||
+            !in_array($user['role'] ?? null, ['user', 'admin'], true)
+        ) {
+            throw new AuthException('UNAUTHENTICATED', 401, 'A valid active account is required.');
+        }
+
+        $token = bin2hex(random_bytes(32));
+        $expiresAt = $this->now() + $this->sessionTtlSeconds;
+        $statement = $this->db->prepare(
+            'INSERT INTO fc_v9_sessions (token_hash, user_id, expires_at, created_at)
+             VALUES (:token_hash, :user_id, :expires_at, :created_at)'
+        );
+        $statement->execute([
+            'token_hash' => $this->tokenHash($token),
+            'user_id' => $user['id'],
+            'expires_at' => $expiresAt,
+            'created_at' => $this->now(),
+        ]);
+
+        return [
+            'sessionToken' => $token,
+            'csrfToken' => $this->csrfTokenFor($token),
+            'expiresAt' => $expiresAt,
+            'user' => $this->publicUser($user),
+            'principal' => $this->principalFor($user),
+            'membership' => $this->membershipFor($user),
+        ];
     }
 
     private function normalizeEmail(string $email): string
