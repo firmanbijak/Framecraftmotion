@@ -49,7 +49,7 @@ def init(page,content=True):
         fixture["creative"]["brief"]="Backup this active project"
         fixture["scenes"][0]["description"]="Original visual"
         import_project(page,fixture)
-    set_storage_key(page)
+    key=set_storage_key(page)
     page.evaluate("""()=>{window.qaWrites=[];window.qaDownloads=[];window.qaConfirms=[];window.qaNativeSet=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k===qaStorageKey)qaWrites.push(v);return qaNativeSet.call(this,k,v)};window.confirm=msg=>{qaConfirms.push(msg);return true;};}""")
     page._fc_download_events=[]
     def capture_download(download):
@@ -64,6 +64,7 @@ def init(page,content=True):
         page.evaluate("""entry=>{if(!Array.isArray(window.qaDownloads))window.qaDownloads=[];window.qaDownloads.push(entry);}""",
                       {"n":download.suggested_filename,"c":payload,"t":"application/json","bytes":size})
     page.on("download",capture_download)
+    return key
 
 def snap(page):
     return page.evaluate("""()=>({
