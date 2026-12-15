@@ -193,7 +193,7 @@ def extended_matrix(browser,origin):
           if(kind==='serialize'){const f=serializeProject;serializeProject=q=>{if(q!==project)throw Error('QA candidate serialization');return f(q);};}
           if(kind==='read-denied'){window.qaGet=Storage.prototype.getItem;Storage.prototype.getItem=function(k){if(k===qaStorageKey)throw new DOMException('read denied','SecurityError');return qaGet.call(this,k);};}
           if(kind.endsWith('-write'))Storage.prototype.setItem=function(k,v){if(k===qaStorageKey){qaWrites.push(v);throw new DOMException('write denied',kind==='invalid-write'?'InvalidStateError':'SecurityError');}return qaNativeSet.call(this,k,v);};
-          
+
         }""",kind)
         state=snap(p)
         if kind=="snapshot-change":
