@@ -91,6 +91,14 @@ test('cinematic timeline has character lines and movement SFX; mute and pause st
  assert.equal(h.api.stylePreviewVideo.paused,true);
  assert.equal(h.speech.active,null,'pause cancels character voice');
 });
+test('remote-only Indonesian voices are never used while provider/backend are OFF',()=>{
+ const h=setup([{lang:'id-ID',localService:false}]);
+ h.api.showStylePreview('livingtoon-classic@2');
+ h.$('sfPause').onclick();
+ advance(h,.8);
+ assert.equal(h.utterances.length,0,'a non-local voice must never be selected as a fallback');
+ assert.match(h.$('sfAudioStatus').textContent,/tanpa TTS online/);
+});
 test('backward seek and loop reset cue admission; forward seek does not replay skipped cues',()=>{
  const h=setup([localId]);
  h.api.showStylePreview('livingtoon-classic@2');

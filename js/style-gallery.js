@@ -180,6 +180,21 @@ let activeStyleCategory='Semua',styleSearchValue='';
 function stylePreviewAllowed(){return stylePreviewPageActive&&uxStep===0&&styleActive()&&!gallery.hidden&&!document.hidden&&!exportController&&!stylePreviewExportBusy;}
 function stylePreviewAudioMuted(){return stylePreviewVideo.muted||stylePreviewVideo.volume<=0;}
 function stylePreviewAudioCues(id){return stylePreviewAudioTimelines[id]||[];}
+function stylePreviewLocalVoice(){
+ const synth=window.speechSynthesis;
+ if(!synth||typeof synth.getVoices!=='function')return null;
+ const voices=synth.getVoices();
+ return voices.find(v=>v&&v.localService===true&&/^id(?:-|$)/i.test(v.lang||''))||null;
+}
+function syncStylePreviewAudioStatus(){
+ const status=$('sfAudioStatus');
+ if(!status)return;
+ const id=stylePreviewAudioStyleId||pendingStyleId;
+ if(!styleHasVideo(id)){status.textContent='INCOMPLETE / WARNING — belum ada SFX terverifikasi.';return;}
+ status.textContent=stylePreviewLocalVoice()
+  ?'SYNCED — narasi Indonesia lokal + SFX mengikuti gerakan demo.'
+  :'PARTIAL — SFX tersinkron; narasi menunggu suara Indonesia lokal di perangkat (tanpa TTS online).';
+}
 function stopStylePreviewSpeech(){
  if(!stylePreviewSpeech)return;
  stylePreviewSpeech=null;
@@ -215,15 +230,15 @@ function speakStylePreviewLine(text){
  if(!text||stylePreviewAudioMuted()||!stylePreviewAllowed())return;
  const synth=window.speechSynthesis,Utterance=window.SpeechSynthesisUtterance;
  if(!synth||typeof Utterance!=='function')return;
+ // Provider/backend remain OFF: use only an installed local Indonesian voice.
+ const voice=stylePreviewLocalVoice();
+ if(!voice){syncStylePreviewAudioStatus();return;}
  try{
   if(stylePreviewSpeech)synth.cancel();
   const utterance=new Utterance(text);
-  utterance.lang='id-ID';utterance.rate=1.04;utterance.pitch=1.08;
+  utterance.lang=voice.lang||'id-ID';utterance.voice=voice;
+  utterance.rate=1.04;utterance.pitch=1.08;
   utterance.volume=Math.max(0,Math.min(1,stylePreviewVideo.volume));
-  const voices=typeof synth.getVoices==='function'?synth.getVoices():[];
-  const indonesian=voices.filter(v=>/^id(?:-|$)/i.test(v.lang||''));
-  const voice=indonesian.find(v=>v.localService===true)||indonesian[0];
-  if(voice)utterance.voice=voice;
   stylePreviewSpeech=utterance;
   utterance.onend=utterance.onerror=()=>{if(stylePreviewSpeech===utterance)stylePreviewSpeech=null;};
   synth.speak(utterance);
@@ -372,9 +387,9 @@ function showStylePreview(id,autoplay=true){
  }
  stylePreviewWrap.hidden=false;stylePreviewAudioStyleId=id;
  stylePreviewNoteBase=id==='livingtoon-classic@2'?'Demo 9 detik: serah-terima paket. Dialog karakter dan SFX mengikuti gerakan yang terlihat.':'Demo 9 detik: aksi kurir sinematik. Dialog karakter dan SFX mengikuti gerakan yang terlihat.';
- stylePreviewNoteBase+=' Putar untuk memulai; audio SFX dibuat lokal dan suara dialog memakai layanan suara browser yang mungkin online.';
+ stylePreviewNoteBase+=' Putar untuk memulai; SFX dan narasi memakai kemampuan lokal perangkat. Tanpa suara Indonesia lokal, narasi tidak diputar (tidak ada TTS online).';
  stylePreviewFiredCues.clear();stylePreviewLastTime=stylePreviewVideo.currentTime-.05;
- syncStylePreviewControls();
+ syncStylePreviewAudioStatus();syncStylePreviewControls();
  // No autoplay: Play is the permission for synchronized character dialogue and sound effects.
  return true;
 }
@@ -476,7 +491,7 @@ function renderStyleGallery(){
  $('sfModels').textContent=info.models;
  $('sfPalette').textContent=info.palette;
  $('sfRenderStatus').textContent=styleHasVideo(pendingStyleId)?'Demo video bawaan tersedia (9 detik).':'Preview statis; demo hidup belum tersedia.';
- $('sfAudioStatus').textContent=styleHasVideo(pendingStyleId)?'SYNCED — dialog karakter + SFX mengikuti gerakan demo (lokal di browser).':'INCOMPLETE / WARNING — belum ada SFX terverifikasi.';
+ syncStylePreviewAudioStatus();
  $('sfCurrent').textContent=styleInfo(committed||STYLE_AUTO).name;
  $('sfPickHint').textContent=pendingStyleId===committed?'Pilihan sudah diterapkan.':'Pilihan sementara: '+info.name;
  $('sfApply').disabled=pendingStyleId===committed||!styleCompatible(pendingStyleId);
