@@ -11,62 +11,61 @@
 
 **Snapshot historis sebelum merge #125 (bukan status terkini):** PR #125 saat itu OPEN/DRAFT, HEAD `1446b5c36d28409f611d194dec1542df74d56965`, satu file `docs/v10-installation.md`, exact-HEAD CI **1/1 SUCCESS**. PR #125 kemudian MERGED oleh Firman 15 Desember 2026 12:08:07 WIB; final PR HEAD `d778600a926c81717fad3b33bf113813f48b8af7`; merge commit/develop pasca-merge `3756a0b6ba09b05bba88e320c8e5fed283be6ea6`. PR #122 sudah MERGED oleh Firman 11:52:07 WIB; pre-merge HEAD `82c1822278bdfb06857da4752fd92b84c981af8e`, merge commit #122 `a3c79f1d3b27f1d9a08da8e1f9cd31d9f2530868` (bukan HEAD develop terkini). #124 docs-only merge, bukan deploy.
 
-## Status terkini — 15 Desember 2026, setelah merge #131
+## Status terkini — 15 Desember 2026, 22:00 WIB
 
-- **Develop live:** `9f7c1bf1081ec8f67f5a266ead37a653533ab140`, merge commit PR #131. Commit memiliki parent develop sebelumnya `71b2cf37316cd9e38a967cb9e5573647214b194e` dan exact PR #131 HEAD `e2c12791bb7d1a292b70767e7253c6b2892a7d08`. Status #131 sekarang CLOSED / MERGED (20:41:51 WIB); jangan lagi mencatat #131 sebagai OPEN/READY. Merge dilakukan oleh Firman, bukan Scans.
-- **PR #126:** CLOSED / MERGED; exact PR HEAD `498b6625335d7483f8c9e70e44245821f36c59d2`, merge commit `a3fe53d6d71fedc21ba0b73fbbc7c9dcceecd7f5`.
-- **PR #128:** CLOSED / MERGED; exact PR HEAD `095a28b92132a679a3b6b908bbe60431ee013fd9`, merge commit `71b2cf37316cd9e38a967cb9e5573647214b194e`. Ini snapshot historis sebelum merge #131, bukan develop terkini.
-- **PR #131 — pagehide / consent lifecycle:** exact PR HEAD `e2c1279...` kini MERGED melalui `9f7c1bf...`. Implementasi pagehide cancellation sudah berada di develop: `v8/voice-provider-status.js` mencabut consent, membatalkan speech aktif, melepas listener, dan meminta consent baru setelah BFCache pageshow. `js/storage.js` juga flush autosave pada pagehide dan memasang kembali listener saat persisted pageshow. Ini bukti kode di repo, bukan bukti deploy atau audio live.
-- **PR #127 — panduan ini:** OPEN / DRAFT / NOT MERGED; this registry commit is the current branch tip (exact SHA is recorded in PR body and Issue #40 to avoid a self-referential pin); prior verified HEAD was `a895a732...`. Base ref `develop` (live tip `9f7c1bf1081ec8f67f5a266ead37a653533ab140`); compare is ahead-only from live develop; exact ahead count and effective path are maintained in PR body/Issue #40 because this self-referential registry commit itself advances the branch. PR API `base.sha=3756a0b6...` and `changed_files=18` remain stale/discrepant. Prior exact-head run `49565118355` was 1/1 SUCCESS on prior HEAD `a895a732...`; current commit requires its own exact-head CI and docs/security acceptance. Beaked HOLD on prior HEAD; Jessica exact-head verdict not found; James audit pending; formal PR reviews 0. Keep DRAFT/HOLD.
-- **PR #134 — Auth UI fail-closed:** OPEN / DRAFT; previous pins `2a38490...` and `c461453...` are superseded. Live exact HEAD = branch tip `585d8b9af4107837521fc68fcf9a5b042d1ad3d9`; base `develop@9f7c1bf`; compare **11 ahead / 0 behind**, five paths. Exact check-runs **36 = 18 SUCCESS / 18 FAILURE**, all on this HEAD. Focused Auth Membership `49562264673`, Google OAuth `49562264536`, and V8-5 `49562264615` all SUCCESS on exact HEAD. Source-pack length fix and canonical dist parity are present. Overall CI remains not green; HOLD.
-- **PR #133 — docs child:** OPEN / DRAFT; exact HEAD `a5bec4ce529285268a651971731b026b41139a9a`; base branch is #127 branch at this document commit (exact parent SHA is in PR body/Issue #40), while PR API base SHA `b16f424...` is stale. Compare #127 → #133 is **DIVERGED**, merge-base `4ab5f5a...`; exact live ahead/behind count is maintained in PR body/Issue #40 because the parent is this document commit. Compare #134 → #133 **DIVERGED 7 ahead / 72 behind**, merge-base `3756a0b...`; mergeable=false. Exact check-run 1/1 SUCCESS, push run 1/1 SUCCESS, PR-event runs 0. Docs/workflow/body still stale; park until predecessors final.
-### Registry live — seluruh 20 PR OPEN per recheck (15 Desember 2026)
+- Develop live: 9f7c1bf1081ec8f67f5a266ead37a653533ab140.
+- PR #131 CLOSED / MERGED oleh Firman; #126 dan #128 juga MERGED. Jangan menganggap PR yang sudah merged sebagai kandidat OPEN.
+- PR #127 (dokumen ini): OPEN / DRAFT / NOT MERGED. Sebelum commit registry terakhir ini, branch tip terverifikasi 9a914ec4df92239408cb2492c551c990f8ed0a4f. Commit ini hanya memperbarui registry dokumen; HEAD final adalah SELF pada branch ini dan SHA lengkapnya dicatat di PR body #127 serta checkpoint Scans Issue #40. Jangan melakukan commit/push lagi setelah commit ini.
+- Base #127 adalah develop, live tip 9f7c1bf1081ec8f67f5a266ead37a653533ab140. PR API masih melaporkan base.sha 3756a0b6ba09b05bba88e320c8e5fed283be6ea6 dan changed_files=18; compare live develop → pre-final HEAD 9a914ec menunjukkan 26 ahead / 0 behind dan satu effective path, docs/v10-installation.md (+164 / -73). Ketidaksesuaian metadata ini tetap dicatat, bukan disamarkan melalui rebase.
+- Branch refs untuk seluruh 20 PR OPEN diperiksa terhadap PR API head_sha; seluruh 20 tip branch cocok dengan exact HEAD PR. Semua check-run yang tersedia juga memiliki head_sha sama dengan pin masing-masing. Base target live: develop@9f7c1bf; #133 bertumpu pada branch #127; #135 bertumpu pada branch #66@27f81c5.
+- Snapshot CI di bawah adalah hasil endpoint check-runs exact commit pada 22:00 WIB. SUCCESS tidak sama dengan merge approval; IN_PROGRESS belum final.
 
-Semua 20 PR telah dicek melalui PR API dan branch ref: exact `head_sha` PR sama dengan tip branch. Semua check-run yang tercantum memiliki `head_sha` identik dengan pin PR masing-masing. Base ref tips: `develop=9f7c1bf1081ec8f67f5a266ead37a653533ab140`; branch #127 is this document commit (exact SHA in PR body/Issue #40); branch #66=`27f81c5b47ae94b6a800ba842e8e424db655a2b0`. Kolom API base SHA menampilkan prefix metadata PR; #127 dan #133 berbeda dari tip branch target yang live.
+### Registry live — seluruh 20 PR OPEN
 
-| PR | Exact HEAD (40-char) | State | Base ref @ live tip | API base SHA | Exact-HEAD check-runs |
-|---:|---|---|---|---|---:|
-| #137 | `ca03f54e518fe132618bd1527c02b0fc78729e8b` | OPEN/DRAFT | develop@9f7c1bf | 9f7c1bf | 35: 15 PASS / 20 FAIL |
-| #136 | `36f2c59dfa4d042f999484112b04b8b4ef3f7be4` | OPEN/DRAFT | develop@9f7c1bf | 9f7c1bf | 35: 17 PASS / 18 FAIL |
-| #127 | this document commit (exact SHA in PR body/Issue #40) | OPEN/DRAFT | develop@9f7c1bf | 3756a0b (stale) | current exact-head CI is tracked in PR body/Issue #40 |
-| #134 | `585d8b9af4107837521fc68fcf9a5b042d1ad3d9` | OPEN/DRAFT | develop@9f7c1bf | 9f7c1bf | 36: 18 PASS / 18 FAIL |
-| #133 | `a5bec4ce529285268a651971b026b41139a9a` | OPEN/DRAFT | #127@this-doc-commit | b16f424 (stale) | 1: 1 PASS |
-| #135 | `b47f5fca841d84fc392240bf9ec1de4256016093` | OPEN/DRAFT | #66@27f81c5 | 27f81c5 | 0 |
-| #88 | `fd9bd56eac673c7602c624608aa43a3eb44b61c1` | OPEN/DRAFT | develop@9f7c1bf | c1dec05 | 5: 5 PASS |
-| #86 | `ff1db7300cc4b6b8ec5f918ed66223f1b1a09615` | OPEN/DRAFT | develop@9f7c1bf | a43d853 | 2: 2 PASS |
-| #87 | `5ddc3db5c4a25f95728147b012545e36e4a0029d` | OPEN/DRAFT | develop@9f7c1bf | c1dec05 | 2: 2 PASS |
-| #85 | `479789d2e02f7c7f965e1c7658d3bfce2c5ffeb8` | OPEN/DRAFT | develop@9f7c1bf | a43d853 | 2: 2 PASS |
-| #66 | `27f81c5b47ae94b6a800ba842e8e424db655a2b0` | OPEN/DRAFT | develop@9f7c1bf | bcd9bdf | 0 |
-| #54 | `96b39152bc4952a1f12ad31cdcea5c3b77e6a2ef` | OPEN/DRAFT | develop@9f7c1bf | 8b76989 | 17: 17 PASS |
-| #53 | `4f048a2c18ff9dc4fd239e579f7450529b7404f1` | OPEN/DRAFT | develop@9f7c1bf | 1d6a2b7 | 3: 1 PASS / 2 FAIL |
-| #43 | `4783c2c9b0e5f834fdaaf0f9700104bfbd5c2a62` | OPEN/DRAFT | develop@9f7c1bf | 97e1246 | 1: 1 FAIL |
-| #42 | `14e0c02484e3cea67f5f49a57ede732a9f899c83` | OPEN/DRAFT | develop@9f7c1bf | 97e1246 | 0 |
-| #41 | `c1fc75afdccb6884e6b2614f54665fd84388df6d` | OPEN/DRAFT | develop@9f7c1bf | 97e1246 | 3: 2 PASS / 1 FAIL |
-| #28 | `2be0f2d8a36ca4e2274507631700bf976ba2c65c` | OPEN/DRAFT | develop@9f7c1bf | 97e1246 | 3: 3 PASS |
-| #27 | `ce9adbea9c2cc4e0c161c1540e96579fa592fe90` | OPEN/DRAFT | develop@9f7c1bf | 37b1252 | 0 |
-| #26 | `8daf6ad6bc523d575455058f46d4f5d7c27e863f` | OPEN/DRAFT | develop@9f7c1bf | 0290819 | 1: 1 FAIL |
-| #15 | `5c2b2073d834627b9b88d0607c5b4fdde46caa9e` | OPEN / non-draft (ready for review, not merge-ready) | develop@9f7c1bf | fc69a03 | 5: 5 PASS |
+| PR | Exact HEAD / branch tip | State | Base ref @ live tip | Exact-HEAD check-runs |
+|---:|---|---|---|---:|
+| #127 | SELF — SHA final di PR body dan Issue #40 | OPEN/DRAFT | develop@9f7c1bf | pre-final 9a914ec: 1/1 SUCCESS; final commit wajib recheck |
+| #137 | 08515988571c3e35aa8c80a72bbbd7067166a0ad | OPEN/DRAFT | develop@9f7c1bf | 35: 17 PASS / 12 FAIL / 6 IN_PROGRESS |
+| #134 | 585d8b9af4107837521fc68fcf9a5b042d1ad3d9 | OPEN/DRAFT | develop@9f7c1bf | 36: 18 PASS / 18 FAIL |
+| #136 | 36f2c59dfa4d042f999484112b04b8b4ef3f7be4 | OPEN/DRAFT | develop@9f7c1bf | 35: 17 PASS / 18 FAIL |
+| #133 | a5bec4ce529285268a651971731b026b41139a9a | OPEN/DRAFT | branch #127@SELF | 1: 1 PASS |
+| #135 | b47f5fca841d84fc392240bf9ec1de4256016093 | OPEN/DRAFT | branch #66@27f81c5 | 0 |
+| #88 | fd9bd56eac673c7602c624608aa43a3eb44b61c1 | OPEN/DRAFT | develop@9f7c1bf | 5: 5 PASS |
+| #86 | ff1db7300cc4b6b8ec5f918ed66223f1b1a09615 | OPEN/DRAFT | develop@9f7c1bf | 2: 2 PASS |
+| #87 | 5ddc3db5c4a25f95728147b012545e36e4a0029d | OPEN/DRAFT | develop@9f7c1bf | 2: 2 PASS |
+| #85 | 479789d2e02f7c7f965e1c7658d3bfce2c5ffeb8 | OPEN/DRAFT | develop@9f7c1bf | 2: 2 PASS |
+| #66 | 27f81c5b47ae94b6a800ba842e8e424db655a2b0 | OPEN/DRAFT | develop@9f7c1bf | 0 |
+| #54 | 96b39152bc4952a1f12ad31cdcea5c3b77e6a2ef | OPEN/DRAFT | develop@9f7c1bf | 17: 17 PASS |
+| #53 | 4f048a2c18ff9dc4fd239e579f7450529b7404f1 | OPEN/DRAFT | develop@9f7c1bf | 3: 1 PASS / 2 FAIL |
+| #43 | 4783c2c9b0e5f834fdaaf0f9700104bfbd5c2a62 | OPEN/DRAFT | develop@9f7c1bf | 1: 1 FAIL |
+| #42 | 14e0c02484e3cea67f5f49a57ede732a9f899c83 | OPEN/DRAFT | develop@9f7c1bf | 0 |
+| #41 | c1fc75afdccb6884e6b2614f54665fd84388df6d | OPEN/DRAFT | develop@9f7c1bf | 3: 2 PASS / 1 FAIL |
+| #28 | 2be0f2d8a36ca4e2274507631700bf976ba2c65c | OPEN/DRAFT | develop@9f7c1bf | 3: 3 PASS |
+| #27 | ce9adbea9c2cc4e0c161c1540e96579fa592fe90 | OPEN/DRAFT | develop@9f7c1bf | 0 |
+| #26 | 8daf6ad6bc523d575455058f46d4f5d7c27e863f | OPEN/DRAFT | develop@9f7c1bf | 1: 1 FAIL |
+| #15 | 5c2b2073d834627b9b88d0607c5b4fdde46caa9e | OPEN / NON-DRAFT | develop@9f7c1bf | 5: 5 PASS |
 
-**Gate reading:** green check-runs alone do not establish merge readiness. #15 is the only open non-draft PR and is not mergeable at this snapshot. #131 is CLOSED/MERGED, not active.
+### Pin discrepancies and exact-head gate notes
 
-- **Situs 64.saiba.id:** laporan Firman sebelumnya menyatakan situs statis live, title masih `V5 RC.6.6`, dan tampilan login perlu dibereskan. Scans belum memverifikasi origin, HTTPS/TLS, file yang dilayani, atau UI live. Jangan menyamakan repo develop dengan hosting.
-- **Fingerprint develop pasca-#131:** root `index.html` blob `91b0bfe3944b13785b50dafdc6ba40b7db9239da`, title `Framecraft`, Account UI shell ada; `dist/index.html` blob `2100c60b5fb85672f8b87aba88bab2f78abc0de2`, title `Framecraft`, Account UI shell ada. Ini fingerprint repo, bukan bukti hosting.
-- **Gate produksi:** `server/v9/provider-config.php` blob `49c923f30091856ee2985ca9c61379bc0d967a67` menetapkan Backend, Paid API, Provider, dan Google OAuth `false` / OFF. Payment tetap OFF. Secret/kunci server-side only. NO NOSE tetap `REVIEW_REQUIRED`, wajib dan tidak dapat di-waive.
+- #137: prior Scans pin a1ee42b is SUPERSEDED. Current PR API head_sha and branch tip are 08515988571c3e35aa8c80a72bbbd7067166a0ad. The #137 PR body still says initial HEAD ca03f54; it is stale and is not changed in this task because other PRs must not be edited. All 35 current check-runs point to 0851598; 17 PASS, 12 FAIL, 6 IN_PROGRESS. Keep DRAFT/HOLD.
+- #127: current pre-final HEAD 9a914ec had only generic Character Studio Draft QA 1/1 SUCCESS (run 49566412734). This is not docs-specific acceptance. The new registry commit changes only this document; do not inherit the prior SHA's CI or reviews. Exact final SHA and its exact-head CI are pinned in the PR body and Issue #40 after the commit.
+- #134: exact HEAD 585d8b9; 18/18 check-runs PASS/FAIL split. Focused Auth Membership 49562264673, Google OAuth 49562264536, and V8-5 49562264615 succeeded on that exact SHA; aggregate CI remains RED. Beaked AMAN is scoped to this exact SHA per handoff, not merge permission.
+- #136: exact HEAD 36f2c59; 17 PASS / 18 FAIL. Focused V8-5 run 49559855048 succeeded (43/43 tests + root/dist parity). Beaked AMAN is scoped to this exact SHA per handoff; Jessica real-audio QA remains in progress. Keep DRAFT/HOLD.
+- #133: exact HEAD a5bec4c; base branch is #127 and will follow the final #127 branch tip. PR API base.sha b16f424 is stale; child body/docs/workflow still carry the old parent pin and need a separate later owner action. No edit to #133 here.
+- #135: separate V6-hosting child of #66, not in the Jarit V10 serial. Exact HEAD b47f5fc; base #66@27f81c5; compare parent #66 → #135 is 4 ahead / 0 behind across four incremental HTML paths. Zero exact-head check-runs. Parent #66 retains the 19-script-order/behavior-parity blocker.
+- #127 PR API base.sha 3756a0b and changed_files=18 remain discrepant against live develop compare 26 ahead / 0 behind, one effective path. Record the mismatch; do not rebase to conceal it.
 
-## Ringkasan cepat
+### Ringkasan cepat
 
-- Current develop: `9f7c1bf1081ec8f67f5a266ead37a653533ab140`; #131 MERGED. No further #131 work/push.
-- Live open PR count: **20**. Exact HEAD + branch-tip + check-run evidence is recorded in the registry table above.
-- Latest Jarit serial disposition in Issue #40: **#136 Style Studio voice → #127 install guide → #134 Auth UI → #133 docs child**. #135 is a separate V6-hosting child of #66, not part of V10 serial.
-- #137: OPEN/DRAFT at `ca03f54...`; base develop@9f7c1bf, compare 1 ahead / 0 behind, four paths; exact checks 35 = 15 PASS / 20 FAIL. Separate legacy QA-global bridge candidate; no serial slot assigned. Do not assume it clears other PR failures without its own owner review and exact-head disposition.
-- #136: OPEN/DRAFT at `36f2c59...`; 35 exact-head checks = 17 PASS / 18 FAIL; focused V8-5 run 49559855048 PASS (43/43 focused tests + parity). Beaked AMAN scoped per Jarit checkpoint; Jessica real-audio QA is in progress per handoff, final result not yet in PR API. HOLD.
-- #127: OPEN/DRAFT; exact current SHA and CI are in PR body/Issue #40; prior HEAD `a895a73...` passed 1/1 generic Character Studio Draft QA. Base metadata/changed-files discrepancy persists; Beaked HOLD on prior HEAD, Jessica exact-head verdict not found, James audit pending. HOLD.
-- #134: OPEN/DRAFT at `585d8b9...`; exact checks 18 PASS / 18 FAIL; focused auth/OAuth/V8-5 runs PASS; aggregate not green. HOLD.
-- #133: OPEN/DRAFT at `a5bec4c...`; exact check 1/1 PASS but parent topology diverged; park.
-- #135: OPEN/DRAFT at `b47f5fc...`; separate #66 stack, zero exact-head checks; HOLD with #66.
-- NO NOSE = `REVIEW_REQUIRED`, mandatory/non-waivable/fail-closed. Backend/Paid API/Provider/Payment/Google OAuth remain OFF.
+- Disposisi Jarit 21:56 WIB: serial **#127 → #137 → #134 → #136 → #133**. #135 remains a separate #66/V6-hosting child.
+- #127 is the current first slot and is being frozen on the final documentation-only commit. No more #127 branch movement after this commit.
+- All other active PRs remain untouched. CI pass is not merge approval; #127 stays DRAFT.
+- NO NOSE = REVIEW_REQUIRED, mandatory/non-waivable/fail-closed. Backend, Paid API, Provider, Payment, and Google OAuth remain OFF. No secrets in browser. No merge, deploy, payment, activation, or OAuth enablement.
+- Situs 64.saiba.id, HTTPS/TLS, served files, and live login remain unverified by Scans. Repository CI is not live-host proof.
 
 **Merge/deploy/aktivasi hanya dengan keputusan Firman.**
+
+
 
 **Merge/deploy/aktivasi hanya dengan keputusan Firman.**
 
@@ -439,33 +438,28 @@ Firman sudah login sendiri ke cPanel. Saya tidak mengakses cPanel dan tidak memi
 2. **#127 install guide — this PR / next serial slot:** OPEN/DRAFT; this document commit is the current HEAD (exact SHA in PR body/Issue #40), prior HEAD `a895a732...` had 1/1 generic Character Studio QA SUCCESS. Base develop@9f7c1bf; compare is ahead-only from develop; exact count is maintained in PR body/Issue #40 because this document commit advances the parent. PR API base.sha `3756a0b...` and changed_files=18 remain inconsistent with live compare. Current commit's exact-head CI is recorded in PR body/Issue #40; generic Character Studio QA is not docs acceptance. Beaked HOLD on prior HEAD; Jessica exact-head verdict not found; James audit pending; formal PR reviews 0. Keep DRAFT/HOLD.
 3. **#134 Auth UI — after #127 / Firman disposition:** OPEN/DRAFT, live exact HEAD `585d8b9af4107837521fc68fcf9a5b042d1ad3d9`, base develop@9f7c1bf, compare 11 ahead / 0 behind, five paths. Exact check-runs 36 = 18 PASS / 18 FAIL. Auth Membership `49562264673`, Google OAuth `49562264536`, V8-5 `49562264615` all SUCCESS on exact HEAD. Source-pack fix `AUTH_UI_SOURCE=23450` and canonical dist parity are present. Overall CI not green; fresh reviewer gates still required. Old pins `2a38490...` and `c461453...` are superseded.
 4. **#133 docs child — after #134 final:** OPEN/DRAFT, exact HEAD `a5bec4ce529285268a651971731b026b41139a9a`; base branch #127 is this document commit (exact SHA in PR body/Issue #40), PR API base.sha `b16f424...` stale. Compare #127→#133 DIVERGED (merge-base `4ab5f5a...`; exact live ahead/behind count is maintained in PR body/Issue #40 because #127 is this document commit); #134→#133 DIVERGED 7 ahead / 72 behind (merge-base `3756a0b...`). Exact check 1/1 PASS, push run 1/1 PASS, PR-event runs 0; mergeable=false. Child owner must restack only after authorized parent final, then sync docs/workflow/body and rerun PR-event CI. Scans does not edit #133.
-5. **#135 / #66 — separate V6 hosting track:** #135 OPEN/DRAFT at `b47f5fca841d84fc392240bf9ec1de4256016093`, base #66 branch tip `27f81c5...`, 4 ahead / 0 behind, four HTML files, exact checks 0. Parent #66 remains OPEN/DRAFT with 19-script-order/behavior-parity blocker. Do not place #135 in V10 serial or retarget it to #134.
-6. **#131 already MERGED** by Firman; exact PR HEAD `e2c12791bb7d1a292b70767e7253c6b2892a7d08`, merge/current develop `9f7c1bf1081ec8f67f5a266ead37a653533ab140`. Pagehide cancellation/consent revoke are in develop. STOP all #131 work/review/push.
-7. #126 and #128 are also MERGED; do not duplicate their changes.
-8. All remaining open PRs and exact HEAD/base/check-run status are listed in the 19-PR live registry table above. CI PASS is not merge approval; legacy PRs with zero/failing checks remain HOLD.
-9. NO NOSE = REVIEW_REQUIRED, mandatory/non-waivable/fail-closed. Backend/Paid API/Provider/Payment/Google OAuth remain OFF. Merge/deploy/activation remain Firman's decision.
+5. **#135 / #66 — separate V6 hosting track:** #135 OPEN/DRAFT at `b47f5fca841d84fc392240bf9ec1de4256016093`, base #66 branch tip `27f81c5...`, 4 ahead / 0 behind, four HTML files, exact checks 0. Parent #66 remains OPEN/DRAFT with 19-script-order/behavior-parity blocker. Do not place ### Urutan serial dan jalur terpisah — disposisi Jarit 21:56 WIB
 
-### Yang harus dilakukan Firman nanti — jangan dilakukan sekarang
+1. **#127 — slot pertama / PR Scans ini:** OPEN/DRAFT. Satu commit dokumentasi terakhir ini membuat HEAD final SELF; SHA lengkap dicatat di PR body #127 dan checkpoint Issue #40. Base develop@9f7c1bf. Sebelum commit ini, HEAD 9a914ec membandingkan 26 ahead / 0 behind dengan satu effective path. Check-run 1/1 SUCCESS pada 9a914ec adalah historis untuk HEAD sebelumnya, bukan gate final. Setelah commit ini, tunggu dan verifikasi CI serta review pada exact final SHA. Tidak ada push/commit lanjutan.
+2. **#137 — slot kedua:** OPEN/DRAFT, exact HEAD 08515988571c3e35aa8c80a72bbbd7067166a0ad, base develop@9f7c1bf. Pin lama a1ee42b dan pin awal di body PR ca03f54 sudah superseded oleh branch tip ini. Exact check-runs 35 = 17 PASS / 12 FAIL / 6 IN_PROGRESS. Scans tidak mengedit PR #137.
+3. **#134 — slot ketiga:** OPEN/DRAFT, exact HEAD 585d8b9af4107837521fc68fcf9a5b042d1ad3d9, base develop@9f7c1bf. Exact check-runs 36 = 18 PASS / 18 FAIL; focused Auth Membership, Google OAuth, dan V8-5 runs PASS. Beaked AMAN scoped pada SHA ini; aggregate CI tetap RED. Scans tidak mengedit PR #134.
+4. **#136 — slot keempat:** OPEN/DRAFT, exact HEAD 36f2c59dfa4d042f999484112b04b8b4ef3f7be4, base develop@9f7c1bf. Exact check-runs 35 = 17 PASS / 18 FAIL; focused V8-5 run 49559855048 PASS. Beaked AMAN scoped; Jessica real-audio QA masih in progress. Scans tidak mengedit PR #136.
+5. **#133 — slot kelima / child docs:** OPEN/DRAFT, exact HEAD a5bec4ce529285268a651971731b026b41139a9a; base branch #127 akan mengikuti final frozen #127 HEAD. PR API base.sha b16f424 adalah stale; docs/workflow/body masih membawa parent pin lama dan perlu re-pin setelah serial predecessor selesai. Exact check-run 1/1 PASS tidak menghapus divergence atau stale content. Scans tidak mengedit PR #133.
+6. **#135 — jalur terpisah:** OPEN/DRAFT, exact HEAD b47f5fca841d84fc392240bf9ec1de4256016093; child dari #66@27f81c5, bukan bagian serial V10. Parent #66 masih memiliki blocker script-order/behavior parity. Scans tidak mengedit PR #135.
+7. #131, #126, dan #128 sudah MERGED. Jangan mengulang pekerjaan atau mengubah keputusan merge Firman.
 
-1. PR #126 sudah MERGED oleh Firman 15:47:07 WIB pada exact HEAD `498b6625335d7483f8c9e70e44245821f36c59d2` (merge commit `a3fe53d6d71fedc21ba0b73fbbc7c9dcceecd7f5`, ancestor dari develop@9f7c1bf). Merge bukan deploy/aktivasi. NO NOSE tetap REVIEW_REQUIRED dan residual #118/#120 tetap gate terpisah; jangan menyalakan Backend/OAuth.
-2. Setelah seluruh callback/HTTPS/security gates lulus dan ada persetujuan eksplisit Firman, Firman sendiri dapat menyiapkan OAuth Client ID tipe **Web application** di Google Cloud serta mendaftarkan redirect URI final. Jangan lakukan tahap ini sekarang.
-3. Simpan `FC_GOOGLE_CLIENT_ID` dan `FC_GOOGLE_CLIENT_SECRET` hanya pada server environment/PHP hosting. Firman mengelola nilainya sendiri; jangan meminta atau mengirim kunci/kredensial ke tim.
+Semua PR tetap pada status yang dilaporkan; tidak ada mark-ready, merge, rebase, deploy, atau aktivasi. NO NOSE = REVIEW_REQUIRED. Backend/Paid API/Provider/Payment/Google OAuth tetap OFF.
 
-### Status OFF dan checklist
-
-Pada current `develop@9f7c1bf1081ec8f67f5a266ead37a653533ab140`, `server/v9/provider-config.php` menetapkan Backend, Paid API, Provider, dan Google OAuth `false`. Jangan menyalakan flag atau menjalankan migration `server/v9/google-oauth-migration.sql`.
-
-- [x] CI #122 exact pre-merge HEAD `82c1822278bdfb06857da4752fd92b84c981af8e`: 20/20 check-runs SUCCESS; Actions 14/14 pull_request + 1/1 push SUCCESS.
-exact HEAD `82c1822278bdfb06857da4752fd92b84c981af8e`
-- [x] Source fix schema tetap ada: canonical `VARCHAR(32)`, upgrade migration dari `VARCHAR(16)`, strict-mode same-session fixture (3 allowed / 1 limited) dan migration round-trip; file schema/migration/fixture tidak berubah pada enam commit terakhir. Jangan jalankan migration produksi tanpa izin Firman.
-- [ ] Cron expiry cleanup OAuth server-side cPanel dijadwalkan setiap 5 menit; PHP CLI binary dan absolute script path diverifikasi; exit status/output dimonitor. Expected `SKIPPED: V9 backend or Google OAuth is disabled; no database connection opened.` dengan exit code `0` saat production flags OFF membuktikan invocation saja, bukan purge. Uji purge nyata hanya pada isolated disposable test environment/database; jangan pernah menyalakan production flags untuk pengujian. Wajib sebelum aktivasi Google OAuth; **jangan konfigurasi sekarang**.
-- [ ] HTTPS/SSL valid dan build live dicocokkan dengan artefak repositori.
-- [ ] Keputusan merge dan deploy diberikan Firman secara terpisah.
-- [ ] Backend/OAuth baru dipertimbangkan setelah semua gate di atas; Paid API dan Provider tetap OFF.
-
-Tidak ada Google Client ID/Secret yang dikonfigurasi atau dibagikan sebagai bagian pekerjaan ini; konfigurasi hosting belum diverifikasi. Tidak ada migrasi, panggilan Google nyata, atau callback live. **Jangan membuat OAuth client, mengisi kunci, atau mencoba login sekarang.** NO NOSE tetap `REVIEW_REQUIRED`.
+ng.** NO NOSE tetap `REVIEW_REQUIRED`.
 ## Batas pekerjaan dokumen ini
 
 Pembaruan ini hanya mengubah `docs/v10-installation.md` pada branch PR #127 yang sudah ada; tidak membuat PR baru. Refresh registry mencatat semua 20 PR OPEN, termasuk #137 `ca03f54...` (legacy QA bridge), memperbarui #134 ke live HEAD `585d8b9...`, #136 `36f2c59...`, #133 parent divergence (angka live dipelihara di PR body/Issue #40 karena #127 adalah self-referential parent), serta #135 sebagai jalur terpisah child #66. #131 tetap MERGED. Tidak ada perubahan source/runtime/auth implementation dan tidak ada edit PR lain. Perubahan dokumentasi ini menggerakkan HEAD #127 sehingga CI/reviewer verdict wajib re-pin pada SHA baru. PR #127 tetap DRAFT/HOLD.
 
 Tidak ada perubahan aplikasi/source/runtime, backend, konfigurasi produksi, database, secret, workflow, upload, deploy, pembayaran, migrasi, cron, atau aktivasi. Backend, Paid API, Provider, Payment, dan Google OAuth tetap OFF; secret/kunci server-side only. NO NOSE = REVIEW_REQUIRED tetap wajib fail-closed dan tidak dapat di-waive. Situs statis yang live bukan bukti bahwa login aktif. Merge/deploy/aktivasi tetap keputusan Firman.
+## Batas pekerjaan dokumen ini
+
+Commit terakhir ini hanya mengubah docs/v10-installation.md pada branch PR #127 yang sudah ada. Tujuannya menyelaraskan registry 20 PR OPEN, pin exact #137 yang bergerak ke 0851598, urutan Jarit #127 → #137 → #134 → #136 → #133, serta jalur terpisah #135/#66. Exact final SHA #127 dicatat di PR body dan checkpoint Scans Issue #40 karena dokumen tidak dapat menyimpan hash commit dirinya sendiri secara non-sirkular.
+
+Tidak ada perubahan source/runtime/auth implementation, workflow, PR lain, atau branch lain. Setelah commit ini, #127 DRAFT dibekukan: tidak ada commit/push lanjutan dari Scans. Exact-head CI dan review harus diverifikasi pada SHA final; verdict dari 9a914ec atau SHA sebelumnya tidak diwariskan.
+
+Backend, Paid API, Provider, Payment, dan Google OAuth tetap OFF. NO NOSE = REVIEW_REQUIRED tetap wajib fail-closed dan tidak dapat di-waive. Tidak ada merge, deploy, upload, pembayaran, migrasi, cron, credential change, atau aktivasi. Merge/deploy/aktivasi tetap keputusan Firman.
