@@ -259,7 +259,12 @@ def extended_matrix(browser,origin):
         items=[];p.on("download",lambda d:items.append(d));click_new_project(p)
         p.evaluate("()=>{window.setTimeout=window.qaNativeTimeout;}")
         data=downloads_bytes(p,items,2,"distinct-"+str(blank))
-        assert data==[active.encode("utf-8"),durable.encode("utf-8")]
+        records=[(d.suggested_filename,data[i]) for i,d in enumerate(items)]
+        expected_downloads={
+            ("proyek-baru" if blank else "unsaved-active")+"-backup.json":active.encode("utf-8"),
+            "qa-active-backup-lokal.json":durable.encode("utf-8")
+        }
+        assert len(records)==2 and len({name for name,_ in records})==2 and dict(records)==expected_downloads
         assert p.evaluate("()=>qaWrites.length===1 && qaConfirms.length===2 && window.project.name==='Proyek baru'")
         record("U01 distinct active/durable downloads "+str(blank))
         c.close()
