@@ -485,16 +485,19 @@ try:
             h.locator("#projectName").fill("Unsaved pagehide")
             p.wait_for_timeout(400);h.wait_for_timeout(400)
             assert p.evaluate("remote=>localStorage.getItem(qaStorageKey)===remote && qaWrites.length===0",remote)
-            assert h.evaluate("remote=>localStorage.getItem(qaStorageKey)===remote && qaPagehideWrites===0 && !document.getElementById('resetStorageBtn').hidden",remote)
+            assert h.evaluate("remote=>localStorage.getItem(qaStorageKey)===remote && qaPagehideWrites===0",remote)
+            assert h.get_by_role("button",name="Gunakan proyek aktif untuk autosave",exact=True).is_visible()
             h.goto(origin+"/before/index.html",wait_until="load")
             pagehide=h.evaluate("()=>{const raw=sessionStorage.getItem('qaCycle98PagehideEvidence');return raw?JSON.parse(raw):null;}")
             assert pagehide and pagehide["writes"]==0 and pagehide["raw"]==remote and isinstance(pagehide["persisted"],bool),pagehide
             click_new_project(p)
             assert p.evaluate("remote=>localStorage.getItem(qaStorageKey)===remote && qaWrites.length===0",remote)
-            assert "Konflik" in p.locator("#saveState").inner_text() and p.locator("#resetStorageBtn").is_visible()
-            p.locator("#resetStorageBtn").click()
+            assert "Konflik" in p.locator("#saveState").inner_text()
+            resolve_storage=p.get_by_role("button",name="Gunakan proyek aktif untuk autosave",exact=True)
+            assert resolve_storage.is_visible()
+            resolve_storage.click()
             assert p.evaluate("qaWrites.length===1 && JSON.parse(localStorage.getItem(qaStorageKey)).name==='Unsaved stale'")
-            assert p.locator("#resetStorageBtn").is_hidden() and p.locator("#saveState").inner_text()=="Tersimpan lokal"
+            assert p.get_by_role("button",name="Gunakan proyek aktif untuk autosave",exact=True).is_hidden() and p.locator("#saveState").inner_text()=="Tersimpan lokal"
             record("real same-origin cross-tab UI autosave conflict blocks stale autosave, actual pagehide and reset; explicit UI resolution",pagehide_persisted=pagehide["persisted"],pagehide_storage_writes=pagehide["writes"]);c.close()
             c,p=open_page(browser,origin);init(p)
             p.evaluate("""()=>{qaNativeSet.call(localStorage,qaStorageKey,JSON.stringify({...project,name:'External focus change'}));window.dispatchEvent(new Event('focus'));}""")
