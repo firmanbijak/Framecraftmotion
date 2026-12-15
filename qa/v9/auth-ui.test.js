@@ -16,6 +16,7 @@ assert.ok(ui.includes('fcAuthGoogle'), 'Google sign-in button must be present in
 assert.ok(ui.includes("/auth/google/status"), 'Google availability must be checked through the same-origin V9 API.');
 assert.ok(ui.includes("/auth/google/start"), 'OAuth navigation must use the same-origin V9 start route.');
 assert.ok(ui.includes("/auth/google/link/start"), 'Account linking must use the authenticated same-origin V9 route.');
+assert.doesNotMatch(ui, /Akun Google berhasil dihubungkan/, 'A URL query marker must never claim Google linking succeeded.');
 assert.ok(ui.includes("'X-CSRF-Token': csrfToken"), 'Account linking must send the current CSRF token.');
 assert.doesNotMatch(ui, /client_secret|client_id|accounts\\.google\\.com|id_token/i, 'Google credentials and tokens must never enter browser code.');
 assert.ok(ui.includes("window.isSecureContext === true && window.location.protocol === 'https:'"), 'Credentials require an HTTPS secure context.');
@@ -466,6 +467,54 @@ async function verifyV9LoginAndRegistrationFlow() {
 }
 
 
+async function verifyForgedGoogleLinkedQuery() {
+  const disabledRequests = [];
+  const disabled = renderAuthUi({
+    search: '?google=linked',
+    fetchImpl: async (url, init = {}) => {
+      disabledRequests.push({ url, init });
+      return {
+        status: 503,
+        ok: false,
+        json: async () => ({ ok: false, code: 'BACKEND_DISABLED' })
+      };
+    }
+  });
+  await disabled.openButton.dispatch('click');
+  await flushUiTasks();
+  assert.deepEqual(disabledRequests.map(request => request.url), ['/api/v9/me']);
+  assert.match(disabled.status.textContent, /Backend masih OFF/);
+  assert.doesNotMatch(disabled.status.textContent, /Akun Google berhasil dihubungkan/);
+
+  const authenticatedRequests = [];
+  const authenticated = renderAuthUi({
+    search: '?google=linked',
+    fetchImpl: async (url, init = {}) => {
+      authenticatedRequests.push({ url, init });
+      if (url === '/api/v9/me') {
+        return {
+          status: 200,
+          ok: true,
+          json: async () => ({
+            ok: true,
+            user: { email: 'member@example.test' },
+            membership: { tier: 'free' },
+            csrfToken: 'csrf-test-token'
+          })
+        };
+      }
+      throw new Error('A forged query must not trigger a Google-link request.');
+    }
+  });
+  await authenticated.openButton.dispatch('click');
+  await flushUiTasks();
+  assert.deepEqual(authenticatedRequests.map(request => request.url), ['/api/v9/me']);
+  assert.match(authenticated.status.textContent, /Sesi akun aktif/);
+  assert.doesNotMatch(authenticated.status.textContent, /Akun Google berhasil dihubungkan/);
+
+  console.log('Forged Google-linked query regression checks passed (backend OFF and authenticated session without server link state).');
+}
+
 async function verifyEmailFragmentFlow() {
   const token = 'a'.repeat(64);
   const successRequests = [];
@@ -568,6 +617,7 @@ async function verifyEmailFragmentFlow() {
 }
 
 (async () => {
+  await verifyForgedGoogleLinkedQuery();
   await verifyEmailFragmentFlow();
   await verifyAuthUiDomInteractions();
   await verifyV9LoginAndRegistrationFlow();

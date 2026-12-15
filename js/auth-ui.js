@@ -517,9 +517,7 @@
     if (!dialog.open) dialog.showModal();
     await refreshSession();
     const search = typeof window.location.search === 'string' ? window.location.search : '';
-    if (search.includes('google=linked')) {
-      setStatus('Akun Google berhasil dihubungkan.', 'success');
-    } else if (search.includes('google=done')) {
+    if (search.includes('google=done')) {
       setStatus('Proses Google selesai. Gunakan status sesi akun untuk melanjutkan.', 'info');
     }
   });
