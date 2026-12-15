@@ -276,7 +276,14 @@ try {
         if (!is_string($ip) || !$store->allowIp('start', $ip)) {
             v9Respond(429, ['ok' => false, 'code' => 'GOOGLE_OAUTH_FAILED']);
         }
-        $link = $service->reauthenticateForGoogleLink($sessionToken, $body['password']);
+        try {
+            $link = $service->reauthenticateForGoogleLink($sessionToken, $body['password']);
+        } catch (AuthException $error) {
+            if (in_array($error->errorCode, ['RATE_LIMITED', 'BACKEND_UNAVAILABLE'], true)) {
+                v9Respond($error->httpStatus, ['ok' => false, 'code' => 'GOOGLE_OAUTH_FAILED']);
+            }
+            throw $error;
+        }
         try {
             $flow = $oauth->start();
             $binding = $store->save($flow, 'link', $link['userId'], $link['sessionTokenHash']);
