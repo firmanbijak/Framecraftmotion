@@ -128,7 +128,7 @@ def set_pending_project_save(page, marker: str) -> None:
     )
 
 
-def grant_consent_and_start_speech(page) -> None:
+def grant_consent_and_start_speech(page, expected_speak_calls: int) -> None:
     page.evaluate("""() => {
       const consent = document.getElementById('fcBrowserSpeechConsentCheckbox');
       consent.checked = true;
@@ -136,13 +136,12 @@ def grant_consent_and_start_speech(page) -> None:
       if (!window.FramecraftBrowserSpeech.isConsentGranted()) throw new Error('consent setup failed');
       document.getElementById('fcBrowserSpeechPlay').click();
       const speech = window.__fcSpeechAudit;
-      if (speech.speakCalls !== 1 || speech.pending.length !== 1 || !speech.speaking) {
+      if (speech.speakCalls !== expected_speak_calls || speech.pending.length !== 1 || !speech.speaking) {
         throw new Error('speech did not start before BFCache navigation');
       }
     }""")
     page.evaluate("""() => {
-      const marker = window.__fcNextMarker;
-      window.addEventListener('pagehide', event => {
+          window.addEventListener('pagehide', event => {
         const speech = window.__fcSpeechAudit;
         const listeners = window.__fcVoiceListenerAudit;
         const beforePlay = speech.speakCalls;
@@ -172,7 +171,7 @@ def grant_consent_and_start_speech(page) -> None:
 def navigate_to_target(page, base_url: str, marker: str, round_number: int) -> dict:
     page.evaluate("(marker) => { window.__fcNextMarker = marker; }", marker)
     set_pending_project_save(page, marker)
-    grant_consent_and_start_speech(page)
+    grant_consent_and_start_speech(page, round_number)
     target = f"{base_url}/__bfcache_target__?round={round_number}"
     with page.expect_navigation(url=target, wait_until="load", timeout=20000):
         page.evaluate("(url) => location.assign(url)", target)
@@ -183,7 +182,7 @@ def navigate_to_target(page, base_url: str, marker: str, round_number: int) -> d
     assert audit.get("persisted") is True, f"round {round_number}: page was not put in BFCache: {audit}"
     assert audit.get("savedAtPagehide") is True, f"round {round_number}: autosave did not flush: {audit}"
     assert audit.get("consentGranted") is False and audit.get("consentChecked") is False, audit
-    assert audit.get("speakCalls") == 1 and audit.get("pending") == 0 and audit.get("speaking") is False, audit
+    assert audit.get("speakCalls") == round_number and audit.get("pending") == 0 and audit.get("speaking") is False, audit
     assert audit.get("restartBlocked") is True, audit
     assert audit.get("pagehideListenerRemoved") is True and audit.get("activeVoiceListeners") == [], audit
     return audit
