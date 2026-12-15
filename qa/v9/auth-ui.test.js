@@ -219,6 +219,10 @@ function renderAuthUi({ secure = true, protocol = 'https:', fetchImpl } = {}) {
     googleButton: document.getElementById('fcAuthGoogle'),
     googleLinkPassword: document.getElementById('fcAuthGoogleLinkPassword'),
     googleLinkButton: document.getElementById('fcAuthGoogleLinkButton'),
+    formView: document.getElementById('fcAuthFormView'),
+    sessionView: document.getElementById('fcAuthSession'),
+    sessionEmail: document.getElementById('fcAuthSessionEmail'),
+    logoutButton: document.getElementById('fcAuthLogout'),
     redirects
   };
 }
@@ -347,7 +351,99 @@ async function verifyAuthUiDomInteractions() {
   console.log('V10 login UI DOM-interaction checks passed (mock DOM; not a real-browser certification).');
 }
 
-verifyAuthUiDomInteractions().catch(error => {
+async function verifyV9LoginAndRegistrationFlow() {
+  const requests = [];
+  const fetchImpl = async (url, init = {}) => {
+    requests.push({ url, init });
+    if (url === '/api/v9/me') {
+      return { status: 401, ok: false, json: async () => ({ ok: false, code: 'UNAUTHENTICATED' }) };
+    }
+    if (url === '/api/v9/login') {
+      return {
+        status: 200,
+        ok: true,
+        json: async () => ({
+          ok: true,
+          user: { email: 'member@example.test' },
+          membership: { tier: 'free' },
+          csrfToken: 'v9-csrf-token'
+        })
+      };
+    }
+    if (url === '/api/v9/logout') {
+      return { status: 200, ok: true, json: async () => ({ ok: true, status: 'logged_out' }) };
+    }
+    if (url === '/api/v9/register') {
+      return {
+        status: 202,
+        ok: true,
+        json: async () => ({
+          ok: true,
+          status: 'verification_pending',
+          message: 'If this address can be verified, instructions will be sent.'
+        })
+      };
+    }
+    return { status: 503, ok: false, json: async () => ({ ok: false, code: 'BACKEND_DISABLED' }) };
+  };
+
+  const ui = renderAuthUi({ fetchImpl });
+  await ui.openButton.dispatch('click');
+  await flushUiTasks();
+  assert.equal(ui.email.disabled, false, 'A V9 UNAUTHENTICATED response enables the account form on HTTPS.');
+  assert.equal(ui.password.disabled, false);
+  assert.equal(requests[0].url, '/api/v9/me');
+
+  ui.email.value = 'member@example.test';
+  ui.password.value = 'CorrectPass12345';
+  await ui.form.dispatch('submit');
+  await flushUiTasks();
+  const login = requests.find(request => request.url === '/api/v9/login');
+  assert.ok(login, 'Login form must call the existing V9 login route.');
+  assert.equal(login.init.method, 'POST');
+  assert.equal(login.init.credentials, 'same-origin');
+  assert.deepEqual(JSON.parse(login.init.body), {
+    email: 'member@example.test',
+    password: 'CorrectPass12345'
+  });
+  assert.equal(ui.formView.hidden, true, 'Successful V9 login displays the authenticated session view.');
+  assert.equal(ui.sessionView.hidden, false);
+  assert.equal(ui.sessionEmail.textContent, 'member@example.test');
+
+  await ui.logoutButton.dispatch('click');
+  await flushUiTasks();
+  const logout = requests.find(request => request.url === '/api/v9/logout');
+  assert.ok(logout, 'Logout must call the existing V9 logout route.');
+  assert.equal(logout.init.method, 'POST');
+  assert.equal(logout.init.headers['X-CSRF-Token'], 'v9-csrf-token');
+  assert.equal(ui.formView.hidden, false, 'Successful logout returns to the login form.');
+  assert.equal(ui.sessionView.hidden, true);
+
+  await ui.registerTab.dispatch('click');
+  ui.email.value = 'new-member@example.test';
+  ui.password.value = 'NewMemberPass123';
+  await ui.form.dispatch('submit');
+  await flushUiTasks();
+  const register = requests.find(request => request.url === '/api/v9/register');
+  assert.ok(register, 'Registration form must call the existing V9 register route.');
+  assert.equal(register.init.method, 'POST');
+  assert.deepEqual(JSON.parse(register.init.body), {
+    email: 'new-member@example.test',
+    password: 'NewMemberPass123'
+  });
+  assert.match(ui.status.textContent, /Permintaan diterima/);
+  assert.match(ui.status.textContent, /email terverifikasi/);
+  assert.equal(ui.formView.hidden, false);
+  assert.equal(ui.sessionView.hidden, true, 'HTTP 202 verification-pending must never fabricate a login session.');
+  assert.equal(ui.submit.textContent, 'Masuk', 'After pending registration the dialog returns to login mode.');
+
+  console.log('V9 login/register/logout integration checks passed (same-origin API contract mocks; backend remains OFF).');
+}
+
+(async () => {
+  await verifyAuthUiDomInteractions();
+  await verifyV9LoginAndRegistrationFlow();
+})().catch(error => {
   console.error(error);
   process.exitCode = 1;
 });
