@@ -283,7 +283,8 @@ def extended_matrix(browser,origin):
                 assert p.evaluate("()=>qaWrites.length===1 && window.project.name==='Proyek baru'")
             else:
                 assert snap(p)==before and p.evaluate("()=>qaWrites.length===0 && qaDownloads.length===0")
-                assert "besar" in p.locator("#toast").inner_text().lower()
+                toast=p.locator("#toast").inner_text().lower()
+                assert "melebihi batas 20 mib" in toast and "proyek lama dipertahankan" in toast,toast
             record("U01 visible reset size guard "+unit+" "+str(delta),units=measured["units"],bytes=measured["bytes"])
             c.close()
 
