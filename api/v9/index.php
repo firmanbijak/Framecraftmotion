@@ -329,7 +329,7 @@ try {
                 if (!is_int($userId) || !is_string($sessionHash)) {
                     throw new AuthException('GOOGLE_OAUTH_FAILED', 401, 'Google sign-in could not be completed.');
                 }
-                $service->linkGoogleIdentityForSession($userId, $sessionHash, $identity['sub']);
+                $service->linkGoogleIdentityForSession($userId, $sessionHash, $identity['sub'], $identity['email']);
                 $redirect = $appOrigin . '/?google=linked';
             } elseif (($flow['purpose'] ?? null) === 'login') {
                 $result = $service->loginWithGoogleIdentity($identity['sub'], $identity['email']);

@@ -415,7 +415,7 @@ final class AuthMembership
     }
 
     /** Link a verified Google subject only to the still-active, reauthenticated session owner. */
-    public function linkGoogleIdentityForSession(int $userId, string $sessionTokenHash, string $googleSub): void
+    public function linkGoogleIdentityForSession(int $userId, string $sessionTokenHash, string $googleSub, string $verifiedEmail): void
     {
         if (
             $userId < 1 || !preg_match('/^[a-f0-9]{64}$/D', $sessionTokenHash) ||
@@ -431,7 +431,7 @@ final class AuthMembership
         $this->db->beginTransaction();
         try {
             $sessionLookup = $this->db->prepare(
-                "SELECT u.id FROM fc_v9_sessions AS s
+                "SELECT u.email FROM fc_v9_sessions AS s
                  INNER JOIN fc_v9_users AS u ON u.id = s.user_id
                  WHERE s.token_hash = :token_hash AND s.user_id = :user_id
                    AND s.expires_at > :now AND u.account_status = 'active'
@@ -443,7 +443,13 @@ final class AuthMembership
                 'user_id' => $userId,
                 'now' => $this->now(),
             ]);
-            if ($sessionLookup->fetchColumn() === false) {
+            $accountEmail = $sessionLookup->fetchColumn();
+            $sessionLookup->closeCursor();
+            // The verified claim must match the current account inside the linking transaction.
+            // Registration and the token verifier canonicalize email to lowercase; no alias folding.
+            if (!is_string($accountEmail) || strlen($verifiedEmail) > 254 ||
+                filter_var($verifiedEmail, FILTER_VALIDATE_EMAIL) === false ||
+                !hash_equals(strtolower($accountEmail), strtolower($verifiedEmail))) {
                 throw new AuthException('GOOGLE_OAUTH_FAILED', 401, 'Google sign-in could not be completed.');
             }
             $bySubject = $this->db->prepare(

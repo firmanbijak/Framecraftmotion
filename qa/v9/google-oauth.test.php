@@ -154,7 +154,7 @@ googleCheck($reauth === ['userId' => 2, 'sessionTokenHash' => $sessionTokenHash]
 for ($i = 0; $i < 4; $i++) {
     googleExpectCode('GOOGLE_OAUTH_FAILED', static fn () => $service->reauthenticateForGoogleLink($sessionToken, 'WrongPassword'));
 }
-googleExpectCode('RATE_LIMITED', static fn () => $service->reauthenticateForGoogleLink($sessionToken, 'WrongPassword'));
+googleExpectCode('RATE_LIMITED', static fn () => $service->reauthenticateForGoogleLink($sessionToken, 'LinkPass12345'));
 $secondSessionToken = str_repeat('c', 64);
 $secondSessionHash = hash_hmac('sha256', $secondSessionToken, str_repeat('g', 32));
 $pdo->prepare('INSERT INTO fc_v9_sessions (token_hash,user_id,expires_at,created_at) VALUES (:hash,2,:expires,:created)')
@@ -174,13 +174,18 @@ $linkBinding = $store->save($linkFlow, 'link', $reauth['userId'], $reauth['sessi
 $linkConsumed = $store->consume($linkFlow['state'], $linkBinding);
 googleCheck($linkConsumed['purpose'] === 'link' && $linkConsumed['userId'] === 2 &&
     hash_equals($linkConsumed['sessionTokenHash'], $sessionTokenHash), 'one-time flow carries server-side link intent');
-$service->linkGoogleIdentityForSession(2, $sessionTokenHash, 'new-link-subject');
+googleExpectCode('GOOGLE_OAUTH_FAILED', static fn () => $service->linkGoogleIdentityForSession(2, $sessionTokenHash, 'new-link-subject', 'different@example.test'));
+googleCheck((int) $pdo->query('SELECT COUNT(*) FROM fc_v9_google_identities')->fetchColumn() === 2, 'mismatched verified email leaves mapping unchanged');
+$service->linkGoogleIdentityForSession(2, $sessionTokenHash, 'new-link-subject', 'unlinked@example.test');
+googleExpectCode('GOOGLE_OAUTH_FAILED', static fn () => $service->linkGoogleIdentityForSession(2, $sessionTokenHash, 'new-link-subject', 'different@example.test'));
 googleCheck((int) $pdo->query("SELECT user_id FROM fc_v9_google_identities WHERE google_sub = 'new-link-subject'")->fetchColumn() === 2,
     'explicit reauthenticated link maps verified subject to existing user');
-$linkedAgain = $service->loginWithGoogleIdentity('new-link-subject', 'unlinked@example.test');
-googleCheck($service->authenticate($linkedAgain['sessionToken'])['user']['id'] === '2', 'new explicit link can sign in to same existing account');
 $service->logout($sessionToken);
-googleExpectCode('GOOGLE_OAUTH_FAILED', static fn () => $service->linkGoogleIdentityForSession(2, $sessionTokenHash, 'revoked-session-sub'));
+googleExpectCode('UNAUTHENTICATED', static fn () => $service->authenticate($sessionToken));
+googleExpectCode('GOOGLE_OAUTH_FAILED', static fn () => $service->linkGoogleIdentityForSession(2, $sessionTokenHash, 'revoked-session-sub', 'unlinked@example.test'));
+googleExpectCode('GOOGLE_OAUTH_FAILED', static fn () => $service->loginWithGoogleIdentity('new-link-subject', 'different@example.test'));
+$linkedAgain = $service->loginWithGoogleIdentity('new-link-subject', 'unlinked@example.test');
+googleCheck($service->authenticate($linkedAgain['sessionToken'])['user']['id'] === '2', 'link then logout then Google login restores same existing account');
 googleCheck((int) $pdo->query('SELECT COUNT(*) FROM fc_v9_users')->fetchColumn() === 3 &&
     (int) $pdo->query('SELECT COUNT(*) FROM fc_v9_google_identities')->fetchColumn() === 3,
     'linking never creates a user and retains unique identity mapping');

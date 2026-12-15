@@ -140,57 +140,54 @@ ROUTER
     $httpDb->prepare('INSERT INTO fc_v9_sessions (token_hash,user_id,expires_at,created_at) VALUES (:hash,2,:expires,:created)')
         ->execute(['hash' => $linkSessionHash, 'expires' => time() + 3600, 'created' => time()]);
     $linkCsrf = hash_hmac('sha256', 'csrf:' . $linkSessionToken, str_repeat('g', 32));
-    $linkStart = $request(
-        'auth/google/link/start',
-        '__Host-fc_session=' . $linkSessionToken,
-        'https://64.saiba.id',
-        'POST',
-        json_encode(['password' => 'LinkPass12345'], JSON_THROW_ON_ERROR),
+    $linkStartRequest = static fn (string $password): array => $request(
+        'auth/google/link/start', '__Host-fc_session=' . $linkSessionToken, 'https://64.saiba.id', 'POST',
+        json_encode(['password' => $password], JSON_THROW_ON_ERROR),
         ['Content-Type' => 'application/json', 'X-CSRF-Token' => $linkCsrf]
     );
-    googleCheck($linkStart[0] === 200, 'explicit link start accepted after reauth');
-    $wrongLinkStart = $request(
-        'auth/google/link/start',
-        '__Host-fc_session=' . $linkSessionToken,
-        'https://64.saiba.id',
-        'POST',
-        json_encode(['password' => 'WrongPassword'], JSON_THROW_ON_ERROR),
-        ['Content-Type' => 'application/json', 'X-CSRF-Token' => $linkCsrf]
-    );
-    googleCheck($wrongLinkStart[0] === 401 &&
-        json_decode($wrongLinkStart[1], true) === ['ok' => false, 'code' => 'GOOGLE_OAUTH_FAILED'],
-        'wrong link password remains generic while consuming the IP budget');
-    $linkPayload = json_decode($linkStart[1], true);
-    googleCheck(is_array($linkPayload) && ($linkPayload['ok'] ?? false) === true, 'link start returns only server-generated authorization URL');
-    $linkQuery = [];
-    parse_str((string) parse_url((string) ($linkPayload['authorizationUrl'] ?? ''), PHP_URL_QUERY), $linkQuery);
-    $linkCookies = implode("\n", $linkStart[2]);
-    googleCheck(preg_match('/Set-Cookie: (__Host-fc_google_binding=[a-f0-9]{64});/i', $linkCookies, $linkCookieMatch) === 1, 'link flow uses opaque binding cookie');
-    $linkJwt = signJwt(array_replace($claims, [
-        'sub' => 'new-link-subject', 'email' => 'different@example.test',
-        'nonce' => (string) ($linkQuery['nonce'] ?? ''), 'iat' => time(), 'exp' => time() + 300,
-    ]), $key);
-    file_put_contents($fixture . '/transport.json', json_encode(['jwt' => $linkJwt, 'keys' => [$jwk]], JSON_THROW_ON_ERROR));
-    $linkBody = http_build_query(['state' => (string) ($linkQuery['state'] ?? ''), 'code' => 'qa-code']);
-    $linkCallback = $request(
-        'auth/google/callback',
-        $linkCookieMatch[1],
-        'https://accounts.google.com',
-        'POST',
-        $linkBody,
-        ['Content-Type' => 'application/x-www-form-urlencoded']
-    );
+    $wrongLinkStart = $linkStartRequest('WrongPassword');
+    googleCheck($wrongLinkStart[0] === 401 && json_decode($wrongLinkStart[1], true) === ['ok' => false, 'code' => 'GOOGLE_OAUTH_FAILED'],
+        'wrong password remains generic while consuming IP and account budget');
+    $runLink = static function (string $email) use ($linkStartRequest, $request, $fixture, $key, $jwk, $claims): array {
+        $linkStart = $linkStartRequest('LinkPass12345');
+        googleCheck($linkStart[0] === 200, 'explicit link start accepted after reauth');
+        $linkPayload = json_decode($linkStart[1], true);
+        googleCheck(is_array($linkPayload) && ($linkPayload['ok'] ?? false) === true, 'link start returns authorization URL');
+        $linkQuery = [];
+        parse_str((string) parse_url((string) ($linkPayload['authorizationUrl'] ?? ''), PHP_URL_QUERY), $linkQuery);
+        googleCheck(preg_match('/Set-Cookie: (__Host-fc_google_binding=[a-f0-9]{64});/i', implode("\n", $linkStart[2]), $linkCookieMatch) === 1, 'link uses opaque binding');
+        $linkJwt = signJwt(array_replace($claims, [
+            'sub' => 'new-link-subject', 'email' => $email,
+            'nonce' => (string) ($linkQuery['nonce'] ?? ''), 'iat' => time(), 'exp' => time() + 300,
+        ]), $key);
+        file_put_contents($fixture . '/transport.json', json_encode(['jwt' => $linkJwt, 'keys' => [$jwk]], JSON_THROW_ON_ERROR));
+        return $request('auth/google/callback', $linkCookieMatch[1], 'https://accounts.google.com', 'POST',
+            http_build_query(['state' => (string) ($linkQuery['state'] ?? ''), 'code' => 'qa-code']),
+            ['Content-Type' => 'application/x-www-form-urlencoded']);
+    };
+    $wrongEmail = $runLink('different@example.test');
+    googleCheck($publicResponse($wrongEmail) === $expected, 'mismatched verified email rejected generically');
+    googleCheck(!str_contains(implode("\n", $wrongEmail[2]), '__Host-fc_session='), 'mismatch creates no session');
+    googleCheck((int) $httpDb->query('SELECT COUNT(*) FROM fc_v9_google_identities')->fetchColumn() === 2, 'mismatch creates no identity');
+    $linkCallback = $runLink('unlinked@example.test');
     googleCheck($linkCallback[0] === 303 && $headerValue($linkCallback, 'Location') === 'https://64.saiba.id/?google=linked',
-        'explicit link callback completes without changing session');
+        'matching email link callback completes without changing session');
     googleCheck((int) $httpDb->query("SELECT user_id FROM fc_v9_google_identities WHERE google_sub = 'new-link-subject'")->fetchColumn() === 2,
-        'link callback attaches only to the existing reauthenticated user');
-    googleCheck(!str_contains(implode("\n", $linkCallback[2]), '__Host-fc_session='),
-        'link callback never issues a new login session');
-    for ($i = 0; $i < 4; $i++) $startFlow();
+        'link callback attaches only to existing reauthenticated user');
+    googleCheck(!str_contains(implode("\n", $linkCallback[2]), '__Host-fc_session='), 'link never issues a new login session');
+    $logout = $request('logout', '__Host-fc_session=' . $linkSessionToken, 'https://64.saiba.id', 'POST', '', ['X-CSRF-Token' => $linkCsrf]);
+    googleCheck($logout[0] === 200, 'linked user logs out');
+    googleCheck($request('me', '__Host-fc_session=' . $linkSessionToken)[0] === 401, 'old session revoked');
+    [$newLogin] = $runCallback('new-link-subject', 'unlinked@example.test');
+    googleCheck($publicResponse($newLogin) === $expected && preg_match('/Set-Cookie: (__Host-fc_session=([a-f0-9]{64}));/i', implode("\n", $newLogin[2]), $newSession) === 1, 'Google login after logout issues real session');
+    $me = $request('me', $newSession[1]);
+    $meBody = json_decode($me[1], true);
+    googleCheck($me[0] === 200 && ($meBody['user']['id'] ?? null) === '2', 'Google login restores original user');
+    for ($i = 0; $i < 2; $i++) $startFlow();
     $limited = $request('auth/google/start');
     googleCheck($limited[0] === 429 && json_decode($limited[1], true) === ['ok' => false, 'code' => 'GOOGLE_OAUTH_FAILED'], 'HTTP start rate limit enforced');
-    // Six valid/replayed callbacks plus four malformed callbacks fill the IP bucket.
-    for ($i = 0; $i < 4; $i++) googleCheck($publicResponse($request('auth/google/callback', '', 'https://accounts.google.com', 'POST', '', ['Content-Type' => 'application/x-www-form-urlencoded'])) === $expected, 'malformed callback generic');
+    // Eight valid/replayed callbacks plus two malformed callbacks fill the IP bucket.
+    for ($i = 0; $i < 2; $i++) googleCheck($publicResponse($request('auth/google/callback', '', 'https://accounts.google.com', 'POST', '', ['Content-Type' => 'application/x-www-form-urlencoded'])) === $expected, 'malformed callback generic');
     $beforeLimit = file_get_contents($fixture . '/calls.txt');
     $liveStore = new \Framecraft\V9\GoogleOAuthStore($httpDb, str_repeat('g', 32));
     $limitedFlow = $oauth->start();
