@@ -72,9 +72,12 @@ def ideas_payload(obj):
 def storyboard_payload(obj):
     c=obj["creative"]
     return json.dumps({"title":obj["name"],"creativeSettings":creative_settings(obj),"storyBible":{},"attentionPlan":{"hook":"Question","payoff":"Answer","shareReason":"Insight","cta":""},"scenes":[{"id":i,"title":"QA "+str(i),"duration":12,"role":"Beat","narration":"Narrative","visual":"Visual "+str(i),"motion":"Motion","camera":"Frame","tempo":c["creativeTempo"],"transition":c["creativeTransition"],"startState":"Start","endState":"End","attentionRole":"Beat","focalPoint":"Focus","beatPurpose":"Beat","visualChange":"Change"} for i in range(1,6)]},ensure_ascii=False)
-def batch_html(nums):
+def batch_html(nums,gate=False):
     listing=",".join(str(x) for x in nums)
-    return '<!doctype html><html><head><meta name="framecraft-batch" content="'+listing+'"></head><body><canvas></canvas><script>window.renderScene=(n,t,size)=>{const c=document.querySelector("canvas");c.width=size?.width||100;c.height=size?.height||100;const g=c.getContext("2d");g.fillStyle="#456789";g.fillRect(0,0,c.width,c.height)};</script></body></html>'
+    gate_script=''
+    if gate:
+        gate_script='const native=window.createImageBitmap.bind(window);window.createImageBitmap=async(...args)=>{const bitmap=await native(...args);await new Promise(resolve=>{const onMessage=e=>{if(e.data?.fcImportQA==="release"){removeEventListener("message",onMessage);resolve();}};addEventListener("message",onMessage);parent.postMessage({fcImportQA:"gate"},"*");});return bitmap;};'
+    return '<!doctype html><html><head><meta name="framecraft-batch" content="'+listing+'"></head><body><canvas></canvas><script>'+gate_script+'window.renderScene=(n,t,size)=>{const c=document.querySelector("canvas");c.width=size?.width||100;c.height=size?.height||100;const g=c.getContext("2d");g.fillStyle="#456789";g.fillRect(0,0,c.width,c.height)};</script></body></html>'
 
 def project_snapshot(target):
     return target.evaluate("()=>window.project?JSON.parse(JSON.stringify(window.project)):null")
@@ -452,13 +455,13 @@ try:
 
             p3aba=configured_fixture(stale,"P3 settings ABA","manual",True,True,3,5,True)
             import_project(stale,p3aba,dialogs=dialogs,accept=accept);stale.evaluate("()=>goStep(4,false)");stale.locator("#copyBatch").click()
-            stale.evaluate("""()=>{const native=window.createImageBitmap.bind(window);window.qaGateReached=false;window.qaGateResolve=null;let first=true;window.createImageBitmap=async(...args)=>{const bitmap=await native(...args);if(first){first=false;window.qaGateReached=true;await new Promise(resolve=>window.qaGateResolve=resolve);}return bitmap;};}""")
-            read_clipboard(stale,batch_html([1,2,3]));stale.locator("#pasteBatch").click()
-            stale.wait_for_function("window.qaGateReached&&typeof window.qaGateResolve==='function'",timeout=20000)
+            stale.evaluate("""()=>{window.qaGateReached=false;window.qaGateRelease=null;addEventListener('message',e=>{if(e.data?.fcImportQA==='gate'){window.qaGateReached=true;window.qaGateRelease=()=>e.source.postMessage({fcImportQA:'release'},'*');}});}""")
+            read_clipboard(stale,batch_html([1,2,3],gate=True));stale.locator("#pasteBatch").click()
+            stale.wait_for_function("window.qaGateReached&&typeof window.qaGateRelease==='function'",timeout=20000)
             stale.locator("#batchPick").select_option("1");stale.locator("#batchPick").select_option("0")
             stale.wait_for_timeout(1100);snap=project_snapshot(stale);storage=storage_snapshot(stale)
             stale.evaluate("""()=>{window.qaWrites=0;const native=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){window.qaWrites++;return native.call(this,k,v);};}""")
-            stale.evaluate("()=>window.qaWrites=0");stale.evaluate("()=>qaGateResolve()")
+            stale.evaluate("()=>window.qaWrites=0");stale.evaluate("()=>qaGateRelease()")
             stale.wait_for_function("document.getElementById('toast').textContent.toLowerCase().includes('ditolak')",timeout=10000)
             assert project_snapshot(stale)==snap and storage_snapshot(stale)==storage
             assert stale.evaluate("()=>qaWrites===0")
