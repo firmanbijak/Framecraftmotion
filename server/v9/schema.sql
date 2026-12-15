@@ -37,7 +37,7 @@ CREATE TABLE IF NOT EXISTS fc_v9_email_verifications (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS fc_v9_auth_rate_limits (
-    action_key VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    action_key VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
     bucket_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
     attempts SMALLINT UNSIGNED NOT NULL,
     window_started_at BIGINT NOT NULL,
