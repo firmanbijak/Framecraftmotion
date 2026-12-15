@@ -432,7 +432,8 @@ def extended_matrix(browser,origin):
     p.evaluate("()=>{Storage.prototype.getItem=window.qaNativeGet;window.confirm=()=>true;}")
     items.clear();close_style_picker(p);click_project_menu_button(p,"Gunakan proyek aktif untuk autosave")
     data=downloads_bytes(p,items,2,"coexistence-resolve")
-    assert data==[original.encode(),remote.encode()] and p.evaluate("()=>qaWrites.length")==1
+    writes=p.evaluate("()=>qaWrites.length");stored=p.evaluate("key=>localStorage.getItem(key)",key)
+    assert data==[original.encode(),remote.encode()] and writes==1,("U03 explicit resolution", [x.decode("utf-8",errors="replace") for x in data], writes, stored)
     assert p.locator("#saveState").inner_text()=="Tersimpan lokal"
     record("U03 visible raw recovery cancel, download/read failure and explicit resolution");c.close()
 
