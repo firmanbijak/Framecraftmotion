@@ -151,6 +151,15 @@ def issue_copy(page, button_id):
     page.wait_for_function("window.qaClipboardWrite.length > 0", timeout=15000)
     return copied_prompt(page)
 
+def paste_storyboard(page, raw):
+    # Exercise the visible clipboard fallback rather than relying on a browser
+    # clipboard permission that may be unavailable in CI.
+    set_clipboard_read(page, "")
+    page.locator("#pasteStoryboard").click()
+    page.wait_for_function("document.getElementById('clipboardDialog').open", timeout=10000)
+    page.locator("#nativePasteTarget").fill(raw)
+    page.wait_for_function("!document.getElementById('clipboardDialog').open", timeout=10000)
+
 try:
     assert subprocess.check_output(["git", "show", "HEAD:index.html"]) == (root / "index.html").read_bytes()
     server = http.server.ThreadingHTTPServer(
@@ -236,8 +245,7 @@ try:
                 # through the visible copy control before testing rejection.
                 issue_copy(page, "copyStoryboard")
                 before = project_snapshot(page)
-                set_clipboard_read(page, json.dumps(invalid))
-                page.locator("#pasteStoryboard").click()
+                paste_storyboard(page, json.dumps(invalid))
                 page.wait_for_function(
                     "() => document.getElementById('storyboardStatus').textContent.toLowerCase().includes('durasi') || document.getElementById('clipStatus').textContent.toLowerCase().includes('durasi')",
                     timeout=10000
@@ -247,8 +255,7 @@ try:
                 invalid = json.loads(payload)
                 invalid["attentionPlan"]["cta"] = "Follow akun"
                 issue_copy(page, "copyStoryboard")
-                set_clipboard_read(page, json.dumps(invalid))
-                page.locator("#pasteStoryboard").click()
+                paste_storyboard(page, json.dumps(invalid))
                 page.wait_for_function(
                     "() => document.getElementById('storyboardStatus').textContent.toLowerCase().includes('cta') || document.getElementById('clipStatus').textContent.toLowerCase().includes('cta')",
                     timeout=10000
@@ -257,8 +264,7 @@ try:
 
                 # Re-issue the P2 prompt through the visible control before a valid paste.
                 prompt2 = issue_copy(page, "copyStoryboard")
-                set_clipboard_read(page, payload)
-                page.locator("#pasteStoryboard").click()
+                paste_storyboard(page, payload)
                 page.wait_for_function(
                     "() => document.getElementById('storyboardStatus').textContent.startsWith('Berhasil:')",
                     timeout=30000
