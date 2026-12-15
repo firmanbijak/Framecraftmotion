@@ -1,0 +1,288 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+
+const ui = fs.readFileSync('js/auth-ui.js', 'utf8');
+const bundle = fs.readFileSync('dist/index.html', 'utf8');
+const assembler = fs.readFileSync('tools/assemble-v6-s1.py', 'utf8');
+
+assert.ok(assembler.includes('AUTH_UI_SOURCE'), 'Assembler must include the login UI source pack.');
+assert.ok(bundle.includes(ui.trim()), 'Generated static bundle must contain the exact login UI source.');
+assert.ok(bundle.includes('FC_V10_AUTH_UI'), 'Generated bundle must identify the login UI module.');
+assert.ok(ui.includes("const API_ROOT = '/api/v9';"), 'Only the same-origin V9 API is allowed.');
+assert.ok(ui.includes("window.isSecureContext === true && window.location.protocol === 'https:'"), 'Credentials require an HTTPS secure context.');
+const refreshStart = ui.indexOf('async function refreshSession()');
+const refreshHttpsGuard = ui.indexOf('if (!secureOrigin)', refreshStart);
+const meRequest = ui.indexOf("fetch(API_ROOT + '/me'", refreshStart);
+assert.ok(refreshHttpsGuard > refreshStart && refreshHttpsGuard < meRequest, 'HTTP must be rejected before session API access.');
+const submitStart = ui.indexOf("form.addEventListener('submit'");
+const submitHttpsGuard = ui.indexOf('if (!secureOrigin)', submitStart);
+const credentialRequest = ui.indexOf('fetch(API_ROOT + route', submitStart);
+assert.ok(submitHttpsGuard > submitStart && submitHttpsGuard < credentialRequest, 'HTTP must be rejected before sending credentials.');
+assert.ok(ui.includes('Login hanya tersedia melalui HTTPS.'), 'Insecure origins must show a clear HTTPS requirement.');
+assert.ok(ui.includes("credentials: 'same-origin'"), 'API calls must use same-origin credentials.');
+assert.ok(ui.includes("'X-CSRF-Token'"), 'Logout must send the CSRF header.');
+assert.ok(ui.includes("'BACKEND_DISABLED'"), 'Backend-disabled response must be handled.');
+assert.ok(ui.includes('apiReady = false'), 'Account actions must default to disabled.');
+assert.ok(ui.includes("if (typeof document === 'undefined') return;"), 'The browser UI must not execute in non-DOM QA runtimes.');
+assert.ok(ui.includes('Login belum aktif. Backend masih OFF'), 'Disabled backend must be shown honestly.');
+assert.doesNotMatch(ui, /\b(localStorage|sessionStorage|Authorization)\b/, 'No browser token storage or bearer header.');
+assert.doesNotMatch(ui, /AuthMembership/, 'Server-only auth implementation must not enter the browser bundle.');
+assert.doesNotMatch(ui, /https?:\/\//, 'No external service URL is permitted.');
+assert.ok(ui.includes("openButton.textContent = 'Akun';"), 'The account entry must be visible in the app header.');
+assert.ok(ui.includes("dialog.showModal()"), 'The account panel must use an accessible native dialog.');
+
+class MockElement {
+  constructor(tagName, ownerDocument) {
+    this.tagName = String(tagName).toUpperCase();
+    this.ownerDocument = ownerDocument;
+    this.children = [];
+    this.attributes = Object.create(null);
+    this.listeners = Object.create(null);
+    this.dataset = Object.create(null);
+    this.textContent = '';
+    this.value = '';
+    this.disabled = false;
+    this.hidden = false;
+    this.open = false;
+    this.parentNode = null;
+    this.id = '';
+    this.className = '';
+    this.minLength = 0;
+    this.autocomplete = '';
+    this.type = '';
+  }
+
+  get firstChild() {
+    return this.children[0] || null;
+  }
+
+  set innerHTML(value) {
+    this._innerHTML = String(value);
+    this.children = [];
+    const matcher = /<([a-z][a-z0-9-]*)\b[^>]*\bid="([^"]+)"[^>]*>/gi;
+    let match;
+    while ((match = matcher.exec(this._innerHTML))) {
+      const child = this.ownerDocument.createElement(match[1]);
+      child.id = match[2];
+      this.append(child);
+    }
+  }
+
+  get innerHTML() {
+    return this._innerHTML || '';
+  }
+
+  append(...nodes) {
+    for (const node of nodes) {
+      node.parentNode = this;
+      this.children.push(node);
+      this.ownerDocument.register(node);
+    }
+  }
+
+  appendChild(node) {
+    this.append(node);
+    return node;
+  }
+
+  insertBefore(node, before) {
+    node.parentNode = this;
+    const index = before ? this.children.indexOf(before) : -1;
+    if (index < 0) this.children.push(node);
+    else this.children.splice(index, 0, node);
+    this.ownerDocument.register(node);
+    return node;
+  }
+
+  addEventListener(name, callback) {
+    (this.listeners[name] ||= []).push(callback);
+  }
+
+  async dispatch(name, init = {}) {
+    const event = {
+      type: name,
+      target: init.target || this,
+      defaultPrevented: false,
+      preventDefault() { this.defaultPrevented = true; },
+      ...init
+    };
+    const callbacks = this.listeners[name] || [];
+    await Promise.all(callbacks.map(callback => Promise.resolve(callback(event))));
+    return event;
+  }
+
+  setAttribute(name, value) {
+    this.attributes[name] = String(value);
+  }
+
+  getAttribute(name) {
+    return Object.prototype.hasOwnProperty.call(this.attributes, name)
+      ? this.attributes[name]
+      : null;
+  }
+
+  querySelector(selector) {
+    if (!selector.startsWith('#')) return null;
+    const wanted = selector.slice(1);
+    const visit = node => {
+      for (const child of node.children) {
+        if (child.id === wanted) return child;
+        const nested = visit(child);
+        if (nested) return nested;
+      }
+      return null;
+    };
+    return visit(this);
+  }
+
+  showModal() {
+    this.open = true;
+  }
+
+  close() {
+    this.open = false;
+    void this.dispatch('close');
+  }
+
+  focus() {
+    this.ownerDocument.activeElement = this;
+  }
+
+  reportValidity() {
+    return true;
+  }
+}
+
+class MockDocument {
+  constructor() {
+    this.elements = new Map();
+    this.head = this.createElement('head');
+    this.body = this.createElement('body');
+    this.headerActions = this.createElement('div');
+    this.voiceStatus = this.createElement('span');
+    this.voiceStatus.id = 'voiceProviderStatus';
+    this.headerActions.append(this.voiceStatus);
+  }
+
+  createElement(tagName) {
+    return new MockElement(tagName, this);
+  }
+
+  register(node) {
+    if (node.id) this.elements.set(node.id, node);
+    for (const child of node.children) this.register(child);
+  }
+
+  getElementById(id) {
+    return this.elements.get(id) || null;
+  }
+
+  querySelector(selector) {
+    return selector === 'header.top .actions' ? this.headerActions : null;
+  }
+}
+
+function renderAuthUi({ secure = true, protocol = 'https:', fetchImpl } = {}) {
+  const document = new MockDocument();
+  const window = {
+    isSecureContext: secure,
+    location: { protocol }
+  };
+  vm.runInNewContext(ui, {
+    document,
+    window,
+    fetch: fetchImpl
+  });
+  return {
+    document,
+    openButton: document.getElementById('fcAuthOpen'),
+    dialog: document.getElementById('fcAuthDialog'),
+    status: document.getElementById('fcAuthStatus'),
+    form: document.getElementById('fcAuthForm'),
+    email: document.getElementById('fcAuthEmail'),
+    password: document.getElementById('fcAuthPassword'),
+    passwordHint: document.getElementById('fcAuthPasswordHint'),
+    submit: document.getElementById('fcAuthSubmit'),
+    loginTab: document.getElementById('fcAuthLoginTab'),
+    registerTab: document.getElementById('fcAuthRegisterTab'),
+    closeButton: document.getElementById('fcAuthClose')
+  };
+}
+
+async function flushUiTasks() {
+  await new Promise(resolve => setImmediate(resolve));
+}
+
+async function verifyAuthUiDomInteractions() {
+  const requests = [];
+  const backendOffFetch = async (url, init) => {
+    requests.push({ url, init });
+    return {
+      status: 503,
+      ok: false,
+      json: async () => ({ ok: false, code: 'BACKEND_DISABLED' })
+    };
+  };
+
+  const secure = renderAuthUi({ fetchImpl: backendOffFetch });
+  assert.ok(secure.openButton, 'Account button must be mounted in the header.');
+  assert.ok(secure.dialog, 'Account dialog must be mounted in the document.');
+  assert.equal(requests.length, 0, 'The UI must not contact the API before the user opens the dialog.');
+
+  await secure.openButton.dispatch('click');
+  await flushUiTasks();
+  assert.equal(secure.dialog.open, true, 'Account button must open the dialog.');
+  assert.equal(requests.length, 1, 'Opening the dialog performs one session check.');
+  assert.equal(requests[0].url, '/api/v9/me', 'Session check must stay same-origin.');
+  assert.equal(requests[0].init.method, 'GET');
+  assert.equal(requests[0].init.credentials, 'same-origin');
+  assert.match(secure.status.textContent, /Backend masih OFF/);
+  assert.equal(secure.email.disabled, true, 'Email input remains disabled while backend is OFF.');
+  assert.equal(secure.password.disabled, true, 'Password input remains disabled while backend is OFF.');
+  assert.equal(secure.submit.disabled, true, 'Submit remains disabled while backend is OFF.');
+
+  await secure.registerTab.dispatch('click');
+  assert.equal(secure.registerTab.getAttribute('aria-pressed'), 'true');
+  assert.equal(secure.loginTab.getAttribute('aria-pressed'), 'false');
+  assert.equal(secure.password.minLength, 12);
+  assert.match(secure.passwordHint.textContent, /12–72 byte/);
+  assert.equal(secure.submit.textContent, 'Buat akun Free');
+  assert.equal(secure.submit.disabled, true, 'Changing tabs must not enable an unavailable backend.');
+
+  await secure.form.dispatch('submit');
+  assert.equal(requests.length, 1, 'A disabled form must not send credentials.');
+  assert.ok(requests.every(request => request.url.startsWith('/api/v9/')), 'No external endpoint may be called.');
+
+  await secure.closeButton.dispatch('click');
+  assert.equal(secure.dialog.open, false, 'Close button must close the dialog.');
+  assert.equal(secure.document.activeElement, secure.openButton, 'Focus must return to the account button.');
+
+  const insecureRequests = [];
+  const insecure = renderAuthUi({
+    secure: false,
+    protocol: 'http:',
+    fetchImpl: async (url, init) => {
+      insecureRequests.push({ url, init });
+      throw new Error('HTTP must not reach the account API.');
+    }
+  });
+  await insecure.openButton.dispatch('click');
+  await flushUiTasks();
+  assert.equal(insecure.dialog.open, true);
+  assert.equal(insecureRequests.length, 0, 'HTTP must be rejected before GET /me.');
+  assert.match(insecure.status.textContent, /hanya tersedia melalui HTTPS/);
+  assert.equal(insecure.email.disabled, true);
+  assert.equal(insecure.password.disabled, true);
+  await insecure.form.dispatch('submit');
+  assert.equal(insecureRequests.length, 0, 'HTTP must never send login/register credentials.');
+
+  console.log('V10 login UI DOM-interaction checks passed (mock DOM; not a real-browser certification).');
+}
+
+verifyAuthUiDomInteractions().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});
