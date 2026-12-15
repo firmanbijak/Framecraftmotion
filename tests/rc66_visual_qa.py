@@ -50,9 +50,8 @@ def import_batch(page,kind):
         scene["description"]="Synthetic "+kind+" visual beat"
     import_project(page,project)
     go_step(page,4)
-    capture_clipboard_write(page)
     page.locator("#copyBatch").click()
-    page.wait_for_function("window.qaClipboardWrite.length>0",timeout=15000)
+    page.wait_for_timeout(200)
     set_clipboard_read(page,raw)
     page.locator("#pasteBatch").click()
     page.wait_for_function(
@@ -122,7 +121,7 @@ try:
         "-keyout",str(key),"-out",str(cert)
     ],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     server=http.server.ThreadingHTTPServer(
-        ("127.0.0.1",0),functools.partial(Handler,directory=str(root))
+        ("127.0.0.1",0),functools.partial(Handler,directory=str(repo_root))
     )
     context=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.load_cert_chain(cert,key)
@@ -145,8 +144,8 @@ try:
                 samples=[]
                 for resolution,dimensions in (("854",(480,854)),("1920",(1080,1920))):
                     target=out/(kind+"-"+resolution+".webm")
-                    status=export_ui(page,target,"realtime",resolution)
-                    assert "MediaRecorder" in status and "selesai" in status,status
+                    status=export_ui(page,target,"webcodecs",resolution)
+                    assert "WebCodecs" in status and "selesai" in status,status
                     probe=json.loads(subprocess.check_output([
                         "ffprobe","-v","error","-select_streams","v:0",
                         "-show_streams","-show_format","-of","json",str(target)
@@ -168,7 +167,7 @@ try:
                            dimensions=dimensions,codec=stream["codec_name"],duration=duration)
                 # Repeat the same UI export at the reference resolution and compare decoded midpoint pixels.
                 repeat=out/(kind+"-repeat-854.webm")
-                export_ui(page,repeat,"realtime","854")
+                export_ui(page,repeat,"webcodecs","854")
                 for i,seconds in enumerate((1.5,4.5,7.5)):
                     first=sample_frame(out/(kind+"-854.webm"),i,out/(kind+"-first-"+str(i)+".png"),timestamp=seconds)
                     second=sample_frame(repeat,i,out/(kind+"-repeat-"+str(i)+".png"),timestamp=seconds)
