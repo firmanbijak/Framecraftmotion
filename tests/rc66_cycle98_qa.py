@@ -1,7 +1,7 @@
 """Cycle98 reset protection + scoped storyboard computed-style evidence. Local synthetic QA."""
 import base64,functools,hashlib,http.server,json,pathlib,re,subprocess,tempfile,threading,traceback
 from playwright.sync_api import sync_playwright
-from rc66_ui_harness import fresh_project, import_project, go_step
+from rc66_ui_harness import go_step
 
 BASE="1d6a2b784115e2e7a8c0921623da447289e15507"
 OUT=pathlib.Path("evidence/cycle98");OUT.mkdir(parents=True,exist_ok=True)
@@ -15,20 +15,26 @@ def lum(c):
     return sum(w*(x/12.92 if x<=.04045 else ((x+.055)/1.055)**2.4) for w,x in zip((.2126,.7152,.0722),[v/255 for v in rgb(c)]))
 def contrast(a,b):
     x,y=sorted((lum(a),lum(b)));return (y+.05)/(x+.05)
-def storyboard_fixture(page):
-    fixture=fresh_project(page,"Storyboard QA",5,12,story_mode="story",
-                          story_text="A short factual story.",creative_mode="manual",
-                          content_type="Motivasi")
-    fixture["ratio"]="9:16";fixture["contentType"]="Motivasi";fixture["palette"]="Pastel soft"
-    fixture["creative"].update({
-        "brief":"Synthetic factual storyboard","mode":"manual","language":"Indonesia",
-        "targetDuration":"60","sceneMode":"Manual","fixedCount":5,"template":"Storytelling",
-        "character":"Tanpa karakter","creativeTempo":"Normal / balanced",
-        "creativeTransition":"Hard cut","cta":"Tanpa CTA","visualQuality":"Simple & Clean",
-        "animationEnergy":"Balanced","styleProfile":"motion-graphics@1"
-    })
-    fixture["scenes"][0]["id"]="stable"
-    return fixture
+def storyboard_ui(page, full=False):
+    page.locator("#narrativeMode").select_option("manual")
+    page.locator("#storyText").fill("A short factual story." if full else "Storyboard QA")
+    if full:
+        page.locator("#targetDuration").select_option("60")
+        page.locator("#ratio").select_option("9:16")
+        page.locator("#contentType").select_option("Motivasi")
+        page.locator("#palette").select_option("Pastel soft")
+        page.locator("#creativeAdvanced summary").click()
+        page.locator("#projectName").fill("Storyboard QA")
+        page.locator("#template").select_option("Storytelling")
+        page.locator("#character").select_option("Tanpa karakter")
+        page.locator("#creativeTempo").select_option("Normal / balanced")
+        page.locator("#creativeTransition").select_option("Hard cut")
+        page.locator("#cta").select_option("Tanpa CTA")
+        page.locator("#visualQuality").select_option("Simple & Clean")
+        page.locator("#animationEnergy").select_option("Balanced")
+        page.locator("#sceneMode").select_option("Manual")
+        page.locator("#fixedCount").fill("5")
+    go_step(page,2)
 def style(page,sel):
     return page.locator(sel).evaluate("""e=>{const s=getComputedStyle(e);return {bg:s.backgroundColor,color:s.color,border:s.borderTopColor,shadow:s.boxShadow,transform:s.transform,height:e.getBoundingClientRect().height,disabled:e.disabled}}""")
 def init(page,content=True):
@@ -101,10 +107,7 @@ def extended_matrix(browser,origin):
     for blank in (False,True):
         c,p=open_page(browser,origin);init(p)
         durable=p.evaluate("localStorage.getItem(KEY)")
-        if blank:
-            import_project(p,fresh_project(p,"Proyek baru",1,2))
-        else:
-            p.locator("#projectName").fill("Unsaved active")
+        p.locator("#projectName").fill("Proyek baru" if blank else "Unsaved active")
         active=p.evaluate("JSON.stringify(project,null,2)")
         items=[];p.on("download",lambda d:items.append(d));p.evaluate("download=qaNativeDownload;requestNewProject()")
         data=downloads_bytes(p,items,2,"distinct-"+str(blank))
@@ -307,7 +310,7 @@ def extended_matrix(browser,origin):
         metrics={};prompts={}
         for tag in ("before","after"):
             c,p=open_page(browser,origin,tag,(w,h))
-            import_project(p,storyboard_fixture(p));go_step(p,2)
+            storyboard_ui(p,full=True)
             p.evaluate("""()=>{window.qaCopied='';Object.defineProperty(navigator.clipboard,'writeText',{configurable:true,value:async t=>{window.qaCopied=t;}});}""")
             copy=p.locator("#copyStoryboard");paste=p.locator("#pasteStoryboard")
             metrics[tag]=style(p,"#pasteStoryboard")
@@ -358,7 +361,7 @@ try:
                 metrics={}
                 for tag in ["before","after"]:
                     c,p=open_page(browser,origin,tag,(w,h))
-                    import_project(p,storyboard_fixture(p));go_step(p,2)
+                    storyboard_ui(p)
                     btn=p.locator("#copyStoryboard");assert btn.is_visible() and btn.is_enabled()
                     x=style(p,"#copyStoryboard");x["contrast"]=contrast(x["color"],x["bg"]);x["classes"]=btn.get_attribute("class")
                     assert x["contrast"]>=4.5 and p.evaluate("document.documentElement.scrollWidth<=innerWidth+1"),x
