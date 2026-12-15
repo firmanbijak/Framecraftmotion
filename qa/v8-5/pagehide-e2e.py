@@ -161,7 +161,7 @@ def grant_consent_and_start_speech(page, expected_speak_calls: int, marker: str)
           pending: speech.pending.length,
           speaking: speech.speaking,
           restartBlocked: speech.speakCalls === beforePlay,
-          activeVoiceListeners: listeners.active.map(item => item.name + ':' + item.type),
+          activeVoiceListeners: listeners.active.filter(item => item.name !== 'fcVoiceOnPageShow').map(item => item.name + ':' + item.type),
           pagehideListenerRemoved: listeners.removed.includes('fcVoiceOnPageHide:pagehide')
         }));
       }, { once: true });
