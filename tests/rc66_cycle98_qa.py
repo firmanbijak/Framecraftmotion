@@ -74,6 +74,11 @@ def open_page(browser,origin,path="after",viewport=(1280,800)):
     return c,p
 
 def click_new_project(page):
+    # The active Style Studio picker is a real modal overlay; close it through its
+    # visible close control before using the visible Project menu action.
+    close_picker=page.locator("#sfClose")
+    if close_picker.is_visible():
+        close_picker.click()
     click_project_action(page,"newBtn")
 
 def wait_download_events(page,expected):
