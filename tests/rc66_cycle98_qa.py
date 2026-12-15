@@ -486,6 +486,9 @@ try:
             p.wait_for_timeout(400);h.wait_for_timeout(400)
             assert p.evaluate("remote=>localStorage.getItem(qaStorageKey)===remote && qaWrites.length===0",remote)
             assert h.evaluate("remote=>localStorage.getItem(qaStorageKey)===remote && qaPagehideWrites===0",remote)
+            close_picker=h.locator("#sfClose")
+            if close_picker.is_visible():
+                close_picker.click()
             h_menu=h.locator("details.project-menu")
             if not h_menu.evaluate("(el)=>el.open"):
                 h_menu.locator("summary").click()
