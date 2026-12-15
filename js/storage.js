@@ -19,7 +19,9 @@ let deferImportedPreview=false;
 try{let raw=localStorage.getItem(KEY);lastPersistedRaw=raw;if(raw!==null){try{project=parseProjectRaw(raw);restoredAtStartup=true;deferImportedPreview=project.scenes.some(s=>s.code.trim());if(!rawProjectPreserved(raw,project)){recoveryRaw=raw;ramOnly=true;}}catch(e){recoveryRaw=raw;$('saveState').textContent='Backup lokal perlu dipulihkan';}}}catch(e){storageReadFailed=true;ramOnly=true;$('saveState').textContent=storageStatus();}
 function save(){if(importApplying||resetInProgress)return;if(!checkStorageRaw()){showStorageState();return;}let raw;try{raw=serializeProject(project);}catch(e){$('saveState').textContent=e.code==='FC_COMPACT_LIMIT'?'Tidak tersimpan — batas backup compact; simpan JSON':'Tidak tersimpan — simpan JSON';return;}try{if(!checkStorageRaw())return;localStorage.setItem(KEY,raw);observeStorageWrite(raw);showStorageState();}catch(e){lockRam();}}
 function scheduleSave(){if(importApplying||resetInProgress)return;clearTimeout(saveTimer);saveTimer=null;if(!checkStorageRaw()){showStorageState();return;}saveTimer=setTimeout(save,250);$('saveState').textContent='Menyimpan…';}
-window.addEventListener('pagehide',save);
+function flushPendingProjectSave(){clearTimeout(saveTimer);saveTimer=null;save();}
+window.addEventListener('pagehide',flushPendingProjectSave,{once:true});
+window.addEventListener('pageshow',function rearmPendingProjectSave(event){if(event.persisted)window.addEventListener('pagehide',flushPendingProjectSave,{once:true});});
 window.addEventListener('storage',e=>{if(e.storageArea!==localStorage||(e.key!==KEY&&e.key!==null))return;if(e.key===null||e.newValue!==lastPersistedRaw)markStorageConflict();});
 window.addEventListener('focus',()=>{if(!storageLocked())checkStorageRaw();else if(!storageReadFailed){try{if(localStorage.getItem(KEY)!==lastPersistedRaw)markStorageConflict();}catch(e){storageReadFailed=true;lockRam();}}});
 $('exportBtn').onclick=()=>{save();download(slug(project.name)+'.json',JSON.stringify(project,null,2),'application/json');toast('Backup proyek dibuat.');};

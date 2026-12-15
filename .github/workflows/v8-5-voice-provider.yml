@@ -6,6 +6,8 @@ on:
     paths:
       - 'v8/voice-provider.js'
       - 'v8/voice-provider-status.js'
+      - 'js/storage.js'
+      - 'tools/assemble-v6-s1.py'
       - 'index.html'
       - 'dist/index.html'
       - 'qa/v8-5/**'
@@ -16,6 +18,8 @@ on:
     paths:
       - 'v8/voice-provider.js'
       - 'v8/voice-provider-status.js'
+      - 'js/storage.js'
+      - 'tools/assemble-v6-s1.py'
       - 'qa/v8-5/**'
       - '.github/workflows/v8-5-voice-provider.yml'
 
@@ -30,7 +34,7 @@ jobs:
   voice-provider:
     name: V8-5 exact candidate checks
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 20
     steps:
       - name: Checkout exact candidate
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -42,6 +46,25 @@ jobs:
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
+      - name: Verify exact candidate
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+      - name: Assemble official source and verify distribution parity
+        run: |
+          set -euo pipefail
+          python3 tools/assemble-v6-s1.py --output /tmp/framecraft-v8-5-dist.html
+          cmp /tmp/framecraft-v8-5-dist.html dist/index.html
+      - name: Install Playwright Chromium for real navigation E2E
+        run: |
+          set -euo pipefail
+          python3 -m venv .qa-venv
+          .qa-venv/bin/pip install playwright==1.51.0
+          .qa-venv/bin/playwright install --with-deps chromium
+      - name: Run real-browser pagehide navigation E2E
+        run: .qa-venv/bin/python qa/v8-5/pagehide-e2e.py
       - name: Check syntax and run focused tests
         shell: bash
         run: |

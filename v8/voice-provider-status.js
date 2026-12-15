@@ -133,6 +133,7 @@
   var consentGranted = false;
   var playbackToken = 0;
   var activeUtterance = null;
+  var listenersAttached = false;
 
   function setStatus(message, state) {
     status.textContent = message;
@@ -151,15 +152,24 @@
     try { synthesis.cancel(); } catch (_) {}
     return playbackToken;
   }
-  function onPageHide() {
+  function fcVoiceOnPageHide(event) {
     consentGranted = false;
     consentCheckbox.checked = false;
     cancelActiveSpeech();
     setStatus('Izin diakhiri · halaman ditinggalkan', 'consent');
+    detachSpeechListeners();
+    if (event && event.persisted === true) {
+      root.addEventListener('pageshow', fcVoiceOnPageShow);
+    } else if (typeof root.removeEventListener === 'function') {
+      root.removeEventListener('pageshow', fcVoiceOnPageShow);
+    }
   }
 
-  if (typeof root.addEventListener === 'function') {
-    root.addEventListener('pagehide', onPageHide);
+  function fcVoiceOnPageShow(event) {
+    if (!event || event.persisted !== true) return;
+    root.removeEventListener('pageshow', fcVoiceOnPageShow);
+    attachSpeechListeners();
+    setStatus('Izin suara belum diberikan · hanya suara lokal', 'consent');
   }
 
   function hasContextMarker(node, attribute) {
@@ -208,7 +218,7 @@
     return '';
   }
 
-  function onSpeechContextChange(event) {
+  function fcVoiceOnSpeechContextChange(event) {
     if (!activeUtterance || !event) return;
     var reason = speechContextChangeReason(event.target);
     if (!reason) return;
@@ -216,12 +226,6 @@
     setStatus(reason === 'scene'
       ? 'Preview dihentikan · scene berubah'
       : 'Preview dihentikan · dialog/karakter berubah', 'ready');
-  }
-
-  if (typeof document.addEventListener === 'function') {
-    document.addEventListener('input', onSpeechContextChange);
-    document.addEventListener('change', onSpeechContextChange);
-    document.addEventListener('click', onSpeechContextChange);
   }
 
   function narrationText() {
@@ -291,6 +295,65 @@
       return false;
     }
   }
+  function fcVoiceOnConsentChange() {
+    consentGranted = consentCheckbox.checked === true;
+    if (!consentGranted) {
+      cancelActiveSpeech();
+      setStatus('Izin dicabut · suara dihentikan', 'consent');
+    } else {
+      setStatus('Izin aktif · hanya suara Indonesia lokal yang diizinkan', 'ready');
+    }
+  }
+
+  function fcVoiceOnPlayClick() { speakText(narrationText()); }
+
+  function fcVoiceOnMuteClick() {
+    muted = !muted;
+    syncMuteButton();
+    if (muted) {
+      cancelActiveSpeech();
+      setStatus('Mute aktif · suara dihentikan', 'muted');
+    } else {
+      setStatus(consentGranted ? 'Izin aktif · hanya suara Indonesia lokal' : 'Izin suara belum diberikan · hanya suara lokal', consentGranted ? 'ready' : 'consent');
+    }
+  }
+
+  function attachSpeechListeners() {
+    if (listenersAttached) return;
+    if (typeof root.addEventListener === 'function') {
+      root.addEventListener('pagehide', fcVoiceOnPageHide);
+    }
+    if (typeof document.addEventListener === 'function') {
+      document.addEventListener('input', fcVoiceOnSpeechContextChange);
+      document.addEventListener('change', fcVoiceOnSpeechContextChange);
+      document.addEventListener('click', fcVoiceOnSpeechContextChange);
+    }
+    if (supported) {
+      consentCheckbox.addEventListener('change', fcVoiceOnConsentChange);
+      playButton.addEventListener('click', fcVoiceOnPlayClick);
+      muteButton.addEventListener('click', fcVoiceOnMuteClick);
+    }
+    listenersAttached = true;
+  }
+
+  function detachSpeechListeners() {
+    if (!listenersAttached) return;
+    if (typeof root.removeEventListener === 'function') {
+      root.removeEventListener('pagehide', fcVoiceOnPageHide);
+    }
+    if (typeof document.removeEventListener === 'function') {
+      document.removeEventListener('input', fcVoiceOnSpeechContextChange);
+      document.removeEventListener('change', fcVoiceOnSpeechContextChange);
+      document.removeEventListener('click', fcVoiceOnSpeechContextChange);
+    }
+    if (supported) {
+      consentCheckbox.removeEventListener('change', fcVoiceOnConsentChange);
+      playButton.removeEventListener('click', fcVoiceOnPlayClick);
+      muteButton.removeEventListener('click', fcVoiceOnMuteClick);
+    }
+    listenersAttached = false;
+  }
+
   function stopSpeech() { cancelActiveSpeech(); if (!muted) setStatus('Preview dihentikan', 'ready'); }
   var browserSpeechApi = {
     speak: speakText,
@@ -302,35 +365,14 @@
   try { root.FramecraftBrowserSpeech = Object.freeze(browserSpeechApi); }
   catch (_) { root.FramecraftBrowserSpeech = browserSpeechApi; }
 
+  attachSpeechListeners();
+
   if (!supported) {
     playButton.disabled = true;
     muteButton.disabled = true;
     setStatus('Browser tidak mendukung speechSynthesis', 'unavailable');
     return;
   }
-
-  consentCheckbox.addEventListener('change', function () {
-    consentGranted = consentCheckbox.checked === true;
-    if (!consentGranted) {
-      cancelActiveSpeech();
-      setStatus('Izin dicabut · suara dihentikan', 'consent');
-    } else {
-      setStatus('Izin aktif · hanya suara Indonesia lokal yang diizinkan', 'ready');
-    }
-  });
-
-  playButton.addEventListener('click', function () { speakText(narrationText()); });
-
-  muteButton.addEventListener('click', function () {
-    muted = !muted;
-    syncMuteButton();
-    if (muted) {
-      cancelActiveSpeech();
-      setStatus('Mute aktif · suara dihentikan', 'muted');
-    } else {
-      setStatus(consentGranted ? 'Izin aktif · hanya suara Indonesia lokal' : 'Izin suara belum diberikan · hanya suara lokal', consentGranted ? 'ready' : 'consent');
-    }
-  });
 
   syncMuteButton();
   setStatus('Izin suara belum diberikan · hanya suara lokal', 'consent');
