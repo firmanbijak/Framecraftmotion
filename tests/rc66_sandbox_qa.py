@@ -1,7 +1,7 @@
 """FC-020/021 isolated HTTPS browser QA through public UI only."""
 import functools, hashlib, http.server, json, pathlib, ssl, subprocess, threading, traceback
 from playwright.sync_api import sync_playwright
-from rc66_ui_harness import fresh_project, import_project, configure_export, go_step
+from rc66_ui_harness import fresh_project, import_project, configure_export, go_step, scene_html
 
 root = pathlib.Path(".").resolve()
 out = root / "evidence" / "sandbox"
@@ -64,9 +64,10 @@ try:
 
         page.evaluate("""()=>{
           window.qaSandbox=[];
+          window.qaRenderGate=false;
           window.qaHostMarker='synthetic';
           localStorage.setItem('qa-host-marker','synthetic');
-          addEventListener('message',e=>{if(e.data?.qaSandbox===true)window.qaSandbox.push({origin:e.origin,data:e.data})});
+          addEventListener('message',e=>{if(e.data?.qaSandbox===true)window.qaSandbox.push({origin:e.origin,data:e.data});if(e.data?.qaRenderGate===true)window.qaRenderGate=true});
         }""")
         code = """<!doctype html><html><body><canvas></canvas><script>
           window.renderAt=(t,size)=>{const c=document.querySelector('canvas');c.width=size?.width||480;c.height=size?.height||854;c.getContext('2d').fillRect(0,0,c.width,c.height)};
@@ -82,7 +83,7 @@ try:
             new Promise(resolve=>{const image=new Image();image.onload=()=>resolve('loaded');image.onerror=()=>resolve('blocked');image.src=ORIGIN+'/qa-canary/image';})
           ]).then(values=>parent.postMessage({qaSandbox:true,result,resources:values.map(x=>({status:x.status,value:x.value}))},'*'));
         </script></body></html>""".replace("ORIGIN", json.dumps(origin))
-        fixture = fresh_project(page, "Sandbox public UI QA", 1, 2, [code])
+        fixture = fresh_project(page, "Sandbox public UI QA", 1, 2, [code], story_mode="story", story_text="Synthetic sandbox capture story.", storyboard_imported=True)
         import_project(page, fixture)
         assert page.locator("#stage iframe").count() == 0
         assert page.evaluate("() => window.qaSandbox.length") == 0
@@ -110,8 +111,8 @@ try:
             "status": page.locator("#videoStatus").inner_text()
         }
         page.evaluate("""()=>window.dispatchEvent(new MessageEvent('message',{source:window,data:{framecraft:true,token:'wrong-source',kind:'error',message:'synthetic'}}))""")
-        page.locator("#stage iframe").evaluate("""frame=>frame.contentWindow.postMessage({framecraft:true,token:'stale-token',kind:'error',message:'synthetic stale'},'*')""")
-        page.locator("#stage iframe").evaluate("""frame=>frame.contentWindow.postMessage({framecraft:true,token:'stale-token',kind:'unknown'},'*')""")
+        page.frame_locator("#stage iframe").locator("body").evaluate("""()=>parent.postMessage({framecraft:true,token:'stale-token',kind:'error',message:'synthetic stale'},'*')""")
+        page.frame_locator("#stage iframe").locator("body").evaluate("""()=>parent.postMessage({framecraft:true,token:'stale-token',kind:'unknown'},'*')""")
         assert page.locator("#stage iframe").count() == before["iframe_count"]
         assert page.locator("#toast").inner_text() == before["toast"]
         assert page.locator("#videoStatus").inner_text() == before["status"]
@@ -124,36 +125,45 @@ try:
         configure_export(page, "realtime", "webm", "854", "24")
         downloads = []
         page.on("download", lambda download: downloads.append(download.suggested_filename))
-        page.evaluate("""()=>{
-          const native=window.createImageBitmap.bind(window);
-          window.qaNativeCreateImageBitmap=native;
-          window.qaBitmapGate=false;
-          window.createImageBitmap=async(...args)=>{
-            window.qaBitmapGate=true;
-            await new Promise(resolve=>{window.qaBitmapRelease=resolve;setTimeout(resolve,1800)});
-            return native(...args);
+
+        cancel_code = """<!doctype html><html><body><canvas></canvas><script>
+          window.renderAt=async(t,size)=>{
+            const c=document.querySelector('canvas');c.width=size?.width||480;c.height=size?.height||854;
+            parent.postMessage({qaRenderGate:true},'*');
+            await new Promise(resolve=>{window.qaRenderRelease=resolve;setTimeout(resolve,5000)});
+            c.getContext('2d').fillStyle='#345678';c.getContext('2d').fillRect(0,0,c.width,c.height);
           };
-        }""")
+        </script></body></html>"""
+        cancel_fixture = fresh_project(
+            page, "Sandbox cancellation UI", 1, 2, [cancel_code],
+            story_mode="story", story_text="Synthetic cancellation story.", storyboard_imported=True
+        )
+        import_project(page, cancel_fixture)
+        page.evaluate("()=>window.qaRenderGate=false")
         page.locator("#downloadVideoBtn").click()
-        page.wait_for_function("window.qaBitmapGate === true", timeout=30000)
+        page.wait_for_function("window.qaRenderGate===true", timeout=30000)
+        page.wait_for_function("()=>!document.getElementById('cancelVideoBtn').hidden", timeout=10000)
         page.locator("#cancelVideoBtn").click()
         page.wait_for_function(
-            "document.getElementById('videoStatus').textContent.includes('Ekspor dibatalkan')",
+            "()=>document.getElementById('videoStatus').textContent.includes('Ekspor dibatalkan')",
             timeout=30000
         )
         assert not downloads
         assert page.locator("#videoDownloadFallback").is_hidden()
         assert page.locator("#cancelVideoBtn").is_hidden()
-        page.evaluate("()=>window.createImageBitmap=window.qaNativeCreateImageBitmap")
-        record("visible export cancellation leaves no partial download")
+        record("visible export cancellation releases a pending scene render without partial output")
 
-        page.evaluate("""()=>{
-          window.qaNativeCreateImageBitmap=window.createImageBitmap.bind(window);
-          window.createImageBitmap=async()=>{
-            const small=document.createElement('canvas');small.width=32;small.height=32;
-            return window.qaNativeCreateImageBitmap(small);
+        wrong_size_code = """<!doctype html><html><body><canvas width='32' height='32'></canvas><script>
+          window.renderAt=(t,size)=>{
+            const c=document.querySelector('canvas');c.width=32;c.height=32;
+            c.getContext('2d').fillStyle='#345678';c.getContext('2d').fillRect(0,0,32,32);
           };
-        }""")
+        </script></body></html>"""
+        wrong_fixture = fresh_project(
+            page, "Sandbox wrong-size UI", 1, 2, [wrong_size_code],
+            story_mode="story", story_text="Synthetic wrong-size story.", storyboard_imported=True
+        )
+        import_project(page, wrong_fixture)
         page.locator("#downloadVideoBtn").click()
         page.wait_for_function(
             "()=>document.getElementById('videoStatus').textContent.includes('Ekspor gagal')",
@@ -162,9 +172,15 @@ try:
         failure = page.locator("#videoStatus").inner_text()
         assert "Frame tidak valid" in failure, failure
         assert not downloads and page.locator("#videoDownloadFallback").is_hidden()
-        page.evaluate("()=>window.createImageBitmap=window.qaNativeCreateImageBitmap")
-        record("visible export rejects wrong-sized captured frames", message=failure)
+        record("visible export rejects a scene canvas with incorrect dimensions", message=failure)
 
+        normal_code = scene_html("#345678")
+        normal_fixture = fresh_project(
+            page, "Sandbox UI recovery", 1, 2, [normal_code],
+            story_mode="story", story_text="Synthetic successful export story.", storyboard_imported=True
+        )
+        import_project(page, normal_fixture)
+        configure_export(page, "realtime", "webm", "854", "24")
         with page.expect_download(timeout=180000) as download_info:
             page.locator("#downloadVideoBtn").click()
             page.wait_for_function(
@@ -181,7 +197,7 @@ try:
         assert (stream["width"], stream["height"]) == (480, 854), stream
         assert stream["codec_name"] in ("vp8", "vp9"), stream
         subprocess.run(["ffmpeg", "-v", "error", "-xerror", "-i", str(target), "-f", "null", "-"], check=True)
-        record("real UI export retry decodes after cancellation and rejection",
+        record("real UI export retry decodes after cancellation and dimension rejection",
                codec=stream["codec_name"], bytes=target.stat().st_size)
 
         assert not result["page_errors"], result["page_errors"]
