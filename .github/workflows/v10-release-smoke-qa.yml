@@ -2,7 +2,7 @@ name: V10 release smoke QA (evidence only)
 
 on:
   pull_request:
-    branches: [develop]
+    branches: [develop, security/v9-auth-rate-limit-20261215]
     paths:
       - 'qa/v10/**'
       - 'docs/v10-release-qa-checklist.md'
