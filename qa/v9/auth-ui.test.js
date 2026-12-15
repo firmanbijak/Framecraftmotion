@@ -32,6 +32,8 @@ assert.ok(ui.includes('Login hanya tersedia melalui HTTPS.'), 'Insecure origins 
 assert.ok(ui.includes("credentials: 'same-origin'"), 'API calls must use same-origin credentials.');
 assert.ok(ui.includes("'X-CSRF-Token'"), 'Logout must send the CSRF header.');
 assert.ok(ui.includes("'BACKEND_DISABLED'"), 'Backend-disabled response must be handled.');
+assert.ok(ui.includes(".fc-auth-session[hidden]{display:none}"), 'Hidden account session UI must stay hidden and out of keyboard navigation.');
+assert.ok(ui.includes('googleButton.disabled = busy || !secureOrigin || !apiReady;'), 'Google sign-in must be disabled until the backend is verified available.');
 assert.ok(ui.includes('apiReady = false'), 'Account actions must default to disabled.');
 assert.ok(ui.includes("if (typeof document === 'undefined') return;"), 'The browser UI must not execute in non-DOM QA runtimes.');
 assert.ok(ui.includes('Login belum aktif. Backend masih OFF'), 'Disabled backend must be shown honestly.');
@@ -291,8 +293,11 @@ async function verifyAuthUiDomInteractions() {
   assert.equal(secure.email.disabled, true, 'Email input remains disabled while backend is OFF.');
   assert.equal(secure.password.disabled, true, 'Password input remains disabled while backend is OFF.');
   assert.equal(secure.submit.disabled, true, 'Submit remains disabled while backend is OFF.');
-  assert.ok(secure.googleButton, 'Google sign-in button must be visible in the account dialog.');
-  assert.equal(secure.googleButton.disabled, false, 'Secure origin may inspect Google availability even while backend is OFF.');
+  assert.ok(secure.googleButton, 'Google availability control remains visible in the account dialog.');
+  assert.equal(secure.googleButton.disabled, true, 'Google sign-in must be disabled while backend is OFF.');
+  assert.equal(secure.googleButton.textContent, 'Google tidak tersedia');
+  assert.equal(secure.googleButton.getAttribute('aria-describedby'), 'fcAuthStatus');
+  assert.equal(secure.sessionView.hidden, true, 'Unauthenticated users must not see the session panel.');
 
   await secure.registerTab.dispatch('click');
   assert.equal(secure.registerTab.getAttribute('aria-pressed'), 'true');
@@ -306,9 +311,8 @@ async function verifyAuthUiDomInteractions() {
   assert.equal(requests.length, 1, 'A disabled form must not send credentials.');
   await secure.googleButton.dispatch('click');
   await flushUiTasks();
-  assert.equal(requests.length, 2, 'Google click checks status once through the same-origin API.');
-  assert.equal(requests[1].url, '/api/v9/auth/google/status');
-  assert.match(secure.status.textContent, /Login Google belum aktif/);
+  assert.equal(requests.length, 1, 'Backend OFF must not query Google status or start OAuth.');
+  assert.match(secure.status.textContent, /Backend masih OFF/);
   assert.equal(secure.redirects.length, 0, 'Backend OFF must never start OAuth navigation or fabricate a session.');
   assert.ok(requests.every(request => request.url.startsWith('/api/v9/')), 'No external endpoint may be called by browser code.');
 
