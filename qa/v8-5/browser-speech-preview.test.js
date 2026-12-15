@@ -52,9 +52,12 @@ class MockElement {
   addEventListener(name, callback) {
     (this.listeners[name] ||= []).push(callback);
   }
+  dispatch(name) {
+    for (const callback of this.listeners[name] || []) callback({ type: name, target: this });
+  }
   click() {
     if (this.disabled) return;
-    for (const callback of this.listeners.click || []) callback({ target: this });
+    this.dispatch('click');
   }
 }
 
@@ -154,14 +157,26 @@ function render(options = {}) {
       throw new Error('Browser preview must not call provider synthesize.');
     }
   };
+  const windowListeners = {};
   const window = {
     document,
     FramecraftVoiceProvider: provider,
     speechSynthesis: synthesis,
-    SpeechSynthesisUtterance
+    SpeechSynthesisUtterance,
+    addEventListener(name, callback) {
+      (windowListeners[name] ||= []).push(callback);
+    },
+    dispatch(name) {
+      for (const callback of windowListeners[name] || []) callback({ type: name });
+    }
   };
   vm.runInNewContext(source, { window });
   return { document, synthesis, window };
+}
+function grantConsent(document) {
+  const checkbox = document.getElementById('fcBrowserSpeechConsentCheckbox');
+  checkbox.checked = true;
+  checkbox.dispatch('change');
 }
 
 test('root and distribution entrypoints both load the browser voice UI binding', () => {
@@ -179,11 +194,14 @@ test('browser preview controls appear while paid/provider status remains disable
   assert.ok(document.getElementById('fcBrowserSpeechControls'));
   assert.equal(document.getElementById('fcBrowserSpeechPlay').disabled, false);
   assert.equal(document.getElementById('fcBrowserSpeechMute').textContent, 'Mute');
-  assert.equal(document.getElementById('fcBrowserSpeechStatus').textContent, 'Preview: cek suara browser saat diputar');
+  assert.ok(document.getElementById('fcBrowserSpeechConsent'));
+  assert.equal(document.getElementById('fcBrowserSpeechConsentCheckbox').checked, false);
+  assert.equal(document.getElementById('fcBrowserSpeechStatus').textContent, 'Izin suara belum diberikan · hanya suara lokal');
 });
 
 test('play uses current scene narration and reports start/end events', () => {
   const { document, synthesis } = render();
+  grantConsent(document);
   document.getElementById('fcBrowserSpeechPlay').click();
 
   assert.equal(synthesis.utterances.length, 1);
@@ -202,47 +220,39 @@ test('play uses current scene narration and reports start/end events', () => {
   assert.equal(document.getElementById('fcBrowserSpeechStatus').textContent, 'Selesai · Indonesian test voice (id-ID; lokal)');
 });
 
-test('no local id-ID: uses Indonesian browser voices including non-local or unknown locality', () => {
+test('remote and unknown Indonesian voices are blocked; local regional Indonesian remains eligible', () => {
   for (const voice of [
     { name: 'Remote Indonesian voice', lang: 'id-ID', localService: false },
-    { name: 'Unknown Indonesian voice', lang: 'id-ID' },
-    { name: 'Other Indonesian voice', lang: 'id', localService: true }
+    { name: 'Unknown Indonesian voice', lang: 'id-ID' }
   ]) {
     const { document, synthesis } = render({ voices: [voice] });
+    grantConsent(document);
     document.getElementById('fcBrowserSpeechPlay').click();
-    assert.equal(synthesis.utterances.length, 1);
-    assert.equal(synthesis.utterances[0].voice, voice);
-    assert.equal(synthesis.utterances[0].lang, 'id-ID');
-    assert.ok(document.getElementById('fcBrowserSpeechStatus').textContent.includes(voice.name));
-    if (voice.localService === false) assert.match(document.getElementById('fcBrowserSpeechStatus').textContent, /non-lokal/);
+    assert.equal(synthesis.utterances.length, 0);
+    assert.match(document.getElementById('fcBrowserSpeechStatus').textContent, /Suara Indonesia lokal tidak tersedia/);
   }
+
+  const localRegionalVoice = { name: 'Other Indonesian voice', lang: 'id-MY', localService: true };
+  const { document, synthesis } = render({ voices: [localRegionalVoice] });
+  grantConsent(document);
+  document.getElementById('fcBrowserSpeechPlay').click();
+  assert.equal(synthesis.utterances.length, 1);
+  assert.equal(synthesis.utterances[0].voice, localRegionalVoice);
+  assert.equal(synthesis.utterances[0].lang, 'id-ID');
 });
 
-test('no Indonesian voice or empty list: delegates voice to browser with id-ID, mute and dialogue stop still work', () => {
+test('empty or non-Indonesian voice lists fail closed without browser-default speech', () => {
   for (const voices of [[], [{ name: 'English default', lang: 'en-US', default: true, localService: true }]]) {
     const { document, synthesis } = render({ voices, sceneNarration: 'Halo, ini uji suara Framecraft.' });
-    const play = document.getElementById('fcBrowserSpeechPlay');
-    const mute = document.getElementById('fcBrowserSpeechMute');
-    play.click();
-    const utterance = synthesis.utterances[0];
-    assert.equal(utterance.text, 'Halo, ini uji suara Framecraft.');
-    assert.equal(utterance.lang, 'id-ID');
-    assert.equal(utterance.voice, undefined);
-    assert.match(document.getElementById('fcBrowserSpeechStatus').textContent, /default browser/);
-    utterance.onstart();
-    mute.click();
-    assert.equal(synthesis.pending.length, 0);
-    play.click();
-    assert.equal(synthesis.utterances.length, 1);
-    mute.click();
-    play.click();
-    document.dispatch('input', document.sceneNarration);
-    assert.equal(synthesis.pending.length, 0);
-    assert.equal(document.getElementById('fcBrowserSpeechStatus').textContent, 'Preview dihentikan · dialog/karakter berubah');
+    grantConsent(document);
+    document.getElementById('fcBrowserSpeechPlay').click();
+    assert.equal(synthesis.utterances.length, 0);
+    assert.match(document.getElementById('fcBrowserSpeechStatus').textContent, /Suara Indonesia lokal tidak tersedia/);
   }
 });
 
 test('a matching local voice is selected even when remote and unknown voices are listed first', () => {
+  grantConsent(document);
   const localVoice = { name: 'Local Indonesian voice', lang: 'id-ID', localService: true };
   const { document, synthesis } = render({
     voices: [
@@ -260,6 +270,7 @@ test('a matching local voice is selected even when remote and unknown voices are
 });
 
 test('mute cancels current playback and prevents a new utterance until unmuted', () => {
+  grantConsent(document);
   const { document, synthesis } = render();
   const play = document.getElementById('fcBrowserSpeechPlay');
   const mute = document.getElementById('fcBrowserSpeechMute');
@@ -282,6 +293,7 @@ test('mute cancels current playback and prevents a new utterance until unmuted',
 });
 
 test('dialogue edits stop active speech and ignore stale utterance callbacks', () => {
+  grantConsent(document);
   const { document, synthesis } = render();
   const play = document.getElementById('fcBrowserSpeechPlay');
 
@@ -306,6 +318,7 @@ test('dialogue edits stop active speech and ignore stale utterance callbacks', (
 });
 
 test('character selection changes cancel queued speech and prevent zombie audio', () => {
+  grantConsent(document);
   const { document, synthesis } = render();
   const play = document.getElementById('fcBrowserSpeechPlay');
 
@@ -326,6 +339,7 @@ test('character selection changes cancel queued speech and prevent zombie audio'
 });
 
 test('clicking a dialogue or character switch control also stops active speech', () => {
+  grantConsent(document);
   const { document, synthesis } = render();
   document.getElementById('fcBrowserSpeechPlay').click();
 
@@ -338,6 +352,7 @@ test('clicking a dialogue or character switch control also stops active speech',
 });
 
 test('scene picker changes stop active speech and ignore stale utterance callbacks', () => {
+  grantConsent(document);
   for (const id of ['scenePick4', 'scenePick5']) {
     const { document, synthesis } = render();
     document.getElementById('fcBrowserSpeechPlay').click();
@@ -358,6 +373,7 @@ test('scene picker changes stop active speech and ignore stale utterance callbac
 });
 
 test('scene-list, timeline, and previous/next controls stop active speech', () => {
+  grantConsent(document);
   for (const targetType of ['scene', 'clip', 'direction']) {
     const { document, synthesis } = render();
     document.getElementById('fcBrowserSpeechPlay').click();
@@ -376,6 +392,7 @@ test('scene-list, timeline, and previous/next controls stop active speech', () =
 });
 
 test('story mode uses the selected scene excerpt, then the full story when needed', () => {
+  grantConsent(document);
   const { document, synthesis } = render({
     sceneHidden: true,
     sceneNarration: '',
@@ -393,15 +410,51 @@ test('story mode uses the selected scene excerpt, then the full story when neede
     autoStory: '',
     storyText: 'Naskah cerita lengkap.'
   });
+  grantConsent(fallback.document);
   fallback.document.getElementById('fcBrowserSpeechPlay').click();
   assert.equal(fallback.synthesis.utterances[0].text, 'Naskah cerita lengkap.');
 });
 
 test('empty narration does not produce audio', () => {
+  grantConsent(document);
   const { document, synthesis } = render({ sceneNarration: '' });
   document.getElementById('fcBrowserSpeechPlay').click();
   assert.equal(synthesis.utterances.length, 0);
   assert.equal(document.getElementById('fcBrowserSpeechStatus').textContent, 'Isi narasi scene atau cerita dahulu');
+});
+
+test('consent starts unchecked and blocks manual speech until explicit opt-in; revocation cancels playback', () => {
+  const { document, synthesis, window } = render();
+  const checkbox = document.getElementById('fcBrowserSpeechConsentCheckbox');
+  const play = document.getElementById('fcBrowserSpeechPlay');
+  assert.equal(checkbox.checked, false);
+  play.click();
+  assert.equal(synthesis.utterances.length, 0);
+  assert.equal(window.FramecraftVoiceProvider.getStatus().enabled, false);
+  grantConsent(document);
+  assert.equal(checkbox.checked, true);
+  play.click();
+  assert.equal(synthesis.utterances.length, 1);
+  checkbox.checked = false;
+  checkbox.dispatch('change');
+  assert.equal(synthesis.pending.length, 0);
+  assert.equal(synthesis.utterances.length, 1);
+  play.click();
+  assert.equal(synthesis.utterances.length, 1);
+});
+
+test('pagehide cancels speech and clears the in-page consent state', () => {
+  const { document, synthesis, window } = render();
+  grantConsent(document);
+  document.getElementById('fcBrowserSpeechPlay').click();
+  assert.equal(synthesis.pending.length, 1);
+  window.dispatch('pagehide');
+  assert.equal(synthesis.pending.length, 0);
+  assert.equal(document.getElementById('fcBrowserSpeechConsentCheckbox').checked, false);
+  assert.equal(window.FramecraftBrowserSpeech.isConsentGranted(), false);
+  assert.equal(document.getElementById('fcBrowserSpeechStatus').textContent, 'Izin diakhiri · halaman ditinggalkan');
+  document.getElementById('fcBrowserSpeechPlay').click();
+  assert.equal(synthesis.utterances.length, 1);
 });
 
 test('missing browser speech API disables controls and does not enable the provider', () => {
