@@ -467,7 +467,7 @@ try:
             click_new_project(p);unchanged(p,before)
             p.evaluate("window.qaReleaseImport()")
             p.wait_for_function("document.getElementById('importFile').value===''")
-            p.evaluate("File.prototype.text=window.qaNativeFileText")
+            p.evaluate("()=>{File.prototype.text=window.qaNativeFileText}")
             record("in-flight file import blocks reset through public UI");c.close()
             c,p=open_page(browser,origin);init(p);before=snap(p)
             q=c.new_page();q.goto(origin+"/after/index.html");set_storage_key(q);q.evaluate("project.name='Other tab';save()")
