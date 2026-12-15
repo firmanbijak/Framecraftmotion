@@ -4,14 +4,15 @@
 
 **Snapshot historis sebelum merge #125 (bukan status terkini):** PR #125 saat itu OPEN/DRAFT, HEAD `1446b5c36d28409f611d194dec1542df74d56965`, satu file `docs/v10-installation.md`, exact-HEAD CI **1/1 SUCCESS**. PR #125 kemudian MERGED oleh Firman 15 Desember 2026 12:08:07 WIB; final PR HEAD `d778600a926c81717fad3b33bf113813f48b8af7`; merge commit/develop pasca-merge `3756a0b6ba09b05bba88e320c8e5fed283be6ea6`. PR #122 sudah MERGED oleh Firman 11:52:07 WIB; pre-merge HEAD `82c1822278bdfb06857da4752fd92b84c981af8e`, merge commit #122 `a3c79f1d3b27f1d9a08da8e1f9cd31d9f2530868` (bukan HEAD develop terkini). #124 docs-only merge, bukan deploy.
 
-## Status terkini — 15 Desember 2026, recheck GitHub 13:54 WIB
+## Status terkini — 15 Desember 2026, recheck GitHub 14:47 WIB
 
 - **Develop:** exact HEAD `3756a0b6ba09b05bba88e320c8e5fed283be6ea6`; compare merge #125 → `develop` = **IDENTICAL, 0 ahead / 0 behind**.
 - **PR #125:** CLOSED / MERGED 12:08:07 WIB; final PR HEAD `d778600a926c81717fad3b33bf113813f48b8af7`; hanya `docs/v10-installation.md`; merge commit dan develop = `3756a0b6ba09b05bba88e320c8e5fed283be6ea6`.
 - **PR #122:** CLOSED / MERGED 11:52:07 WIB; pre-merge HEAD `82c1822278bdfb06857da4752fd92b84c981af8e`; merge commit #122 `a3c79f1d3b27f1d9a08da8e1f9cd31d9f2530868`, ancestor dari develop terkini (bukan current develop).
 - **PR #126:** OPEN / DRAFT / NOT MERGED; branch `fix/40-google-link-query-false-success-20261215`; exact HEAD `498b6625335d7483f8c9e70e44245821f36c59d2`; base `develop@3756a0b6ba09b05bba88e320c8e5fed283be6ea6`; 4 files; 8 ahead / 0 behind; mergeable=true. Robert FREEZE, Jessica PASS scoped, Beaked AMAN scoped, dan Scans COCOK pada SHA identik. Exact-HEAD CI **17/17 check-runs SUCCESS** dan **12/12 workflow runs SUCCESS**. **PR tetap HOLD / DRAFT** karena NO NOSE masih `REVIEW_REQUIRED`; keputusan merge hanya milik Firman. Residual #118/#120 tetap gate aktivasi terpisah, bukan kegagalan scoped PR #126.
-- **PR #128:** OPEN / DRAFT / NOT MERGED; branch `fix/40-preview-narration-speech-20261215`; exact HEAD `4bc3d2c8971b9bda473fde45cf7593921395e2b9`; base `develop@3756a0b6ba09b05bba88e320c8e5fed283be6ea6`; 10 files; 11 commits ahead / 0 behind. Exact-HEAD workflow **11/11 SUCCESS**, including V8-5 and V10 release smoke. Source now has explicit in-page consent default OFF and allows only Indonesian voices with `localService === true`; remote, unknown and browser-default voices are blocked. Jessica's scoped checks for narration fallback, Play all/scene/batch, mute/stop/replay, consent default/revocation and local-only selection PASS. Real-browser/network-egress and acoustic output are not claimed. Beaked re-review of exact `4bc3d2c...` remains pending. Page-exit cancellation is not in this HEAD; dependent PR #131 tracks that lifecycle fix.
-- **PR #131:** OPEN / DRAFT / NOT MERGED; dependent follow-up to PR #128 at base `4bc3d2c8971b9bda473fde45cf7593921395e2b9`; branch `fix/128-pagehide-cancel-speech-20261215`; exact HEAD `018ae6594e39205aa17f3dfbc4a4f55c9ed9eb3e`; 2 files / 2 commits ahead / 0 behind its base. It adds pagehide cancellation and in-page consent reset. Exact-HEAD CI has not started/returned; do not claim it is validated or merged.
+- **PR #127:** OPEN / DRAFT / NOT MERGED; branch `docs/v10-install-current-state-20261215`; exact HEAD `4ab5f5a8e1d4d74713230a6bc2ec5aad28a49ff2`; base `develop@3756a0b6ba09b05bba88e320c8e5fed283be6ea6`; docs-only, 1 file. Exact-HEAD CI **1/1 check-run SUCCESS** + Actions `pull_request` **1/1 SUCCESS** (run `49483294310`). Jessica **PASS scoped**, Beaked **AMAN scoped**, Scans **COCOK** untuk koreksi semantik cron `SKIPPED` versus purge-success. **Cron finding: PASS/AMAN scoped. Overall #127 release-handover snapshot: HOLD** karena registry yang lebih luas masih stale; PR #133 adalah follow-up dokumentasi untuk menyegarkannya. Ini bukan bukti cron sudah dikonfigurasi atau purge berjalan.
+- **PR #128:** OPEN / DRAFT / NOT MERGED; branch `fix/40-preview-narration-speech-20261215`; exact HEAD `4bc3d2c8971b9bda473fde45cf7593921395e2b9`; base `develop@3756a0b6ba09b05bba88e320c8e5fed283be6ea6`; 10 files; 11 commits ahead / 0 behind. Exact-HEAD CI **16/16 check-runs SUCCESS** dan Actions `pull_request` **11/11 SUCCESS**. Jessica **PASS scoped**, Beaked **AMAN scoped**, Scans **COCOK** pada SHA yang sama. Consent eksplisit default OFF; hanya voice Indonesia dengan `localService === true`; remote, unknown, non-local, dan browser-default ditolak. Jika tidak ada voice lokal yang memenuhi syarat, speech tidak berjalan (tanpa fallback). Uji mock/CI bukan sertifikasi perangkat nyata, egress OS/browser, atau akustik. Page-exit cancellation ada pada PR dependent #131.
+- **PR #131:** OPEN / DRAFT / NOT MERGED; dependent follow-up ke #128; branch `fix/128-pagehide-cancel-speech-20261215`; exact HEAD `7500e349583e29a9a17ad91b16e4aa71140458ae`; base #128 exact `4bc3d2c8971b9bda473fde45cf7593921395e2b9`; 3 files / 3 commits ahead / 0 behind. `pagehide` mencabut consent in-page, mengosongkan checkbox, membatalkan speech aktif, dan mencegah playback mulai ulang tanpa consent baru. Exact-HEAD check-run **1/1 SUCCESS**; Actions `push` **1/1 SUCCESS** (run `49487204943`); Actions `pull_request` **0** — jangan menyebut push run sebagai PR-event CI. Jessica **PASS scoped** (39/39 tes), Beaked **AMAN scoped**, Scans **COCOK**. Pin lama `018ae659...` sudah SUPERSEDED. Pengujian pagehide memakai mocked speech synthesis, bukan sertifikasi perangkat nyata.
 - **Situs live:** laporan Firman menyebut situs statis terbuka dan judul tab masih `V5 RC.6.6`. Scans tidak berhasil membuka origin `https://64.saiba.id` melalui pemeriksaan web; judul, HTTPS/TLS, dan fingerprint build live belum terverifikasi independen.
 - **Fingerprint repo (bukan bukti live):** `dist/index.html` pada develop berjudul `Framecraft`, 1.092.220 byte, blob SHA `29baff54c5bfd6ca0d67384fa6767b7383971172`.
 - **Gate:** `server/v9/provider-config.php` pada develop menetapkan Backend, Paid API, Provider, dan Google OAuth `false` / OFF. Payment tetap OFF sesuai batas rilis. Secret/kunci server-side only; tidak ada deploy, upload, migrasi, konfigurasi kredensial/cron, pembayaran, atau aktivasi. **NO NOSE = REVIEW_REQUIRED.** Merge/deploy/aktivasi tetap keputusan Firman.
@@ -25,6 +26,7 @@
 - **Repository:** #125 MERGED 12:08:07 WIB; merge/develop `3756a0b6ba09b05bba88e320c8e5fed283be6ea6`, docs-only pada `docs/v10-installation.md`; merge tidak melakukan deploy. #124 tetap merge historis sebelumnya.
 - **OAuth:** #122 MERGED 11:52:07 WIB; pre-merge HEAD `82c1822278bdfb06857da4752fd92b84c981af8e`, merge commit #122 `a3c79f1d3b27f1d9a08da8e1f9cd31d9f2530868` (ancestor develop, bukan current develop). 19 file, 54 commits, 54 ahead / 0 behind terhadap base lama `c788f563`. Exact pre-merge CI: **20/20 check-runs SUCCESS**, Actions **14/14 pull_request + 1/1 push SUCCESS**. Callback IP budget 120/600 detik dan start 10/900 detik tetap terpisah. Cleanup OAuth CLI bounded tersedia; cron belum dikonfigurasi.
 - **Auth UI #126:** OPEN / DRAFT / NOT MERGED; exact HEAD `498b6625335d7483f8c9e70e44245821f36c59d2`, base develop `3756a0b...`, 4 files, 8 ahead / 0 behind, mergeable=true. Robert FREEZE, Jessica PASS scoped, Beaked AMAN scoped, dan Scans COCOK; CI exact-head 17/17 check-runs + 12/12 Actions SUCCESS. PR tetap HOLD karena NO NOSE `REVIEW_REQUIRED` dan keputusan merge Firman; residual #118/#120 tetap blocker aktivasi terpisah.
+- **Gate suara/cron:** #127 PASS/AMAN scoped untuk semantik cron, tetapi overall snapshot handover HOLD sampai dokumentasi registry diperbarui. #128 PASS/AMAN scoped dengan CI 16/16 + 11/11 Actions. #131 PASS/AMAN scoped pada HEAD `7500e349...`, check-run 1/1 + Actions push 1/1; pull_request event 0. #133 adalah follow-up docs bertumpuk di atas #127 dan wajib punya CI exact-HEAD sendiri.
 - **Sekarang:** Backend, Paid API, Provider, Payment, dan Google OAuth tetap OFF. Jangan migrasi database, mengirim email nyata, membuat OAuth client/kunci, deploy, atau melakukan pembayaran. Secret/kunci tidak boleh berada di browser.
 
 **Merge/deploy/aktivasi hanya dengan keputusan Firman.**
@@ -40,7 +42,7 @@
 - PR #125 — MERGED 12:08:07 WIB; merge / develop `3756a0b6ba09b05bba88e320c8e5fed283be6ea6` (docs-only: `docs/v10-installation.md`; bukan deploy).
 
 **Status pemasangan di situs:**
-- **Suara #123:** sudah MERGED ke repositori, tetapi menurut laporan Firman belum dipasang/diunggah ulang ke hosting setelah merge. Karena itu fallback bahasa Indonesia dari #123 belum boleh diklaim aktif di situs live.
+- **Suara #123:** sudah MERGED ke develop sebagai baseline historis, tetapi fallback browser-default/non-local dari implementasi lama tidak boleh diperlakukan sebagai perilaku kandidat terkini. PR #128 yang masih OPEN/DRAFT memperketat preview menjadi consent eksplisit + local-only. Belum ada bukti build #128 dipasang ke hosting; jangan klaim kebijakan baru atau audio aktif di situs live.
 - **Login UI #119:** sudah MERGED ke develop. Source `js/auth-ui.js` menampilkan tombol `Akun` dan dialog `Akun Framecraft`; `dist/index.html` pada develop juga memuat UI tersebut. Pemasangan build ini di situs live belum dikonfirmasi: judul tab yang dilaporkan Firman masih `V5 RC.6.6`, sedangkan judul artefak repo adalah `Framecraft`. Karena itu jangan mengklaim tombol Akun sudah tampil di live. Jika tampil, login/daftar tetap fail-closed karena Backend OFF; tidak ada login sukses yang dapat diklaim.
 - **Tombol Google:** label `Lanjutkan dengan Google` sudah masuk ke `develop` melalui merge #122 (`a3c79f1`); pemasangannya di situs live belum diverifikasi. Jangan klaim tombol tersedia di live.
 - **Email verification #120 dan rate limit #118:** kode sudah MERGED, tetapi backend OFF; tidak ada migrasi database atau pengiriman email nyata yang dilakukan.
@@ -54,7 +56,7 @@
 
 **Fingerprint repositori (bukan bukti build live):**
 - `develop@3756a0b6ba09b05bba88e320c8e5fed283be6ea6` `dist/index.html`: judul `Framecraft`, 1.092.220 byte, blob SHA `29baff54c5bfd6ca0d67384fa6767b7383971172`; berisi Account UI #119. Ini fingerprint repo, bukan bukti build live.
-- `v8/voice-provider-status.js`: blob SHA `8b2d067cd7beab8058d6b1a752eb3130b854b9b0`, berisi fallback #123.
+- `v8/voice-provider-status.js`: blob SHA `8b2d067cd7beab8058d6b1a752eb3130b854b9b0` pada develop adalah baseline legacy setelah #123; kandidat #128 memiliki perubahan local-only/consent. Fingerprint repo bukan bukti file mana yang terpasang di hosting.
 - README/manifest #114 masih dipatok ke baseline lama `develop@5e3d0b8`; jangan menganggap manifest itu memuat artefak #119/#123 terbaru.
 - `deploy/cpanel/public_html/.htaccess` masih membiarkan redirect HTTP→HTTPS dikomentari sampai sertifikat AutoSSL valid diverifikasi langsung.
 
@@ -237,22 +239,27 @@ Panduan ini tidak mengubah konstanta, tidak menyalakan backend, dan tidak melaku
 
 ## 5. Preview suara dan status provider
 
-**PR #117 — MERGED 06:26:23 WIB** (merge `71efea1`): preview menggunakan `window.speechSynthesis` dan `SpeechSynthesisUtterance` setelah klik pengguna.
+**PR #117 — MERGED 06:26:23 WIB** (merge `71efea1`): preview menggunakan `window.speechSynthesis` dan `SpeechSynthesisUtterance` setelah aksi pengguna.
 
-**PR #123 — MERGED 08:15:56 WIB** (merge `22094ea`, sudah ada di develop): fallback bahasa Indonesia memilih voice lokal `id-ID` terlebih dahulu, lalu voice `id-ID` lain, lalu voice Indonesia lain. Jika tidak tersedia, browser menentukan voice default dengan bahasa yang diminta `id-ID`. Voice non-lokal/default mungkin memakai layanan jaringan yang dikelola browser. Ini bukan panggilan Framecraft Provider, bukan Paid API, dan tidak memakai kunci provider Framecraft.
+**PR #123 — perilaku historis, bukan kebijakan kandidat saat ini:** merge `22094ea` memasukkan fallback suara Indonesia ke develop. Implementasi lama dapat memilih voice browser-default/non-local bila voice lokal tidak tersedia; perilaku itu dapat melibatkan layanan jaringan yang dikelola browser. Ini bukan Framecraft Provider/Paid API, tetapi tidak memenuhi batas local-only terbaru. Jangan merekomendasikan atau menganggap fallback tersebut sebagai perilaku aman/current pada kandidat preview.
 
-**Status pemasangan live:** menurut laporan terbaru Firman, perubahan #123 belum dipasang/diunggah ulang ke hosting setelah merge. Karena itu, meskipun `64.saiba.id` sudah dapat dibuka, jangan mengklaim fallback Indonesia #123 sudah tersedia di situs live atau bahwa audio sudah terdengar. File repo terbaru `v8/voice-provider-status.js` adalah fingerprint repositori, bukan bukti file tersebut sudah terpasang di hosting.
+**PR #128 — kandidat preview local-only (OPEN / DRAFT, belum merge/deploy):** exact HEAD `4bc3d2c8971b9bda473fde45cf7593921395e2b9`. Playback memerlukan consent eksplisit yang default-nya tidak dicentang. Hanya voice Indonesia dengan browser-reported `localService === true` yang boleh dipilih; remote, unknown, non-local, dan browser-default ditolak. Jika tidak ada voice lokal yang memenuhi syarat, speech tidak dijalankan dan tidak ada fallback; visual timeline tetap dapat berjalan. Ini adalah perilaku pada branch kandidat #128, bukan bukti bahwa develop atau situs live sudah memakai perubahan tersebut. `localService` adalah sinyal dari browser, bukan audit independen seluruh egress OS/browser.
 
-Status provider `Suara: unavailable/not connected` atau `disabled/not_connected` berbeda dari preview browser-native. Preview browser menggunakan Web Speech API; Provider Framecraft tetap hard-disabled. Tes mock/CI juga bukan bukti audio akustik nyata. NO NOSE tetap `REVIEW_REQUIRED`.
+**PR #131 — page-exit lifecycle (OPEN / DRAFT, dependent #128):** exact HEAD `7500e349583e29a9a17ad91b16e4aa71140458ae`. Saat `pagehide`, consent in-page dicabut, checkbox dikosongkan, speech aktif dibatalkan, dan playback tidak dapat dimulai ulang tanpa consent eksplisit baru. Exact check-run 1/1 SUCCESS dan Actions push 1/1 SUCCESS (run `49487204943`); tidak ada Actions event `pull_request` untuk SHA ini. Jessica PASS scoped (39/39 tes), Beaked AMAN scoped, Scans COCOK. Tes lifecycle memakai mocked speech synthesis, bukan uji akustik/perangkat nyata atau bfcache/restore.
 
-Jika preview tidak bersuara setelah artefak #123 benar-benar dipasang dan disetujui:
-1. Browser mendukung `speechSynthesis` dan `SpeechSynthesisUtterance`.
-2. Daftar voice browser sudah termuat; tunggu `voiceschanged` bila daftar awal kosong.
-3. Bahasa narasi dan voice yang dipilih sesuai. Voice non-lokal/default mungkin memakai layanan jaringan browser.
-4. Volume tab, volume perangkat, dan output audio.
-5. Preview dimulai melalui klik/tap pengguna; jangan mengandalkan autoplay.
+**Status pemasangan live:** belum ada bukti bahwa branch kandidat #128/#131 sudah dipasang/diunggah ke hosting. Merge PR tidak otomatis deploy. Jangan klaim local-only gate, pagehide fix, atau audio sudah aktif di `64.saiba.id` tanpa verifikasi fingerprint build live.
+
+Status Provider Framecraft `disabled / not_connected` berbeda dari preview browser-native. Provider Framecraft tetap hard-disabled dan tidak menjadi fallback jika browser tidak memiliki voice lokal yang memenuhi syarat. Backend, Paid API, dan Provider tetap OFF. Tes mock/CI bukan bukti audio akustik nyata. NO NOSE tetap `REVIEW_REQUIRED`.
+
+Jika preview tidak bersuara pada build kandidat yang sudah memuat #128:
+1. Pastikan browser mendukung `speechSynthesis` dan `SpeechSynthesisUtterance`.
+2. Tunggu daftar voice browser termuat; `voiceschanged` dapat dipakai bila daftar awal kosong.
+3. Pastikan tersedia voice Indonesia dengan `localService === true`. Jika tidak ada, tidak ada speech; jangan fallback ke voice default/non-local/remote.
+4. Periksa volume tab, volume perangkat, dan output audio.
+5. Mulai preview lewat klik/tap pengguna; jangan mengandalkan autoplay.
 
 Provider Framecraft tetap hard-disabled: `v8/voice-provider.js` mengembalikan status `disabled / not_connected` dan `audio: null`. Backend, Paid API, dan Provider tetap `false`. Jangan mengaktifkan provider berbayar sebagai jalan pintas.
+
 
 ## 6. Tes registrasi, login, dan sesi
 
@@ -364,19 +371,25 @@ Firman sudah login sendiri ke cPanel. Saya tidak mengakses cPanel dan tidak memi
 
 ### Urutan rilis berikutnya — tetap HOLD
 
-1. PR #126 tetap OPEN / DRAFT / NOT MERGED pada exact HEAD `498b6625335d7483f8c9e70e44245821f36c59d2`; Robert FREEZE, Jessica PASS scoped, Beaked AMAN scoped, dan Scans COCOK pada SHA yang sama. Exact-HEAD CI 17/17 check-runs + 12/12 Actions SUCCESS. NO NOSE tetap REVIEW_REQUIRED; keputusan merge hanya milik Firman.
-2. PR #128 tetap OPEN / DRAFT / NOT MERGED pada exact HEAD `4bc3d2c8971b9bda473fde45cf7593921395e2b9`; exact-HEAD workflow 11/11 SUCCESS. Consent default OFF dan local-only voice gate sudah ada, tetapi Beaked harus re-review exact SHA ini. Page-exit cancellation belum ada pada HEAD tersebut; PR #131 adalah dependent follow-up.
-3. PR #131 tetap OPEN / DRAFT / NOT MERGED pada exact HEAD `018ae6594e39205aa17f3dfbc4a4f55c9ed9eb3e`; tunggu CI dan review exact HEAD. Jangan menganggap PR ini merged atau validated hanya karena source/test commit sudah ada.
-4. Residual #118/#120 tetap HOLD sebagai gate terpisah sebelum aktivasi backend/auth; scoped PASS #126 tidak berarti full production/auth acceptance sudah lulus.
-5. Keputusan merge PR #126/#128/#131 tetap milik Firman. CI hijau dan QA scoped PASS bukan izin merge.
-6. Sesudah merge dan persetujuan terpisah Firman, cocokkan ulang dist/manifest terhadap develop terbaru; verifikasi HTTPS/TLS dan fingerprint live secara langsung. Upload/deploy adalah tindakan terpisah.
-7. Backend, Paid API, Provider, Payment, dan Google OAuth tetap OFF. Secret/kunci hanya pada server environment, tidak di browser/chat.
+1. PR #126 tetap OPEN / DRAFT / NOT MERGED pada exact HEAD `498b6625335d7483f8c9e70e44245821f36c59d2`; Robert FREEZE, Jessica PASS scoped, Beaked AMAN scoped, Scans COCOK; CI 17/17 check-runs + 12/12 Actions SUCCESS. NO NOSE tetap REVIEW_REQUIRED; keputusan merge Firman.
+2. PR #128 tetap OPEN / DRAFT / NOT MERGED pada exact HEAD `4bc3d2c8971b9bda473fde45cf7593921395e2b9`; CI 16/16 check-runs + 11/11 Actions pull_request SUCCESS. Jessica PASS scoped, Beaked AMAN scoped, Scans COCOK. Tidak ada lagi gate Beaked re-review yang pending pada pin ini.
+3. PR #131 tetap OPEN / DRAFT / NOT MERGED pada exact HEAD `7500e349583e29a9a17ad91b16e4aa71140458ae`, base #128 exact `4bc3d2c...`; check-run 1/1 + Actions push 1/1 SUCCESS, Actions pull_request 0. Jessica PASS scoped (39/39), Beaked AMAN scoped, Scans COCOK. SHA `018ae659...` sudah superseded; jangan gunakan lagi sebagai current pin.
+4. PR #127 tetap OPEN / DRAFT / NOT MERGED pada exact HEAD `4ab5f5a8e1d4d74713230a6bc2ec5aad28a49ff2`; cron semantics finding PASS/AMAN scoped, Jessica PASS scoped, Scans COCOK, exact CI 1/1 check-run + 1/1 Actions SUCCESS. **Overall registry/release-handover snapshot pada #127 tetap HOLD** sampai status luas disegarkan; scoped cron PASS tidak berarti cron sudah live atau purge sudah terjadi.
+5. PR #133 adalah follow-up docs yang ditumpuk di atas #127 exact HEAD `4ab5f5a...`; koreksi ini memperbarui snapshot #127, #128, #131 dan kebijakan suara. #133 wajib dinilai dari exact HEAD-nya sendiri: jangan warisi CI #127. Tunggu exact-HEAD docs CI dan review baru sebelum menganggap handover dokumen diterima. Urutan stack tetap #127 dahulu, kemudian #133.
+6. Residual #118/#120 tetap HOLD sebagai gate terpisah sebelum aktivasi backend/auth; scoped PASS PR lain tidak berarti full production/auth acceptance sudah lulus.
+7. Keputusan merge semua PR tetap milik Firman. CI hijau dan QA scoped PASS bukan izin merge/mark-ready.
+8. Sesudah merge dan persetujuan terpisah Firman, cocokkan ulang dist/manifest terhadap develop terbaru; verifikasi HTTPS/TLS dan fingerprint live secara langsung. Upload/deploy adalah tindakan terpisah.
+9. Backend, Paid API, Provider, Payment, dan Google OAuth tetap OFF. Secret/kunci hanya pada server environment, tidak di browser/chat.
+
 ### Yang harus dilakukan Firman nanti — jangan dilakukan sekarang
 
-1. Minta Beaked re-review PR #128 pada exact HEAD `4bc3d2c8971b9bda473fde45cf7593921395e2b9`; review PR #131 pada exact HEAD `018ae6594e39205aa17f3dfbc4a4f55c9ed9eb3e` setelah CI selesai. Kedua PR tetap draft dan dependent.
-2. Selesaikan residual #118/#120 serta seluruh gate backend/auth sebelum mempertimbangkan aktivasi. Tidak ada email nyata, migrasi produksi, cron setup, OAuth client atau kunci yang boleh dibuat sekarang.
-3. Setelah seluruh callback/HTTPS/security gates lulus dan ada persetujuan eksplisit Firman, Firman sendiri dapat menyiapkan OAuth Client ID tipe **Web application** di Google Cloud serta mendaftarkan redirect URI final. Jangan lakukan tahap ini sekarang.
-4. Simpan `FC_GOOGLE_CLIENT_ID` dan `FC_GOOGLE_CLIENT_SECRET` hanya pada server environment/PHP hosting. Firman mengelola nilainya sendiri; jangan meminta atau mengirim kunci/kredensial ke tim.
+1. Pertahankan gate #126, #128, dan #131 sesuai exact pin di atas; NO NOSE tetap REVIEW_REQUIRED sehingga status scoped PASS tidak mengizinkan merge atau aktivasi.
+2. Perlakukan #127 secara terpisah: cron semantics PASS/AMAN scoped, tetapi overall snapshot handover HOLD sampai follow-up dokumentasi #133 selesai dan parent/stack ditangani sesuai urutan.
+3. Untuk #133, tunggu exact-HEAD docs CI dan review baru pada SHA yang dihasilkan. Jangan menganggap CI parent #127 sebagai CI #133; jangan mark-ready atau merge otomatis.
+4. Selesaikan residual #118/#120 serta seluruh gate backend/auth sebelum mempertimbangkan aktivasi. Tidak ada email nyata, migrasi produksi, cron setup, OAuth client atau kunci yang boleh dibuat sekarang.
+5. Setelah seluruh callback/HTTPS/security gates lulus dan ada persetujuan eksplisit Firman, Firman sendiri dapat menyiapkan OAuth Client ID tipe **Web application** di Google Cloud serta mendaftarkan redirect URI final. Jangan lakukan tahap ini sekarang.
+6. Simpan `FC_GOOGLE_CLIENT_ID` dan `FC_GOOGLE_CLIENT_SECRET` hanya pada server environment/PHP hosting. Firman mengelola nilainya sendiri; jangan meminta atau mengirim kunci/kredensial ke tim.
+
 ### Status OFF dan checklist
 
 Pada `develop@3756a0b6ba09b05bba88e320c8e5fed283be6ea6`, `server/v9/provider-config.php` menetapkan Backend, Paid API, Provider, dan Google OAuth `false`. Jangan menyalakan flag atau menjalankan migration `server/v9/google-oauth-migration.sql`.
@@ -384,8 +397,9 @@ Pada `develop@3756a0b6ba09b05bba88e320c8e5fed283be6ea6`, `server/v9/provider-con
 - [x] CI #122 exact pre-merge HEAD `82c1822278bdfb06857da4752fd92b84c981af8e`: 20/20 check-runs SUCCESS; Actions 14/14 pull_request + 1/1 push SUCCESS.
 exact HEAD `82c1822278bdfb06857da4752fd92b84c981af8e`
 - [x] Source fix schema tetap ada: canonical `VARCHAR(32)`, upgrade migration dari `VARCHAR(16)`, strict-mode same-session fixture (3 allowed / 1 limited) dan migration round-trip; file schema/migration/fixture tidak berubah pada enam commit terakhir. Jangan jalankan migration produksi tanpa izin Firman.
-- [ ] Beaked security re-review PR #128 pada exact HEAD `4bc3d2c8971b9bda473fde45cf7593921395e2b9`; review harus mencakup consent default OFF, local-only voice, semua entry point, revocation/mute/stop, dan no remote/default fallback.
-- [ ] PR #131 pagehide cancellation exact HEAD `018ae6594e39205aa17f3dfbc4a4f55c9ed9eb3e` selesai CI dan review sebelum menganggap lifecycle gate lengkap.
+- [x] PR #128 exact HEAD `4bc3d2c8971b9bda473fde45cf7593921395e2b9`: Jessica PASS scoped, Beaked AMAN scoped, Scans COCOK; exact CI 16/16 check-runs + 11/11 Actions pull_request SUCCESS. Local-only consent gate tetap candidate branch, belum live.
+- [x] PR #131 exact HEAD `7500e349583e29a9a17ad91b16e4aa71140458ae`: Jessica PASS scoped (39/39), Beaked AMAN scoped, Scans COCOK; exact check-run 1/1 + Actions push 1/1 SUCCESS; pull_request event 0.
+- [x] PR #127 exact HEAD `4ab5f5a8e1d4d74713230a6bc2ec5aad28a49ff2`: cron semantics PASS/AMAN scoped; Jessica PASS scoped, Beaked AMAN scoped, Scans COCOK; exact CI 1/1 check-run + Actions pull_request 1/1 SUCCESS. Overall registry snapshot remains HOLD until #133 refresh.
 - [ ] Cron expiry cleanup OAuth server-side cPanel dijadwalkan setiap 5 menit; PHP CLI binary dan absolute script path diverifikasi; exit status/output dimonitor. Expected `SKIPPED: V9 backend or Google OAuth is disabled; no database connection opened.` dengan exit code `0` saat production flags OFF membuktikan invocation saja, bukan purge. Uji purge nyata hanya pada isolated disposable test environment/database; jangan pernah menyalakan production flags untuk pengujian. Wajib sebelum aktivasi Google OAuth; **jangan konfigurasi sekarang**.
 - [ ] HTTPS/SSL valid dan build live dicocokkan dengan artefak repositori.
 - [ ] Keputusan merge dan deploy diberikan Firman secara terpisah.
@@ -394,6 +408,6 @@ exact HEAD `82c1822278bdfb06857da4752fd92b84c981af8e`
 Tidak ada Google Client ID/Secret yang dikonfigurasi atau dibagikan sebagai bagian pekerjaan ini; konfigurasi hosting belum diverifikasi. Tidak ada migrasi, panggilan Google nyata, atau callback live. **Jangan membuat OAuth client, mengisi kunci, atau mencoba login sekarang.** NO NOSE tetap `REVIEW_REQUIRED`.
 ## Batas pekerjaan dokumen ini
 
-Pembaruan dokumen ini adalah **docs-only** pada branch `docs/v10-install-current-state-20261215`, dibuat dari develop exact `3756a0b6ba09b05bba88e320c8e5fed283be6ea6`; hanya `docs/v10-installation.md` yang diubah. PR #125 sudah CLOSED / MERGED dan tidak diedit ulang; perubahan ini memakai PR draft terpisah karena registry/panduan pada blob lama masih memuat status #125 OPEN/DRAFT, develop lama, dan metadata rilis yang tidak lagi berlaku. PR #126 tetap OPEN / DRAFT pada exact HEAD `498b6625335d7483f8c9e70e44245821f36c59d2`; status review/acceptance harus dibaca sesuai pin tersebut. PR #128 dan dependent PR #131 juga tetap OPEN / DRAFT; belum ada merge, deploy atau aktivasi.
+Pembaruan ini adalah **docs + QA dokumen terarah** pada branch `docs/127-preview-voice-registry-v2-20261215`, stacked di atas PR #127 exact `4ab5f5a8e1d4d74713230a6bc2ec5aad28a49ff2`; mengubah `docs/v10-installation.md` dan menambahkan workflow QA push-only yang hanya berjalan pada branch kandidat #133 untuk memeriksa pin registry, local-only wording, dan `git diff --check`. Tidak mengubah source/runtime aplikasi, server/backend, konfigurasi hosting, database, secret, upload, deploy, pembayaran, atau aktivasi. PR #127 tetap parent dan tidak diedit; PR #126/#128/#131 tidak disentuh.
 
 Pembaruan ini tidak mengubah source aplikasi, server/backend, konfigurasi hosting, database, secret, upload, deploy, pembayaran, atau aktivasi. Backend, Paid API, Provider, Payment, dan Google OAuth tetap OFF; secret/kunci server-side only dan tidak boleh dimasukkan ke browser, dokumen publik, atau chat. NO NOSE = REVIEW_REQUIRED. Merge/deploy/aktivasi tetap keputusan Firman.
