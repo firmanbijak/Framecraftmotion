@@ -11,24 +11,31 @@ on:
       - 'qa/v8-5/**'
       - 'docs/voice-provider.md'
       - '.github/workflows/v8-5-voice-provider.yml'
+  push:
+    branches: [fix/128-pagehide-cancel-speech-20261215]
+    paths:
+      - 'v8/voice-provider.js'
+      - 'v8/voice-provider-status.js'
+      - 'qa/v8-5/**'
+      - '.github/workflows/v8-5-voice-provider.yml'
 
 permissions:
   contents: read
 
 concurrency:
-  group: v8-5-voice-provider-${{ github.event.pull_request.number }}
+  group: v8-5-voice-provider-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
   voice-provider:
-    name: V8-5 exact PR-head checks
+    name: V8-5 exact candidate checks
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Checkout exact PR head
+      - name: Checkout exact candidate
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
           persist-credentials: false
       - name: Set up Node
@@ -39,7 +46,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha }}"
+          test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha || github.sha }}"
           node --check v8/voice-provider.js
           node --check v8/voice-provider-status.js
           node --check qa/v8-5/voice-provider.test.js
@@ -49,4 +56,4 @@ jobs:
           "$browser" --version
           "$browser" --headless --no-sandbox --disable-gpu --disable-dev-shm-usage --dump-dom "file://$PWD/qa/v8-5/browser-speech-fallback.html" > /tmp/fc-browser-speech.html
           grep -F '<pre id="result">PASS_BROWSER_FALLBACK_MOCK</pre>' /tmp/fc-browser-speech.html
-          git diff --check "${{ github.event.pull_request.base.sha }}...HEAD"
+          git diff --check "${{ github.event.pull_request.base.sha || github.event.before }}...HEAD"
