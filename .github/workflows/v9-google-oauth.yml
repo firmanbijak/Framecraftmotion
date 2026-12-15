@@ -33,7 +33,7 @@ jobs:
           sudo apt-get install -y php-cli php-sqlite3 php-curl
       - name: Verify PHP runtime and syntax
         run: |
-          php -r 'if (PHP_VERSION_ID < 80100 || !extension_loaded("pdo_sqlite") || !extension_loaded("openssl")) exit(1);'
+          php -r 'if (PHP_VERSION_ID < 80100 || !extension_loaded("pdo_sqlite") || !extension_loaded("openssl") || !extension_loaded("curl")) exit(1);'
           php -l server/v9/AuthMembership.php
           php -l server/v9/GoogleOAuth.php
           php -l api/v9/index.php

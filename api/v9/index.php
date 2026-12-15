@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 use Framecraft\V9\AuthException;
 use Framecraft\V9\AuthMembership;
+use Framecraft\V9\GoogleOAuth;
 
 function v9Respond(int $status, array $payload): void
 {

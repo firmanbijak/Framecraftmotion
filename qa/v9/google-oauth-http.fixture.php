@@ -12,6 +12,10 @@ try {
     foreach (['api/v9/index.php', 'server/v9/AuthMembership.php'] as $file) {
         if (!copy($root . '/' . $file, $fixture . '/' . $file)) throw new RuntimeException('fixture copy failed');
     }
+    // Diagnostic only in the temporary fixture copy; no production error body changes.
+    $fixtureApi = file_get_contents($fixture . '/api/v9/index.php');
+    $fixtureApi = str_replace('catch (\Throwable) {', 'catch (\Throwable $fixtureError) { error_log(get_class($fixtureError) . ": " . $fixtureError->getMessage());', $fixtureApi);
+    file_put_contents($fixture . '/api/v9/index.php', $fixtureApi);
     $googleSource = file_get_contents($root . '/server/v9/GoogleOAuth.php');
     $needle = '$appOrigin . self::CALLBACK_PATH' . "\n        );";
     googleCheck(substr_count($googleSource, $needle) === 1, 'fixture transport injection anchor');
@@ -124,6 +128,11 @@ ROUTER
     googleCheck(file_get_contents($fixture . '/calls.txt') === $beforeLimit, 'rate limited callback never exchanges code');
     googleExpectCode('GOOGLE_OAUTH_FAILED', static fn () => $liveStore->consume($limitedFlow['state'], $limitedBinding));
     echo "Google OAuth isolated HTTP: status/body/redirect equality, session boundary, replay, start/callback limits PASS.\n";
+} catch (Throwable $fixtureError) {
+    if (is_file($fixture . '/server.log')) {
+        fwrite(STDERR, file_get_contents($fixture . '/server.log'));
+    }
+    throw $fixtureError;
 } finally {
     if (is_resource($process)) { proc_terminate($process); proc_close($process); }
     unset($httpDb, $liveStore);

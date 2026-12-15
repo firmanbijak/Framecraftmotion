@@ -426,7 +426,10 @@ final class GoogleOAuthStore
             }
             $params = ['bucket' => $hash, 'window' => $window];
             $write = $this->db->prepare($sql);
-            $write->execute($params + ['cap' => $cap + 1]);
+            $write->bindValue(':bucket', $hash, PDO::PARAM_STR);
+            $write->bindValue(':window', $window, PDO::PARAM_INT);
+            $write->bindValue(':cap', $cap + 1, PDO::PARAM_INT);
+            $write->execute();
             $read = $this->db->prepare('SELECT attempts FROM fc_v9_google_limits WHERE bucket_hash = :bucket AND window_start = :window');
             $read->execute($params);
             $attempts = $read->fetchColumn();
