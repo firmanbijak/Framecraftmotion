@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="id"><meta charset="utf-8"><title>Browser speech fallback regression</title>
+<div><span id="voiceProviderStatus"></span></div>
+<div id="sceneStoryWrap"><textarea id="sceneNarration">Halo, ini uji suara Framecraft.</textarea></div>
+<pre id="result">PENDING</pre>
+<script>
+const calls = [];
+let pending = null;
+const remote = {name:'Indonesian browser mock',lang:'id-ID',localService:false};
+let voices = [remote];
+Object.defineProperty(window,'speechSynthesis',{configurable:true,value:{
+  getVoices:()=>voices,
+  speak:u=>{calls.push(u);pending=u;u.onstart();},
+  cancel:()=>{pending=null;}
+}});
+Object.defineProperty(window,'SpeechSynthesisUtterance',{configurable:true,value:function(text){this.text=text;}});
+window.FramecraftVoiceProvider={getStatus:()=>({status:'disabled',connection:'not_connected',enabled:false,connected:false,available:false}),synthesize:()=>{throw Error('provider called');}};
+</script>
+<script src="../../v8/voice-provider-status.js"></script>
+<script>
+try {
+  const check=(v,m)=>{if(!v)throw Error(m);};
+  const play=document.getElementById('fcBrowserSpeechPlay');
+  const mute=document.getElementById('fcBrowserSpeechMute');
+  const status=document.getElementById('fcBrowserSpeechStatus');
+  play.click();
+  check(calls.length===1 && calls[0].voice===remote && calls[0].text==='Halo, ini uji suara Framecraft.' && calls[0].lang==='id-ID','remote play');
+  check(status.textContent.includes('non-lokal'),'honest remote status');
+  mute.click();play.click();check(!pending && calls.length===1,'mute cancels and blocks');
+  mute.click();voices=[];play.click();
+  check(calls.length===2 && calls[1].voice===undefined && calls[1].lang==='id-ID','default fallback');
+  check(status.textContent.includes('default browser'),'honest default status');
+  document.getElementById('sceneNarration').dispatchEvent(new Event('input',{bubbles:true}));
+  check(!pending && status.textContent.includes('dihentikan'),'dialog stop');
+  check(document.getElementById('voiceProviderStatus').dataset.state==='disabled','provider remains disabled');
+  document.getElementById('result').textContent='PASS_BROWSER_FALLBACK_MOCK';
+} catch(e) {document.getElementById('result').textContent='FAIL: '+e.message;}
+</script></html>
