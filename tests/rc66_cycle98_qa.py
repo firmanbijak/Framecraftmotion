@@ -348,7 +348,7 @@ def extended_matrix(browser,origin):
     assert p.evaluate("()=>qaWrites.length===1 && window.project.name==='Proyek baru'")
     record("F04 public view snapshot exception and retry");c.close()
 
-    c,p=open_page(browser,origin);init(p);go_step(p,3)
+    c,p=open_page(browser,origin);init(p);go_step(p,2)
     p.locator("#storyboardInput").fill("QA pending input")
     p.locator("#storyboardStatus").evaluate("e=>{e.textContent='QA pending status';}")
     before=snap(p)
