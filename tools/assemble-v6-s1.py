@@ -107,7 +107,7 @@ ORDER = (
     ("js/preview.js", 211),
     ("js/scenes.js", 167),
     ("js/core.js", 254),
-    ("js/storage.js", 1124),
+    ("js/storage.js", 1477),
     ("js/core.js", 115),
     ("js/narration.js", 2898),
     ("js/scenes.js", 7992),
