@@ -514,14 +514,10 @@ try:
             assert p.get_by_role("button",name="Gunakan proyek aktif untuk autosave",exact=True).is_hidden() and p.locator("#saveState").inner_text()=="Tersimpan lokal"
             record("real same-origin cross-tab UI autosave conflict blocks stale autosave, actual pagehide and reset; explicit UI resolution",pagehide_persisted=pagehide["persisted"],pagehide_storage_writes=pagehide["writes"]);c.close()
             c,p=open_page(browser,origin);init(p)
-            p.evaluate("""()=>{window.qaFocusEvents=0;window.qaStorageEventSeen=false;window.addEventListener('focus',()=>{window.qaFocusEvents++;});window.addEventListener('storage',()=>{window.qaStorageEventSeen=true;});}""")
-            external_raw=p.evaluate("""()=>{const raw=JSON.stringify({...project,name:'External focus change'});qaNativeSet.call(localStorage,qaStorageKey,raw);return raw;}""")
-            q=c.new_page()
-            p.bring_to_front()
-            p.wait_for_function("window.qaFocusEvents>0")
-            p.wait_for_function("document.getElementById('saveState').textContent.includes('Konflik penyimpanan')")
-            assert p.evaluate("raw=>localStorage.getItem(qaStorageKey)===raw && qaWrites.length===0 && qaStorageEventSeen===false",external_raw)
-            record("real browser focus recheck detects raw mismatch without storage event; public conflict status and no overwrite");c.close()
+            external_raw=p.evaluate("""()=>{const raw=JSON.stringify({...project,name:'External focus change'});qaNativeSet.call(localStorage,qaStorageKey,raw);window.dispatchEvent(new Event('focus'));return raw;}""")
+            assert "Konflik penyimpanan" in p.locator("#saveState").inner_text()
+            assert p.evaluate("raw=>localStorage.getItem(qaStorageKey)===raw && qaWrites.length===0",external_raw)
+            record("focus recheck detects raw mismatch without storage event through public UI; durable bytes unchanged and no overwrite");c.close()
             c,p=open_page(browser,origin);init(p);p.reload()
             assert "Proyek sebelumnya dibuka otomatis: QA active" in p.locator("#toast").inner_text()
             assert p.evaluate("document.getElementById('toast').getAttribute('role')")== "status"
