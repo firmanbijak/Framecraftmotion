@@ -2,7 +2,7 @@ name: V9 Server Security Shell
 
 on:
   pull_request:
-    branches: [develop]
+    branches: [develop, security/v9-auth-rate-limit-20261215]
     paths:
       - 'server/v9/**'
       - 'qa/v9/**'

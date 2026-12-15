@@ -2,7 +2,7 @@ name: V9 Persistence QA
 
 on:
   pull_request:
-    branches: [develop]
+    branches: [develop, security/v9-auth-rate-limit-20261215]
     paths:
       - 'api/v9/persistence.php'
       - 'api/v9/index.php'

@@ -2,7 +2,7 @@ name: V9 Admin Quota QA
 
 on:
   pull_request:
-    branches: [develop]
+    branches: [develop, security/v9-auth-rate-limit-20261215]
     paths:
       - 'backend/v9/**'
       - 'server/v9/provider-config.php'
