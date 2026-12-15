@@ -154,11 +154,18 @@ function render(options = {}) {
       throw new Error('Browser preview must not call provider synthesize.');
     }
   };
+  const windowListeners = {};
   const window = {
     document,
     FramecraftVoiceProvider: provider,
     speechSynthesis: synthesis,
-    SpeechSynthesisUtterance
+    SpeechSynthesisUtterance,
+    addEventListener(name, callback) {
+      (windowListeners[name] ||= []).push(callback);
+    },
+    dispatch(name) {
+      for (const callback of windowListeners[name] || []) callback({ type: name });
+    }
   };
   vm.runInNewContext(source, { window });
   const consent = document.getElementById('fcBrowserSpeechConsentCheckbox');
@@ -433,6 +440,26 @@ test('empty narration does not produce audio', () => {
   document.getElementById('fcBrowserSpeechPlay').click();
   assert.equal(synthesis.utterances.length, 0);
   assert.equal(document.getElementById('fcBrowserSpeechStatus').textContent, 'Isi narasi scene atau cerita dahulu');
+});
+
+test('pagehide cancels active speech and clears in-page consent', () => {
+  const { document, synthesis, window } = render();
+  const play = document.getElementById('fcBrowserSpeechPlay');
+  const consent = document.getElementById('fcBrowserSpeechConsentCheckbox');
+
+  play.click();
+  assert.equal(synthesis.pending.length, 1);
+  assert.equal(window.FramecraftBrowserSpeech.isConsentGranted(), true);
+
+  window.dispatch('pagehide');
+
+  assert.equal(synthesis.pending.length, 0, 'Leaving the page cancels the active utterance');
+  assert.equal(consent.checked, false, 'Leaving the page clears the consent checkbox');
+  assert.equal(window.FramecraftBrowserSpeech.isConsentGranted(), false, 'Leaving the page revokes in-page consent');
+  assert.equal(document.getElementById('fcBrowserSpeechStatus').textContent,
+    'Izin diakhiri · halaman ditinggalkan');
+  play.click();
+  assert.equal(synthesis.utterances.length, 1, 'Speech cannot restart after pagehide');
 });
 
 test('missing browser speech API disables controls and does not enable the provider', () => {
