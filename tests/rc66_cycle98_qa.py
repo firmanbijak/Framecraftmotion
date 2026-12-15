@@ -176,6 +176,8 @@ def extended_matrix(browser,origin):
             if kind=="duplicate-key":raw='{"qaLegacyNote":"one","qaLegacyNote":"two",'+raw[1:]
         p.evaluate("raw=>localStorage.setItem(qaStorageKey,raw)",raw)
         p.reload();rearm(p)
+        close_picker=p.locator("#sfClose")
+        if close_picker.is_visible():close_picker.click()
         menu=p.locator("details.project-menu")
         if not menu.evaluate("(el)=>el.open"):menu.locator("summary").click()
         recover=p.get_by_role("button",name="Unduh backup lokal bermasalah",exact=True)
