@@ -95,6 +95,7 @@
 
   const statusNode = dialog.querySelector('#fcAuthStatus');
   const verifyConfirmButton = dialog.querySelector('#fcAuthVerifyConfirm');
+  verifyConfirmButton.hidden = true;
   const formView = dialog.querySelector('#fcAuthFormView');
   const sessionView = dialog.querySelector('#fcAuthSession');
   const form = dialog.querySelector('#fcAuthForm');
