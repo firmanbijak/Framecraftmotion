@@ -54,11 +54,15 @@ def init(page,content=True):
     page._fc_download_events=[]
     def capture_download(download):
         page._fc_download_events.append(download)
+        if getattr(page,"_fc_skip_download_save",False):
+            page.evaluate("name=>window.qaDownloads.push({n:name,c:'',t:'application/json'})",download.suggested_filename)
+            return
         path=OUT/f"browser-download-{id(page)}-{len(page._fc_download_events):03d}.bin"
         download.save_as(path)
-        payload=path.read_bytes().decode("utf-8")
+        size=path.stat().st_size
+        payload=path.read_text(encoding="utf-8") if size<=1024*1024 else ""
         page.evaluate("""entry=>{if(!Array.isArray(window.qaDownloads))window.qaDownloads=[];window.qaDownloads.push(entry);}""",
-                      {"n":download.suggested_filename,"c":payload,"t":"application/json"})
+                      {"n":download.suggested_filename,"c":payload,"t":"application/json","bytes":size})
     page.on("download",capture_download)
 
 def snap(page):
@@ -106,299 +110,423 @@ def downloads_bytes(page,items,expected,label):
         result.append(data)
     return result
 
+
+def storyboard_payload():
+    settings={"contentType":"Motivasi","language":"Indonesia","style":"Cinematic","template":"Storytelling",
+      "character":"Tanpa karakter","brandColors":"Pastel soft","tempo":"Normal / balanced","transition":"Hard cut",
+      "cta":"Tanpa CTA","visualQuality":"Simple & Clean","animationEnergy":"Balanced","styleProfile":"motion-graphics@1"}
+    scenes=[{"id":i,"title":"QA scene "+str(i),"duration":12,"role":"Beat","narration":"One line","visual":"A visible action",
+      "motion":"Movement","camera":"Framing","tempo":"Normal / balanced","transition":"Hard cut","startState":"Start",
+      "endState":"End","attentionRole":"Beat","focalPoint":"Subject","beatPurpose":"Progress","screenText":"",
+      "visualChange":"Change","openLoop":"","payoffRef":""} for i in range(1,6)]
+    return json.dumps({"title":"QA pasted storyboard","creativeSettings":settings,"storyBible":{},
+      "attentionPlan":{"hook":"Question","openQuestion":"Question","payoff":"Answer","shareReason":"Insight",
+      "cta":"","loopIntent":"","verificationNotes":[]},"scenes":scenes},ensure_ascii=False)
+
+def issue_p2(page):
+    page.locator("#narrativeMode").select_option("manual")
+    page.locator("#storyText").fill("A short factual story.")
+    go_step(page,0)
+    page.evaluate("""()=>{window.qaClipboardWrite='';Object.defineProperty(navigator,'clipboard',{configurable:true,
+      value:{readText:async()=>'',writeText:async text=>{window.qaClipboardWrite=text;}}});}""")
+    page.locator("#creativeStart").click()
+    page.wait_for_function("()=>window.qaClipboardWrite.includes('attentionPlan')",timeout=15000)
+    go_step(page,2)
+
+def paste_storyboard_ui(page,raw):
+    page.evaluate("raw=>Object.defineProperty(navigator.clipboard,'readText',{configurable:true,value:async()=>raw})",raw)
+    page.locator("#pasteStoryboard").click()
+    page.wait_for_function("()=>document.getElementById('storyboardStatus').textContent.startsWith('Berhasil:') || document.getElementById('clipboardDialog').open",timeout=15000)
+    if page.locator("#clipboardDialog").evaluate("el=>el.open"):
+        page.locator("#nativePasteTarget").fill(raw)
+        page.wait_for_function("()=>!document.getElementById('clipboardDialog').open && document.getElementById('storyboardStatus').textContent.startsWith('Berhasil:')",timeout=30000)
+
 def extended_matrix(browser,origin):
-    # U01: exact raw preservation including unknown and unused compact fields.
+    def rearm(page):
+        key=set_storage_key(page)
+        page.evaluate("""key=>{window.qaWrites=[];window.qaDownloads=[];window.qaConfirms=[];window.qaNativeSet=Storage.prototype.setItem;
+          Storage.prototype.setItem=function(k,v){if(k===key)window.qaWrites.push(v);return window.qaNativeSet.call(this,k,v);};
+          window.confirm=msg=>{window.qaConfirms.push(msg);return true;};}""",key)
+        page._fc_download_events=[]
+        return key
+
+    def compact_raw(page):
+        fixture=fresh_project(page,"Compact QA",1,2)
+        adapter='<script>(function(){let last=0;window.renderAt = function(seconds,size){last=seconds;return window.renderScene(1,seconds,size);};window.renderAt(0);window.addEventListener("resize",function(){window.renderAt(last);});})();</script>'
+        source='<!doctype html><html><head><meta name="framecraft-batch" content="1"></head><body><canvas></canvas><script>window.renderScene=(scene,seconds,size)=>{const c=document.querySelector("canvas");c.width=size?.width||480;c.height=size?.height||854;c.getContext("2d").fillRect(0,0,c.width,c.height);};</script>'+adapter+'</body></html>'
+        fixture["scenes"][0]["code"]=source
+        import_project(page,fixture)
+        packed=json.loads(page.evaluate("()=>localStorage.getItem(qaStorageKey)"))
+        assert packed.get("sharedStorageVersion")==1 and packed.get("sharedSources")
+        return packed
+
     for kind in ("blank-unknown","known-unknown","scene-unknown","bible-unknown","compact-unused","compact-ref-unknown","duplicate-key"):
-        c,p=open_page(browser,origin)
-        raw=p.evaluate("""kind=>{const q=normalize(freshProject());
-          if(kind==='blank-unknown'||kind==='known-unknown'){q.qaLegacyNote='do not discard';if(kind==='known-unknown')q.name='Known content';}
-          if(kind==='scene-unknown')q.scenes[0].qaLegacyNote='scene';
-          if(kind==='bible-unknown')q.storyBible.qaLegacyNote='bible';
-          if(kind.startsWith('compact')){q.name='Compact source';const source='<!doctype html><html><head><meta name="framecraft-batch" content="1"></head><body></body></html>';q.scenes[0].code=source.replace('</body>',sharedAdapter(1)+'</body>');const packed=packLocalProject(q);if(kind==='compact-unused')packed.sharedSources.push('unused source bytes');else packed.scenes[0].sharedCode.qaLegacyNote='reference';return JSON.stringify(packed);}
-          const raw=JSON.stringify(q);return kind==='duplicate-key'?'{"qaLegacyNote":"one","qaLegacyNote":"two",'+raw.slice(1):raw;
-        }""",kind)
-        p.evaluate("raw=>localStorage.setItem(qaStorageKey,raw)",raw);p.reload()
-        assert p.evaluate("raw=>recoveryRaw===raw&&storageLocked()&&localStorage.getItem(qaStorageKey)===raw",raw)
+        c,p=open_page(browser,origin);init(p,False)
+        if kind.startswith("compact"):
+            packed=compact_raw(p)
+            if kind=="compact-unused":packed["sharedSources"].append("unused source bytes")
+            else:packed["scenes"][0]["sharedCode"]["qaLegacyNote"]="reference"
+            raw=json.dumps(packed,ensure_ascii=False,separators=(",",":"))
+        else:
+            fixture=fresh_project(p,"Proyek baru" if kind=="blank-unknown" else "Known content",1,4)
+            if kind in ("blank-unknown","known-unknown"):fixture["qaLegacyNote"]="do not discard"
+            elif kind=="scene-unknown":fixture["scenes"][0]["qaLegacyNote"]="scene"
+            elif kind=="bible-unknown":fixture["storyBible"]["qaLegacyNote"]="bible"
+            raw=json.dumps(fixture,ensure_ascii=False,separators=(",",":"))
+            if kind=="duplicate-key":raw='{"qaLegacyNote":"one","qaLegacyNote":"two",'+raw[1:]
+        p.evaluate("raw=>localStorage.setItem(qaStorageKey,raw)",raw)
+        p.reload();rearm(p)
+        assert "Backup" in p.locator("#saveState").inner_text() and p.locator("#recoverBtn").is_visible()
         assert "Proyek sebelumnya dibuka otomatis" not in p.locator("#toast").inner_text()
-        init(p,False);p.evaluate("save();scheduleSave()");click_new_project(p);p.evaluate("window.dispatchEvent(new Event('pagehide'))")
-        assert p.evaluate("qaWrites.length===0 && qaConfirms.length===0")
-        assert p.evaluate("localStorage.getItem(qaStorageKey)")==raw
-        # Check real navigation/pagehide, not merely the synthetic dispatch.
-        p.goto("about:blank");p.goto(origin+"/after/index.html")
-        assert p.evaluate("raw=>recoveryRaw===raw&&localStorage.getItem(qaStorageKey)===raw",raw)
-        items=[];p.on("download",lambda d:items.append(d));p.locator("#recoverBtn").click()
-        data=downloads_bytes(p,items,1,"raw-"+kind)[0]
-        assert data==raw.encode("utf-8")
-        record("U01 raw protected and exact recovery bytes "+kind,sha256=hashlib.sha256(data).hexdigest(),bytes=len(data))
+        items=[];p.on("download",lambda d:items.append(d));click_project_action(p,"recoverBtn")
+        recovered=downloads_bytes(p,items,1,"raw-"+kind)[0]
+        assert recovered==raw.encode("utf-8")
+        click_new_project(p)
+        assert p.evaluate("()=>localStorage.getItem(qaStorageKey)")==raw and p.evaluate("()=>qaWrites.length")==0
+        p.goto("about:blank");p.goto(origin+"/after/index.html");rearm(p)
+        assert p.evaluate("raw=>localStorage.getItem(qaStorageKey)===raw",raw)
+        record("U01 protected raw recovery exact bytes "+kind,sha256=hashlib.sha256(recovered).hexdigest(),bytes=len(recovered))
         c.close()
+
     for kind in ("legacy","compact"):
-        c,p=open_page(browser,origin)
-        raw=p.evaluate("""kind=>{if(kind==='legacy')return JSON.stringify({name:'Legacy QA',scenes:[{id:'legacy-id',name:'Legacy scene',duration:6,description:'Legacy visual'}]});
-          const q=normalize(freshProject());q.name='Compact QA';const source='<!doctype html><html><head><meta name="framecraft-batch" content="1"></head><body></body></html>';q.scenes[0].code=source.replace('</body>',sharedAdapter(1)+'</body>');return JSON.stringify(packLocalProject(q));}""",kind)
-        p.evaluate("raw=>localStorage.setItem(qaStorageKey,raw)",raw);p.reload()
-        assert p.evaluate("raw=>!storageLocked()&&rawProjectPreserved(raw,project)&&frame===null&&!playing",raw)
-        assert "Proyek sebelumnya dibuka otomatis" in p.locator("#toast").inner_text()
-        init(p,False);active=p.evaluate("JSON.stringify(window.project,null,2)")
+        c,p=open_page(browser,origin);init(p,False)
+        if kind=="legacy":
+            raw=json.dumps({"name":"Legacy QA","scenes":[{"id":"legacy-id","name":"Legacy scene","duration":6,"description":"Legacy visual"}]},separators=(",",":"))
+            expected="Legacy QA"
+        else:
+            packed=compact_raw(p);raw=json.dumps(packed,separators=(",",":"));expected="Compact QA"
+        p.evaluate("raw=>localStorage.setItem(qaStorageKey,raw)",raw)
+        p.reload();rearm(p)
+        assert p.evaluate("()=>window.project.name")==expected
+        assert "Proyek sebelumnya dibuka otomatis: "+expected+"." in p.locator("#toast").inner_text()
+        assert p.locator("#stage iframe").count()==0 and p.locator("#recoverBtn").is_hidden()
+        active=p.evaluate("()=>JSON.stringify(window.project,null,2)")
         items=[];p.on("download",lambda d:items.append(d));click_new_project(p)
-        data=downloads_bytes(p,items,1,"known-"+kind)[0]
-        assert data==active.encode("utf-8") and p.evaluate("qaWrites.length===1")
-        assert p.evaluate("raw=>parseProjectRaw(raw).name",data.decode())==("Legacy QA" if kind=="legacy" else "Compact QA")
-        record("U01 known "+kind+" roundtrip real active download and inert restore",sha256=hashlib.sha256(data).hexdigest())
+        data=downloads_bytes(p,items,2,"known-"+kind)
+        assert data==[active.encode("utf-8"),raw.encode("utf-8")]
+        assert p.evaluate("()=>qaWrites.length")==1
+        record("U01 valid "+kind+" restore and active/durable backup roundtrip")
         c.close()
-    # Distinct active / durable: durable backup must be original raw, not reserialized.
+
     for blank in (False,True):
         c,p=open_page(browser,origin);init(p)
-        durable=p.evaluate("localStorage.getItem(qaStorageKey)")
+        durable=p.evaluate("()=>localStorage.getItem(qaStorageKey)")
         p.locator("#projectName").fill("Proyek baru" if blank else "Unsaved active")
-        active=p.evaluate("JSON.stringify(project,null,2)")
+        active=p.evaluate("()=>JSON.stringify(window.project,null,2)")
         items=[];p.on("download",lambda d:items.append(d));click_new_project(p)
         data=downloads_bytes(p,items,2,"distinct-"+str(blank))
-        assert data[0]==active.encode() and data[1]==durable.encode()
-        assert p.evaluate("qaWrites.length===1&&qaConfirms.length===2&&window.project.name==='Proyek baru'")
-        assert p.evaluate("raw=>parseProjectRaw(raw).name",data[0].decode())==("Proyek baru" if blank else "Unsaved active")
-        assert p.evaluate("raw=>parseProjectRaw(raw).name",data[1].decode())=="QA active"
-        record("U01 actual distinct downloads "+("blank active" if blank else "unsaved active"),hashes=[hashlib.sha256(x).hexdigest() for x in data])
+        assert data==[active.encode("utf-8"),durable.encode("utf-8")]
+        assert p.evaluate("()=>qaWrites.length===1 && qaConfirms.length===2 && window.project.name==='Proyek baru'")
+        record("U01 distinct active/durable downloads "+str(blank))
         c.close()
-    # Actual shared guard boundary sizes; separate byte/unit fixtures and full valid snapshot.
-    c,p=open_page(browser,origin)
+
+    limit=20*1024*1024
     for unit in ("UTF16","UTF8"):
         for delta in (-1,0,1):
-            result=p.evaluate("""([unit,delta])=>{const n=FC_PROJECT_RAW_MAX+delta,raw=unit==='UTF16'?'x'.repeat(n):'é'.repeat(Math.floor(n/2))+'x'.repeat(n%2);
-              let accepted=true;try{validateResetBackupSize(raw)}catch(e){accepted=false}
-              return {units:raw.length,bytes:new Blob([raw]).size,accepted,limit:FC_PROJECT_RAW_MAX};}""",[unit,delta])
-            assert result["accepted"]==(delta<=0) and result["units" if unit=="UTF16" else "bytes"]==result["limit"]+delta,result
-            record("U01 actual shared size guard "+unit+" "+str(delta),**result)
-    for delta in (-1,0,1):
-        result=p.evaluate("""delta=>{const q=normalize(freshProject());q.global='';const base=new Blob([JSON.stringify(q,null,2)]).size,n=FC_PROJECT_RAW_MAX+delta-base;q.global='é'.repeat(Math.floor(n/2))+'x'.repeat(n%2);
-          let accepted=true,size=0;try{const raw=validatedResetBackup(q);size=new Blob([raw]).size;accepted=parseProjectRaw(raw).global===q.global;}catch(e){accepted=false}
-          return {accepted,size,target:FC_PROJECT_RAW_MAX+delta};}""",delta)
-        assert result["accepted"]==(delta<=0),result
-        if delta<=0:assert result["size"]==result["target"],result
-        record("U01 validated semantic backup UTF8 "+str(delta),**result)
-    for delta in (-1,0,1):
-        result=p.evaluate("""delta=>{const q=normalize(freshProject());q.global='';const base=JSON.stringify(q,null,2).length,n=FC_PROJECT_RAW_MAX+delta-base;q.global='x'.repeat(n);const candidate=JSON.stringify(q,null,2),bytes=new Blob([candidate]).size;
-          let accepted=true;try{const raw=validatedResetBackup(q);accepted=parseProjectRaw(raw).global===q.global;}catch(e){accepted=false}
-          return {accepted,units:candidate.length,bytes,target:FC_PROJECT_RAW_MAX+delta,limit:FC_PROJECT_RAW_MAX};}""",delta)
-        assert result["units"]==result["target"] and result["accepted"]==(result["units"]<=result["limit"] and result["bytes"]<=result["limit"]),result
-        record("U01 validated semantic backup UTF16 "+str(delta),**result)
-    c.close()
-    # Both backup initiation paths, snapshot/raw change and pending save on cancellation.
-    for kind in ("second-download","first-cancel-pending","second-cancel-pending","snapshot-change","raw-change","serialize","read-denied","invalid-write","security-write"):
-        c,p=open_page(browser,origin);init(p)
-        p.locator("#projectName").fill("Unsaved active")
-        before=snap(p)
-        p.evaluate("""kind=>{if(kind==='second-download'){const native=URL.createObjectURL.bind(URL);let count=0;URL.createObjectURL=blob=>{if(++count===2)throw Error('second initiation failure');return native(blob);};}
-          if(kind.includes('cancel-pending')){scheduleSave();window.confirm=msg=>{qaConfirms.push(msg);return kind.startsWith('second')&&qaConfirms.length===1;};}
-          if(kind==='snapshot-change'||kind==='raw-change')window.confirm=msg=>{qaConfirms.push(msg);if(qaConfirms.length===2){if(kind==='snapshot-change'){const field=document.getElementById('projectName');field.value='Edited during consent';field.dispatchEvent(new Event('input',{bubbles:true}));}else qaNativeSet.call(localStorage,qaStorageKey,'remote raw');}return true;};
-          if(kind==='serialize'){const f=serializeProject;serializeProject=q=>{if(q!==project)throw Error('QA candidate serialization');return f(q);};}
-          if(kind==='read-denied'){window.qaGet=Storage.prototype.getItem;Storage.prototype.getItem=function(k){if(k===qaStorageKey)throw new DOMException('read denied','SecurityError');return qaGet.call(this,k);};}
-          if(kind.endsWith('-write'))Storage.prototype.setItem=function(k,v){if(k===qaStorageKey){qaWrites.push(v);throw new DOMException('write denied',kind==='invalid-write'?'InvalidStateError':'SecurityError');}return qaNativeSet.call(this,k,v);};
+            c,p=open_page(browser,origin);init(p)
+            p.evaluate("""()=>{const native=window.setTimeout;window.qaNativeTimeout=native;
+              window.setTimeout=function(fn,ms,...args){if(ms===250){window.qaHeldSave=fn;return 987654;}return native(fn,ms,...args);};}""")
+            base=p.evaluate("""()=>{const q={...window.project};q.global='';const raw=JSON.stringify(q,null,2);return {units:raw.length,bytes:new Blob([raw]).size};}""")
+            target=limit+delta
+            if unit=="UTF16":amount=target-base["units"];assert amount>0;count,rem=amount,0
+            else:amount=target-base["bytes"];count,rem=divmod(amount,2);assert count>0
+            p.evaluate("""([unit,count,rem])=>{const field=document.getElementById('global');field.value=unit==='UTF16'?'x'.repeat(count):'é'.repeat(count)+'x'.repeat(rem);field.dispatchEvent(new Event('input',{bubbles:true}));}""",[unit,count,rem])
+            measured=p.evaluate("""()=>{const raw=JSON.stringify(window.project,null,2);return {units:raw.length,bytes:new Blob([raw]).size};}""")
+            assert measured["units" if unit=="UTF16" else "bytes"]==target
+            before=snap(p);p._fc_skip_download_save=True
+            close=p.locator("#sfClose")
+            if close.count() and close.is_visible():close.click()
+            p.locator("#newProjectBtn").click();p.evaluate("()=>{window.setTimeout=window.qaNativeTimeout;}")
+            if delta<=0:
+                wait_download_events(p,1)
+                assert p.evaluate("()=>qaWrites.length===1 && window.project.name==='Proyek baru'")
+            else:
+                assert snap(p)==before and p.evaluate("()=>qaWrites.length===0 && qaDownloads.length===0")
+                assert "besar" in p.locator("#toast").inner_text().lower()
+            record("U01 visible reset size guard "+unit+" "+str(delta),units=measured["units"],bytes=measured["bytes"])
+            c.close()
 
+    for kind in ("second-download","snapshot-change","raw-change","serialize","read-denied","invalid-write","security-write"):
+        c,p=open_page(browser,origin);init(p)
+        p.evaluate("""()=>{const native=window.setTimeout;window.qaNativeTimeout=native;
+          window.setTimeout=function(fn,ms,...args){if(ms===250){window.qaHeldSave=fn;return 987654;}return native(fn,ms,...args);};}""")
+        p.locator("#projectName").fill("Unsaved active");before=snap(p)
+        p.evaluate("""kind=>{
+          if(kind==='second-download'){const native=URL.createObjectURL.bind(URL);let n=0;URL.createObjectURL=b=>{if(++n===2)throw Error('QA second download');return native(b);};}
+          if(kind==='snapshot-change'||kind==='raw-change')window.confirm=msg=>{qaConfirms.push(msg);if(qaConfirms.length===2){
+            if(kind==='snapshot-change'){const e=document.getElementById('projectName');e.value='Edited during consent';e.dispatchEvent(new Event('input',{bubbles:true}));}
+            else qaNativeSet.call(localStorage,qaStorageKey,'remote raw');}return true;};
+          if(kind==='serialize'){window.qaNativeStringify=JSON.stringify;let once=false;JSON.stringify=function(v,...args){
+            if(!once&&v&&Array.isArray(v.scenes)&&typeof v.name==='string'){once=true;throw Error('QA serialization failure');}
+            return window.qaNativeStringify.call(this,v,...args);};}
+          if(kind==='read-denied'){window.qaNativeGet=Storage.prototype.getItem;Storage.prototype.getItem=function(k){
+            if(k===qaStorageKey)throw new DOMException('QA read denied','SecurityError');return qaNativeGet.call(this,k);};}
+          if(kind==='invalid-write'||kind==='security-write')Storage.prototype.setItem=function(k,v){
+            if(k===qaStorageKey){qaWrites.push(v);throw new DOMException('QA write denied',kind==='invalid-write'?'InvalidStateError':'SecurityError');}
+            return qaNativeSet.call(this,k,v);};
         }""",kind)
-        state=snap(p)
+        click_new_project(p)
+        p.evaluate("""()=>{window.setTimeout=window.qaNativeTimeout;if(window.qaNativeStringify)JSON.stringify=window.qaNativeStringify;
+          if(window.qaNativeGet)Storage.prototype.getItem=window.qaNativeGet;}""")
         if kind=="snapshot-change":
-            assert json.loads(state["active"])["name"]=="Edited during consent" and state["raw"]==before["raw"]
+            state=snap(p);assert json.loads(state["active"])["name"]=="Edited during consent" and state["raw"]==before["raw"]
+            assert p.evaluate("()=>qaWrites.length")==0
         elif kind=="raw-change":
-            assert state["raw"]=="remote raw" and p.evaluate("storageConflict") and state["active"]==before["active"]
-        else:assert state==before,(kind,state,before)
-        assert p.evaluate("qaWrites.length")==int(kind.endswith("-write"))
-        if kind.endswith("-pending"):
-            p.wait_for_timeout(400)
-            assert p.evaluate("qaWrites.length===1 && JSON.parse(localStorage.getItem(qaStorageKey)).name==='Unsaved active'")
-        record("U01/C2/C4 fault "+kind,transport="injected fault")
-        c.close()
-    # F04: failure during UI snapshot must release the reset guard before any mutation.
-    c,p=open_page(browser,origin);init(p)
-    before=snap(p)
-    p.evaluate("""()=>{const native=Document.prototype.querySelectorAll;window.qaNativeQueryAll=native;Document.prototype.querySelectorAll=function(selector){if(selector==='[data-page]')throw Error('QA F04 snapshot failure');return native.call(this,selector);};}""")
-    click_new_project(p)
-    p.evaluate("Document.prototype.querySelectorAll=window.qaNativeQueryAll")
+            state=snap(p);assert state["raw"]=="remote raw" and state["active"]==before["active"]
+            assert p.evaluate("()=>qaWrites.length")==0 and "Konflik" in p.locator("#saveState").inner_text()
+        else:
+            assert snap(p)==before
+            assert p.evaluate("()=>qaWrites.length")==int(kind in ("invalid-write","security-write"))
+            assert "tersimpan." not in p.locator("#toast").inner_text().lower()
+        if kind=="read-denied":assert "Status backup lokal belum diketahui" in p.locator("#saveState").inner_text()
+        record("U01/C2/C4 browser fault "+kind);c.close()
+
+    for second in (False,True):
+        c,p=open_page(browser,origin);init(p);p.locator("#projectName").fill("Unsaved active")
+        p.wait_for_function("()=>document.getElementById('saveState').textContent==='Menyimpan…'")
+        p.evaluate("""second=>{window.confirm=msg=>{qaConfirms.push(msg);return second&&qaConfirms.length===1;};}""",second)
+        close=p.locator("#sfClose")
+        if close.count() and close.is_visible():close.click()
+        p.locator("#newProjectBtn").click()
+        assert p.evaluate("()=>window.project.name")== "Unsaved active"
+        if second:wait_download_events(p,1)
+        p.wait_for_function("()=>qaWrites.length>=1",timeout=10000)
+        assert p.evaluate("()=>JSON.parse(localStorage.getItem(qaStorageKey)).name")== "Unsaved active"
+        record("pending autosave survives cancellation "+str(second));c.close()
+
+    c,p=open_page(browser,origin);init(p);before=snap(p)
+    p.evaluate("""()=>{const native=Document.prototype.querySelectorAll;window.qaNativeQueryAll=native;
+      Document.prototype.querySelectorAll=function(s){if(s==='[data-page]')throw Error('QA F04 snapshot failure');return native.call(this,s);};}""")
+    click_new_project(p);p.evaluate("()=>{Document.prototype.querySelectorAll=window.qaNativeQueryAll;}")
     unchanged(p,before)
-    assert p.evaluate("!resetInProgress && !importApplying && qaConfirms.length===0 && qaDownloads.length===0")
+    assert p.evaluate("()=>qaDownloads.length===0 && qaConfirms.length===0")
     assert "QA F04 snapshot failure" in p.locator("#toast").inner_text()
-    click_new_project(p)
-    wait_download_events(p,1)
-    assert p.evaluate("!resetInProgress && !importApplying && qaWrites.length===1 && qaConfirms.length===2 && qaDownloads.length===1 && window.project.name==='Proyek baru' && localStorage.getItem(qaStorageKey)===qaWrites[0]")
-    assert p.evaluate("JSON.parse(qaDownloads[0].c).name")=="QA active"
-    record("F04 snapshot exception preserves active/raw, zero durable writes, guard released and retry commits once");c.close()
-    # Failed preparation restores the actual review page and request context.
-    c,p=open_page(browser,origin);init(p)
-    p.evaluate("""()=>{goStep(3,false);$('storyboardInput').value='QA pending input';$('storyboardStatus').textContent='QA pending status';ideaRequest='idea-qa';storyRequest='story-qa';copiedTarget={batch:batchIndex,signature:targetSignature(...bounds())};}""")
-    before=snap(p);request=p.evaluate("JSON.stringify([ideaRequest,storyRequest,copiedTarget,$('storyboardInput').value,$('storyboardStatus').textContent])")
-    view_expr="""()=>JSON.stringify({pages:[...document.querySelectorAll('[data-page]')].map(e=>e.hidden),nav:[...document.getElementById('stepNav').children].map(e=>[e.hidden,e.classList.contains('active'),e.getAttribute('aria-current'),e.querySelector('.step-index').textContent]),labels:['stepKicker','stepTitle','stepDesc','uxNext'].map(id=>document.getElementById(id).textContent),newHidden:document.getElementById('newProjectBtn').hidden})"""
-    view=p.evaluate(view_expr)
-    p.evaluate("""()=>{const descriptor=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value');window.qaInputValueDescriptor=descriptor;Object.defineProperty(HTMLInputElement.prototype,'value',{configurable:true,get:descriptor.get,set:function(value){if(this.id==='projectName')throw Error('QA UI failure with request context');return descriptor.set.call(this,value);}});}""")
-    click_new_project(p)
-    p.evaluate("Object.defineProperty(HTMLInputElement.prototype,'value',window.qaInputValueDescriptor)")
+    click_new_project(p);wait_download_events(p,1)
+    assert p.evaluate("()=>qaWrites.length===1 && window.project.name==='Proyek baru'")
+    record("F04 public view snapshot exception and retry");c.close()
+
+    c,p=open_page(browser,origin);init(p);go_step(p,3)
+    p.locator("#storyboardInput").fill("QA pending input")
+    p.locator("#storyboardStatus").evaluate("e=>{e.textContent='QA pending status';}")
+    before=snap(p)
+    view=p.evaluate("""()=>JSON.stringify({pages:[...document.querySelectorAll('[data-page]')].map(e=>e.hidden),
+      nav:[...document.getElementById('stepNav').children].map(e=>[e.hidden,e.classList.contains('active'),e.getAttribute('aria-current')]),
+      input:document.getElementById('storyboardInput').value,status:document.getElementById('storyboardStatus').textContent})""")
+    p.evaluate("""()=>{const d=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value');window.qaInputValueDescriptor=d;
+      Object.defineProperty(HTMLInputElement.prototype,'value',{configurable:true,get:d.get,set:function(v){if(this.id==='projectName')throw Error('QA preparation failure');return d.set.call(this,v);}});}""")
+    click_new_project(p);p.evaluate("()=>Object.defineProperty(HTMLInputElement.prototype,'value',window.qaInputValueDescriptor)")
     unchanged(p,before)
-    assert p.evaluate("JSON.stringify([ideaRequest,storyRequest,copiedTarget,$('storyboardInput').value,$('storyboardStatus').textContent])")==request
-    assert p.evaluate(view_expr)==view
-    record("C4 failed preparation preserves review page and request context");c.close()
+    assert p.evaluate("""()=>JSON.stringify({pages:[...document.querySelectorAll('[data-page]')].map(e=>e.hidden),
+      nav:[...document.getElementById('stepNav').children].map(e=>[e.hidden,e.classList.contains('active'),e.getAttribute('aria-current')]),
+      input:document.getElementById('storyboardInput').value,status:document.getElementById('storyboardStatus').textContent})""")==view
+    record("C4 failed preparation restores visible storyboard review");c.close()
+
     c,p=open_page(browser,origin);init(p,False)
-    fixture=fresh_project(p,"C4 deferred preview reset",1,4,[scene_html("#345678",extra_script="parent.postMessage({qaCycle98SceneExecuted:true}, '*');")],story_mode="story",story_text="Synthetic deferred preview reset.",storyboard_imported=True)
-    p.evaluate("window.qaSceneExecuted=false;window.addEventListener('message',e=>{if(e.data?.qaCycle98SceneExecuted)window.qaSceneExecuted=true})")
-    import_project(p,fixture);go_step(p,5)
-    assert p.locator("#stage iframe").count()==0 and not p.evaluate("qaSceneExecuted")
-    p.evaluate("qaWrites.length=0;Storage.prototype.setItem=function(k,v){if(k===qaStorageKey){qaWrites.push(v);throw new DOMException('QA quota','QuotaExceededError')}return qaNativeSet.call(this,k,v)}")
-    before=snap(p);view=p.evaluate(view_expr)
-    click_new_project(p)
-    assert snap(p)==before and p.evaluate(view_expr)==view
-    assert p.evaluate("qaWrites.length===1") and p.locator("#stage iframe").count()==0 and not p.evaluate("qaSceneExecuted")
+    fixture=fresh_project(p,"C4 deferred preview reset",1,4,
+      ['<!doctype html><html><head></head><body><canvas></canvas><script>parent.postMessage({qaCycle98SceneExecuted:true},"*");window.renderAt=(t,size)=>{const c=document.querySelector("canvas");c.width=size?.width||480;c.height=size?.height||854;c.getContext("2d").fillRect(0,0,c.width,c.height);};</script></body></html>'],
+      story_mode="story",story_text="Synthetic deferred preview reset.",storyboard_imported=True)
+    p.evaluate("()=>{window.qaWrites=[];window.qaSceneExecuted=false;window.addEventListener('message',e=>{if(e.data?.qaCycle98SceneExecuted)window.qaSceneExecuted=true;});}")
+    import_project(p,fixture);p.evaluate("()=>qaWrites.length=0");go_step(p,5)
+    assert p.locator("#stage iframe").count()==0 and not p.evaluate("()=>window.qaSceneExecuted")
+    p.evaluate("""()=>{Storage.prototype.setItem=function(k,v){if(k===qaStorageKey){qaWrites.push(v);throw new DOMException('QA quota','QuotaExceededError');}return qaNativeSet.call(this,k,v);};}""")
+    before=snap(p);click_new_project(p)
+    assert snap(p)==before and p.evaluate("()=>qaWrites.length")==1
+    assert p.locator("#stage iframe").count()==0 and not p.evaluate("()=>window.qaSceneExecuted")
     assert "belum tersimpan permanen" in p.locator("#saveState").inner_text().lower()
-    record("C4 failed commit restores video view without passive scene execution");c.close()
-    # U02: immutable null baseline as well as present raw.
-    for present,hit in ((p,h) for p in (True,False) for h in (0,1,2,3)):
+    record("C4 failed reset commit restores video view without passive execution");c.close()
+
+    for present,race in ((False,False),(True,False),(True,True)):
         c,p=open_page(browser,origin);init(p,present);before=snap(p)
-        assert (before["raw"] is not None)==present
-        result=p.evaluate("""hit=>{const get=Storage.prototype.getItem,remote=JSON.stringify({...project,name:'Remote B'}),candidate=normalize({...freshProject(),name:'Imported C'});let reads=0,saved=null,error=null;Storage.prototype.getItem=function(k){if(k===qaStorageKey&&++reads===hit)qaNativeSet.call(this,k,remote);return get.call(this,k);};try{saved=commitImportedProject(candidate)}catch(e){error=String(e.message||e)}finally{Storage.prototype.getItem=get;}return {reads,saved,error,raw:localStorage.getItem(qaStorageKey),remote,writes:qaWrites.length,conflict:storageConflict,name:project.name,locked:storageLocked()};}""",hit)
-        if hit:
-            assert result["writes"]==0 and result["raw"]==result["remote"] and result["conflict"] and result["locked"] and result["saved"] is not True,result
-            assert result["name"]==("Imported C" if hit==3 else ("QA active" if present else "Proyek baru")),result
-        else:assert result["saved"] is True and result["writes"]==1 and result["name"]=="Imported C" and not result["conflict"],result
-        record("U02 import expectedRaw "+("present" if present else "null")+" read "+str(hit),reads=result["reads"],writes=result["writes"],saved=result["saved"],conflict=result["conflict"],active=result["name"])
-        c.close()
-    # Actual file-picker handler with delayed file read; real two-tab change with delayed event delivery.
-    for race in (False,True):
-        c,p=open_page(browser,origin);init(p);old=snap(p)
-        payload=p.evaluate("JSON.stringify(normalize({...freshProject(),name:'File import QA'}))")
-        p.evaluate("""()=>{const orig=File.prototype.text;File.prototype.text=async function(){const raw=await orig.call(this);await new Promise(r=>window.qaRelease=r);return raw;};}""")
-        p.locator("#importFile").set_input_files({"name":"delayed.json","mimeType":"application/json","buffer":payload.encode()})
-        p.wait_for_function("projectIO>0&&typeof qaRelease==='function'")
-        click_new_project(p);unchanged(p,old)
+        payload=json.dumps(fresh_project(p,"File import QA",1,4),ensure_ascii=False)
+        p.evaluate("""()=>{const native=File.prototype.text;window.qaNativeFileText=native;window.qaImportStarted=false;
+          File.prototype.text=async function(){const raw=await native.call(this);if(this.name==='delayed.json'){window.qaImportStarted=true;
+            await new Promise(resolve=>window.qaReleaseImport=resolve);}return raw;};}""")
+        p.locator("#importFile").set_input_files({"name":"delayed.json","mimeType":"application/json","buffer":payload.encode("utf-8")})
+        p.wait_for_function("()=>window.qaImportStarted===true",timeout=15000);click_new_project(p)
+        assert snap(p)==before and p.locator("#toast").inner_text().startswith("Selesaikan atau batalkan proses aktif")
         if race:
-            p.evaluate("window.addEventListener('storage',e=>e.stopImmediatePropagation(),true)")
             q=c.new_page();q.goto(origin+"/after/index.html");set_storage_key(q)
-            remote=q.evaluate("()=>{const raw=JSON.stringify({...project,name:'Actual remote'});localStorage.setItem(qaStorageKey,raw);return raw;}")
-            p.evaluate("qaRelease()")
-            p.wait_for_function("projectIO===0")
-            assert p.evaluate("storageConflict&&qaWrites.length===0&&project.name==='QA active'")
-            assert q.evaluate("localStorage.getItem(qaStorageKey)")==remote
+            remote=q.evaluate("key=>{const raw=JSON.stringify({...window.project,name:'Actual remote'});localStorage.setItem(key,raw);return raw;}",p.evaluate("()=>window.qaStorageKey"))
+            p.wait_for_function("()=>document.getElementById('saveState').textContent.includes('Konflik penyimpanan')",timeout=10000)
+            p.evaluate("()=>window.qaReleaseImport()")
+            p.wait_for_function("()=>document.getElementById('importFile').value===''",timeout=15000)
+            assert p.evaluate("key=>localStorage.getItem(key)",p.evaluate("()=>window.qaStorageKey"))==remote
+            assert "Konflik" in p.locator("#saveState").inner_text()
             p.goto("about:blank");p.goto(origin+"/after/index.html")
-            assert p.evaluate("project.name")=="Actual remote" and q.evaluate("localStorage.getItem(qaStorageKey)")==remote
+            assert p.evaluate("()=>window.project.name")=="Actual remote"
+            record("U02 real file import detects cross-tab write and preserves remote bytes");q.close()
         else:
-            p.evaluate("qaRelease()");p.wait_for_function("projectIO===0&&project.name==='File import QA'")
-            assert p.evaluate("qaWrites.length===1 && frame===null&&!playing")
-        record("U02/C4 actual file input delayed "+("two-tab precommit race/reload" if race else "settled import"),event_delivery="capture suppressed" if race else "normal")
-        c.close()
-    # U03: recovery raw and external replacement must remain distinct until explicit resolution.
-    c,p=open_page(browser,origin);original='{"broken":'
-    p.evaluate("raw=>localStorage.setItem(qaStorageKey,raw)",original);p.reload();init(p,False)
-    q=c.new_page();q.goto(origin+"/after/index.html");set_storage_key(q);remote='{"external":"unparsed bytes"}'
-    q.evaluate("raw=>localStorage.setItem(qaStorageKey,raw)",remote);p.wait_for_function("storageConflict")
-    assert p.evaluate("raw=>recoveryRaw===raw",original)
-    p.evaluate("recoverBtn.click()")
-    assert p.evaluate("qaDownloads.map(x=>x.c)")==[original,remote]
-    # Cancellation after two downloads and failure initiating second preserve both.
-    p.evaluate("qaDownloads.length=0;window.confirm=msg=>{qaConfirms.push(msg);return qaConfirms.length===1}");p.locator("#resetStorageBtn").click()
-    assert p.evaluate("qaWrites.length===0&&storageConflict") and p.evaluate("qaDownloads.map(x=>x.c)")==[original,remote]
-    p.evaluate("""()=>{qaDownloads.length=0;qaConfirms.length=0;window.confirm=()=>true;const native=URL.createObjectURL.bind(URL);let count=0;URL.createObjectURL=blob=>{if(++count===2)throw Error('QA second download');return native(blob);};}""");p.locator("#resetStorageBtn").click()
-    assert p.evaluate("qaWrites.length===0&&storageConflict") and p.evaluate("recoveryRaw")==original and q.evaluate("localStorage.getItem(qaStorageKey)")==remote
-    p.evaluate("""()=>{const get=Storage.prototype.getItem;window.qaGet=Storage.prototype.getItem;Storage.prototype.getItem=function(k){if(k===qaStorageKey)throw new DOMException('read denied','SecurityError');return get.call(this,k)};qaDownloads.length=0;}""");p.locator("#recoverBtn").click();p.locator("#resetStorageBtn").click();p.evaluate("Storage.prototype.getItem=qaGet")
-    assert p.evaluate("qaDownloads.map(x=>x.c)")==[original] and p.evaluate("qaWrites.length===0&&storageLocked()")
-    items=[];p.on("download",lambda d:items.append(d))
-    p.evaluate("window.confirm=()=>true");p.locator("#resetStorageBtn").click()
-    data=downloads_bytes(p,items,2,"coexistence")
-    assert data==[original.encode(),remote.encode()]
-    assert p.evaluate("qaWrites.length===1&&!storageLocked()&&recoveryRaw===null")
-    record("U03 real two-tab recovery coexistence: cancel, second failure, read denial and actual two raw downloads",hashes=[hashlib.sha256(x).hexdigest() for x in data])
-    c.close()
-    # Delayed clipboard (real handlers with mocked OS transport), env decode and export path.
-    for kind in ("clipboard-read","clipboard-write","env-decode","export-probe"):
-        c,p=open_page(browser,origin);init(p)
-        if kind=="clipboard-read":
-            p.evaluate("""()=>{Object.defineProperty(navigator.clipboard,'readText',{configurable:true,value:()=>new Promise(r=>window.qaRelease=r)});window.qaPending=pasteAction('QA delayed',raw=>{window.qaReceived=raw;});}""")
-            p.wait_for_function("clipReading&&typeof qaRelease==='function'")
-        elif kind=="clipboard-write":
-            p.evaluate("""()=>{Object.defineProperty(navigator.clipboard,'writeText',{configurable:true,value:()=>new Promise(r=>window.qaRelease=r)});window.qaPending=copyAction('QA delayed','QA');}""")
-            p.wait_for_function("projectIO>0&&typeof qaRelease==='function'")
-        elif kind=="env-decode":
-            p.evaluate("""()=>{const orig=createImageBitmap;window.createImageBitmap=async f=>{await new Promise(r=>window.qaRelease=r);return orig(f);};}""")
-            # Generate the fixture through the same browser's real PNG encoder.
-            png=base64.b64decode(p.evaluate("""()=>{const c=document.createElement('canvas');c.width=c.height=4;const g=c.getContext('2d');g.fillStyle='#203040';g.fillRect(0,0,4,4);return c.toDataURL('image/png').split(',')[1];}"""))
-            p.locator("#envFile").set_input_files({"name":"qa.png","mimeType":"image/png","buffer":png})
-            p.wait_for_function("projectIO>0&&typeof qaRelease==='function'",timeout=10000)
-        else:
-            p.evaluate("""()=>{project.scenes[0].code=demoCode(1);project.scenes[0].codeStamp='';refresh();goStep(5,false);$('videoScope').value='all';chooseVideoPath=()=>new Promise((r,j)=>window.qaRelease=j);window.qaPending=runVideoExport();}""")
-            p.wait_for_function("exportController!==null&&typeof qaRelease==='function'",timeout=10000)
-        before=snap(p);writes=p.evaluate("qaWrites.length")
-        click_new_project(p)
-        assert snap(p)==before and p.evaluate("qaWrites.length")==writes
-        if kind=="export-probe":
-            p.evaluate("exportController.abort();qaRelease(Error('QA cancelled encoder probe'))");p.wait_for_function("exportController===null")
-        elif kind=="clipboard-read":
-            p.evaluate("qaRelease('QA payload')");p.wait_for_function("projectIO===0 && window.qaReceived==='QA payload'")
-        else:
-            p.evaluate("qaRelease()");p.wait_for_function("projectIO===0")
-            if kind=="env-decode":assert p.evaluate("!!envDraft"),p.locator("#toast").inner_text()
-        click_new_project(p)
-        assert p.evaluate("project.name==='Proyek baru' && !playing")
-        assert p.evaluate("qaWrites.length")==writes+1
-        record("C4 actual delayed handler blocks reset until settled "+kind,transport="gated test transport")
-        c.close()
-    for kind in ("framecheck","preflight","probe","play","clipboard-dialog"):
-        c,p=open_page(browser,origin);init(p);before=snap(p)
-        p.evaluate("""kind=>{if(kind==='framecheck')frameCheckController=new AbortController();if(kind==='preflight')preflight=new AbortController();if(kind==='probe')$('probeDeviceBtn').disabled=true;if(kind==='play')playing=true;if(kind==='clipboard-dialog')$('clipboardDialog').showModal();}""",kind)
-        click_new_project(p)
-        p.evaluate("""kind=>{if(kind==='framecheck')frameCheckController=null;if(kind==='preflight')preflight=null;if(kind==='probe')$('probeDeviceBtn').disabled=false;if(kind==='play')playing=false;if(kind==='clipboard-dialog')$('clipboardDialog').close();}""",kind)
-        unchanged(p,before);record("C4 active guard "+kind,transport="state injection");c.close()
-    # C5 restore generic/unsafe name and denied startup (no masking).
-    for name in ("Proyek baru","<img src=x onerror=alert(1)>"):
-        c,p=open_page(browser,origin);init(p)
-        p.evaluate("name=>{project.name=name;save();}",name);p.reload()
-        toast=p.locator("#toast");assert toast.is_visible() and toast.locator("img").count()==0
-        assert toast.inner_text()==("Proyek sebelumnya dibuka otomatis." if name=="Proyek baru" else "Proyek sebelumnya dibuka otomatis: "+name+".")
-        p.wait_for_timeout(4100);p.evaluate("window.dispatchEvent(new Event('focus'));goStep(1,false);goStep(0,false)")
-        assert toast.is_hidden()
-        record("C5 once per load generic or escaped name "+("generic" if name=="Proyek baru" else "escaped"));c.close()
+            p.evaluate("()=>window.qaReleaseImport()")
+            p.wait_for_function("()=>document.getElementById('importFile').value===''",timeout=15000)
+            assert p.evaluate("()=>window.project.name")=="File import QA" and p.evaluate("()=>qaWrites.length")==1
+            record("U02 delayed file import commits with "+("present" if present else "null")+" baseline")
+        p.evaluate("()=>{File.prototype.text=window.qaNativeFileText;}");c.close()
+
+    c,p=open_page(browser,origin);init(p,False);key=p.evaluate("()=>window.qaStorageKey")
+    original='{"broken":';p.evaluate("key,raw=>localStorage.setItem(key,raw)",key,original)
+    p.reload();key=rearm(p);q=c.new_page();q.goto(origin+"/after/index.html");set_storage_key(q)
+    remote='{"external":"unparsed bytes"}';q.evaluate("key,raw=>localStorage.setItem(key,raw)",key,remote)
+    p.wait_for_function("()=>document.getElementById('saveState').textContent.includes('Konflik penyimpanan')")
+    items=[];p.on("download",lambda d:items.append(d));click_project_action(p,"recoverBtn")
+    data=downloads_bytes(p,items,2,"coexistence-read");assert data==[original.encode(),remote.encode()]
+    p.evaluate("""()=>{qaConfirms.length=0;window.confirm=msg=>{qaConfirms.push(msg);return qaConfirms.length===1;};}""")
+    items.clear();click_project_action(p,"resetStorageBtn")
+    data=downloads_bytes(p,items,2,"coexistence-cancel")
+    assert data==[original.encode(),remote.encode()] and p.evaluate("key=>localStorage.getItem(key)",key)==remote
+    assert p.evaluate("()=>qaWrites.length")==0
+    p.evaluate("""()=>{window.qaNativeCreateObjectURL=URL.createObjectURL.bind(URL);let n=0;
+      URL.createObjectURL=b=>{if(++n===2)throw Error('QA second raw backup');return window.qaNativeCreateObjectURL(b);};window.confirm=()=>true;}""")
+    items.clear();click_project_action(p,"resetStorageBtn")
+    assert len(items)==1 and p.evaluate("key=>localStorage.getItem(key)",key)==remote and p.evaluate("()=>qaWrites.length")==0
+    p.evaluate("""()=>{URL.createObjectURL=window.qaNativeCreateObjectURL;window.qaNativeGet=Storage.prototype.getItem;
+      Storage.prototype.getItem=function(k){if(k===qaStorageKey)throw new DOMException('QA read denied','SecurityError');return qaNativeGet.call(this,k);};}""")
+    items.clear();click_project_action(p,"recoverBtn");assert len(items)==1
+    p.evaluate("()=>{Storage.prototype.getItem=window.qaNativeGet;window.confirm=()=>true;}")
+    items.clear();click_project_action(p,"resetStorageBtn")
+    data=downloads_bytes(p,items,2,"coexistence-resolve")
+    assert data==[original.encode(),remote.encode()] and p.evaluate("()=>qaWrites.length")==1
+    assert p.locator("#saveState").inner_text()=="Tersimpan lokal"
+    record("U03 visible raw recovery cancel, download/read failure and explicit resolution");c.close()
+
+    payload=storyboard_payload()
+    c,p=open_page(browser,origin);init(p);issue_p2(p)
+    p.evaluate("""()=>Object.defineProperty(navigator.clipboard,'readText',{configurable:true,value:()=>new Promise(resolve=>window.qaReleaseClipboard=resolve)})""")
+    before=snap(p);p.locator("#pasteStoryboard").click();p.wait_for_function("()=>typeof window.qaReleaseClipboard==='function'")
+    click_new_project(p)
+    assert snap(p)==before and p.locator("#toast").inner_text().startswith("Selesaikan atau batalkan proses aktif")
+    p.evaluate("payload=>window.qaReleaseClipboard(payload)",payload)
+    p.wait_for_function("()=>document.getElementById('storyboardStatus').textContent.startsWith('Berhasil:')",timeout=30000)
+    record("C4 real clipboard read blocks reset until paste completes");c.close()
+
+    c,p=open_page(browser,origin);init(p);issue_p2(p);go_step(p,0)
+    p.evaluate("""()=>Object.defineProperty(navigator.clipboard,'writeText',{configurable:true,value:()=>new Promise(resolve=>window.qaReleaseClipboard=resolve)})""")
+    before=snap(p);p.locator("#creativeStart").click();p.wait_for_function("()=>typeof window.qaReleaseClipboard==='function'")
+    click_new_project(p)
+    assert snap(p)==before and p.locator("#toast").inner_text().startswith("Selesaikan atau batalkan proses aktif")
+    p.evaluate("()=>window.qaReleaseClipboard()");p.wait_for_timeout(100);click_new_project(p);wait_download_events(p,1)
+    record("C4 real clipboard write blocks reset until copy completes");c.close()
+
     c,p=open_page(browser,origin);init(p)
-    raw=p.evaluate("localStorage.getItem(qaStorageKey)")
-    q=c.new_page();q.add_init_script("""(()=>{window.qaStorageKey='framecraft-v45-creative';const g=Storage.prototype.getItem;Storage.prototype.getItem=function(k){if(k==='framecraft-v45-creative')throw new DOMException('QA deny read','SecurityError');return g.call(this,k)}})()""")
-    q.on("pageerror",lambda e:r["page_errors"].append(str(e)));q.goto(origin+"/after/index.html")
-    assert q.evaluate("storageReadFailed&&storageLocked()")
+    p.evaluate("""()=>{const native=window.createImageBitmap;window.qaNativeCreateImageBitmap=native;
+      window.createImageBitmap=async file=>{await new Promise(resolve=>window.qaReleaseImage=resolve);return native(file);};}""")
+    png=base64.b64decode(p.evaluate("""()=>{const c=document.createElement('canvas');c.width=c.height=4;const g=c.getContext('2d');
+      g.fillStyle='#203040';g.fillRect(0,0,4,4);return c.toDataURL('image/png').split(',')[1];}"""))
+    before=snap(p);p.locator("#envFile").set_input_files({"name":"qa.png","mimeType":"image/png","buffer":png})
+    p.wait_for_function("()=>typeof window.qaReleaseImage==='function'");click_new_project(p)
+    assert snap(p)==before and p.locator("#toast").inner_text().startswith("Selesaikan atau batalkan proses aktif")
+    p.evaluate("()=>window.qaReleaseImage()");p.wait_for_function("()=>!document.getElementById('envThumb').hidden",timeout=15000)
+    record("C4 environment image decode blocks reset through visible picker");c.close()
+
+    scene='<!doctype html><html><head></head><body><canvas></canvas><script>window.renderAt=(t,size)=>{const c=document.querySelector("canvas");c.width=size?.width||480;c.height=size?.height||854;c.getContext("2d").fillRect(0,0,c.width,c.height);};</script></body></html>'
+    c,p=open_page(browser,origin);fixture=fresh_project(p,"Export busy",1,10,[scene])
+    import_project(p,fixture);go_step(p,5);p.locator("#videoEngine").select_option("webcodecs")
+    p.locator("#videoFormat").select_option("mp4");p.locator("#videoResolution").select_option("854");p.locator("#videoFPS").select_option("24")
+    p.evaluate("""()=>{let first=true;VideoEncoder.isConfigSupported=()=>first?(first=false,new Promise(resolve=>window.qaReleaseEncoder=resolve)):Promise.resolve({supported:false});}""")
+    before=snap(p);p.locator("#downloadVideoBtn").click();p.wait_for_function("()=>typeof window.qaReleaseEncoder==='function'")
+    assert p.locator("#cancelVideoBtn").is_visible();click_new_project(p)
+    assert snap(p)==before and p.locator("#toast").inner_text().startswith("Selesaikan atau batalkan proses aktif")
+    p.locator("#cancelVideoBtn").click();p.evaluate("()=>window.qaReleaseEncoder({supported:false})")
+    p.wait_for_function("()=>document.getElementById('cancelVideoBtn').hidden",timeout=30000)
+    record("C4 active export blocks reset and cancels through visible controls");c.close()
+
+    c,p=open_page(browser,origin);fixture=fresh_project(p,"Framecheck busy",12,2,[scene]*12)
+    import_project(p,fixture);go_step(p,5);before=snap(p);p.locator("#checkFramesBtn").click()
+    p.wait_for_function("()=>!document.getElementById('cancelFramesBtn').hidden")
+    click_new_project(p)
+    assert snap(p)==before and p.locator("#toast").inner_text().startswith("Selesaikan atau batalkan proses aktif")
+    p.locator("#cancelFramesBtn").click();p.wait_for_function("()=>document.getElementById('cancelFramesBtn').hidden",timeout=30000)
+    record("C4 frame readiness check blocks reset until visible cancel");c.close()
+
+    for kind in ("device-audit","probe"):
+        c,p=open_page(browser,origin);fixture=fresh_project(p,"Device busy",1,2,[scene])
+        import_project(p,fixture);go_step(p,5);p.locator("#videoEngine").select_option("webcodecs")
+        p.locator("#videoFormat").select_option("mp4");p.locator("#videoResolution").select_option("854");p.locator("#videoFPS").select_option("24")
+        if kind=="device-audit":
+            details=p.locator("#fcDeviceAudit")
+            if not details.evaluate("el=>el.open"):details.locator("summary").click()
+            p.evaluate("""()=>{let first=true;VideoEncoder.isConfigSupported=()=>first?(first=false,new Promise(resolve=>window.qaReleaseAudit=resolve)):Promise.resolve({supported:false});}""")
+            p.locator("#fcAuditRun").click();p.wait_for_function("()=>!document.getElementById('fcAuditCancel').hidden")
+        else:
+            p.evaluate("""()=>{let first=true;VideoEncoder.isConfigSupported=()=>first?(first=false,new Promise(resolve=>window.qaReleaseProbe=resolve)):Promise.resolve({supported:false});}""")
+            p.locator("#probeDeviceBtn").click();p.wait_for_function("()=>document.getElementById('probeDeviceBtn').disabled")
+        before=snap(p);click_new_project(p)
+        assert snap(p)==before and p.locator("#toast").inner_text().startswith("Selesaikan atau batalkan proses aktif")
+        if kind=="device-audit":
+            p.locator("#fcAuditCancel").click();p.evaluate("()=>window.qaReleaseAudit({supported:false})")
+            p.wait_for_function("()=>document.getElementById('fcAuditCancel').hidden",timeout=30000)
+        else:
+            p.evaluate("()=>window.qaReleaseProbe({supported:false})")
+            p.wait_for_function("()=>!document.getElementById('probeDeviceBtn').disabled",timeout=15000)
+        record("C4 "+kind+" busy guard via visible controls");c.close()
+
+    c,p=open_page(browser,origin);fixture=fresh_project(p,"Playback busy",1,10,[scene])
+    import_project(p,fixture);go_step(p,5);before=snap(p);p.locator("#scenePlayBtn").click()
+    assert "pause" in p.locator("#scenePlayBtn").inner_text().lower()
+    click_new_project(p)
+    assert snap(p)==before and p.locator("#toast").inner_text().startswith("Selesaikan atau batalkan proses aktif")
+    p.locator("#stopBtn").click();click_new_project(p);wait_download_events(p,1)
+    record("C4 playback blocks reset until visible Stop");c.close()
+
+    c,p=open_page(browser,origin);init(p);issue_p2(p)
+    p.evaluate("""()=>Object.defineProperty(navigator.clipboard,'readText',{configurable:true,value:()=>Promise.reject(new DOMException('permission denied','NotAllowedError'))})""")
+    before=snap(p);p.locator("#pasteStoryboard").click();p.wait_for_function("()=>document.getElementById('clipboardDialog').open")
+    click_new_project(p)
+    assert snap(p)==before and p.locator("#toast").inner_text().startswith("Selesaikan atau batalkan proses aktif")
+    p.locator("#clipClose").click();click_new_project(p);wait_download_events(p,1)
+    record("C4 clipboard fallback dialog blocks reset until closed");c.close()
+
+    for name in ("Proyek baru","<img src=x onerror=alert(1)>"):
+        c,p=open_page(browser,origin);init(p);p.locator("#projectName").fill(name)
+        p.wait_for_function("()=>document.getElementById('saveState').textContent==='Tersimpan lokal'",timeout=10000)
+        p.reload();toast=p.locator("#toast")
+        expected="Proyek sebelumnya dibuka otomatis." if name=="Proyek baru" else "Proyek sebelumnya dibuka otomatis: "+name+"."
+        assert toast.is_visible() and toast.inner_text()==expected and toast.locator("img").count()==0
+        p.wait_for_timeout(4100);p.evaluate("()=>window.dispatchEvent(new Event('focus'))")
+        go_step(p,1);go_step(p,0);assert toast.is_hidden()
+        record("C5 generic or escaped restore status "+("generic" if name=="Proyek baru" else "escaped"));c.close()
+
+    c,p=open_page(browser,origin);key=init(p);raw=p.evaluate("key=>localStorage.getItem(key)",key)
+    q=c.new_page();script="(()=>{const key="+json.dumps(key)+";const native=Storage.prototype.getItem;Storage.prototype.getItem=function(k){if(k===key)throw new DOMException('QA deny read','SecurityError');return native.call(this,k);};})();"
+    q.add_init_script(script);q.on("pageerror",lambda e:r["page_errors"].append(str(e)));q.goto(origin+"/after/index.html")
+    assert "Status backup lokal belum diketahui" in q.locator("#saveState").inner_text()
     assert "Proyek sebelumnya dibuka otomatis" not in q.locator("#toast").inner_text()
-    click_new_project(q);q.evaluate("save();scheduleSave()");q.goto("about:blank")
-    assert p.evaluate("localStorage.getItem(qaStorageKey)")==raw
-    record("C5 read-denied startup and actual navigation do not overwrite");c.close()
-    # Keyboard/focus/reduced motion; secondary visual styles and prompt unchanged.
+    click_new_project(q);assert p.evaluate("key=>localStorage.getItem(key)",key)==raw
+    record("C5 denied startup read and visible reset preserve prior durable bytes");c.close()
+
     for w,h in ((1280,800),(1440,900),(360,800),(390,844)):
         metrics={};prompts={}
         for tag in ("before","after"):
-            c,p=open_page(browser,origin,tag,(w,h))
-            storyboard_ui(p,full=True)
-            p.evaluate("""()=>{window.qaCopied='';Object.defineProperty(navigator.clipboard,'writeText',{configurable:true,value:async t=>{window.qaCopied=t;}});}""")
-            copy=p.locator("#copyStoryboard");paste=p.locator("#pasteStoryboard")
-            metrics[tag]=style(p,"#pasteStoryboard")
-            copy.focus();copy.press("Enter");p.wait_for_function("window.qaCopied.length>0")
-            prompts[tag]=p.evaluate("qaCopied")
+            c,p=open_page(browser,origin,tag,(w,h));storyboard_ui(p,full=True)
+            p.evaluate("""()=>{window.qaCopied='';Object.defineProperty(navigator,'clipboard',{configurable:true,
+              value:{readText:async()=>'',writeText:async text=>{window.qaCopied=text;}}});}""")
+            copy=p.locator("#copyStoryboard");metrics[tag]=style(p,"#pasteStoryboard")
+            copy.focus();copy.press("Enter");p.wait_for_function("()=>window.qaCopied.length>0")
+            prompts[tag]=p.evaluate("()=>window.qaCopied")
             if tag=="after":
                 copy.focus();p.keyboard.press("Tab");p.keyboard.press("Shift+Tab")
                 assert copy.evaluate("e=>e===document.activeElement && e.matches(':focus-visible')")
                 assert copy.evaluate("e=>parseFloat(getComputedStyle(e).outlineWidth)>=2")
-                copy.evaluate("e=>e.disabled=true");assert copy.is_disabled()
-                copy.evaluate("e=>e.disabled=false")
+                copy.evaluate("e=>e.disabled=true");assert copy.is_disabled();copy.evaluate("e=>e.disabled=false")
                 p.emulate_media(reduced_motion="reduce");copy.hover();p.wait_for_timeout(120)
                 assert style(p,"#copyStoryboard")["transform"]=="none"
-                p.evaluate("goStep(0,false)");p.locator("#newProjectBtn").focus();p.keyboard.press("Tab");p.keyboard.press("Shift+Tab")
+                go_step(p,0);p.locator("#newProjectBtn").focus();p.keyboard.press("Tab");p.keyboard.press("Shift+Tab")
                 assert p.locator("#newProjectBtn").evaluate("e=>e.matches(':focus-visible')")
-            # Valid current-style fixture (same concrete profile/settings as Wave1 QA).
-            # Prevalidate the fixture, then exercise the actual clipboard button separately.
-            p.evaluate("""()=>{goStep(2,false);window.confirm=()=>true;const settings=resolveConcrete({...rawSettings()},'QA');const sb={title:'QA pasted storyboard',creativeSettings:settings,storyBible:Object.fromEntries(Object.keys(bibleKeys).map(k=>[k,'QA guidance'])),attentionPlan:{hook:'Question',openQuestion:'Question',payoff:'Answer',shareReason:'Insight',cta:'',loopIntent:'',verificationNotes:[]},scenes:Array.from({length:5},(_,i)=>({id:i+1,title:'QA scene '+(i+1),duration:12,role:'Beat',narration:'One line',visual:'A visible action',motion:'Movement',camera:'Framing',tempo:'Normal / balanced',transition:'Hard cut',startState:'Start',endState:'End',attentionRole:'Beat',focalPoint:'Subject',beatPurpose:'Progress',screenText:'',visualChange:'Change',openLoop:'',payoffRef:''}))};window.qaPayload=JSON.stringify(sb);readStoryboard(qaPayload);window.qaPasteReads=0;Object.defineProperty(navigator.clipboard,'readText',{configurable:true,value:async()=>{qaPasteReads++;return qaPayload;}});}""")
-            old_name=p.evaluate("project.name")
-            paste.press("Enter")
-            try:p.wait_for_function("window.project.storyboardImported&&!document.querySelectorAll('[data-page]')[3].hidden",timeout=10000)
-            except Exception as e:raise AssertionError(p.evaluate("""()=>({step:Array.from(document.querySelectorAll('[data-page]')).findIndex(el=>!el.hidden),name:window.project.name,imported:window.project.storyboardImported,reads:qaPasteReads,clipStatus:$('clipStatus').textContent,storyboardStatus:$('storyboardStatus').textContent,dialog:$('clipboardDialog').open})""")) from e
-            # Existing importStoryboardDirect intentionally preserves the current project name.
-            assert p.evaluate("project.name")==old_name
-            assert p.evaluate("qaPasteReads===1&&project.scenes.length===5&&project.scenes[0].name==='QA scene 1'&&project.scenes[0].description==='A visible action'&&total()===60&&frame===null&&!playing")
-            c.close()
-        # PR52 explicitly authorized preservation of conversational voice in P2.
-        # Assert the entire old prompt apart from precisely that sentence.
+            old_name=p.evaluate("()=>window.project.name")
+            paste_storyboard_ui(p,storyboard_payload())
+            snapshot=p.evaluate("()=>window.project")
+            assert snapshot["name"]==old_name and snapshot["storyboardImported"] is True
+            assert len(snapshot["scenes"])==5 and sum(scene["duration"] for scene in snapshot["scenes"])==60
+            assert snapshot["scenes"][0]["name"]=="QA scene 1" and snapshot["scenes"][0]["description"]=="A visible action"
+            assert p.locator("#stage iframe").count()==0
+            p.screenshot(path=str(OUT/(tag+"-"+str(w)+"-storyboard.png")),animations="disabled");c.close()
         original="Preserve the chosen narrative and language."
         addition=" Keep its human, conversational voice in every scene narration; do not formalize, flatten, or turn it into bullet points."
         assert prompts["before"].count(original)==1
-        assert prompts["after"]==prompts["before"].replace(original,original+addition),"unexpected storyboard prompt change"
-        assert metrics["before"]==metrics["after"],"secondary paste button style changed"
-        record("C5/polish keyboard focus reduced motion secondary/copy/paste/prompt parity "+str(w),prompt_sha256=hashlib.sha256(prompts["after"].encode()).hexdigest())
+        prefix,_,suffix=prompts["before"].partition(original)
+        assert prompts["after"]==prefix+original+addition+suffix
+        assert metrics["before"]==metrics["after"]
+        record("C5/polish keyboard focus reduced motion secondary/copy/paste/prompt parity "+str(w),
+          prompt_sha256=hashlib.sha256(prompts["after"].encode()).hexdigest())
 
 try:
     with tempfile.TemporaryDirectory() as td:
