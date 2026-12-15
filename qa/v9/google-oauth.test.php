@@ -58,7 +58,7 @@ $oauth = new GoogleOAuth(
 $flow = $oauth->start();
 $query = [];
 parse_str((string) parse_url($flow['authorizationUrl'], PHP_URL_QUERY), $query);
-googleCheck(str_starts_with($flow['authorizationUrl'], 'https://accounts.google.com/o/oauth2/v2/auth?'), 'Authorization URL must be Google's HTTPS endpoint.');
+googleCheck(str_starts_with($flow['authorizationUrl'], 'https://accounts.google.com/o/oauth2/v2/auth?'), "Authorization URL must target Google's HTTPS endpoint.");
 googleCheck(($query['redirect_uri'] ?? '') === 'https://64.saiba.id/api/v9/oauth/google/callback', 'Callback URI must be the approved HTTPS route.');
 googleCheck(($query['scope'] ?? '') === 'openid email', 'OAuth must request only OpenID and verified email.');
 googleCheck(($query['code_challenge_method'] ?? '') === 'S256', 'OAuth must use PKCE S256.');
