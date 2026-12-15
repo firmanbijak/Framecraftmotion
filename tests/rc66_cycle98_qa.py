@@ -217,18 +217,19 @@ def extended_matrix(browser,origin):
         assert p.evaluate("raw=>localStorage.getItem(qaStorageKey)===raw",raw)
         active=p.evaluate("()=>JSON.stringify(window.project,null,2)")
         items=[];p.on("download",lambda d:items.append(d));click_new_project(p)
-        expected_downloads=1 if kind=="legacy" else 2
-        data=downloads_bytes(p,items,expected_downloads,"known-"+kind)
+        data=downloads_bytes(p,items,1,"known-"+kind)
+        assert data==[active.encode("utf-8")]
+        original=json.loads(raw);backup=json.loads(data[0])
+        assert backup["name"]==original["name"]
         if kind=="legacy":
-            assert data==[active.encode("utf-8")]
-            original=json.loads(raw);backup=json.loads(data[0])
-            assert backup["name"]==original["name"]
             assert backup["scenes"][0]["id"]==original["scenes"][0]["id"]
             assert backup["scenes"][0]["name"]==original["scenes"][0]["name"]
             assert backup["scenes"][0]["duration"]==original["scenes"][0]["duration"]
             assert backup["scenes"][0]["description"]==original["scenes"][0]["description"]
         else:
-            assert data==[active.encode("utf-8"),raw.encode("utf-8")]
+            assert original.get("sharedStorageVersion")==1 and original.get("sharedSources")
+            code=backup["scenes"][0]["code"]
+            assert "<canvas>" in code and "window.renderScene" in code and "window.renderAt" in code
         assert p.evaluate("()=>qaWrites.length===1 && window.project.name==='Proyek baru'")
         record("U01 valid "+kind+" restore and active/durable backup roundtrip")
         c.close()
