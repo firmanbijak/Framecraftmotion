@@ -463,9 +463,12 @@ def extended_matrix(browser,origin):
 
     c,p=open_page(browser,origin);init(p);issue_p2(p);go_step(p,0)
     p.evaluate("""()=>Object.defineProperty(navigator.clipboard,'writeText',{configurable:true,value:()=>new Promise(resolve=>window.qaReleaseClipboard=resolve)})""")
-    before=snap(p);p.locator("#creativeStart").click();p.wait_for_function("()=>typeof window.qaReleaseClipboard==='function'")
+    p.locator("#creativeStart").click();p.wait_for_function("()=>typeof window.qaReleaseClipboard==='function'")
+    before=snap(p)
     click_new_project(p)
-    assert snap(p)==before and p.locator("#toast").inner_text().startswith("Selesaikan atau batalkan proses aktif")
+    current=snap(p);reset_toast=p.locator("#toast").inner_text()
+    assert current==before,("C4 clipboard write reset changed state",current,before)
+    assert reset_toast.startswith("Selesaikan atau batalkan proses aktif"),("C4 clipboard write reset guard",reset_toast)
     p.evaluate("()=>window.qaReleaseClipboard()");p.wait_for_timeout(100);click_new_project(p);wait_download_events(p,1)
     record("C4 real clipboard write blocks reset until copy completes");c.close()
 
