@@ -555,7 +555,10 @@ def extended_matrix(browser,origin):
 
     c,p=open_page(browser,origin);init(p);issue_p2(p)
     p.evaluate("""()=>Object.defineProperty(navigator.clipboard,'readText',{configurable:true,value:()=>Promise.reject(new DOMException('permission denied','NotAllowedError'))})""")
-    before=snap(p);p.locator("#pasteStoryboard").click();p.wait_for_function("()=>document.getElementById('clipboardDialog').open")
+    p.wait_for_function("key=>localStorage.getItem(key)===JSON.stringify(window.project)",arg=STORAGE_KEY,timeout=10000)
+    before=snap(p)
+    assert before["active"]==before["raw"],("C4 clipboard fallback fixture not durably saved",before)
+    p.locator("#pasteStoryboard").click();p.wait_for_function("()=>document.getElementById('clipboardDialog').open")
     p.locator(".project-menu summary").evaluate("(el)=>el.click()")
     assert p.locator(".project-menu").evaluate("el=>el.open") and p.evaluate("()=>document.getElementById('clipboardDialog').open")
     p.locator("#newBtn").evaluate("(el)=>el.click()")
