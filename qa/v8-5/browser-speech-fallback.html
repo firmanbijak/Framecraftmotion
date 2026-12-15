@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="id"><meta charset="utf-8"><title>Browser speech fallback regression</title>
+<div><span id="voiceProviderStatus"></span></div>
+<div id="sceneStoryWrap"><textarea id="sceneNarration">Halo, ini uji suara Framecraft.</textarea></div>
+<pre id="result">PENDING</pre>
+<script>
+const calls = [];
+let pending = null;
+const local = {name:'Indonesian local mock',lang:'id-ID',localService:true};
+const remote = {name:'Indonesian remote mock',lang:'id-ID',localService:false};
+let voices = [remote];
+Object.defineProperty(window,'speechSynthesis',{configurable:true,value:{
+  getVoices:()=>voices,
+  speak:u=>{calls.push(u);pending=u;u.onstart();},
+  cancel:()=>{pending=null;}
+}});
+Object.defineProperty(window,'SpeechSynthesisUtterance',{configurable:true,value:function(text){this.text=text;}});
+window.FramecraftVoiceProvider={getStatus:()=>({status:'disabled',connection:'not_connected',enabled:false,connected:false,available:false}),synthesize:()=>{throw Error('provider called');}};
+</script>
+<script src="../../v8/voice-provider-status.js"></script>
+<script>
+try {
+  const check=(v,m)=>{if(!v)throw Error(m);};
+  const play=document.getElementById('fcBrowserSpeechPlay');
+  const mute=document.getElementById('fcBrowserSpeechMute');
+  const consent=document.getElementById('fcBrowserSpeechConsentCheckbox');
+  const status=document.getElementById('fcBrowserSpeechStatus');
+  check(consent && consent.checked===false,'consent defaults off');
+  play.click();
+  check(calls.length===0 && status.textContent.includes('Izin suara belum diberikan'),'default-deny before consent');
+
+  consent.checked=true;
+  consent.dispatchEvent(new Event('change',{bubbles:true}));
+  play.click();
+  check(calls.length===0 && status.textContent.includes('Suara Indonesia lokal tidak tersedia'),'remote voice blocked');
+
+  voices=[local];
+  play.click();
+  check(calls.length===1 && calls[0].voice===local && calls[0].text==='Halo, ini uji suara Framecraft.' && calls[0].lang==='id-ID','local voice after consent');
+  check(status.textContent.includes('lokal'),'honest local status');
+
+  mute.click();play.click();check(!pending && calls.length===1,'mute cancels and blocks');
+  mute.click();
+  voices=[];play.click();
+  check(calls.length===1 && status.textContent.includes('Suara Indonesia lokal tidak tersedia'),'empty list blocks default fallback');
+
+  voices=[local];play.click();
+  check(calls.length===2 && calls[1].voice===local,'local voice can play after opt-in');
+  consent.checked=false;
+  consent.dispatchEvent(new Event('change',{bubbles:true}));
+  check(!pending && status.textContent.includes('Izin dicabut'),'revoking consent cancels speech');
+  play.click();check(calls.length===2,'revoked consent blocks playback');
+
+  consent.checked=true;
+  consent.dispatchEvent(new Event('change',{bubbles:true}));
+  voices=[local];play.click();
+  document.getElementById('sceneNarration').dispatchEvent(new Event('input',{bubbles:true}));
+  check(!pending && status.textContent.includes('dihentikan'),'dialog stop');
+  check(document.getElementById('voiceProviderStatus').dataset.state==='disabled','provider remains disabled');
+  document.getElementById('result').textContent='PASS_BROWSER_FALLBACK_MOCK';
+} catch(e) {document.getElementById('result').textContent='FAIL: '+e.message;}
+</script></html>

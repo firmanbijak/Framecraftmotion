@@ -1,0 +1,95 @@
+name: V9 Persistence QA
+
+on:
+  pull_request:
+    branches: [develop, security/v9-auth-rate-limit-20261215]
+    paths:
+      - 'api/v9/persistence.php'
+      - 'api/v9/index.php'
+      - 'backend/v9/persistence-schema.sql'
+      - 'backend/v9/migrations/**'
+      - 'backend/v9/QuotaPolicy.php'
+      - 'backend/v9/QuotaService.php'
+      - 'backend/v9/schema.sql'
+      - 'server/v9/persistence/**'
+      - 'server/v9/Database.php'
+      - 'server/v9/AuthMembership.php'
+      - 'server/v9/provider-config.php'
+      - 'server/v9/schema.sql'
+      - 'qa/v9/persistence/**'
+      - 'qa/v9/auth-membership.test.php'
+      - 'docs/v9-persistence.md'
+      - 'docs/quota/v9-admin-quota.md'
+      - '.github/workflows/v9-persistence-qa.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: v9-persistence-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  persistence:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      FC_TEST_DB_DSN: mysql:host=127.0.0.1;port=3306;dbname=framecraft_test;charset=utf8mb4
+      FC_TEST_DB_USER: root
+      FC_TEST_DB_PASSWORD: root
+      FC_TEST_DB_DISPOSABLE: '1'
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: framecraft_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - name: Checkout exact candidate commit
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Install PHP CLI and SQLite test driver
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes php-cli php-sqlite3 php-mysql
+      - name: Verify exact candidate and PHP runtime
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          php -r 'if (PHP_VERSION_ID < 80100 || !in_array("sqlite", PDO::getAvailableDrivers(), true) || !in_array("mysql", PDO::getAvailableDrivers(), true) || !function_exists("pcntl_fork") || !function_exists("pcntl_waitpid")) { exit(1); }'
+      - name: Check PHP syntax
+        run: |
+          set -euo pipefail
+          php -l api/v9/persistence.php
+          php -l api/v9/index.php
+          php -l server/v9/persistence/PersistenceStore.php
+          php -l backend/v9/QuotaService.php
+          php -l qa/v9/persistence/persistence-store.test.php
+          php -l qa/v9/persistence/persistence-auth-quota.integration.test.php
+          php -l qa/v9/persistence/mysql-integration.test.php
+          php -l qa/v9/persistence/http-integration.test.php
+          php -l qa/v9/auth-membership.test.php
+      - name: Run persistence boundary tests
+        run: php qa/v9/persistence/persistence-store.test.php
+      - name: Run authenticated persistence and quota integration tests
+        run: php qa/v9/persistence/persistence-auth-quota.integration.test.php
+      - name: Run MySQL/InnoDB persistence integration tests
+        run: php qa/v9/persistence/mysql-integration.test.php
+      - name: Run HTTP persistence security integration tests
+        run: php qa/v9/persistence/http-integration.test.php
+      - name: Run registration callback integration tests
+        run: php qa/v9/auth-membership.test.php
+      - name: Check patch whitespace
+        run: git diff --check "${{ github.event.pull_request.base.sha }}...HEAD"

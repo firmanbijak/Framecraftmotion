@@ -1,0 +1,31 @@
+name: Wave 1 content contracts QA
+on:
+  pull_request:
+    branches: [develop]
+    paths: ['index.html', 'tests/rc66_content_wave1_qa.py', '.github/workflows/rc66-content-wave1-qa.yml']
+permissions:
+  contents: read
+jobs:
+  wave1:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install QA browser
+        run: |
+          python3 -m venv .qa-venv
+          .qa-venv/bin/pip install playwright==1.51.0
+          .qa-venv/bin/playwright install --with-deps chromium
+      - name: Test exact checkout
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          .qa-venv/bin/python tests/rc66_content_wave1_qa.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: wave1-content-contracts
+          path: evidence/content-wave1/
+          if-no-files-found: warn
+          retention-days: 14

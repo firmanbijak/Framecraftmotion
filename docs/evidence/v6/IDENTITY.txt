@@ -1,0 +1,25 @@
+# Identitas modul Framecraft — nama file + versi
+# Baseline: index.html v1 (dari PR #52, 11 Des 2026)
+# Verifikasi: rakit ulang lalu bandingkan langsung dengan file asli — sama atau beda.
+# Daftar modul hasil ekstraksi (index.html di bawah adalah shell).
+js/core.js — v1
+js/project-model.js — v1
+js/storage.js — v1
+js/project-flow.js — v1
+js/scenes.js — v1
+js/narration.js — v1
+js/demos.js — v1
+js/wizard.js — v1
+js/clipboard.js — v1
+js/batch.js — v1
+js/runtime-sources.js — v1
+js/preview.js — v1
+js/frame-capture.js — v1
+js/muxer.js — v1
+js/video-export.js — v1
+js/environment.js — v1
+js/style-gallery.js — v1
+js/style-media.js — v1
+js/device-audit.js — v1
+css/host.css — v1
+index.html — v1

@@ -1,0 +1,71 @@
+name: cPanel Static Package QA
+
+on:
+  pull_request:
+    branches: [develop]
+    paths:
+      - 'deploy/cpanel/**'
+      - 'qa/cpanel/**'
+      - '.github/workflows/cpanel-static-package.yml'
+      - 'dist/index.html'
+      - 'src/index.html'
+      - 'css/host.css'
+      - 'js/**'
+      - 'v8/voice-provider.js'
+      - 'v8/voice-provider-status.js'
+      - 'tools/assemble-v6-s1.py'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cpanel-static-package-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  static-package:
+    name: cPanel static manifest and Apache checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout exact PR head
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+
+      - name: Verify exact checkout
+        run: test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha }}"
+
+      - name: Run cPanel manifest and Apache contract tests
+        run: node --test qa/cpanel/static-package.test.js
+
+      - name: Rebuild with canonical assembler and verify byte parity
+        run: |
+          python3 tools/assemble-v6-s1.py --output /tmp/framecraft-cpanel-index.html
+          cmp /tmp/framecraft-cpanel-index.html dist/index.html
+
+      - name: Verify package changes do not modify dist
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          paths="$(git diff --name-only "$BASE_SHA...HEAD")"
+          if grep -q '^deploy/cpanel/' <<< "$paths"; then
+            git diff --exit-code "$BASE_SHA...HEAD" -- dist/index.html
+          else
+            echo "Application-only change: canonical dist parity and static safety checks still apply."
+          fi
+
+      - name: Check whitespace
+        run: git diff --check "${{ github.event.pull_request.base.sha }}...HEAD"

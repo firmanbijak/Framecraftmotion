@@ -1,0 +1,40 @@
+name: V9 Server Security Shell
+
+on:
+  pull_request:
+    branches: [develop, security/v9-auth-rate-limit-20261215]
+    paths:
+      - 'server/v9/**'
+      - 'qa/v9/**'
+      - 'docs/v9-server-security.md'
+      - '.github/workflows/v9-server-security.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: v9-server-security-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  server-security:
+    name: V9 exact PR-head server checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout exact PR head
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Lint and test fail-closed server configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha }}"
+          php -v
+          php -l server/v9/provider-config.php
+          php -l qa/v9/server-config.test.php
+          php qa/v9/server-config.test.php
+          git diff --check "${{ github.event.pull_request.base.sha }}...HEAD"

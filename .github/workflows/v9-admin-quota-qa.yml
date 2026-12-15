@@ -1,0 +1,77 @@
+name: V9 Admin Quota QA
+
+on:
+  pull_request:
+    branches: [develop, security/v9-auth-rate-limit-20261215]
+    paths:
+      - 'backend/v9/**'
+      - 'server/v9/provider-config.php'
+      - 'server/v9/Database.php'
+      - 'server/v9/AuthMembership.php'
+      - 'server/v9/schema.sql'
+      - 'docs/quota/v9-admin-quota.md'
+      - '.github/workflows/v9-admin-quota-qa.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: v9-admin-quota-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quota-policy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout exact candidate commit
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Install PHP CLI
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes php-cli php-sqlite3
+      - name: Check PHP syntax
+        run: |
+          set -euo pipefail
+          find backend/v9 -type f -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: Check shared backend activation flag
+        run: |
+          set -euo pipefail
+          legacy_flag='FC_V9_BACKEND_'
+          legacy_flag="${legacy_flag}ENABLED"
+          if grep -R -n --fixed-strings "$legacy_flag" backend/v9 docs/quota .github/workflows/v9-admin-quota-qa.yml; then
+            echo "::error::Legacy backend activation flag remains in PR #101 scope."
+            exit 1
+          fi
+          grep -Fq 'FRAMECRAFT_V9_BACKEND_ENABLED' backend/v9/admin-quota.php
+          grep -Fq 'FRAMECRAFT_V9_BACKEND_ENABLED' backend/v9/tests/quota_policy_test.php
+          grep -Fq 'FRAMECRAFT_V9_BACKEND_ENABLED' docs/quota/v9-admin-quota.md
+          grep -Fq 'server/v9/provider-config.php' backend/v9/admin-quota.php
+          grep -Fq 'V9Database::connect()' backend/v9/admin-quota.php
+          grep -Fq 'new AuthMembership(' backend/v9/admin-quota.php
+          grep -Fq -- '->authenticate(' backend/v9/admin-quota.php
+          grep -Fq "['principal']" backend/v9/admin-quota.php
+          grep -Fq '__Host-fc_session' backend/v9/admin-quota.php
+          grep -Fq 'verifyCsrf' backend/v9/admin-quota.php
+          grep -Fq 'ensureDefaultAssignment' backend/v9/QuotaService.php
+          grep -Fq 'QUOTA_RESERVATION_TRANSACTION_REQUIRED' backend/v9/QuotaService.php
+          grep -Fq 'ON DUPLICATE KEY UPDATE plan_key' backend/v9/QuotaService.php
+          grep -Fq 'REFERENCES fc_v9_users (id)' backend/v9/schema.sql
+          for forbidden in 'PHPSESSID' '$_SESSION' 'session_start' 'setcookie('; do
+            if grep -Fq -- "$forbidden" backend/v9/admin-quota.php; then
+              echo "::error::Quota endpoint must consume #106's opaque token, not own PHP sessions."
+              exit 1
+            fi
+          done
+          if grep -Fq 'new PDO(' backend/v9/admin-quota.php; then
+            echo "::error::Admin quota must use the shared V9Database factory."
+            exit 1
+          fi
+      - name: Run quota and admin boundary tests
+        run: php backend/v9/tests/quota_policy_test.php
+      - name: Check patch whitespace
+        run: git diff --check "${{ github.event.pull_request.base.sha }}...HEAD"

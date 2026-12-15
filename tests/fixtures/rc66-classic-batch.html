@@ -1,0 +1,28 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="framecraft-batch" content="1,2,3"><style>html,body{margin:0;width:100%;height:100%;overflow:hidden}canvas{display:block;width:100%;height:100%}</style></head><body><canvas id="scene"></canvas><script>
+const c=document.querySelector('canvas'),g=c.getContext('2d'),F=FCCharacter,A=FCActing,LT=FCLivingToon,ink='#292e34',TAU=Math.PI*2;
+function shape(g,fn,fill,stroke=ink,w=2){g.beginPath();fn(g);if(fill){g.fillStyle=fill;g.fill()}if(stroke){g.strokeStyle=stroke;g.lineWidth=w;g.lineJoin='round';g.lineCap='round';g.stroke()}}
+function ellipse(g,x,y,rx,ry,fill,stroke=null,w=2){shape(g,q=>q.ellipse(x,y,rx,ry,0,0,TAU),fill,stroke,w)}
+function line(g,p,w=4,col=ink){shape(g,q=>p.forEach((v,i)=>i?q.lineTo(...v):q.moveTo(...v)),null,col,w)}
+function rect(g,x,y,w,h,r,col,outline=null){shape(g,q=>q.roundRect(x,y,w,h,r),col,outline)}
+const ease=(t,a,b)=>A.beat(t,[[a,0],[b,1]]),lerp=(a,b,t)=>a+(b-a)*t;
+function parcel(g){LT.parcel(g)}
+function environment(t){LT.room(g,t)}
+function stool(){rect(g,136,459,54,7,2,'#8d694b',ink);line(g,[[143,465],[140,505]],5,'#76563e');line(g,[[183,465],[186,505]],5,'#76563e')}
+function actor(o){let {x,hip,feet,shirt,mood,face,armSwing=0,reach=0,box,holding=false,friend=false,t}=o,shoulder=hip-55,headY=shoulder-35,roots=[[x-20,shoulder+4],[x+20,shoulder+4]],armOpts=roots.map((root,i)=>({root,side:i?'right':'left',plane:'front',upper:29,lower:32,handScale:.60,width:4.5,ink,flip:i===0}));
+ ellipse(g,x,505,33,5,'#655a4c30');for(let i=0;i<2;i++){let s=i?1:-1,root=[x+s*11,hip],f=feet[i],v=F.ik(root,f,34,36,friend?(i?-1:1):-1,{maxFlex:2.5});if(!v.reachable)throw Error('unreachable foot '+JSON.stringify({root,f}));line(g,[root,v.elbow,v.end],6,'#354252');ellipse(g,f[0]+s*3,f[1],8,3.6,ink)}
+ if(!friend&&t>=2.55)stool();
+ shape(g,q=>{q.moveTo(x-20,shoulder);q.quadraticCurveTo(x,shoulder-8,x+20,shoulder);q.quadraticCurveTo(x+23,hip-24,x+23,hip);q.quadraticCurveTo(x,hip+5,x-23,hip);q.quadraticCurveTo(x-23,hip-24,x-20,shoulder);q.closePath()},shirt,ink,2.4);shape(g,q=>{q.moveTo(x-18,shoulder+4);q.lineTo(x-13,hip-2);q.lineTo(x-4,hip);q.lineTo(x-8,shoulder+4);q.closePath()},'#ffffff14',null);
+ if(holding){let p=F.solvePair({left:armOpts[0],right:armOpts[1],center:box,width:52,height:40,offsetY:5});if(!p.ok)throw Error('pair '+p.reason+' '+t+' '+JSON.stringify({roots,box}));F.drawPair(g,p,parcel)}else{for(let i=0;i<2;i++){let s=i?1:-1,rest=[roots[i][0]+s*(9+armSwing*4),roots[i][1]+50],dest=box?[box[0]+s*27,box[1]+5]:rest;let target=[lerp(rest[0],dest[0],reach),lerp(rest[1],dest[1],reach)];if(friend){let k=ease(t,6.3,6.8)*(1-ease(t,7.4,8));if(i===0)target=[roots[i][0]-12-25*k,roots[i][1]+50-17*k];else target=[roots[i][0]+12+4*k,roots[i][1]+50-5*k];}let p={...armOpts[i],pose:friend&&i===0&&t>6.5&&t<7.9?'open':'relaxed'};let v=F.solveArm(roots[i],target,p);if(v.blocked)throw Error('blocked idle arm');F.drawSolvedArm(g,v,p)}}
+ g.save();g.translate(x,headY);g.rotate(face.headTilt||0);LT.face(g,{...face,mood,rx:39,ry:40});g.restore();}
+window.renderScene=function(scene,seconds,size){let w=size?.width||360,h=size?.height||640;if(c.width!==w||c.height!==h){c.width=w;c.height=h}g.setTransform(w/360,0,0,h/640,0,0);let t=(scene-1)*3+Math.max(0,Math.min(3,seconds));environment(t);g.save();let zoom=1+.17*ease(t,2.55,3.15);g.translate(180,505);g.scale(zoom,zoom);g.translate(-180,-505);environment(t);
+ // Stool is behind the actors; parcel sits on it until the lift cue.
+ if(t<2.55)stool();
+ let walk=A.walk(t,{at:.15,duration:2.40,from:58,to:163,ground:500,stance:10,steps:8,lift:11,bob:2});let crouch=ease(t,3.25,3.85)*(1-ease(t,4.45,5.15)),hip=431+walk.bob+12*crouch;for(const [i,f] of [walk.left,walk.right].entries()){let dx=f[0]-(walk.x+(i?11:-11));hip=Math.max(hip,f[1]-Math.sqrt(Math.max(1,69*69-dx*dx)));}let lift=ease(t,4.45,5.15),box=[163,439-12*lift];let holding=t>=4.25,reach=ease(t,3.5,4.25);
+ let look=A.turn(t,{kind:'curious',at:2.7,from:.65,to:.12,pitch:.18,blinks:[1.2,3.15]});let turn=A.turn(t,{kind:'conversational',at:6.0,from:.12,to:.80,pitch:0,blinks:[7.25]});let change=ease(t,5.35,6.15);let face=t<5.8?look:turn;face={...face,headPitch:lerp(.16,0,change),gazeY:lerp(.45,0,change),expression:F.expression('worried','happy',change)};
+ let ff=A.turn(t,{kind:'curious',at:5.9,from:-.4,to:-.8,blinks:[.9,4.1,8.1]});ff.expression=F.expression('sad','laugh',ease(t,6.1,6.75)*(1-.45*ease(t,7.9,8.5)));actor({x:280,hip:431,feet:[[270,500],[290,500]],shirt:'#6282a6',mood:'sad',face:ff,friend:true,t});
+ actor({x:walk.x,hip,feet:[walk.left,walk.right],shirt:'#669776',mood:'neutral',face,armSwing:walk.armSwing,reach,box,holding,t});if(!holding){g.save();g.translate(...box);parcel(g);g.restore()}
+ g.restore();
+ // Scene labels communicate story beats without covering the actors.
+ g.fillStyle='#273b45';g.textAlign='center';g.font='700 19px system-ui';g.fillText(['Ada paket tertinggal.','Ia mengambilnya.','Temannya kembali tersenyum.'][scene-1],180,45);g.font='12px system-ui';g.fillText('LIVINGTOON CLASSIC',180,598);
+};window.renderScene(1,0,{width:360,height:640});
+</script></body></html>

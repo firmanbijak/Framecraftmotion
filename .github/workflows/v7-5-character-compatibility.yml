@@ -1,0 +1,35 @@
+name: V7-5 Character Compatibility
+on:
+  push:
+    branches:
+      - feature/40-v7-5-character-compatibility
+permissions:
+  contents: read
+concurrency:
+  group: v7-5-character-compatibility-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  character-compatibility:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+      - name: Check M24 syntax
+        run: node --check js/character-compatibility.js
+      - name: Run M24 unit and M20/M23 boundary tests
+        run: node --test qa/v7-5/character-compatibility/character-compatibility.test.js
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.12"
+      - name: Rebuild canonical distribution
+        run: python tools/assemble-v6-s1.py --output /tmp/framecraft-v7-5.html
+      - name: Verify generated distribution
+        run: cmp /tmp/framecraft-v7-5.html dist/index.html
+      - name: Check commit whitespace
+        run: git diff --check HEAD^ HEAD
