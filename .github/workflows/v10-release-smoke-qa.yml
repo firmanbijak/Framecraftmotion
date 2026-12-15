@@ -17,6 +17,10 @@ on:
       - 'tests/rc66_native_encoder_qa.py'
       - 'setup-native.py'
       - 'dist/index.html'
+      - 'js/narration.js'
+      - 'js/preview.js'
+      - 'v8/voice-provider-status.js'
+      - 'tools/assemble-v6-s1.py'
       - 'index.html'
   workflow_dispatch:
 

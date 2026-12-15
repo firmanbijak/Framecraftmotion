@@ -34,7 +34,8 @@
   }
 
   // Browser-native preview is separate from the disabled provider.
-  // It uses Web Speech API only after a direct user click. Non-local/default voices may use browser-managed network services; no Framecraft provider/API call.
+  // It requires explicit in-page consent and only uses Indonesian voices with localService === true.
+  // Non-local, unknown and default voices fail closed; no Framecraft provider/API call.
   if (document.getElementById('fcBrowserSpeechControls') || !element.parentNode) return;
 
   var style = document.getElementById('fcBrowserSpeechPreviewStyle');
@@ -47,6 +48,11 @@
       '#fcBrowserSpeechStatus{font-size:11px;white-space:nowrap}' +
       '#fcBrowserSpeechStatus[data-state="error"],#fcBrowserSpeechStatus[data-state="unavailable"]{color:#ffb1a9}' +
       '#fcBrowserSpeechStatus[data-state="speaking"]{color:#c3f47a}' +
+      '#fcBrowserSpeechStatus[data-state="consent"]{color:#f0d58c}' +
+      '#fcBrowserSpeechConsent{display:flex;align-items:flex-start;gap:8px;flex-wrap:wrap;margin:8px 0;padding:9px 11px;border:1px solid #ffffff24;border-radius:8px;font-size:11px;line-height:1.45}' +
+      '#fcBrowserSpeechConsent input{width:auto;flex:0 0 auto;margin:2px 0 0}' +
+      '#fcBrowserSpeechConsent label{font-size:12px;font-weight:650;cursor:pointer}' +
+      '#fcBrowserSpeechConsent span{flex-basis:100%;margin-left:22px;color:#a1a1aa}' +
       '@media(max-width:560px){#fcBrowserSpeechControls{gap:5px}#fcBrowserSpeechStatus{white-space:normal}}';
     (document.head || document.documentElement).appendChild(style);
   }
@@ -61,8 +67,8 @@
   playButton.type = 'button';
   playButton.className = 'small';
   playButton.textContent = '▶ Putar preview';
-  playButton.setAttribute('aria-label', 'Putar narasi dengan suara bawaan browser');
-  playButton.setAttribute('title', 'Gratis · suara bawaan browser · non-lokal mungkin memakai jaringan browser · tanpa provider Framecraft');
+  playButton.setAttribute('aria-label', 'Putar narasi dengan suara lokal browser setelah izin eksplisit');
+  playButton.setAttribute('title', 'Perlu izin eksplisit. Hanya suara Indonesia yang browser tandai lokal (localService=true); suara non-lokal, tidak diketahui, dan default diblokir. Tanpa provider Framecraft.');
 
   var muteButton = document.createElement('button');
   muteButton.id = 'fcBrowserSpeechMute';
@@ -83,6 +89,36 @@
   controls.appendChild(playButton);
   controls.appendChild(muteButton);
   controls.appendChild(status);
+
+  // One explicit, unchecked-by-default consent gate is shared by manual and integrated playback.
+  var consentPanel = document.createElement('div');
+  consentPanel.id = 'fcBrowserSpeechConsent';
+  consentPanel.setAttribute('role', 'group');
+  consentPanel.setAttribute('aria-label', 'Izin narasi suara lokal');
+  var consentCheckbox = document.createElement('input');
+  consentCheckbox.id = 'fcBrowserSpeechConsentCheckbox';
+  consentCheckbox.type = 'checkbox';
+  consentCheckbox.checked = false;
+  consentCheckbox.setAttribute('aria-describedby', 'fcBrowserSpeechConsentDisclosure');
+  var consentLabel = document.createElement('label');
+  consentLabel.setAttribute('for', 'fcBrowserSpeechConsentCheckbox');
+  consentLabel.textContent = 'Izinkan narasi dibacakan dengan suara lokal';
+  var consentDisclosure = document.createElement('span');
+  consentDisclosure.id = 'fcBrowserSpeechConsentDisclosure';
+  consentDisclosure.textContent = 'Hanya suara Indonesia yang browser tandai lokal (localService=true) yang boleh dipakai. Suara non-lokal, lokasi tidak diketahui, dan suara default diblokir. Izin tidak disimpan, berlaku selama tab ini terbuka, dan dapat dicabut kapan saja.';
+  consentPanel.appendChild(consentCheckbox);
+  consentPanel.appendChild(consentLabel);
+  consentPanel.appendChild(consentDisclosure);
+
+  var integratedPlayButton = document.getElementById('playBtn');
+  var integratedTransport = integratedPlayButton && integratedPlayButton.parentNode;
+  var integratedContainer = integratedTransport && integratedTransport.parentNode;
+  if (integratedContainer && typeof integratedContainer.insertBefore === 'function') {
+    integratedContainer.insertBefore(consentPanel, integratedTransport);
+  } else {
+    controls.appendChild(consentPanel);
+  }
+
   if (typeof element.parentNode.insertBefore === 'function') {
     element.parentNode.insertBefore(controls, element.nextSibling || null);
   } else {
@@ -94,6 +130,7 @@
   var supported = !!(synthesis && typeof synthesis.speak === 'function' &&
     typeof Utterance === 'function');
   var muted = false;
+  var consentGranted = false;
   var playbackToken = 0;
   var activeUtterance = null;
 
@@ -178,90 +215,49 @@
   }
 
   function narrationText() {
-    var sceneWrap = document.getElementById('sceneStoryWrap');
-    var sceneNarration = document.getElementById('sceneNarration');
-    if (sceneNarration && (!sceneWrap || !sceneWrap.hidden) &&
-        typeof sceneNarration.value === 'string' && sceneNarration.value.trim()) {
-      return sceneNarration.value.trim();
-    }
-
     var storyMode = document.getElementById('storyMode');
-    if (storyMode && storyMode.value === 'story') {
-      var autoStory = document.getElementById('autoStory');
-      if (autoStory && typeof autoStory.textContent === 'string' && autoStory.textContent.trim()) {
-        return autoStory.textContent.trim();
-      }
-      var storyText = document.getElementById('storyText');
-      if (storyText && typeof storyText.value === 'string' && storyText.value.trim()) {
-        return storyText.value.trim();
-      }
-    }
+    if (storyMode && storyMode.value === 'off') return '';
+    var sceneNarration = document.getElementById('sceneNarration');
+    if (sceneNarration && typeof sceneNarration.value === 'string' && sceneNarration.value.trim()) return sceneNarration.value.trim();
+    var autoStory = document.getElementById('autoStory');
+    if (autoStory && typeof autoStory.textContent === 'string' && autoStory.textContent.trim()) return autoStory.textContent.trim();
+    var storyText = document.getElementById('storyText');
+    if (storyText && typeof storyText.value === 'string' && storyText.value.trim()) return storyText.value.trim();
     return '';
   }
 
-  if (!supported) {
-    playButton.disabled = true;
-    muteButton.disabled = true;
-    setStatus('Browser tidak mendukung speechSynthesis', 'unavailable');
-    return;
-  }
-
-  playButton.addEventListener('click', function () {
-    if (muted) {
-      setStatus('Mute aktif · suara tidak diputar', 'muted');
-      return;
-    }
-
+  function speakText(value) {
+    if (!supported) { cancelActiveSpeech(); setStatus('Browser tidak mendukung speechSynthesis', 'unavailable'); return false; }
+    var text = typeof value === 'string' ? value.trim() : '';
+    if (!text) { cancelActiveSpeech(); setStatus('Isi narasi scene atau cerita dahulu', 'empty'); return false; }
+    if (!consentGranted) { cancelActiveSpeech(); setStatus('Izin suara belum diberikan · playback tetap visual', 'consent'); return false; }
+    if (muted) { cancelActiveSpeech(); setStatus('Mute aktif · suara tidak diputar', 'muted'); return false; }
     var token = cancelActiveSpeech();
-    var text = narrationText();
-    if (!text) {
-      setStatus('Isi narasi scene atau cerita dahulu', 'empty');
-      return;
-    }
-
     try {
-      var utterance = new Utterance(text);
-      utterance.lang = 'id-ID';
-      utterance.rate = 1;
-      utterance.pitch = 1;
-      utterance.volume = 1;
-
-      var localExact = null;
-      var otherExact = null;
-      var otherIndonesian = null;
-      var selectedVoice = null;
+      var selectedVoice = null, localExact = null, localIndonesian = null;
       try {
         var voices = typeof synthesis.getVoices === 'function' ? synthesis.getVoices() : [];
-        for (var i = 0; i < voices.length; i += 1) {
+        var voiceCount = voices && Number.isSafeInteger(voices.length) ? voices.length : 0;
+        for (var i = 0; i < voiceCount; i += 1) {
           var candidate = voices[i];
-          if (!candidate) continue;
+          if (!candidate || candidate.localService !== true) continue;
           var voiceLanguage = String(candidate.lang || '').toLowerCase().replace(/_/g, '-');
-          if (voiceLanguage === 'id-id') {
-            if (candidate.localService === true && !localExact) localExact = candidate;
-            if (!otherExact) otherExact = candidate;
-          } else if ((voiceLanguage === 'id' || voiceLanguage.indexOf('id-') === 0) && !otherIndonesian) {
-            otherIndonesian = candidate;
-          }
+          if (voiceLanguage === 'id-id' && !localExact) localExact = candidate;
+          else if ((voiceLanguage === 'id' || voiceLanguage.indexOf('id-') === 0) && !localIndonesian) localIndonesian = candidate;
         }
-        selectedVoice = localExact || otherExact || otherIndonesian;
-      } catch (_) {
-        selectedVoice = null;
+        selectedVoice = localExact || localIndonesian;
+      } catch (_) { selectedVoice = null; }
+      if (!selectedVoice) {
+        setStatus('Suara Indonesia lokal tidak tersedia · suara non-lokal/tidak diketahui/default diblokir', 'unavailable');
+        return false;
       }
 
-      // An unset voice delegates to the browser; id-ID remains the requested language.
-      var voiceLabel = 'default browser (id-ID diminta; suara aktual ditentukan browser)';
-      if (selectedVoice) {
-        utterance.voice = selectedVoice;
-        var locality = selectedVoice.localService === true ? 'lokal' :
-          selectedVoice.localService === false ? 'non-lokal; mungkin memakai jaringan' : 'lokasi tidak diketahui';
-        voiceLabel = String(selectedVoice.name || 'suara browser') + ' (' +
-          String(selectedVoice.lang || 'id') + '; ' + locality + ')';
-      }
-
+      var utterance = new Utterance(text);
+      utterance.lang = 'id-ID'; utterance.rate = 1; utterance.pitch = 1; utterance.volume = 1;
+      utterance.voice = selectedVoice;
+      var voiceLabel = String(selectedVoice.name || 'suara lokal') + ' (' + String(selectedVoice.lang || 'id') + '; lokal)';
       utterance.onstart = function () {
-        if (token === playbackToken && !muted && activeUtterance === utterance) {
-          setStatus('Sedang berbicara · ' + voiceLabel, 'speaking');
-        }
+        if (token === playbackToken && !muted && consentGranted && activeUtterance === utterance) setStatus('Sedang berbicara · ' + voiceLabel, 'speaking');
       };
       utterance.onend = function () {
         if (token === playbackToken && activeUtterance === utterance) {
@@ -276,17 +272,44 @@
           setStatus('Preview gagal · ' + reason, 'error');
         }
       };
-
       activeUtterance = utterance;
       setStatus('Memulai preview · ' + voiceLabel, 'speaking');
       synthesis.speak(utterance);
+      return true;
     } catch (_) {
-      if (token === playbackToken) {
-        activeUtterance = null;
-        setStatus('Preview gagal · speechSynthesis tidak tersedia', 'error');
-      }
+      if (token === playbackToken) { activeUtterance = null; setStatus('Preview gagal · speechSynthesis tidak tersedia', 'error'); }
+      return false;
+    }
+  }
+  function stopSpeech() { cancelActiveSpeech(); if (!muted) setStatus('Preview dihentikan', 'ready'); }
+  var browserSpeechApi = {
+    speak: speakText,
+    cancel: stopSpeech,
+    isMuted: function () { return muted; },
+    isSupported: function () { return supported; },
+    isConsentGranted: function () { return consentGranted; }
+  };
+  try { root.FramecraftBrowserSpeech = Object.freeze(browserSpeechApi); }
+  catch (_) { root.FramecraftBrowserSpeech = browserSpeechApi; }
+
+  if (!supported) {
+    playButton.disabled = true;
+    muteButton.disabled = true;
+    setStatus('Browser tidak mendukung speechSynthesis', 'unavailable');
+    return;
+  }
+
+  consentCheckbox.addEventListener('change', function () {
+    consentGranted = consentCheckbox.checked === true;
+    if (!consentGranted) {
+      cancelActiveSpeech();
+      setStatus('Izin dicabut · suara dihentikan', 'consent');
+    } else {
+      setStatus('Izin aktif · hanya suara Indonesia lokal yang diizinkan', 'ready');
     }
   });
+
+  playButton.addEventListener('click', function () { speakText(narrationText()); });
 
   muteButton.addEventListener('click', function () {
     muted = !muted;
@@ -295,9 +318,10 @@
       cancelActiveSpeech();
       setStatus('Mute aktif · suara dihentikan', 'muted');
     } else {
-      setStatus('Preview: cek suara browser saat diputar', 'ready');
+      setStatus(consentGranted ? 'Izin aktif · hanya suara Indonesia lokal' : 'Izin suara belum diberikan · hanya suara lokal', consentGranted ? 'ready' : 'consent');
     }
   });
 
   syncMuteButton();
+  setStatus('Izin suara belum diberikan · hanya suara lokal', 'consent');
 })(typeof window === 'object' ? window : null);

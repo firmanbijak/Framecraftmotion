@@ -4,6 +4,15 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT"
 
+echo "== V10 browser-native narration preview contracts =="
+node qa/v10/narration-preview-contract.js
+
+echo "== Canonical preview distribution parity =="
+ASSEMBLED="$(mktemp)"
+python3 tools/assemble-v6-s1.py --output "$ASSEMBLED"
+cmp "$ASSEMBLED" dist/index.html
+rm -f "$ASSEMBLED"
+
 php -r '
 if (PHP_VERSION_ID < 80100) {
     fwrite(STDERR, "PHP 8.1+ required.\n");
