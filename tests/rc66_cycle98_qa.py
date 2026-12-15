@@ -524,10 +524,16 @@ try:
             p.wait_for_timeout(4100);assert p.locator("#toast").is_hidden()
             record("meaningful successful restore toast four seconds");c.close()
             c,p=open_page(browser,origin);p.evaluate("localStorage.setItem(qaStorageKey,'{corrupt')");p.reload()
-            assert p.evaluate("storageLocked() && recoveryRaw==='{corrupt'")
+            p_menu=p.locator("details.project-menu")
+            if not p_menu.evaluate("(el)=>el.open"):
+                p_menu.locator("summary").click()
+            assert "Backup raw lokal dilindungi" in p.locator("#saveState").inner_text()
+            assert p.get_by_role("button",name="Unduh backup lokal bermasalah",exact=True).is_visible()
+            assert p.get_by_role("button",name="Gunakan proyek aktif untuk autosave",exact=True).is_visible()
             assert "Proyek sebelumnya dibuka otomatis" not in p.locator("#toast").inner_text()
+            assert p.evaluate("localStorage.getItem(qaStorageKey)==='{corrupt'")
             click_new_project(p);assert p.evaluate("localStorage.getItem(qaStorageKey)==='{corrupt'")
-            record("corrupt restore protects bytes and suppresses success toast");c.close()
+            record("corrupt restore exposes protected-backup UI, suppresses success toast and preserves exact durable bytes after reset action");c.close()
             # R52-QA04 actual browser A/B/C: old baseline, accepted #98 base, candidate.
             # Reproduce a controlled queued timer overwriting raw only on old baseline.
             # Report synthetic hashes/operand equality, never raw contents.
