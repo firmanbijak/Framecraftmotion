@@ -11,7 +11,10 @@ assert.ok(section.length > 0);
 for (const path of ['index.html','dist/index.html']) {
  const html = fs.readFileSync(path,'utf8');
  assert.ok(html.includes(section), path+' must contain the exact synchronized preview source');
- assert.ok(html.includes("SYNCED — dialog karakter + SFX mengikuti gerakan demo"), path+' must publish the synced-audio status');
+ assert.ok(html.includes("syncStylePreviewAudioStatus();"), path+' must invoke the dynamic local-audio status');
+}
+assert.ok(source.includes("SYNCED — narasi Indonesia lokal + SFX mengikuti gerakan demo."),"source must expose the truthful full-sync state");
+assert.ok(source.includes("PARTIAL — SFX tersinkron; narasi menunggu suara Indonesia lokal di perangkat (tanpa TTS online)."),"source must expose the fail-closed no-local-voice state");
 }
 function setup(voices=[]) {
  const nodes = new Map(), utterances = [], audioEvents = [], rafs = new Map();
@@ -65,6 +68,7 @@ test('explicit Play starts character dialogue and SFX at visual event timecodes,
  assert.equal(h.api.stylePreviewVideo.paused,false);
  advance(h,.7);
  assert.equal(h.utterances[0].text,'Paketnya sudah siap!');
+ assert.match(h.$('sfAudioStatus').textContent,/SYNCED — narasi Indonesia lokal/);
  assert.notEqual(h.utterances[0].text,'LivingToon Classic');
  advance(h,1.8);
  assert.ok(h.audioEvents.includes('sfx-start'),'parcel movement cue must generate a local sound effect');
