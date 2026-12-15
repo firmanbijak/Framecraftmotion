@@ -82,11 +82,19 @@ TARGET_HTML = b"""<!doctype html>
   const marker = sessionStorage.getItem('__fc_pagehide_marker') || '';
   const auditRaw = sessionStorage.getItem('__fc_pagehide_audit');
   const audit = auditRaw ? JSON.parse(auditRaw) : null;
-  const savedAfterNavigation = !!marker && Object.keys(localStorage).some(key =>
-    String(localStorage.getItem(key) || '').includes(marker));
+  const storageKeys = [];
+  let savedAfterNavigation = false;
+  for (let index = 0; index < localStorage.length; index += 1) {
+    const key = localStorage.key(index);
+    if (key === null) continue;
+    storageKeys.push(key);
+    if (String(localStorage.getItem(key) || '').includes(marker)) savedAfterNavigation = true;
+  }
   document.getElementById('result').textContent = JSON.stringify({
     audit,
-    savedAfterNavigation
+    savedAfterNavigation,
+    localStorageLength: localStorage.length,
+    localStorageKeys: storageKeys
   });
 })();
 </script>
@@ -144,9 +152,14 @@ def run_entry(browser, base_url: str, entry: str) -> None:
               if (document.getElementById('saveState').textContent !== 'Menyimpan…') {
                 throw new Error('debounced autosave was not pending');
               }
-              const alreadySaved = Object.keys(localStorage).some(key =>
-                String(localStorage.getItem(key) || '').includes(marker));
-              if (alreadySaved) throw new Error('marker persisted before pagehide');
+              const markerIsStored = () => {
+                for (let index = 0; index < localStorage.length; index += 1) {
+                  const key = localStorage.key(index);
+                  if (key !== null && String(localStorage.getItem(key) || '').includes(marker)) return true;
+                }
+                return false;
+              };
+              if (markerIsStored()) throw new Error('marker persisted before pagehide');
 
               const consent = document.getElementById('fcBrowserSpeechConsentCheckbox');
               consent.checked = true;
@@ -177,11 +190,11 @@ def run_entry(browser, base_url: str, entry: str) -> None:
                 const listenerAudit = window.__fcVoiceListenerAudit;
                 const beforeRestartAttempt = speech.speakCalls;
                 play.click();
-                const savedAtPagehide = Object.keys(localStorage).some(key =>
-                  String(localStorage.getItem(key) || '').includes(marker));
+                const savedAtPagehide = markerIsStored();
                 sessionStorage.setItem('__fc_pagehide_audit', JSON.stringify({
                   persisted: event.persisted === true,
                   savedAtPagehide,
+                  localStorageLengthAtPagehide: localStorage.length,
                   consentGranted: window.FramecraftBrowserSpeech.isConsentGranted(),
                   consentChecked: consent.checked,
                   speechSpeakCalls: speech.speakCalls,
@@ -205,7 +218,9 @@ def run_entry(browser, base_url: str, entry: str) -> None:
     assert isinstance(audit, dict), f"{entry}: pagehide audit missing: {result}"
     assert audit.get("persisted") is False, f"{entry}: expected full navigation, not BFCache: {audit}"
     assert audit.get("savedAtPagehide") is True, f"{entry}: existing autosave did not flush on pagehide: {audit}"
-    assert result.get("savedAfterNavigation") is True, f"{entry}: project marker missing after navigation"
+    assert result.get("savedAfterNavigation") is True, (
+        f"{entry}: project marker missing after navigation: {result}"
+    )
     assert audit.get("consentGranted") is False, f"{entry}: consent was not revoked: {audit}"
     assert audit.get("consentChecked") is False, f"{entry}: consent checkbox was not cleared: {audit}"
     assert audit.get("speechSpeakCalls") == 1, f"{entry}: unexpected speech restart during pagehide: {audit}"
