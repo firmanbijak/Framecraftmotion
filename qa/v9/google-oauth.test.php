@@ -297,6 +297,14 @@ for ($i = 1; $i <= 3; $i++) {
         'updated' => $purgeNow - 900,
     ]);
 }
+foreach (['g_link_reauth', 'g_link_reauth_session'] as $action) {
+    $insertPurgeAuthLimit->execute([
+        'action' => $action,
+        'bucket' => hash('sha256', 'active-link-limit-' . $action),
+        'window' => $purgeNow - 899,
+        'updated' => $purgeNow - 1,
+    ]);
+}
 $loginBucket = hash('sha256', 'unrelated-login-limit');
 $registerBucket = hash('sha256', 'unrelated-register-limit');
 foreach (['login' => $loginBucket, 'register' => $registerBucket] as $action => $bucket) {
@@ -330,6 +338,8 @@ googleCheck((int) $pdo->query("SELECT COUNT(*) FROM fc_v9_google_flows WHERE exp
 googleCheck((int) $pdo->query("SELECT COUNT(*) FROM fc_v9_google_flows WHERE expires_at > {$purgeNow}")->fetchColumn() === 1 &&
     (int) $pdo->query("SELECT COUNT(*) FROM fc_v9_google_limits WHERE window_start > {$cutoff}")->fetchColumn() === 1,
     'cleanup preserves unexpired OAuth flows and limiter windows');
+googleCheck((int) $pdo->query("SELECT COUNT(*) FROM fc_v9_auth_rate_limits WHERE action_key IN ('g_link_reauth','g_link_reauth_session') AND window_started_at > {$cutoff}")->fetchColumn() === 2,
+    'cleanup preserves active Google link re-auth limiter rows across repeated runs');
 $invalidPurgeBatchRejected = false;
 try {
     $purgeStore->purgeExpired(0);
