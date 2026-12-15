@@ -1,7 +1,7 @@
 """Cycle98 reset protection + scoped storyboard computed-style evidence. Local synthetic QA."""
 import base64,functools,hashlib,http.server,json,pathlib,re,subprocess,tempfile,threading,traceback
 from playwright.sync_api import sync_playwright
-from rc66_ui_harness import click_project_action, fresh_project, go_step, import_project, project_storage_key
+from rc66_ui_harness import click_project_action, click_project_menu_button, fresh_project, go_step, import_project, project_storage_key
 
 BASE="1d6a2b784115e2e7a8c0921623da447289e15507"
 STORAGE_KEY="framecraft-v45-creative"
@@ -214,11 +214,22 @@ def extended_matrix(browser,origin):
         if not menu.evaluate("(el)=>el.open"):menu.locator("summary").click()
         recover=p.get_by_role("button",name="Unduh backup lokal bermasalah",exact=True)
         assert p.locator("#stage iframe").count()==0 and recover.is_hidden()
+        assert p.evaluate("raw=>localStorage.getItem(qaStorageKey)===raw",raw)
         active=p.evaluate("()=>JSON.stringify(window.project,null,2)")
         items=[];p.on("download",lambda d:items.append(d));click_new_project(p)
-        data=downloads_bytes(p,items,2,"known-"+kind)
-        assert data==[active.encode("utf-8"),raw.encode("utf-8")]
-        assert p.evaluate("()=>qaWrites.length")==1
+        expected_downloads=1 if kind=="legacy" else 2
+        data=downloads_bytes(p,items,expected_downloads,"known-"+kind)
+        if kind=="legacy":
+            assert data==[active.encode("utf-8")]
+            original=json.loads(raw);backup=json.loads(data[0])
+            assert backup["name"]==original["name"]
+            assert backup["scenes"][0]["id"]==original["scenes"][0]["id"]
+            assert backup["scenes"][0]["name"]==original["scenes"][0]["name"]
+            assert backup["scenes"][0]["duration"]==original["scenes"][0]["duration"]
+            assert backup["scenes"][0]["description"]==original["scenes"][0]["description"]
+        else:
+            assert data==[active.encode("utf-8"),raw.encode("utf-8")]
+        assert p.evaluate("()=>qaWrites.length===1 && window.project.name==='Proyek baru'")
         record("U01 valid "+kind+" restore and active/durable backup roundtrip")
         c.close()
 
@@ -381,22 +392,22 @@ def extended_matrix(browser,origin):
     p.reload();key=rearm(p);q=c.new_page();q.goto(origin+"/after/index.html");set_storage_key(q)
     remote='{"external":"unparsed bytes"}';q.evaluate("key,raw=>localStorage.setItem(key,raw)",key,remote)
     p.wait_for_function("()=>document.getElementById('saveState').textContent.includes('Konflik penyimpanan')")
-    items=[];p.on("download",lambda d:items.append(d));click_project_action(p,"recoverBtn")
+    items=[];p.on("download",lambda d:items.append(d));click_project_menu_button(p,"Unduh backup raw awal dan lokal terbaru")
     data=downloads_bytes(p,items,2,"coexistence-read");assert data==[original.encode(),remote.encode()]
     p.evaluate("""()=>{qaConfirms.length=0;window.confirm=msg=>{qaConfirms.push(msg);return qaConfirms.length===1;};}""")
-    items.clear();click_project_action(p,"resetStorageBtn")
+    items.clear();click_project_menu_button(p,"Gunakan proyek aktif untuk autosave")
     data=downloads_bytes(p,items,2,"coexistence-cancel")
     assert data==[original.encode(),remote.encode()] and p.evaluate("key=>localStorage.getItem(key)",key)==remote
     assert p.evaluate("()=>qaWrites.length")==0
     p.evaluate("""()=>{window.qaNativeCreateObjectURL=URL.createObjectURL.bind(URL);let n=0;
       URL.createObjectURL=b=>{if(++n===2)throw Error('QA second raw backup');return window.qaNativeCreateObjectURL(b);};window.confirm=()=>true;}""")
-    items.clear();click_project_action(p,"resetStorageBtn")
+    items.clear();click_project_menu_button(p,"Gunakan proyek aktif untuk autosave")
     assert len(items)==1 and p.evaluate("key=>localStorage.getItem(key)",key)==remote and p.evaluate("()=>qaWrites.length")==0
     p.evaluate("""()=>{URL.createObjectURL=window.qaNativeCreateObjectURL;window.qaNativeGet=Storage.prototype.getItem;
       Storage.prototype.getItem=function(k){if(k===qaStorageKey)throw new DOMException('QA read denied','SecurityError');return qaNativeGet.call(this,k);};}""")
-    items.clear();click_project_action(p,"recoverBtn");assert len(items)==1
+    items.clear();click_project_menu_button(p,"Unduh backup raw awal dan lokal terbaru");assert len(items)==1
     p.evaluate("()=>{Storage.prototype.getItem=window.qaNativeGet;window.confirm=()=>true;}")
-    items.clear();click_project_action(p,"resetStorageBtn")
+    items.clear();click_project_menu_button(p,"Gunakan proyek aktif untuk autosave")
     data=downloads_bytes(p,items,2,"coexistence-resolve")
     assert data==[original.encode(),remote.encode()] and p.evaluate("()=>qaWrites.length")==1
     assert p.locator("#saveState").inner_text()=="Tersimpan lokal"

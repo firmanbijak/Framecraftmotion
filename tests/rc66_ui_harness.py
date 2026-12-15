@@ -140,6 +140,14 @@ def click_project_action(page, element_id):
     open_project_menu(page)
     page.locator("#" + element_id).click()
 
+def click_project_menu_button(page, accessible_name):
+    open_project_menu(page)
+    button = page.get_by_role("button", name=accessible_name, exact=True)
+    if not button.is_visible():
+        raise AssertionError("Project menu button is not visible: " + accessible_name)
+    button.click()
+    return button
+
 def scene_html(fill="#345678", stateful=False, extra_script=""):
     if stateful:
         draw = """let n=0;window.renderAt=(t,size)=>{const c=document.querySelector("canvas");c.width=size?.width||480;c.height=size?.height||854;const g=c.getContext("2d");g.fillStyle="rgb("+(++n)+",0,0)";g.fillRect(0,0,c.width,c.height)};"""
