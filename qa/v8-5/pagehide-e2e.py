@@ -128,20 +128,20 @@ def set_pending_project_save(page, marker: str) -> None:
     )
 
 
-def grant_consent_and_start_speech(page, expected_speak_calls: int) -> None:
-    page.evaluate("""() => {
+def grant_consent_and_start_speech(page, expected_speak_calls: int, marker: str) -> None:
+    page.evaluate("""expected => {
       const consent = document.getElementById('fcBrowserSpeechConsentCheckbox');
       consent.checked = true;
       consent.dispatchEvent(new Event('change', { bubbles: true }));
       if (!window.FramecraftBrowserSpeech.isConsentGranted()) throw new Error('consent setup failed');
       document.getElementById('fcBrowserSpeechPlay').click();
       const speech = window.__fcSpeechAudit;
-      if (speech.speakCalls !== expected_speak_calls || speech.pending.length !== 1 || !speech.speaking) {
+      if (speech.speakCalls !== expected || speech.pending.length !== 1 || !speech.speaking) {
         throw new Error('speech did not start before BFCache navigation');
       }
-    }""")
-    page.evaluate("""() => {
-          window.addEventListener('pagehide', event => {
+    }""", expected_speak_calls)
+    page.evaluate("""marker => {
+      window.addEventListener('pagehide', event => {
         const speech = window.__fcSpeechAudit;
         const listeners = window.__fcVoiceListenerAudit;
         const beforePlay = speech.speakCalls;
@@ -165,13 +165,13 @@ def grant_consent_and_start_speech(page, expected_speak_calls: int) -> None:
           pagehideListenerRemoved: listeners.removed.includes('fcVoiceOnPageHide:pagehide')
         }));
       }, { once: true });
-    }""")
+    }""", marker)
 
 
 def navigate_to_target(page, base_url: str, marker: str, round_number: int) -> dict:
     page.evaluate("(marker) => { window.__fcNextMarker = marker; }", marker)
     set_pending_project_save(page, marker)
-    grant_consent_and_start_speech(page, round_number)
+    grant_consent_and_start_speech(page, round_number, marker)
     target = f"{base_url}/__bfcache_target__?round={round_number}"
     with page.expect_navigation(url=target, wait_until="load", timeout=20000):
         page.evaluate("(url) => location.assign(url)", target)
