@@ -161,6 +161,11 @@ function render(options = {}) {
     SpeechSynthesisUtterance
   };
   vm.runInNewContext(source, { window });
+  const consent = document.getElementById('fcBrowserSpeechConsentCheckbox');
+  if (consent && options.consent !== false) {
+    consent.checked = true;
+    for (const callback of consent.listeners.change || []) callback({ target: consent });
+  }
   return { document, synthesis, window };
 }
 
@@ -172,6 +177,35 @@ test('root and distribution entrypoints both load the browser voice UI binding',
   }
 });
 
+test('consent is unchecked by default and blocks manual speech until explicitly granted', () => {
+  const { document, synthesis, window } = render({ consent: false });
+  const consent = document.getElementById('fcBrowserSpeechConsentCheckbox');
+  assert.ok(consent);
+  assert.equal(consent.checked, false);
+  assert.equal(window.FramecraftBrowserSpeech.isConsentGranted(), false);
+  assert.match(document.getElementById('fcBrowserSpeechConsentDisclosure').textContent, /localService=true/);
+  assert.match(document.getElementById('fcBrowserSpeechConsentDisclosure').textContent, /non-lokal/);
+
+  document.getElementById('fcBrowserSpeechPlay').click();
+  assert.equal(synthesis.utterances.length, 0);
+  assert.equal(document.getElementById('fcBrowserSpeechStatus').textContent,
+    'Izin suara belum diberikan · playback tetap visual');
+
+  consent.checked = true;
+  for (const callback of consent.listeners.change || []) callback({ target: consent });
+  assert.equal(window.FramecraftBrowserSpeech.isConsentGranted(), true);
+  document.getElementById('fcBrowserSpeechPlay').click();
+  assert.equal(synthesis.utterances.length, 1);
+  assert.equal(synthesis.utterances[0].voice.localService, true);
+
+  consent.checked = false;
+  for (const callback of consent.listeners.change || []) callback({ target: consent });
+  assert.equal(window.FramecraftBrowserSpeech.isConsentGranted(), false);
+  assert.equal(synthesis.pending.length, 0, 'Revoking consent cancels current speech');
+  document.getElementById('fcBrowserSpeechPlay').click();
+  assert.equal(synthesis.utterances.length, 1, 'Revoked consent prevents further speech');
+});
+
 test('browser preview controls appear while paid/provider status remains disabled', () => {
   const { document } = render();
   assert.equal(document.providerStatus.textContent, 'Suara: disabled · not_connected');
@@ -179,7 +213,8 @@ test('browser preview controls appear while paid/provider status remains disable
   assert.ok(document.getElementById('fcBrowserSpeechControls'));
   assert.equal(document.getElementById('fcBrowserSpeechPlay').disabled, false);
   assert.equal(document.getElementById('fcBrowserSpeechMute').textContent, 'Mute');
-  assert.equal(document.getElementById('fcBrowserSpeechStatus').textContent, 'Preview: cek suara browser saat diputar');
+  assert.equal(document.getElementById('fcBrowserSpeechStatus').textContent,
+    'Izin aktif · hanya suara Indonesia lokal yang diizinkan');
 });
 
 test('play uses current scene narration and reports start/end events', () => {
@@ -202,43 +237,39 @@ test('play uses current scene narration and reports start/end events', () => {
   assert.equal(document.getElementById('fcBrowserSpeechStatus').textContent, 'Selesai · Indonesian test voice (id-ID; lokal)');
 });
 
-test('no local id-ID: uses Indonesian browser voices including non-local or unknown locality', () => {
+test('non-local and unknown Indonesian voices are blocked; local Indonesian fallback is allowed', () => {
   for (const voice of [
     { name: 'Remote Indonesian voice', lang: 'id-ID', localService: false },
-    { name: 'Unknown Indonesian voice', lang: 'id-ID' },
-    { name: 'Other Indonesian voice', lang: 'id', localService: true }
+    { name: 'Unknown Indonesian voice', lang: 'id-ID' }
   ]) {
     const { document, synthesis } = render({ voices: [voice] });
     document.getElementById('fcBrowserSpeechPlay').click();
-    assert.equal(synthesis.utterances.length, 1);
-    assert.equal(synthesis.utterances[0].voice, voice);
-    assert.equal(synthesis.utterances[0].lang, 'id-ID');
-    assert.ok(document.getElementById('fcBrowserSpeechStatus').textContent.includes(voice.name));
-    if (voice.localService === false) assert.match(document.getElementById('fcBrowserSpeechStatus').textContent, /non-lokal/);
+    assert.equal(synthesis.utterances.length, 0);
+    assert.match(document.getElementById('fcBrowserSpeechStatus').textContent, /Suara Indonesia lokal tidak tersedia/);
   }
+
+  const localFallback = { name: 'Other local Indonesian voice', lang: 'id', localService: true };
+  const { document, synthesis } = render({ voices: [localFallback] });
+  document.getElementById('fcBrowserSpeechPlay').click();
+  assert.equal(synthesis.utterances.length, 1);
+  assert.equal(synthesis.utterances[0].voice, localFallback);
+  assert.equal(synthesis.utterances[0].lang, 'id-ID');
 });
 
-test('no Indonesian voice or empty list: delegates voice to browser with id-ID, mute and dialogue stop still work', () => {
+test('empty voice list and non-Indonesian default fail closed; mute never grants consent', () => {
   for (const voices of [[], [{ name: 'English default', lang: 'en-US', default: true, localService: true }]]) {
-    const { document, synthesis } = render({ voices, sceneNarration: 'Halo, ini uji suara Framecraft.' });
+    const { document, synthesis, window } = render({ voices, sceneNarration: 'Halo, ini uji suara Framecraft.' });
     const play = document.getElementById('fcBrowserSpeechPlay');
     const mute = document.getElementById('fcBrowserSpeechMute');
+    assert.equal(window.FramecraftBrowserSpeech.isConsentGranted(), true);
     play.click();
-    const utterance = synthesis.utterances[0];
-    assert.equal(utterance.text, 'Halo, ini uji suara Framecraft.');
-    assert.equal(utterance.lang, 'id-ID');
-    assert.equal(utterance.voice, undefined);
-    assert.match(document.getElementById('fcBrowserSpeechStatus').textContent, /default browser/);
-    utterance.onstart();
+    assert.equal(synthesis.utterances.length, 0);
+    assert.match(document.getElementById('fcBrowserSpeechStatus').textContent, /Suara Indonesia lokal tidak tersedia/);
     mute.click();
-    assert.equal(synthesis.pending.length, 0);
-    play.click();
-    assert.equal(synthesis.utterances.length, 1);
+    assert.equal(window.FramecraftBrowserSpeech.isMuted(), true);
+    assert.equal(window.FramecraftBrowserSpeech.isConsentGranted(), true);
     mute.click();
-    play.click();
-    document.dispatch('input', document.sceneNarration);
-    assert.equal(synthesis.pending.length, 0);
-    assert.equal(document.getElementById('fcBrowserSpeechStatus').textContent, 'Preview dihentikan · dialog/karakter berubah');
+    assert.equal(window.FramecraftBrowserSpeech.isMuted(), false);
   }
 });
 
