@@ -109,6 +109,11 @@ def read_clipboard(target,raw):
     target.evaluate("""raw=>Object.defineProperty(navigator.clipboard,'readText',{configurable:true,value:async()=>raw})""",raw)
 def dispatch_native_paste(target,raw):
     target.evaluate("""raw=>{const d=new DataTransfer();d.setData('text/plain',raw);document.getElementById('clipboardDialog').dispatchEvent(new ClipboardEvent('paste',{clipboardData:d,bubbles:true,cancelable:true}));}""",raw)
+def brief_aba(target,temporary,original="Synthetic narrative"):
+    target.locator("#creativeBrief").evaluate("(e,v)=>{e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}));}",temporary)
+    target.locator("#creativeBrief").evaluate("(e,v)=>{e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}));}",original)
+def guard_debug(target):
+    return target.evaluate("""()=>({toast:document.getElementById('toast')?.textContent||'',batchStatus:document.getElementById('batchStatus')?.textContent||'',storyboardStatus:document.getElementById('storyboardStatus')?.textContent||'',dialogOpen:!!document.getElementById('clipboardDialog')?.open,step:Array.from(document.querySelectorAll('#stepNav button')).findIndex(b=>b.classList.contains('active')),brief:document.getElementById('creativeBrief')?.value||'',project:window.project?JSON.parse(JSON.stringify(window.project)):null,storage:JSON.stringify(Object.keys(localStorage).sort().map(k=>[k,localStorage.getItem(k)]))})""")
 def wait_ideas(target):
     target.wait_for_function("document.querySelectorAll('#ideaCards .idea-card').length===3",timeout=15000)
 def wait_storyboard(target):
@@ -382,39 +387,85 @@ try:
             stale=clip_page
             stale.evaluate("""()=>Object.defineProperty(navigator.clipboard,'writeText',{configurable:true,value:async()=>{}})""")
             p1=configured_fixture(stale,"Stale ideas","ai",False,False,3,5,True)
-            import_project(stale,p1,dialogs=dialogs,accept=accept);stale.locator("#creativeStart").click()
-            stale_payload=ideas_payload(p1)
-            stale.evaluate("""()=>{window.qaReadResolve=null;Object.defineProperty(navigator.clipboard,'readText',{configurable:true,value:()=>new Promise(resolve=>window.qaReadResolve=resolve)});}""")
-            stale.locator("#pasteIdeas").click();stale.wait_for_function("typeof window.qaReadResolve==='function'")
-            stale.evaluate("()=>goStep(0,false)");stale.locator("#creativeBrief").fill("Changed while paste was pending");stale.locator("#creativeBrief").fill("Synthetic narrative");stale.evaluate("()=>goStep(1,false)")
-            stale.wait_for_timeout(1100);snap=project_snapshot(stale);storage=storage_snapshot(stale)
-            stale.evaluate("raw=>qaReadResolve(raw)",stale_payload);stale.wait_for_function("!document.getElementById('clipboardDialog').open",timeout=6000)
-            assert project_snapshot(stale)==snap and storage_snapshot(stale)==storage
-            assert "tempel ditolak" in stale.locator("#toast").inner_text().lower()
-            record("R52-QA03 stale P1 context rejects without project or storage mutation")
+            try:
+                import_project(stale,p1,dialogs=dialogs,accept=accept);stale.locator("#creativeStart").click()
+                stale_payload=ideas_payload(p1)
+                stale.evaluate("""()=>{window.qaReadResolve=null;Object.defineProperty(navigator.clipboard,'readText',{configurable:true,value:()=>new Promise(resolve=>window.qaReadResolve=resolve)});}""")
+                stale.locator("#pasteIdeas").click();stale.wait_for_function("typeof window.qaReadResolve==='function'")
+                brief_aba(stale,"Changed while paste was pending")
+                stale.wait_for_timeout(1100);snap=project_snapshot(stale);storage=storage_snapshot(stale)
+                stale.evaluate("raw=>qaReadResolve(raw)",stale_payload);stale.wait_for_function("!document.getElementById('clipboardDialog').open",timeout=6000)
+                assert project_snapshot(stale)==snap and storage_snapshot(stale)==storage
+                assert "tempel ditolak" in stale.locator("#toast").inner_text().lower()
+                record("R52-QA03 stale P1 brief ABA rejects without project or storage mutation")
+            except Exception as e:
+                record("R52-QA03 stale P1 brief ABA rejects without project or storage mutation","FAIL",error=str(e),observed=guard_debug(stale))
+            stale.reload(wait_until="load")
 
             p2=configured_fixture(stale,"Stale storyboard","manual",True,False,3,5,True)
-            import_project(stale,p2,dialogs=dialogs,accept=accept);stale.evaluate("()=>goStep(2,false)");stale.locator("#copyStoryboard").click()
-            story=storyboard_payload(p2)
-            stale.evaluate("""()=>{window.qaReadResolve=null;Object.defineProperty(navigator.clipboard,'readText',{configurable:true,value:()=>new Promise(resolve=>window.qaReadResolve=resolve)});}""")
-            stale.locator("#pasteStoryboard").click();stale.wait_for_function("typeof window.qaReadResolve==='function'")
-            stale.evaluate("()=>goStep(0,false)");stale.locator("#creativeBrief").fill("Changed storyboard context");stale.locator("#creativeBrief").fill("Synthetic narrative");stale.evaluate("()=>goStep(2,false)")
-            stale.wait_for_timeout(1100);snap=project_snapshot(stale);storage=storage_snapshot(stale)
-            stale.evaluate("raw=>qaReadResolve(raw)",story);stale.wait_for_function("!document.getElementById('clipboardDialog').open",timeout=6000)
-            assert project_snapshot(stale)==snap and storage_snapshot(stale)==storage
-            assert "tempel ditolak" in stale.locator("#toast").inner_text().lower()
-            record("R52-QA03 stale P2 settings reject without project or storage mutation")
+            try:
+                import_project(stale,p2,dialogs=dialogs,accept=accept);stale.evaluate("()=>goStep(2,false)");stale.locator("#copyStoryboard").click()
+                story=storyboard_payload(p2)
+                stale.evaluate("""()=>{window.qaReadResolve=null;Object.defineProperty(navigator.clipboard,'readText',{configurable:true,value:()=>new Promise(resolve=>window.qaReadResolve=resolve)});}""")
+                stale.locator("#pasteStoryboard").click();stale.wait_for_function("typeof window.qaReadResolve==='function'")
+                brief_aba(stale,"Changed storyboard context")
+                stale.wait_for_timeout(1100);snap=project_snapshot(stale);storage=storage_snapshot(stale)
+                stale.evaluate("raw=>qaReadResolve(raw)",story);stale.wait_for_function("!document.getElementById('clipboardDialog').open",timeout=6000)
+                assert project_snapshot(stale)==snap and storage_snapshot(stale)==storage
+                assert "tempel ditolak" in stale.locator("#toast").inner_text().lower()
+                record("R52-QA03 stale P2 brief ABA rejects without project or storage mutation")
+            except Exception as e:
+                record("R52-QA03 stale P2 brief ABA rejects without project or storage mutation","FAIL",error=str(e),observed=guard_debug(stale))
+            stale.reload(wait_until="load")
+
+            p2identity=configured_fixture(stale,"Stale storyboard identity","manual",True,False,3,5,True)
+            try:
+                import_project(stale,p2identity,dialogs=dialogs,accept=accept);stale.evaluate("()=>goStep(2,false)");stale.locator("#copyStoryboard").click()
+                identity_story=storyboard_payload(p2identity)
+                stale.evaluate("""()=>{window.qaReadResolve=null;Object.defineProperty(navigator.clipboard,'readText',{configurable:true,value:()=>new Promise(resolve=>window.qaReadResolve=resolve)});}""")
+                stale.locator("#pasteStoryboard").click();stale.wait_for_function("typeof window.qaReadResolve==='function'")
+                replacement=json.loads(json.dumps(p2identity));replacement["name"]="P2 identity replacement";replacement["creative"]["brief"]="Replacement narrative"
+                import_project(stale,replacement,dialogs=dialogs,accept=accept)
+                stale.wait_for_function("window.project&&window.project.name==='P2 identity replacement'")
+                stale.wait_for_timeout(1100);snap=project_snapshot(stale);storage=storage_snapshot(stale)
+                stale.evaluate("raw=>qaReadResolve(raw)",identity_story);stale.wait_for_timeout(300)
+                assert project_snapshot(stale)==snap and storage_snapshot(stale)==storage
+                assert "tempel ditolak" in stale.locator("#toast").inner_text().lower()
+                record("R52-QA03 stale P2 project replacement rejects without mutation")
+            except Exception as e:
+                record("R52-QA03 stale P2 project replacement rejects without mutation","FAIL",error=str(e),observed=guard_debug(stale))
+            stale.reload(wait_until="load")
+
+            p2navigation=configured_fixture(stale,"Stale storyboard navigation","manual",True,False,3,5,True)
+            try:
+                import_project(stale,p2navigation,dialogs=dialogs,accept=accept);stale.evaluate("()=>goStep(2,false)");stale.locator("#copyStoryboard").click()
+                navigation_story=storyboard_payload(p2navigation)
+                stale.evaluate("""()=>{window.qaReadResolve=null;Object.defineProperty(navigator.clipboard,'readText',{configurable:true,value:()=>new Promise(resolve=>window.qaReadResolve=resolve)});}""")
+                stale.locator("#pasteStoryboard").click();stale.wait_for_function("typeof window.qaReadResolve==='function'")
+                stale.evaluate("()=>goStep(0,false)");stale.evaluate("()=>goStep(2,false)")
+                stale.wait_for_timeout(1100);snap=project_snapshot(stale);storage=storage_snapshot(stale)
+                stale.evaluate("raw=>qaReadResolve(raw)",navigation_story);stale.wait_for_function("!document.getElementById('clipboardDialog').open",timeout=6000)
+                assert project_snapshot(stale)==snap and storage_snapshot(stale)==storage
+                assert "tempel ditolak" in stale.locator("#toast").inner_text().lower()
+                record("R52-QA03 stale P2 step navigation rejects without mutation")
+            except Exception as e:
+                record("R52-QA03 stale P2 step navigation rejects without mutation","FAIL",error=str(e),observed=guard_debug(stale))
+            stale.reload(wait_until="load")
 
             p2fallback=configured_fixture(stale,"Stale storyboard fallback","manual",True,False,3,5,True)
-            import_project(stale,p2fallback,dialogs=dialogs,accept=accept);stale.evaluate("()=>goStep(2,false)");stale.locator("#copyStoryboard").click()
-            story=storyboard_payload(p2fallback);read_clipboard(stale,"")
-            stale.locator("#pasteStoryboard").click();stale.wait_for_function("document.getElementById('clipboardDialog').open")
-            stale.evaluate("()=>goStep(0,false)");stale.locator("#creativeBrief").fill("Changed fallback context");stale.locator("#creativeBrief").fill("Synthetic narrative");stale.evaluate("()=>goStep(2,false)")
-            stale.wait_for_timeout(1100);snap=project_snapshot(stale);storage=storage_snapshot(stale)
-            dispatch_native_paste(stale,story);stale.wait_for_timeout(250)
-            assert project_snapshot(stale)==snap and storage_snapshot(stale)==storage
-            assert not stale.locator("#clipboardDialog").evaluate("e=>e.open")
-            record("R52-QA03 stale P2 native fallback rejects without mutation or rebind")
+            try:
+                import_project(stale,p2fallback,dialogs=dialogs,accept=accept);stale.evaluate("()=>goStep(2,false)");stale.locator("#copyStoryboard").click()
+                story=storyboard_payload(p2fallback);read_clipboard(stale,"")
+                stale.locator("#pasteStoryboard").click();stale.wait_for_function("document.getElementById('clipboardDialog').open")
+                brief_aba(stale,"Changed fallback context")
+                stale.wait_for_timeout(1100);snap=project_snapshot(stale);storage=storage_snapshot(stale)
+                dispatch_native_paste(stale,story);stale.wait_for_timeout(250)
+                assert project_snapshot(stale)==snap and storage_snapshot(stale)==storage
+                assert not stale.locator("#clipboardDialog").evaluate("e=>e.open")
+                record("R52-QA03 stale P2 native fallback rejects without mutation or rebind")
+            except Exception as e:
+                record("R52-QA03 stale P2 native fallback rejects without mutation or rebind","FAIL",error=str(e),observed=guard_debug(stale))
+            stale.reload(wait_until="load")
 
             p3=configured_fixture(stale,"Stale batch selection","manual",True,True,3,5,True)
             import_project(stale,p3,dialogs=dialogs,accept=accept);stale.evaluate("()=>goStep(4,false)");stale.locator("#copyBatch").click()
@@ -458,20 +509,25 @@ try:
             stale.evaluate("""()=>{window.qaGateReached=false;window.qaGateRelease=null;addEventListener('message',e=>{if(e.data?.fcImportQA==='gate'){window.qaGateReached=true;window.qaGateRelease=()=>e.source.postMessage({fcImportQA:'release'},'*');}});}""")
             read_clipboard(stale,batch_html([1,2,3],gate=True));stale.locator("#pasteBatch").click()
             stale.wait_for_function("window.qaGateReached&&typeof window.qaGateRelease==='function'",timeout=20000)
-            stale.locator("#creativeBrief").evaluate("""e=>{e.value='Temporary browser-check setting';e.dispatchEvent(new Event('input',{bubbles:true}));e.value='Synthetic narrative';e.dispatchEvent(new Event('input',{bubbles:true}));}""")
-            stale.wait_for_timeout(1100);snap=project_snapshot(stale);storage=storage_snapshot(stale)
-            stale.evaluate("""()=>{window.qaWrites=0;const native=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){window.qaWrites++;return native.call(this,k,v);};}""")
-            stale.evaluate("()=>window.qaWrites=0");stale.evaluate("()=>qaGateRelease()")
-            stale.wait_for_function("(()=>{const t=document.getElementById('toast').textContent.toLowerCase(),b=document.getElementById('batchStatus').textContent.toLowerCase();return t.includes('ditolak')||t.includes('berubah')||b.includes('berubah')})()",timeout=10000)
-            assert project_snapshot(stale)==snap and storage_snapshot(stale)==storage
-            assert stale.evaluate("()=>qaWrites===0")
-            assert not any(s["code"] for s in project_snapshot(stale)["scenes"])
-            record("R52-QA03 P3 settings ABA during actual browser check blocks final commit and storage write")
+            try:
+                brief_aba(stale,"Temporary browser-check setting")
+                stale.wait_for_timeout(1100);snap=project_snapshot(stale);storage=storage_snapshot(stale)
+                stale.evaluate("""()=>{window.qaWrites=0;const native=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){window.qaWrites++;return native.call(this,k,v);};}""")
+                stale.evaluate("()=>window.qaWrites=0");stale.evaluate("()=>qaGateRelease()")
+                stale.wait_for_timeout(1200);debug=guard_debug(stale)
+                assert project_snapshot(stale)==snap and storage_snapshot(stale)==storage,debug
+                assert stale.evaluate("()=>qaWrites===0"),debug
+                assert not any(s["code"] for s in project_snapshot(stale)["scenes"]),debug
+                assert "ditolak" in debug["toast"].lower() or "berubah" in debug["toast"].lower() or "berubah" in debug["batchStatus"].lower(),debug
+                record("R52-QA03 P3 settings ABA during actual browser check blocks final commit and storage write")
+            except Exception as e:
+                stale.evaluate("()=>qaGateRelease()") if stale.evaluate("()=>typeof window.qaGateRelease==='function'") else None
+                record("R52-QA03 P3 settings ABA during actual browser check blocks final commit and storage write","FAIL",error=str(e),observed=guard_debug(stale))
             stale.close()
 
         assert not r["page_errors"],r["page_errors"]
         assert not pref_ops,(pref_ops,)
-        r["status"]="PASS" if a.mode=="candidate" else "BASELINE_DEFECT_REPRODUCED"
+        r["status"]=("PASS" if all(x.get("status")=="PASS" for x in r["rows"]) else "FAIL") if a.mode=="candidate" else "BASELINE_DEFECT_REPRODUCED"
         c.close();b.close()
 except Exception:
     r["error"]=traceback.format_exc()
