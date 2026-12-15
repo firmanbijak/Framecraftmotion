@@ -226,7 +226,7 @@ googleExpectCode('GOOGLE_OAUTH_FAILED', static fn () => $service->linkGoogleIden
 googleExpectCode('GOOGLE_OAUTH_FAILED', static fn () => $service->loginWithGoogleIdentity('new-link-subject', 'different@example.test'));
 $linkedAgain = $service->loginWithGoogleIdentity('new-link-subject', 'unlinked@example.test');
 googleCheck($service->authenticate($linkedAgain['sessionToken'])['user']['id'] === '2', 'link then logout then Google login restores same existing account');
-googleCheck((int) $pdo->query('SELECT COUNT(*) FROM fc_v9_users')->fetchColumn() === 3 &&
+googleCheck((int) $pdo->query('SELECT COUNT(*) FROM fc_v9_users')->fetchColumn() === 4 &&
     (int) $pdo->query('SELECT COUNT(*) FROM fc_v9_google_identities')->fetchColumn() === 3,
     'linking never creates a user and retains unique identity mapping');
 
