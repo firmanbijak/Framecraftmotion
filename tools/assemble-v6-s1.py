@@ -183,7 +183,7 @@ ORDER = (
     ("js/character-compatibility.js", 82694),
     ("v8/dialogue-model.js", 7395),
     ("js/dialogue-studio.js", 6400),
-    ("src/index.html", 10916),
+    ("src/index.html", 10959),
 )
 
 
