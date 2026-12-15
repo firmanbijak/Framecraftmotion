@@ -34,6 +34,7 @@ assert.ok(ui.includes("'X-CSRF-Token'"), 'Logout must send the CSRF header.');
 assert.ok(ui.includes("'BACKEND_DISABLED'"), 'Backend-disabled response must be handled.');
 assert.ok(ui.includes(".fc-auth-session[hidden]{display:none}"), 'Hidden account session UI must stay hidden and out of keyboard navigation.');
 assert.ok(ui.includes('googleButton.disabled = busy || !secureOrigin || !apiReady;'), 'Google sign-in must be disabled until the backend is verified available.');
+assert.ok(ui.includes("dialog.addEventListener('keydown'"), 'The modal must keep keyboard focus within the dialog.');
 assert.ok(ui.includes('apiReady = false'), 'Account actions must default to disabled.');
 assert.ok(ui.includes("if (typeof document === 'undefined') return;"), 'The browser UI must not execute in non-DOM QA runtimes.');
 assert.ok(ui.includes('Login belum aktif. Backend masih OFF'), 'Disabled backend must be shown honestly.');
