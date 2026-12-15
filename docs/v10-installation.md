@@ -15,7 +15,7 @@
 Merge bukan bukti deploy.
 
 **PR implementasi yang masih terbuka:**
-- [#122 Google OAuth](https://github.com/firmanbijak/Framecraftmotion/pull/122) — OPEN / READY (`draft=false`), HEAD `35bf86ccc8519708dfb4dd38cc385373b578764e`, base `develop@0c29b406`, 15 file, compare **15 ahead / 0 behind**. Exact-HEAD checks pada snapshot 08:27 WIB: **13 SUCCESS / 1 IN PROGRESS / 0 FAILURE**. GitHub `mergeable=true / unstable`; tunggu check terakhir selesai dan review hasilnya sebelum keputusan merge.
+- [#122 Google OAuth](https://github.com/firmanbijak/Framecraftmotion/pull/122) — OPEN / READY (`draft=false`), HEAD `35bf86ccc8519708dfb4dd38cc385373b578764e`, base `develop@0c29b406`, 15 file, compare **15 ahead / 0 behind**. Exact-HEAD checks pada snapshot terbaru: **14/14 SUCCESS**. GitHub `mergeable=true / clean`; PR siap ditinjau, tetapi merge tetap keputusan Firman.
 
 **PR panduan ini:**
 - [#124 — Sync installation guide with latest merge state](https://github.com/firmanbijak/Framecraftmotion/pull/124) tetap OPEN / DRAFT dan docs-only pada satu file `docs/v10-installation.md`. Exact HEAD, hasil CI, dan perbandingan terhadap develop dicatat di checkpoint Issue #40; branch masih tertinggal dari develop terbaru. GitHub menyatakan mergeable clean pada recheck terakhir. Tetap draft; sinkronisasi/recheck diperlukan sebelum keputusan merge.
@@ -227,7 +227,7 @@ Tes live **belum boleh dijalankan**. Backend tetap OFF dan HTTPS belum terverifi
 Status implementasi GitHub:
 - **#120 Email verification API:** MERGED 08:15:20 WIB (merge `363fb449`). Registrasi baru masuk status `pending_verification`; token sekali pakai berlaku 24 jam, hanya hash token yang disimpan, dan resend memiliki cooldown 5 menit. Email memakai PHP native `mail()` hanya di balik backend gate ON dan konfigurasi server `FC_EMAIL_FROM`; QA memakai fake sender. Tidak ada email nyata yang dikirim dalam pekerjaan ini.
 - **#119 Account UI:** MERGED 08:17:59 WIB (merge/develop `0c29b406`). Tombol/dialog Akun sudah ada di develop, tetapi belum terbukti di situs live.
-- **#122 Google sign-in:** OPEN / READY (`draft=false`), HEAD `35bf86ccc8519708dfb4dd38cc385373b578764e`, base `develop@0c29b406`, 15 file; exact-HEAD checks pada snapshot 08:27 WIB **13 SUCCESS / 1 IN PROGRESS / 0 FAILURE**. GitHub `mergeable=true / unstable`; belum merged/deployed, tunggu semua checks selesai.
+- **#122 Google sign-in:** OPEN / READY (`draft=false`), HEAD `35bf86ccc8519708dfb4dd38cc385373b578764e`, base `develop@0c29b406`, 15 file; exact-HEAD checks **14/14 SUCCESS**. GitHub `mergeable=true / clean`; belum merged/deployed dan tetap menunggu keputusan Firman.
 - **#121** yang sudah merged adalah panduan Google saja, bukan implementasi OAuth.
 
 Semua hasil CI adalah pemeriksaan kode, bukan uji situs live. Saat backend OFF, route V9 mengembalikan `503 BACKEND_DISABLED`. Tidak ada sesi sukses, email nyata, atau redirect Google yang boleh diklaim.
@@ -331,7 +331,7 @@ Firman sudah login sendiri ke cPanel. Saya tidak mengakses cPanel dan tidak memi
 
 ## 8. Login Google — Firman membuat kunci sendiri
 
-**Status saat diperiksa (15 Desember 2026, sekitar 08:26 WIB):** PR #121 panduan Google sudah MERGED 07:52:08 WIB (merge `aa2fda5`), tetapi isinya dokumentasi saja. Implementasi OAuth berada di PR #122 yang OPEN / READY (`draft=false`), exact HEAD `35bf86ccc8519708dfb4dd38cc385373b578764e`, base `develop@0c29b406`, 15 file, compare 15 ahead / 0 behind. Exact-HEAD checks **13 SUCCESS / 1 IN PROGRESS / 0 FAILURE** pada snapshot ini. GitHub `mergeable=true / unstable`; belum merged/deployed. Ini status CI pada kode PR, bukan bukti Google login tersedia atau sudah diuji live.
+**Status saat diperiksa (15 Desember 2026, sekitar 08:26 WIB):** PR #121 panduan Google sudah MERGED 07:52:08 WIB (merge `aa2fda5`), tetapi isinya dokumentasi saja. Implementasi OAuth berada di PR #122 yang OPEN / READY (`draft=false`), exact HEAD `35bf86ccc8519708dfb4dd38cc385373b578764e`, base `develop@0c29b406`, 15 file, compare 15 ahead / 0 behind. Exact-HEAD checks **14/14 SUCCESS** pada snapshot ini. GitHub `mergeable=true / clean`; belum merged/deployed. Ini status CI pada kode PR, bukan bukti Google login tersedia atau sudah diuji live.
 
 PR #122 memakai alur OAuth **server-side**. Nilai konfigurasi yang benar-benar dibaca kode:
 - `FC_GOOGLE_CLIENT_ID`
@@ -382,4 +382,4 @@ Catatan perilaku: identitas Google baru yang terverifikasi akan mendapat akun Fr
 
 ## Batas pekerjaan dokumen ini
 
-Pembaruan ini docs-only pada PR draft #124 yang sudah ada; tidak ada PR baru, perubahan source, upload, deploy, akses cPanel, database migration, aktivasi, pembayaran, atau merge. Recheck HTTP/HTTPS setelah 08:06 WIB tidak berhasil karena resolusi DNS gagal di lingkungan pemeriksaan termasuk domain kontrol; ini bukan bukti domain live down. Laporan Firman sekitar 07:27 WIB tetap satu-satunya pengamatan live yang tersedia. Fingerprint `dist/index.html`, voice status JS, dan `.htaccess` adalah bukti repositori saja, bukan bukti build yang sedang live. #114/#117/#118/#120/#121/#123/#119 sudah merged; #122 masih OPEN / READY, exact HEAD terakhir memiliki 13 checks pass dan 1 berjalan, mergeability unstable. PR #124 tetap DRAFT dan branch-nya tertinggal dari develop pada perbandingan terakhir; GitHub mergeability clean tidak menggantikan sinkronisasi/recheck sebelum keputusan merge. Backend, Paid API, dan Provider tetap OFF (`false`). Tidak ada kunci atau kredensial yang diminta atau ditangani; NO NOSE tetap `REVIEW_REQUIRED`.
+Pembaruan ini docs-only pada PR draft #124 yang sudah ada; tidak ada PR baru, perubahan source, upload, deploy, akses cPanel, database migration, aktivasi, pembayaran, atau merge. Recheck HTTP/HTTPS setelah 08:06 WIB tidak berhasil karena resolusi DNS gagal di lingkungan pemeriksaan termasuk domain kontrol; ini bukan bukti domain live down. Laporan Firman sekitar 07:27 WIB tetap satu-satunya pengamatan live yang tersedia. Fingerprint `dist/index.html`, voice status JS, dan `.htaccess` adalah bukti repositori saja, bukan bukti build yang sedang live. #114/#117/#118/#120/#121/#123/#119 sudah merged; #122 masih OPEN / READY, exact HEAD terakhir memiliki 14/14 checks pass dan mergeability clean; belum di-merge. PR #124 tetap DRAFT dan branch-nya tertinggal dari develop pada perbandingan terakhir; GitHub mergeability clean tidak menggantikan sinkronisasi/recheck sebelum keputusan merge. Backend, Paid API, dan Provider tetap OFF (`false`). Tidak ada kunci atau kredensial yang diminta atau ditangani; NO NOSE tetap `REVIEW_REQUIRED`.
