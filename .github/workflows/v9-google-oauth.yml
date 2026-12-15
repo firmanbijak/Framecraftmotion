@@ -22,7 +22,7 @@ jobs:
       - name: Checkout exact PR head
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: \${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
           persist-credentials: false
       - name: Install PHP CLI and SQLite PDO driver
@@ -51,6 +51,6 @@ jobs:
           git diff --exit-code -- dist/index.html
       - name: Check whitespace
         run: |
-          base="$(git merge-base HEAD origin/\${{ github.event.pull_request.base.ref }})"
+          base="$(git merge-base HEAD origin/${{ github.event.pull_request.base.ref }})"
           test -n "$base"
           git diff --check "$base"...HEAD
