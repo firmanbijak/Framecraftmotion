@@ -84,12 +84,18 @@ def open_page(browser,origin,path="after",viewport=(1280,800)):
     set_storage_key(p)
     return c,p
 
+def close_style_picker(page):
+    # Escape is the gallery's public keyboard-close path; it avoids a header hit-test
+    # overlap that can intercept the close button while the overlay is active.
+    gallery=page.locator(".sf-gallery.sf-active-picker")
+    if gallery.is_visible():
+        search=page.locator("#sfSearch")
+        if search.is_visible():search.focus()
+        page.keyboard.press("Escape")
+        gallery.wait_for(state="hidden",timeout=5000)
+
 def click_new_project(page):
-    # The active Style Studio picker is a real modal overlay; close it through its
-    # visible close control before using the visible Project menu action.
-    close_picker=page.locator("#sfClose")
-    if close_picker.is_visible():
-        close_picker.click()
+    close_style_picker(page)
     click_project_action(page,"newBtn")
 
 def wait_download_events(page,expected):
@@ -176,8 +182,7 @@ def extended_matrix(browser,origin):
             if kind=="duplicate-key":raw='{"qaLegacyNote":"one","qaLegacyNote":"two",'+raw[1:]
         p.evaluate("raw=>localStorage.setItem(qaStorageKey,raw)",raw)
         p.reload();rearm(p)
-        close_picker=p.locator("#sfClose")
-        if close_picker.is_visible():close_picker.click()
+        close_style_picker(p)
         menu=p.locator("details.project-menu")
         if not menu.evaluate("(el)=>el.open"):menu.locator("summary").click()
         recover=p.get_by_role("button",name="Unduh backup lokal bermasalah",exact=True)
@@ -204,6 +209,7 @@ def extended_matrix(browser,origin):
         p.reload();rearm(p)
         assert p.evaluate("()=>window.project.name")==expected
         assert "Proyek sebelumnya dibuka otomatis: "+expected+"." in p.locator("#toast").inner_text()
+        close_style_picker(p)
         menu=p.locator("details.project-menu")
         if not menu.evaluate("(el)=>el.open"):menu.locator("summary").click()
         recover=p.get_by_role("button",name="Unduh backup lokal bermasalah",exact=True)
