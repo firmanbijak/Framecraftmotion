@@ -107,7 +107,7 @@ ORDER = (
     ("js/preview.js", 211),
     ("js/scenes.js", 167),
     ("js/core.js", 254),
-    ("js/storage.js", 1120),
+    ("js/storage.js", 1124),
     ("js/core.js", 115),
     ("js/narration.js", 2898),
     ("js/scenes.js", 7992),
@@ -177,7 +177,7 @@ ORDER = (
     ("js/project-flow.js", 8924),
     # SS1 foundation: append declarations in dependency order before closing script.
     ("js/project-model.js", 9209),
-    ("js/storage.js", 12099),
+    ("js/storage.js", 12095),
     ("js/character-preview.js", 72846),
     ("js/character-library.js", 61718),
     ("js/character-compatibility.js", 82694),
