@@ -45,6 +45,12 @@ assert.ok(ui.includes("hash.startsWith('#verify=')"), 'Email verification must b
 assert.ok(ui.includes("fetch(API_ROOT + '/verify-email'"), 'Email verification must call the existing same-origin POST route.');
 assert.ok(ui.includes('window.history.replaceState'), 'The one-time verification token must be removed from browser history before the request.');
 assert.ok(ui.includes('JSON.stringify({ token })'), 'The verification token must be sent only in the POST JSON body.');
+assert.ok(ui.includes('id="fcAuthVerifyConfirm"'), 'Email verification requires an explicit confirmation button.');
+assert.ok(ui.includes("verifyConfirmButton.addEventListener('click'"), 'Only the confirmation button may submit the verification token.');
+const verifyPrepareStart = ui.indexOf('function verifyEmailFromFragment()');
+const verifySubmitStart = ui.indexOf('async function submitEmailVerification()', verifyPrepareStart);
+assert.ok(verifyPrepareStart >= 0 && verifySubmitStart > verifyPrepareStart, 'Fragment preparation and explicit submission must be separate functions.');
+assert.doesNotMatch(ui.slice(verifyPrepareStart, verifySubmitStart), /fetch\(API_ROOT \+ '\/verify-email'/, 'Page-load fragment handling must not POST the verification token.');
 
 
 class MockElement {
@@ -243,6 +249,7 @@ function renderAuthUi({
     registerTab: document.getElementById('fcAuthRegisterTab'),
     closeButton: document.getElementById('fcAuthClose'),
     googleButton: document.getElementById('fcAuthGoogle'),
+    verifyButton: document.getElementById('fcAuthVerifyConfirm'),
     googleLinkPassword: document.getElementById('fcAuthGoogleLinkPassword'),
     googleLinkButton: document.getElementById('fcAuthGoogleLinkButton'),
     formView: document.getElementById('fcAuthFormView'),
@@ -512,38 +519,70 @@ async function verifyForgedGoogleLinkedQuery() {
   assert.match(authenticated.status.textContent, /Sesi akun aktif/);
   assert.doesNotMatch(authenticated.status.textContent, /Akun Google berhasil dihubungkan/);
 
+  for (const search of ['?return=/account?google=linked', '?google=linkedish', '?google%3Dlinked']) {
+    const variantRequests = [];
+    const variant = renderAuthUi({
+      search,
+      fetchImpl: async (url, init = {}) => {
+        variantRequests.push({ url, init });
+        return { status: 401, ok: false, json: async () => ({ ok: false, code: 'UNAUTHENTICATED' }) };
+      }
+    });
+    await variant.openButton.dispatch('click');
+    await flushUiTasks();
+    assert.deepEqual(variantRequests.map(request => request.url), ['/api/v9/me']);
+    assert.doesNotMatch(variant.status.textContent, /Akun Google berhasil dihubungkan/);
+  }
+
   console.log('Forged Google-linked query regression checks passed (backend OFF and authenticated session without server link state).');
 }
 
 async function verifyEmailFragmentFlow() {
   const token = 'a'.repeat(64);
   const successRequests = [];
+  let resolveSuccess;
+  const successResponse = new Promise(resolve => { resolveSuccess = resolve; });
   const success = renderAuthUi({
     hash: '#verify=' + token,
     pathname: '/account',
     search: '?source=email',
     fetchImpl: async (url, init = {}) => {
       successRequests.push({ url, init });
-      return {
-        status: 200,
-        ok: true,
-        json: async () => ({ ok: true, status: 'verified' })
-      };
+      return successResponse;
     }
   });
   await flushUiTasks();
-  assert.equal(successRequests.length, 1, 'A valid verification fragment must make one API request.');
+  assert.equal(successRequests.length, 0, 'Page load must never consume an email verification token.');
+  assert.equal(success.verifyButton.hidden, false, 'A valid token must show an explicit confirmation action.');
+  assert.equal(success.verifyButton.disabled, false);
+  assert.equal(success.formView.hidden, true, 'The confirmation view replaces the login form while a token is pending.');
+  assert.equal(success.dialog.open, true);
+  assert.match(success.status.textContent, /Klik tombol "Verifikasi email"/);
+  assert.deepEqual(success.historyCalls.map(call => ({ title: call.title, url: call.url })), [
+    { title: '', url: '/account?source=email' }
+  ], 'The fragment token must be removed before any request while preserving path and query.');
+  assert.equal(success.window.location.hash, '');
+
+  const firstClick = success.verifyButton.dispatch('click');
+  const duplicateClick = success.verifyButton.dispatch('click');
+  await Promise.all([firstClick, duplicateClick]);
+  await flushUiTasks();
+  assert.equal(successRequests.length, 1, 'Only one verification POST may be in flight after duplicate clicks.');
   assert.equal(successRequests[0].url, '/api/v9/verify-email');
   assert.equal(successRequests[0].init.method, 'POST');
   assert.equal(successRequests[0].init.credentials, 'same-origin');
   assert.equal(successRequests[0].init.cache, 'no-store');
   assert.equal(successRequests[0].init.headers['Content-Type'], 'application/json');
   assert.deepEqual(JSON.parse(successRequests[0].init.body), { token });
-  assert.deepEqual(success.historyCalls.map(call => ({ title: call.title, url: call.url })), [
-    { title: '', url: '/account?source=email' }
-  ], 'The fragment token must be removed before the POST while preserving path and query.');
-  assert.equal(success.window.location.hash, '');
-  assert.equal(success.dialog.open, true);
+  resolveSuccess({
+    status: 200,
+    ok: true,
+    json: async () => ({ ok: true, status: 'verified' })
+  });
+  await flushUiTasks();
+  assert.equal(success.verifyButton.hidden, true);
+  assert.equal(success.formView.hidden, false);
+  assert.equal(success.sessionView.hidden, true, 'Email verification must not create a login session.');
   assert.match(success.status.textContent, /Email berhasil diverifikasi/);
   assert.doesNotMatch(success.status.textContent, new RegExp(token));
 
@@ -560,8 +599,12 @@ async function verifyEmailFragmentFlow() {
     }
   });
   await flushUiTasks();
-  assert.equal(failureRequests.length, 1, 'Invalid/expired server tokens must reach the endpoint once.');
+  assert.equal(failureRequests.length, 0, 'An expired or replayed token must not be consumed on page load.');
+  await failure.verifyButton.dispatch('click');
+  await flushUiTasks();
+  assert.equal(failureRequests.length, 1, 'The explicit confirmation action submits an invalid token once.');
   assert.match(failure.status.textContent, /tidak valid atau kedaluwarsa/);
+  assert.equal(failure.verifyButton.hidden, true);
   assert.equal(failure.window.location.hash, '');
   assert.equal(failure.historyCalls.length, 1);
   assert.doesNotMatch(failure.status.textContent, new RegExp(token));
@@ -573,6 +616,7 @@ async function verifyEmailFragmentFlow() {
   });
   await flushUiTasks();
   assert.equal(invalidFetches, 0, 'Malformed tokens must be rejected before network access.');
+  assert.equal(invalid.verifyButton.hidden, true);
   assert.equal(invalid.window.location.hash, '');
   assert.equal(invalid.historyCalls.length, 1);
   assert.match(invalid.status.textContent, /tidak valid/);
@@ -584,6 +628,7 @@ async function verifyEmailFragmentFlow() {
   });
   await flushUiTasks();
   assert.equal(emptyFetches, 0, 'An empty verification token must not be sent.');
+  assert.equal(empty.verifyButton.hidden, true);
   assert.equal(empty.window.location.hash, '');
   assert.equal(empty.historyCalls.length, 1);
   assert.match(empty.status.textContent, /tidak valid/);
@@ -597,9 +642,14 @@ async function verifyEmailFragmentFlow() {
     }
   });
   await flushUiTasks();
+  assert.equal(disabledFetches, 0, 'Backend OFF must not be contacted before explicit confirmation.');
+  assert.equal(disabled.verifyButton.hidden, false);
+  await disabled.verifyButton.dispatch('click');
+  await flushUiTasks();
   assert.equal(disabledFetches, 1);
   assert.match(disabled.status.textContent, /Backend masih OFF/);
-  assert.equal(disabled.window.location.hash, '');
+  assert.doesNotMatch(disabled.status.textContent, /Email berhasil diverifikasi/);
+  assert.equal(disabled.verifyButton.hidden, false, 'A transient OFF response keeps the explicit retry action available.');
 
   let insecureFetches = 0;
   const insecure = renderAuthUi({
@@ -610,12 +660,29 @@ async function verifyEmailFragmentFlow() {
   });
   await flushUiTasks();
   assert.equal(insecureFetches, 0, 'Verification tokens must never be sent over HTTP.');
+  assert.equal(insecure.verifyButton.hidden, true);
   assert.equal(insecure.window.location.hash, '');
   assert.match(insecure.status.textContent, /HTTPS/);
 
-  console.log('V9 email verification fragment checks passed (same-origin POST mocks; backend remains OFF).');
-}
+  let networkFetches = 0;
+  const networkFailure = renderAuthUi({
+    hash: '#verify=' + token,
+    fetchImpl: async () => {
+      networkFetches += 1;
+      throw new Error('network unavailable');
+    }
+  });
+  await flushUiTasks();
+  assert.equal(networkFetches, 0);
+  await networkFailure.verifyButton.dispatch('click');
+  await flushUiTasks();
+  assert.equal(networkFetches, 1);
+  assert.match(networkFailure.status.textContent, /belum dapat dipastikan/);
+  assert.doesNotMatch(networkFailure.status.textContent, /Email berhasil diverifikasi/);
+  assert.equal(networkFailure.verifyButton.hidden, false);
 
+  console.log('V9 email verification confirmation checks passed (zero POST on load, one same-origin no-store POST on explicit click, duplicate-click guard, invalid/OFF/HTTP/network fail-closed; backend remains OFF).');
+}
 (async () => {
   await verifyForgedGoogleLinkedQuery();
   await verifyEmailFragmentFlow();
