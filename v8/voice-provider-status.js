@@ -151,6 +151,16 @@
     try { synthesis.cancel(); } catch (_) {}
     return playbackToken;
   }
+  function onPageHide() {
+    consentGranted = false;
+    consentCheckbox.checked = false;
+    cancelActiveSpeech();
+    setStatus('Izin diakhiri · halaman ditinggalkan', 'consent');
+  }
+
+  if (typeof root.addEventListener === 'function') {
+    root.addEventListener('pagehide', onPageHide);
+  }
 
   function hasContextMarker(node, attribute) {
     if (!node || typeof node.getAttribute !== 'function') return false;
