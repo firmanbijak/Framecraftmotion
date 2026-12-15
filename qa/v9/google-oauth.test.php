@@ -119,16 +119,26 @@ $keys = [$jwk, $jwk];
 googleExpectCode('GOOGLE_ID_TOKEN_INVALID', static fn () => $oauth->finish('qa-code', $consumed));
 $keys = [$jwk];
 for ($i = 0; $i < 10; $i++) {
-    googleCheck($store->allowIp('start', '203.0.113.1'), 'start allowed below cap');
-    googleCheck($store->allowIp('callback', '203.0.113.1'), 'callback allowed below cap');
+    googleCheck($store->allowIp('start', '203.0.113.1'), 'start allowed below its 10 / 900-second cap');
+    googleCheck($store->allowIp('callback', '203.0.113.1'), 'callback allowed below its separate 120 / 600-second cap');
 }
-googleCheck(!$store->allowIp('start', '::ffff:203.0.113.1') && !$store->allowIp('callback', '203.0.113.1'), 'IP limits and mapped IPv4 enforced');
+googleCheck(!$store->allowIp('start', '::ffff:203.0.113.1'), 'start attempt 11 remains blocked; IPv4-mapped address normalizes');
+googleCheck($store->allowIp('callback', '::ffff:203.0.113.1'), 'callback remains allowed after 10 attempts; IPv4-mapped address normalizes');
 googleCheck($store->allowIp('start', '203.0.113.2'), 'different IP separate');
 for ($i = 0; $i < 5; $i++) googleCheck($store->allowIdentity('linked-subject'), 'identity allowed below cap');
 googleCheck(!$store->allowIdentity('linked-subject'), 'identity limit independent of IP');
 googleCheck($store->allowIdentity('unlinked-subject'), 'other identity separate');
 $now += 900;
-googleCheck($store->allowIp('start', '203.0.113.1') && $store->allowIdentity('linked-subject'), 'window resets');
+googleCheck($store->allowIp('start', '203.0.113.1') && $store->allowIdentity('linked-subject'), 'start and identity 900-second windows reset');
+
+$callbackBoundaryIp = '203.0.113.3';
+for ($i = 0; $i < 120; $i++) {
+    googleCheck($store->allowIp('callback', $callbackBoundaryIp), 'callback attempts 1 through 120 are allowed in one 600-second fixed window');
+}
+googleCheck(!$store->allowIp('callback', $callbackBoundaryIp), 'callback attempt 121 is blocked in the same 600-second fixed window');
+googleCheck($store->allowIp('start', $callbackBoundaryIp), 'callback and start retain distinct IP buckets');
+$now = (intdiv($now, 600) + 1) * 600;
+googleCheck($store->allowIp('callback', $callbackBoundaryIp), 'callback budget resets at the next 600-second fixed-window boundary');
 googleCheck(!str_contains(serialize($pdo->query('SELECT * FROM fc_v9_google_limits')->fetchAll()), 'linked-subject'), 'no raw subject in rate rows');
 $reauthVerifierCalls = 0;
 $reauthVerifier = static function (string $password, string $hash) use (&$reauthVerifierCalls): bool {
