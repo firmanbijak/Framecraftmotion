@@ -444,7 +444,10 @@ final class GoogleOAuthStore
         if (strlen($packed) === 16 && substr($packed, 0, 12) === hex2bin('00000000000000000000ffff')) {
             $packed = substr($packed, 12);
         }
-        return $this->reserve('ip-' . $route, $packed, 10);
+        if ($route === 'callback') {
+            return $this->reserve('ip-callback', $packed, 120, 600);
+        }
+        return $this->reserve('ip-start', $packed, 10, 900);
     }
 
     public function allowIdentity(string $subject): bool
@@ -452,12 +455,12 @@ final class GoogleOAuthStore
         return $this->reserve('identity', $subject, 5);
     }
 
-    private function reserve(string $scope, string $value, int $cap): bool
+    private function reserve(string $scope, string $value, int $cap, int $windowSeconds = 900): bool
     {
-        if ($this->db->inTransaction()) {
+        if ($this->db->inTransaction() || $windowSeconds < 1) {
             throw $this->reject();
         }
-        $window = intdiv($this->now(), 900) * 900;
+        $window = intdiv($this->now(), $windowSeconds) * $windowSeconds;
         $hash = $this->digest($scope, $value);
         $driver = $this->db->getAttribute(PDO::ATTR_DRIVER_NAME);
         $this->db->beginTransaction();
