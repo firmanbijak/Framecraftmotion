@@ -255,9 +255,12 @@ const unsupportedPlayback = previewHarness('all', 0, { supported: false });
 unsupportedPlayback.context.speakScene(0);
 assert.equal(unsupportedPlayback.calls.length, 0, 'Missing speech support remains visual-only');
 const emptyPlayback = previewHarness('all', 0);
-emptyPlayback.context.effectiveNarration = () => '';
+let emptyLookups = 0;
+emptyPlayback.context.effectiveNarration = () => { emptyLookups += 1; return ''; };
+emptyPlayback.context.speakScene(0);
 emptyPlayback.context.speakScene(0);
 assert.equal(emptyPlayback.calls.length, 0, 'Missing narration remains visual-only');
+assert.equal(emptyLookups, 1, 'Missing narration is checked once per scene, not every animation frame');
 
 assert.ok(previewSource.includes("$('playBtn').onclick=()=>play('all');$('scenePlayBtn').onclick=()=>play('scene');"),
   'Play all and Play scene buttons use the preview controller');
