@@ -241,7 +241,7 @@ def main() -> None:
     base_url = f"http://127.0.0.1:{server.server_port}"
     try:
         with sync_playwright() as playwright:
-            browser = playwright.chromium.launch(headless=True, channel="chromium", args=["--no-sandbox"])
+            browser = playwright.chromium.launch(headless=False, channel="chromium", args=["--no-sandbox"])
             try:
                 run_entry(browser, base_url, "/index.html")
                 run_entry(browser, base_url, "/dist/index.html")
