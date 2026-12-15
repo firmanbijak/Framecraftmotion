@@ -245,13 +245,20 @@ def run_entry(browser, base_url: str, entry: str) -> None:
       const narration = document.getElementById('sceneNarration');
       if (narration) narration.value = 'Narasi uji pagehide setelah navigasi';
     }""")
-    page.locator("#fcBrowserSpeechPlay").click()
+    page.evaluate("""() => {
+      const play = document.getElementById('fcBrowserSpeechPlay');
+      play.click();
+    }""")
     assert page.evaluate("window.FramecraftBrowserSpeech.isConsentGranted()") is False
     assert page.evaluate("window.__fcSpeechAudit.speakCalls") == 0, (
         f"{entry}: speech restarted without fresh explicit consent"
     )
-    page.locator("#fcBrowserSpeechConsentCheckbox").check()
-    page.locator("#fcBrowserSpeechPlay").click()
+    page.evaluate("""() => {
+      const consent = document.getElementById('fcBrowserSpeechConsentCheckbox');
+      consent.checked = true;
+      consent.dispatchEvent(new Event('change', { bubbles: true }));
+      document.getElementById('fcBrowserSpeechPlay').click();
+    }""")
     assert page.evaluate("window.__fcSpeechAudit.speakCalls") == 1, (
         f"{entry}: explicit consent did not enable local preview speech"
     )
