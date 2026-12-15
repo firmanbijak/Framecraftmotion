@@ -75,7 +75,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # Each entry consumes the next N bytes from that source pack.
 # M25 is a candidate extension appended after the merged M20-M22 core packs.
 M25_SOURCE = ("js/character-portability.js", 53729)
-AUTH_UI_SOURCE = ("js/auth-ui.js", 21145)
+AUTH_UI_SOURCE = ("js/auth-ui.js", 22414)
 
 ORDER = (
     ("src/index.html", 193),
