@@ -15,7 +15,6 @@ for (const path of ['index.html','dist/index.html']) {
 }
 assert.ok(source.includes("SYNCED — narasi Indonesia lokal + SFX mengikuti gerakan demo."),"source must expose the truthful full-sync state");
 assert.ok(source.includes("PARTIAL — SFX tersinkron; narasi menunggu suara Indonesia lokal di perangkat (tanpa TTS online)."),"source must expose the fail-closed no-local-voice state");
-}
 function setup(voices=[]) {
  const nodes = new Map(), utterances = [], audioEvents = [], rafs = new Map();
  let rafId = 0;
