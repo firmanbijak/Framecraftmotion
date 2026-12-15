@@ -410,22 +410,22 @@ def extended_matrix(browser,origin):
     p.reload();key=rearm(p);q=c.new_page();q.goto(origin+"/after/index.html");set_storage_key(q)
     remote='{"external":"unparsed bytes"}';q.evaluate("(args)=>localStorage.setItem(args.key,args.raw)",{"key":key,"raw":remote})
     p.wait_for_function("()=>document.getElementById('saveState').textContent.includes('Konflik penyimpanan')")
-    items=[];p.on("download",lambda d:items.append(d));click_project_menu_button(p,"Unduh backup raw awal dan lokal terbaru")
+    items=[];p.on("download",lambda d:items.append(d));close_style_picker(p);click_project_menu_button(p,"Unduh backup raw awal dan lokal terbaru")
     data=downloads_bytes(p,items,2,"coexistence-read");assert data==[original.encode(),remote.encode()]
     p.evaluate("""()=>{qaConfirms.length=0;window.confirm=msg=>{qaConfirms.push(msg);return qaConfirms.length===1;};}""")
-    items.clear();click_project_menu_button(p,"Gunakan proyek aktif untuk autosave")
+    items.clear();close_style_picker(p);click_project_menu_button(p,"Gunakan proyek aktif untuk autosave")
     data=downloads_bytes(p,items,2,"coexistence-cancel")
     assert data==[original.encode(),remote.encode()] and p.evaluate("key=>localStorage.getItem(key)",key)==remote
     assert p.evaluate("()=>qaWrites.length")==0
     p.evaluate("""()=>{window.qaNativeCreateObjectURL=URL.createObjectURL.bind(URL);let n=0;
       URL.createObjectURL=b=>{if(++n===2)throw Error('QA second raw backup');return window.qaNativeCreateObjectURL(b);};window.confirm=()=>true;}""")
-    items.clear();click_project_menu_button(p,"Gunakan proyek aktif untuk autosave")
+    items.clear();close_style_picker(p);click_project_menu_button(p,"Gunakan proyek aktif untuk autosave")
     assert len(items)==1 and p.evaluate("key=>localStorage.getItem(key)",key)==remote and p.evaluate("()=>qaWrites.length")==0
     p.evaluate("""()=>{URL.createObjectURL=window.qaNativeCreateObjectURL;window.qaNativeGet=Storage.prototype.getItem;
       Storage.prototype.getItem=function(k){if(k===qaStorageKey)throw new DOMException('QA read denied','SecurityError');return qaNativeGet.call(this,k);};}""")
-    items.clear();click_project_menu_button(p,"Unduh backup raw awal dan lokal terbaru");assert len(items)==1
+    items.clear();close_style_picker(p);click_project_menu_button(p,"Unduh backup raw awal dan lokal terbaru");assert len(items)==1
     p.evaluate("()=>{Storage.prototype.getItem=window.qaNativeGet;window.confirm=()=>true;}")
-    items.clear();click_project_menu_button(p,"Gunakan proyek aktif untuk autosave")
+    items.clear();close_style_picker(p);click_project_menu_button(p,"Gunakan proyek aktif untuk autosave")
     data=downloads_bytes(p,items,2,"coexistence-resolve")
     assert data==[original.encode(),remote.encode()] and p.evaluate("()=>qaWrites.length")==1
     assert p.locator("#saveState").inner_text()=="Tersimpan lokal"
