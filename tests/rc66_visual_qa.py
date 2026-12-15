@@ -52,12 +52,19 @@ def import_batch(page,kind):
     go_step(page,4)
     page.locator("#copyBatch").click()
     page.wait_for_timeout(200)
+    if page.locator("#clipboardDialog").evaluate("(dialog)=>dialog.open"):
+        page.locator("#clipClose").click()
+    initial_status=page.locator("#batchStatus").inner_text()
     set_clipboard_read(page,raw)
     page.locator("#pasteBatch").click()
     page.wait_for_function(
-        "()=>document.getElementById('batchStatus').textContent.includes('3 scene berhasil diimpor')",
+        """initial=>{const el=document.getElementById('batchStatus');const text=el.textContent.trim();
+        return text!==initial&&(text.includes('scene berhasil diimpor')||el.classList.contains('error')||text.length>0)}""",
+        arg=initial_status,
         timeout=60000
     )
+    status=page.locator("#batchStatus").inner_text()
+    assert "3 scene berhasil diimpor" in status, status
     page.locator("#stopBtn").click()
     snapshot=project_snapshot(page)
     assert len(snapshot["scenes"])==3,snapshot

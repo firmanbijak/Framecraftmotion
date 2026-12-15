@@ -200,9 +200,9 @@ try:
         }""")
         assert page.locator("#contentType").input_value() == "Bongkar Mitos"
         assert page.evaluate("() => window.project.contentType") == "Bongkar Mitos"
-        selected = page.locator("#contentType option:checked")
+        selected_values = page.locator("#contentType").evaluate("(select)=>Array.from(select.selectedOptions, option=>option.value)")
         assert page.locator("#contentType").is_visible()
-        assert selected.count() == 1 and selected.get_attribute("value") == "Bongkar Mitos"
+        assert selected_values == ["Bongkar Mitos"], selected_values
         record("Wave1 option selection is value-based after DOM reorder")
 
         for typ, weights in TYPES.items():
