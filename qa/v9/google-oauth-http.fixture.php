@@ -253,17 +253,47 @@ ROUTER
 
     $limited = $request('auth/google/start');
     googleCheck($limited[0] === 429 && json_decode($limited[1], true) === ['ok' => false, 'code' => 'GOOGLE_OAUTH_FAILED'], 'HTTP start rate limit enforced');
-    // Eight valid callbacks (including the revoked-link case) plus two malformed callbacks fill the callback IP bucket.
-    for ($i = 0; $i < 2; $i++) googleCheck($publicResponse($request('auth/google/callback', '', 'https://accounts.google.com', 'POST', '', ['Content-Type' => 'application/x-www-form-urlencoded'])) === $expected, 'malformed callback generic');
-    $beforeLimit = file_get_contents($fixture . '/calls.txt');
-    $liveStore = new \Framecraft\V9\GoogleOAuthStore($httpDb, str_repeat('g', 32));
-    $limitedFlow = $oauth->start();
-    $limitedBinding = $liveStore->save($limitedFlow);
-    googleCheck($publicResponse($request('auth/google/callback', '__Host-fc_google_binding=' . $limitedBinding, 'https://accounts.google.com', 'POST', http_build_query(['state' => $limitedFlow['state'], 'code' => 'qa-code']), ['Content-Type' => 'application/x-www-form-urlencoded'])) === $expected, 'HTTP callback rate limit generic');
-    googleCheck(file_get_contents($fixture . '/calls.txt') === $beforeLimit, 'rate limited callback never exchanges code');
-    googleExpectCode('GOOGLE_OAUTH_FAILED', static fn () => $liveStore->consume($limitedFlow['state'], $limitedBinding));
-    echo "Google OAuth isolated HTTP: status/body/redirect equality, session boundary, replay, start/callback limits PASS.\n";
-} catch (Throwable $fixtureError) {
+    // Eight valid callbacks plus two malformed callbacks have already consumed 10 callback attempts.
+    for ($i = 0; $i < 2; $i++) {
+        googleCheck($publicResponse($request('auth/google/callback', '', 'https://accounts.google.com', 'POST', '', ['Content-Type' => 'application/x-www-form-urlencoded'])) === $expected, 'malformed callback remains generic');
+    }
+    $liveStore = new \\Framecraft\\V9\\GoogleOAuthStore($httpDb, str_repeat('g', 32));
+    // Use the same route/IP bucket to advance from 10 to 119 without 109 redundant HTTP round trips.
+    for ($i = 0; $i < 109; $i++) {
+        googleCheck($liveStore->allowIp('callback', '127.0.0.1'), 'callback bucket admits attempts 11 through 119 in the 600-second window');
+    }
+
+    $allowedFlow = $oauth->start();
+    $allowedBinding = $liveStore->save($allowedFlow);
+    $allowedJwt = signJwt(array_replace($claims, [
+        'sub' => 'linked-subject', 'email' => 'linked@example.test',
+        'nonce' => $allowedFlow['nonce'], 'iat' => time(), 'exp' => time() + 300,
+    ]), $key);
+    file_put_contents($fixture . '/transport.json', json_encode(['jwt' => $allowedJwt, 'keys' => [$jwk]], JSON_THROW_ON_ERROR));
+    $before120 = file_get_contents($fixture . '/calls.txt');
+    $allowed120 = $request('auth/google/callback', '__Host-fc_google_binding=' . $allowedBinding,
+        'https://accounts.google.com', 'POST', http_build_query(['state' => $allowedFlow['state'], 'code' => 'qa-code']),
+        ['Content-Type' => 'application/x-www-form-urlencoded']);
+    googleCheck($publicResponse($allowed120) === $expected &&
+        preg_match('/Set-Cookie: __Host-fc_session=[a-f0-9]{64};/i', implode("\\n", $allowed120[2])) === 1 &&
+        file_get_contents($fixture . '/calls.txt') !== $before120,
+        'HTTP callback attempt 120 is admitted and completes the existing linked-account flow');
+
+    $blockedFlow = $oauth->start();
+    $blockedBinding = $liveStore->save($blockedFlow);
+    $blockedJwt = signJwt(array_replace($claims, [
+        'sub' => 'linked-subject', 'email' => 'linked@example.test',
+        'nonce' => $blockedFlow['nonce'], 'iat' => time(), 'exp' => time() + 300,
+    ]), $key);
+    file_put_contents($fixture . '/transport.json', json_encode(['jwt' => $blockedJwt, 'keys' => [$jwk]], JSON_THROW_ON_ERROR));
+    $before121 = file_get_contents($fixture . '/calls.txt');
+    $blocked121 = $request('auth/google/callback', '__Host-fc_google_binding=' . $blockedBinding,
+        'https://accounts.google.com', 'POST', http_build_query(['state' => $blockedFlow['state'], 'code' => 'qa-code']),
+        ['Content-Type' => 'application/x-www-form-urlencoded']);
+    googleCheck($publicResponse($blocked121) === $expected, 'HTTP callback attempt 121 returns the same generic redirect');
+    googleCheck(file_get_contents($fixture . '/calls.txt') === $before121,
+        'HTTP callback attempt 121 is denied before token exchange');
+    echo "Google OAuth isolated HTTP: callback 120/600 boundary, start 10/900, generic responses, session boundary and replay PASS.\\n";} catch (Throwable $fixtureError) {
     if (is_file($fixture . '/server.log')) {
         fwrite(STDERR, file_get_contents($fixture . '/server.log'));
     }
