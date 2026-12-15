@@ -208,7 +208,7 @@ def grant_consent_and_start_speech(page, expected_speak_calls: int, marker: str,
           keepalive: true
         }).catch(() => {});
       }, { once: true });
-    }""", {"marker": marker, "round": String(round_number)})
+    }""", {"marker": marker, "round": str(round_number)})
 
 
 def navigate_to_target(page, base_url: str, marker: str, round_number: int) -> dict:
@@ -287,7 +287,13 @@ def main() -> None:
     base_url = f"http://127.0.0.1:{server.server_port}"
     try:
         with sync_playwright() as playwright:
-            browser = playwright.chromium.launch(headless=False, channel="chromium", args=["--no-sandbox"])
+            # Playwright disables BFCache by default; remove that default flag for this lifecycle E2E.
+            browser = playwright.chromium.launch(
+                headless=False,
+                channel="chromium",
+                args=["--no-sandbox"],
+                ignore_default_args=["--disable-back-forward-cache"],
+            )
             try:
                 run_entry(browser, base_url, "/index.html")
                 run_entry(browser, base_url, "/dist/index.html")
