@@ -156,4 +156,6 @@ putenv('FC_GOOGLE_CLIENT_ID');
 putenv('FC_GOOGLE_CLIENT_SECRET');
 googleCheck(!GoogleOAuth::isConfigured('https://64.saiba.id'), 'missing credentials fail closed');
 
+require __DIR__ . '/google-oauth-http.fixture.php';
+
 echo "V9 Google OAuth tests: {$count} assertions passed (generated RSA, SQLite, mock transport; no live Google call).\n";

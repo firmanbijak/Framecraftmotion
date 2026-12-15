@@ -30,7 +30,7 @@ jobs:
       - name: Install PHP CLI and SQLite PDO driver
         run: |
           sudo apt-get update
-          sudo apt-get install -y php-cli php-sqlite3
+          sudo apt-get install -y php-cli php-sqlite3 php-curl
       - name: Verify PHP runtime and syntax
         run: |
           php -r 'if (PHP_VERSION_ID < 80100 || !extension_loaded("pdo_sqlite") || !extension_loaded("openssl")) exit(1);'
@@ -38,6 +38,7 @@ jobs:
           php -l server/v9/GoogleOAuth.php
           php -l api/v9/index.php
           php -l qa/v9/google-oauth.test.php
+          php -l qa/v9/google-oauth-http.fixture.php
           php -l qa/v9/auth-membership.test.php
       - name: Run server-side Google OAuth and V9 auth tests
         run: |
