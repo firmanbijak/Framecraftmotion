@@ -70,6 +70,8 @@ def ratio_qa(pw,origin):
                     check_shape(shape(field.locator("option").nth(i),"::before"),value)
             # Browser-native open popup and real pointer selection for every option.
             if support:
+                close_gallery=page.locator("#sfClose")
+                if close_gallery.count() and close_gallery.is_visible():close_gallery.click()
                 for i,value in enumerate(RATIOS):
                     field.click()
                     page.wait_for_function("document.getElementById('ratio').matches(':open')")
