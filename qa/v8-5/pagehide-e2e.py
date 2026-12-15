@@ -76,7 +76,7 @@ TARGET_HTML = b"""<!doctype html>
   const output = document.getElementById('result');
   for (let attempt = 0; attempt < 60; attempt += 1) {
     const response = await fetch('/__bfcache_audit__?round=' + encodeURIComponent(round), { cache: 'no-store' });
-    if (response.ok) {
+    if (response.status === 200) {
       output.textContent = await response.text();
       return;
     }
@@ -221,7 +221,7 @@ def navigate_to_target(page, base_url: str, marker: str, round_number: int) -> d
         page.evaluate("(url) => location.assign(url)", target)
     page.wait_for_function(
         "() => { const result = document.getElementById('result'); "
-        "return result && result.textContent.trim() !== 'waiting for pagehide audit'; }",
+        "return result && result.textContent.trim().startsWith('{'); }",
         timeout=5000,
     )
     result = json.loads(page.locator("#result").inner_text())
