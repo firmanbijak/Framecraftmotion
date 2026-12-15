@@ -253,14 +253,14 @@ ROUTER
 
     $limited = $request('auth/google/start');
     googleCheck($limited[0] === 429 && json_decode($limited[1], true) === ['ok' => false, 'code' => 'GOOGLE_OAUTH_FAILED'], 'HTTP start rate limit enforced');
-    // Eight valid callbacks plus two malformed callbacks have already consumed 10 callback attempts.
+    // Eight successful callbacks, one replay and two malformed callbacks have consumed 11 callback attempts.
     for ($i = 0; $i < 2; $i++) {
         googleCheck($publicResponse($request('auth/google/callback', '', 'https://accounts.google.com', 'POST', '', ['Content-Type' => 'application/x-www-form-urlencoded'])) === $expected, 'malformed callback remains generic');
     }
     $liveStore = new \Framecraft\V9\GoogleOAuthStore($httpDb, str_repeat('g', 32));
     // Use the same route/IP bucket to advance from 10 to 119 without 109 redundant HTTP round trips.
-    for ($i = 0; $i < 109; $i++) {
-        googleCheck($liveStore->allowIp('callback', '127.0.0.1'), 'callback bucket admits attempts 11 through 119 in the 600-second window');
+    for ($i = 0; $i < 108; $i++) {
+        googleCheck($liveStore->allowIp('callback', '127.0.0.1'), 'callback bucket admits attempts 12 through 119 in the 600-second window');
     }
 
     $allowedFlow = $oauth->start();
