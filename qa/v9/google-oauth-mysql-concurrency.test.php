@@ -400,6 +400,14 @@ try {
             'updated' => $cleanupNow - 900,
         ]);
     }
+    foreach (['g_link_reauth', 'g_link_reauth_session'] as $action) {
+        $authLimitInsert->execute([
+            'action' => $action,
+            'bucket' => hash('sha256', 'mysql-active-link-limit-' . $action),
+            'window' => $cleanupNow - 899,
+            'updated' => $cleanupNow - 1,
+        ]);
+    }
     $loginBucket = hash('sha256', 'mysql-unrelated-login-limit');
     $registerBucket = hash('sha256', 'mysql-unrelated-register-limit');
     foreach (['login' => $loginBucket, 'register' => $registerBucket] as $action => $bucket) {
@@ -434,6 +442,8 @@ try {
     mysqlOauthCheck((int) $pdo->query("SELECT COUNT(*) FROM fc_v9_google_flows WHERE expires_at > {$cleanupNow}")->fetchColumn() === 1 &&
         (int) $pdo->query("SELECT COUNT(*) FROM fc_v9_google_limits WHERE window_start > {$cleanupCutoff}")->fetchColumn() === 1,
         'MySQL cleanup preserves active flow and limiter windows');
+    mysqlOauthCheck((int) $pdo->query("SELECT COUNT(*) FROM fc_v9_auth_rate_limits WHERE action_key IN ('g_link_reauth','g_link_reauth_session') AND window_started_at > {$cleanupCutoff}")->fetchColumn() === 2,
+        'MySQL cleanup preserves active Google link re-auth limiter rows across repeated runs');
 
     echo "V9 Google OAuth MySQL/InnoDB concurrency + expiry cleanup: strict mode + canonical schema; IP 10/2; account 5/5; same session 3/1; idempotent legacy migration; bounded purge flows/google/link-limits 2+1; PASS.\n";
 } finally {
