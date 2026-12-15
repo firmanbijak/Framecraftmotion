@@ -219,6 +219,11 @@ def navigate_to_target(page, base_url: str, marker: str, round_number: int) -> d
     target = f"{target_base_url}/__bfcache_target__?round={round_number}"
     with page.expect_navigation(url=target, wait_until="load", timeout=20000):
         page.evaluate("(url) => location.assign(url)", target)
+    page.wait_for_function(
+        "() => { const result = document.getElementById('result'); "
+        "return result && result.textContent.trim() !== 'waiting for pagehide audit'; }",
+        timeout=5000,
+    )
     result = json.loads(page.locator("#result").inner_text())
     audit = result.get("audit") or {}
     assert result.get("marker") == marker, f"round {round_number}: marker mismatch: {result}"
