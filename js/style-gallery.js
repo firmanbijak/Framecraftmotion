@@ -865,6 +865,13 @@ S['Piano sedih']=()=>{[392,330,262,330].forEach((f,i)=>tone(f,1.1,'triangle',.14
 S['Musik semangat']=()=>{[523,659,784,1046,784,1046].forEach((f,i)=>tone(f,.3,'triangle',.14,null,i*.22));};
 S['Hujan di jendela']=()=>{noise(4,2400,'bandpass',.16,true);for(let i=0;i<10;i++)setTimeout(()=>noise(.05,3200,'highpass',.2),Math.random()*3500);setTimeout(stopAll,4200);};
 S['Lampu berkedip']=()=>{for(let i=0;i<6;i++)tone(120,.06,'square',.05,null,i*.18);};
+S['Dong penekanan']=()=>{tone(196,1.4,'sine',.5,147);tone(392,1,'sine',.18,294);thump(0,.6);};
+S['Dong dong']=()=>{[0,.55].forEach(d=>{tone(220,1,'sine',.45,165,d);thump(d,.5);});};
+S['Getar tegang']=()=>{for(let i=0;i<16;i++)tone(65,.07,'sawtooth',.18,58,i*.09);};
+S['Panci jatuh']=()=>{[880,1175,740,990].forEach((f,i)=>tone(f,.5,'triangle',.16,f*.7,i*.11));noise(.3,1800,'bandpass',.2);};
+S['Garis bawah kata']=()=>{const n=noise(.4,900,'bandpass',0);n.g.gain.linearRampToValueAtTime(.28,ctx.currentTime+.18);n.g.gain.linearRampToValueAtTime(0,ctx.currentTime+.4);tone(1560,.35,'sine',.14,null,.36);};
+S['Zoom penekanan']=()=>tone(300,.5,'sine',.22,900);
+S['Jeda dramatis']=()=>{thump(0,.7);setTimeout(()=>thump(0,.5),900);};
  function stopAll(){loops.forEach(s=>{try{s.stop()}catch(e){}});loops=[];}
  window.FCSfx={play:name=>{ac();if(S[name])S[name]();},stop:stopAll,list:Object.keys(S)};
  const btn=document.createElement('button');btn.type='button';btn.className='primary';btn.textContent='Suara lingkungan';
