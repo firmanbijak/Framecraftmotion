@@ -11,6 +11,8 @@ on:
       - 'index.html'
       - 'dist/index.html'
       - 'qa/v8-5/**'
+      - 'js/style-gallery.js'
+      - 'js/style-media.js'
       - 'docs/voice-provider.md'
       - '.github/workflows/v8-5-voice-provider.yml'
   push:
@@ -66,7 +68,23 @@ jobs:
           .qa-venv/bin/playwright install chromium
       - name: Run real-browser BFCache autosave E2E
         run: xvfb-run -a .qa-venv/bin/python qa/v8-5/pagehide-e2e.py
-      - name: Style Studio actual video frames and browser cue timing
+      - name: Install local Indonesian speech and audio loopback
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg pulseaudio pulseaudio-utils speech-dispatcher espeak-ng
+          pulseaudio --start --exit-idle-time=-1
+          for attempt in $(seq 1 10); do
+            if pactl info >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          pactl load-module module-null-sink sink_name=framecraftqa sink_properties=device.description=FramecraftQA
+          pactl set-default-sink framecraftqa
+          speech-dispatcher --spawn
+          pactl list short sources
+      - name: Style Studio real Indonesian speech, SFX recording, and NO NOSE frames
+        env:
+          FC_QA_PULSE_SOURCE: framecraftqa.monitor
         run: xvfb-run -a .qa-venv/bin/python qa/v8-5/style-preview-video-e2e.py
       - name: Preserve Style Studio frame evidence
         if: always()
