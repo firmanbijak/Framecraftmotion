@@ -252,7 +252,7 @@ test('closing the gallery releases active preview audio and source',()=>{
  const closeStart=source.indexOf('function closeStyleGallery(){');
  const closeEnd=source.indexOf('\nfunction renderStyleGallery()',closeStart);
  assert.ok(closeStart>=0&&closeEnd>closeStart,'close handler source must exist');
- const context={gallery,styleGalleryOpen,releaseStylePreview(){releases++;},styleRequested:()=> 'livingtoon-classic@2',STYLE_AUTO:'Otomatis',styleInfo:()=>({name:'LivingToon Classic'})};
+ const context={gallery,styleGalleryOpen,pendingStyleId:'',releaseStylePreview(){releases++;},styleRequested:()=> 'livingtoon-classic@2',STYLE_AUTO:'Otomatis',styleInfo:()=>({name:'LivingToon Classic'})};
  vm.runInNewContext(source.slice(closeStart,closeEnd)+'\ncloseStyleGallery();',context);
  assert.equal(gallery.hidden,true,'close must hide the gallery');
  assert.equal(styleGalleryOpen.hidden,false,'close must reveal the gallery opener');
