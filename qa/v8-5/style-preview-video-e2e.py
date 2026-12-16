@@ -37,11 +37,21 @@ INIT = r"""
     pause(){audit.lifecycle.push('pause');},
     resume(){audit.lifecycle.push('resume');}
   }});
+  const scheduled = new WeakMap();
+  const set = AudioParam.prototype.setValueAtTime;
+  AudioParam.prototype.setValueAtTime = function(value,time) {
+    const result = set.call(this,value,time);
+    scheduled.set(this,value);
+    return result;
+  };
   const start = OscillatorNode.prototype.start;
   OscillatorNode.prototype.start = function(...args) {
     const result = start.apply(this,args);
-    const name = {125:'step',480:'whoosh',310:'box',980:'sparkle'}[Math.round(this.frequency.value)];
+    const frequency = scheduled.get(this.frequency);
+    const name = {125:'step',480:'whoosh',310:'box',980:'sparkle'}[frequency];
+    audit.lifecycle.push({oscillatorStart:true,frequency,observed:this.frequency.value,state:this.context.state});
     if(name) add('sfx',name);
+    else if(video() && !video().paused) add('sfx','unidentified');
     return result;
   };
   Object.defineProperty(window,'__previewAudit',{value:audit});
@@ -82,15 +92,12 @@ def run(page, name, expected):
     page.wait_for_function("document.querySelector('.sf-video-wrap video').currentTime > 7.3",timeout=20000)
     page.locator("#sfPause").click()
     rows=page.evaluate("window.__previewAudit.events.filter(x=>x.phase==='linear')")
-    assert len(rows)==len(expected), (name,rows)
-    for row,(cue,kind,label) in zip(rows,expected):
-        assert (row["kind"],row["label"])==(kind,label), (name,row)
-        assert row["frame"] is not None, row
-        assert not row["muted"], row
-        row.update(cue=cue,dispatch_delta_ms=round((row["time"]-cue)*1000,1),
-                   frame_delta_ms=round((row["frame"]-cue)*1000,1))
-        assert 0 <= row["dispatch_delta_ms"] <= 180, row
-        assert abs(row["frame_delta_ms"]) <= 220, row
+    print("PREVIEW_RAW_"+name+"="+json.dumps({"events":rows,"lifecycle":page.evaluate("window.__previewAudit.lifecycle")},ensure_ascii=False),flush=True)
+    # Always capture expected cue frames, even if a dispatch is missing.
+    samples=[]
+    for cue,kind,label in expected:
+        row=next((r for r in rows if (r["kind"],r["label"])==(kind,label)),None)
+        samples.append({"kind":kind,"frame":row["frame"] if row and row["frame"] is not None else cue})
     # Sample actual decoded images immediately before/at/after cue. No visual
     # semantic assertion is inferred from clock agreement alone.
     sheet=page.evaluate("""async (rows)=>{
@@ -110,9 +117,18 @@ def run(page, name, expected):
         }
       }
       return c.toDataURL('image/jpeg',.72).split(',')[1];
-    }""",rows)
+    }""",samples)
     (OUT/(name+".jpg")).write_bytes(base64.b64decode(sheet))
     print("FRAME_SHEET_"+name+"="+sheet,flush=True)
+    assert len(rows)==len(expected), (name,rows)
+    for row,(cue,kind,label) in zip(rows,expected):
+        assert (row["kind"],row["label"])==(kind,label), (name,row)
+        assert row["frame"] is not None, row
+        assert not row["muted"], row
+        row.update(cue=cue,dispatch_delta_ms=round((row["time"]-cue)*1000,1),
+                   frame_delta_ms=round((row["frame"]-cue)*1000,1))
+        assert 0 <= row["dispatch_delta_ms"] <= 180, row
+        assert abs(row["frame_delta_ms"]) <= 220, row
     print("PREVIEW_TIMING_"+name+"="+json.dumps(rows,ensure_ascii=False),flush=True)
     # Real browser control behavior: seek before first cue, mute across first
     # cue, unmute without replay, pause mid-line and resume, then loop.
