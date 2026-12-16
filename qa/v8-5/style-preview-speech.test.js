@@ -5,7 +5,9 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const source = fs.readFileSync('js/style-gallery.js','utf8');
 const start = source.indexOf("const stylePreviewWrap=document.createElement('div');");
-const end = source.indexOf('function renderStylePreview(id,autoplay=true){', start);
+const endMarker = "window.addEventListener('pageshow',()=>{stylePreviewPageActive=true;});";
+const endAt = source.indexOf(endMarker, start);
+const end = endAt < 0 ? -1 : endAt + endMarker.length;
 const section = source.slice(start,end);
 assert.ok(section.length > 0);
 for (const path of ['index.html','dist/index.html']) {
@@ -52,7 +54,7 @@ function setup(voices=[],audioContext=true) {
   window:windowObject,
   $,matchMedia:()=>({matches:false,addEventListener(){}}),requestAnimationFrame:fn=>{const id=++rafId;rafs.set(id,fn);return id;},
   cancelAnimationFrame:id=>rafs.delete(id),styleRequested:()=> 'livingtoon-classic@2',STYLE_AUTO:'Otomatis',uxStep:0,
-  styleActive:()=>true,gallery:{hidden:false},exportController:null,classicPreviewVideo:'classic',cinematicPreviewVideo:'cinematic',
+  styleActive:()=>true,gallery:{hidden:false},stylePreviewMotion:{addEventListener(){}},exportController:null,classicPreviewVideo:'classic',cinematicPreviewVideo:'cinematic',
   styleHasVideo:id=>id==='livingtoon-classic@2'||id==='livingtoon-cinematic@2',
   styleInfo:id=>({name:id,tag:'description '+id})
  };
