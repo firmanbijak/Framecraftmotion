@@ -899,6 +899,44 @@ S['Jeda dramatis']=()=>{thump(0,.7);setTimeout(()=>thump(0,.5),900);};
  '<line x1="126" y1="84" x2="150" y2="84"><animate attributeName="x1" values="126;112;126" dur="2.8s" repeatCount="indefinite"/></line></g>';
  Object.keys(arts).forEach(k=>{if(!arts[k].includes('Kejadian hidup'))arts[k]=arts[k]+'<!--Kejadian hidup-->'+overlay;});
 })();
+// Gerakan natural: napas, kedip, mata memimpin, antisipasi, ikutan gerak.
+(function(){
+ const ease=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+ window.FCNatural={ease,lerp:(a,b,t)=>a+(b-a)*ease(Math.min(1,Math.max(0,t))),
+  breath:t=>Math.sin(t*1.6)*1.6, blink:t=>(t%3.7)>.12?1:.08,
+  sway:t=>Math.sin(t*.9)*2.2, follow:(t,d)=>Math.sin((t-d)*2.1)*3};
+ const btn=document.createElement('button');btn.type='button';btn.className='primary';btn.textContent='Gerakan natural';
+ const panel=document.createElement('section');panel.className='section panel';panel.hidden=true;
+ panel.innerHTML='<h2>Gerakan natural</h2><p class="note">Tokoh bernapas, berkedip, mata melirik dulu baru kepala mengikuti, tangan mengayun ikutan badan. Ini resep gerak yang dipakai semua gaya.</p><canvas id="fcNatCanvas" width="320" height="420" style="width:240px;max-width:100%;background:linear-gradient(#ffe9bd,#f7c98b);border-radius:16px"></canvas>';
+ styleGalleryOpen.before(btn,panel);
+ let raf=null;
+ function draw(ts){
+  const cv=panel.querySelector('#fcNatCanvas'),g=cv.getContext('2d'),t=ts/1000;
+  g.clearRect(0,0,320,420);
+  g.fillStyle='#e8a86b';g.fillRect(0,340,320,80);
+  const br=window.FCNatural.breath(t),sw=window.FCNatural.sway(t);
+  const look=Math.sin(t*.55),headX=160+sw+look*7,headY=128+br;
+  g.strokeStyle='#333';g.lineWidth=13;g.lineCap='round';
+  const hipY=262+br*.6,shY=196+br;
+  g.beginPath();g.moveTo(160+sw*.5,shY);g.lineTo(160,hipY);g.stroke();
+  const armSwing=Math.sin(t*1.7)*16,follow=window.FCNatural.follow(t,.18);
+  g.beginPath();g.moveTo(160+sw*.5,shY+8);g.quadraticCurveTo(112,shY+44+follow,104+armSwing*.4,shY+92+follow);g.stroke();
+  g.beginPath();g.moveTo(160+sw*.5,shY+8);g.quadraticCurveTo(208,shY+44-follow,216-armSwing*.4,shY+92-follow);g.stroke();
+  const step=Math.sin(t*1.7)*18;
+  g.beginPath();g.moveTo(160,hipY);g.quadraticCurveTo(140,hipY+44,138+step,352);g.stroke();
+  g.beginPath();g.moveTo(160,hipY);g.quadraticCurveTo(182,hipY+44,184-step,352);g.stroke();
+  g.fillStyle='#f3c9a7';g.beginPath();g.arc(headX,headY,52,0,7);g.fill();
+  g.fillStyle='#333';g.beginPath();g.arc(headX,headY-34,52,Math.PI,0);g.fill();
+  const blink=window.FCNatural.blink(t);
+  [-19,19].forEach(dx=>{g.fillStyle='#fff';g.beginPath();g.ellipse(headX+dx,headY-4,9,11*blink,0,0,7);g.fill();
+   if(blink>.5){g.fillStyle='#222';g.beginPath();g.arc(headX+dx+look*4,headY-3,4,0,7);g.fill();}});
+  g.strokeStyle='#333';g.lineWidth=4;
+  [-19,19].forEach(dx=>{g.beginPath();g.moveTo(headX+dx-10,headY-24+Math.sin(t*1.3)*2);g.quadraticCurveTo(headX+dx,headY-30,headX+dx+10,headY-24);g.stroke();});
+  g.strokeStyle='#8c4a4b';g.lineWidth=5;g.beginPath();g.arc(headX+look*3,headY+16,17,.15*Math.PI,.85*Math.PI);g.stroke();
+  if(!panel.hidden)raf=requestAnimationFrame(draw);
+ }
+ btn.onclick=()=>{panel.hidden=!panel.hidden;if(!panel.hidden)raf=requestAnimationFrame(draw);else if(raf)cancelAnimationFrame(raf);};
+})();
 function renderStyleCards(ids){
  const grid=$('sfCards');grid.replaceChildren();
  const term=styleSearchValue;
