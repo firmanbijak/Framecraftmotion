@@ -107,8 +107,8 @@ def capture_playback(page,name,phase):
              "-f","pulse","-i",PULSE_SOURCE,"-t","9.4","-ac","1","-ar","48000",
              "-c:a","pcm_s16le",str(pulse_path)]
     process=subprocess.Popen(command,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE)
-    capture_started=time.time()
     time.sleep(.30)  # allow ffmpeg to open PulseAudio before the video clock starts
+    capture_started=time.time()
     page.evaluate("""phase=>{
       const stream=window.__fcPreviewAudioTap;
       if(!stream)throw Error('Web Audio master output tap missing');
@@ -311,18 +311,23 @@ def run(page,name,expected):
     rows=page.evaluate("window.__previewAudit.events.filter(x=>x.phase==='voice+SFX')")
     rows.sort(key=lambda x:x.get("time",0))
     assert len(rows)==len(expected),(name,rows)
+    speech_index=0
     for row,(cue,kind,label) in zip(rows,expected):
         assert (row["kind"],row["label"])==(kind,label),(name,row)
         assert row.get("frame") is not None,row
         row["cue"]=cue
         row["frame_delta_ms"]=round((row["frame"]-cue)*1000,1)
         row["dispatch_delta_ms"]=round((row["time"]-cue)*1000,1)
-        assert abs(row["frame_delta_ms"])<=100,(name,row)
         if kind=="speech":
-            # Speech requests are dispatched early; acoustic waveform must still land on the visual cue.
-            assert -400<=row["dispatch_delta_ms"]<=-150,(name,row)
+            # The first utterance is dispatched 280ms early; its recorded acoustic onset is gated below.
+            if speech_index==0:
+                assert -400<=row["dispatch_delta_ms"]<=-150,(name,row)
+            else:
+                assert abs(row["dispatch_delta_ms"])<=100,(name,row)
+            speech_index+=1
             assert row.get("acousticStart") is True,row
         else:
+            assert abs(row["frame_delta_ms"])<=100,(name,row)
             assert abs(row["dispatch_delta_ms"])<=100,(name,row)
 
     expected_speech=[x for x in expected if x[1]=="speech"]

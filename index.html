@@ -4748,17 +4748,17 @@ let stylePreviewSpeechCueIndex=-1,stylePreviewSpeechPaused=false,stylePreviewRes
 let stylePreviewSpeechWarmPromise=null,stylePreviewSpeechWarmReady=false,stylePreviewSpeechWarmGeneration=0,stylePreviewSpeechWarmRetryTimer=0;
 const stylePreviewAudioTimelines=Object.freeze({
  'livingtoon-classic@2':Object.freeze([
-  Object.freeze({at:.62,dispatchAt:.34,kind:'speech',action:'karakter melihat paket tertinggal',text:'Eh, ada paket!'}),
+  Object.freeze({at:.62,kind:'speech',action:'karakter melihat paket tertinggal',text:'Eh, ada paket!'}),
   Object.freeze({at:1.72,kind:'sfx',action:'karakter melangkah mendekati paket',effect:'step'}),
   Object.freeze({at:3.05,kind:'sfx',action:'karakter mengangkat paket',effect:'box'}),
-  Object.freeze({at:4.22,dispatchAt:3.94,kind:'speech',action:'karakter sudah memegang paket',text:'Sudah kuambil!'}),
+  Object.freeze({at:4.22,kind:'speech',action:'karakter sudah memegang paket',text:'Sudah kuambil!'}),
   Object.freeze({at:6.35,kind:'sfx',action:'teman kembali tersenyum',effect:'sparkle'})
  ]),
  'livingtoon-cinematic@2':Object.freeze([
-  Object.freeze({at:.58,dispatchAt:.30,kind:'speech',action:'karakter mendengar suara dari samping',text:'Ada suara!'}),
+  Object.freeze({at:.58,kind:'speech',action:'karakter mendengar suara dari samping',text:'Ada suara!'}),
   Object.freeze({at:1.55,kind:'sfx',action:'karakter menoleh ke samping',effect:'turn'}),
   Object.freeze({at:3.25,kind:'sfx',action:'kamera mendekat ke karakter',effect:'whoosh'}),
-  Object.freeze({at:5.35,dispatchAt:5.07,kind:'speech',action:'karakter mencari sumber suara',text:'Siapa di sana?'}),
+  Object.freeze({at:5.35,kind:'speech',action:'karakter mencari sumber suara',text:'Siapa di sana?'}),
   Object.freeze({at:6.95,kind:'sfx',action:'karakter mengecek ponsel',effect:'sparkle'})
  ])
 });
@@ -4782,30 +4782,14 @@ function scheduleStylePreviewSpeechWarmRetry(){
  },250);
 }
 function warmStylePreviewSpeech(){
- if(stylePreviewSpeechWarmReady)return Promise.resolve(true);
- if(stylePreviewSpeechWarmPromise)return stylePreviewSpeechWarmPromise;
- const synth=window.speechSynthesis,Utterance=window.SpeechSynthesisUtterance,voice=stylePreviewLocalVoice();
- if(!synth||typeof Utterance!=='function')return Promise.resolve(false);
- if(!voice){scheduleStylePreviewSpeechWarmRetry();syncStylePreviewAudioStatus();return Promise.resolve(false);}
+ // Readiness is local voice availability only; never synthesize hidden audio before Play.
+ const voice=stylePreviewLocalVoice();
+ if(!voice){stylePreviewSpeechWarmReady=false;scheduleStylePreviewSpeechWarmRetry();syncStylePreviewAudioStatus();return Promise.resolve(false);}
  if(stylePreviewSpeechWarmRetryTimer){window.clearTimeout(stylePreviewSpeechWarmRetryTimer);stylePreviewSpeechWarmRetryTimer=0;}
- const generation=++stylePreviewSpeechWarmGeneration;
- const utterance=new Utterance('a');
- utterance.lang=voice.lang||'id-ID';utterance.voice=voice;utterance.rate=1.04;utterance.pitch=1.08;utterance.volume=0;
- stylePreviewSpeechWarmPromise=new Promise(resolve=>{
-  let settled=false;
-  const finish=ok=>{
-   if(settled||generation!==stylePreviewSpeechWarmGeneration)return;
-   settled=true;stylePreviewSpeechWarmPromise=null;stylePreviewSpeechWarmReady=!!ok;
-   syncStylePreviewAudioStatus();syncStylePreviewControls();
-   if(!ok)scheduleStylePreviewSpeechWarmRetry();
-   resolve(!!ok);
-  };
-  utterance.onend=()=>finish(true);utterance.onerror=()=>finish(false);
-  try{synth.speak(utterance);}catch(_){finish(false);}
-  if(typeof window.setTimeout==='function')window.setTimeout(()=>finish(false),5000);
- });
+ stylePreviewSpeechWarmPromise=null;
+ stylePreviewSpeechWarmReady=true;
  syncStylePreviewAudioStatus();syncStylePreviewControls();
- return stylePreviewSpeechWarmPromise;
+ return Promise.resolve(true);
 }
 function stylePreviewHasSfxSupport(){
  return typeof (window.AudioContext||window.webkitAudioContext)==='function';
@@ -4958,10 +4942,12 @@ function tickStylePreviewAudio(){
   return;
  }
  const cues=stylePreviewAudioCues(stylePreviewAudioStyleId);
+ let speechAlreadyDispatched=cues.some((candidate,j)=>candidate.kind==='speech'&&stylePreviewFiredCues.has(j));
  for(let i=0;i<cues.length;i++){
-  const cue=cues[i],dispatchAt=cue.kind==='speech'&&Number.isFinite(cue.dispatchAt)?cue.dispatchAt:cue.at;
+  const cue=cues[i],dispatchAt=cue.kind==='speech'&&!speechAlreadyDispatched?Math.max(0,cue.at-.28):cue.at;
   if(!stylePreviewFiredCues.has(i)&&dispatchAt>stylePreviewLastTime&&dispatchAt<=now){
    stylePreviewFiredCues.add(i);
+   if(cue.kind==='speech')speechAlreadyDispatched=true;
    fireStylePreviewCue(cue,i);
   }
  }
