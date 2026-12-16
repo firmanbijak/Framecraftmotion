@@ -4868,11 +4868,11 @@ function stopStylePreviewSpeech(force=false){
 }
 function pauseStylePreviewSpeech(){
  if(!stylePreviewSpeech)return;
- const synth=window.speechSynthesis,mouthPending=stylePreviewSpeechMouthPending;
+ // Never synth.pause(): pausing a line (e.g. after a loop wrap) then switching
+ // style wedges the local speech engine — it reports idle, but the next
+ // style's dialogue never starts. Cancel instead and replay the same cue
+ // from its start when playback resumes, keeping voice and mouth in sync.
  clearStylePreviewMouthTimer();
- try{
-  if(synth&&typeof synth.pause==='function'){synth.pause();stylePreviewSpeechPaused=true;stylePreviewSpeechActive=false;stylePreviewSpeechMouthPending=mouthPending;drawStylePreviewCanvas();return;}
- }catch(_){}
  const cueIndex=stylePreviewSpeechCueIndex;
  stopStylePreviewSpeech();
  if(cueIndex>=0)stylePreviewResumeSpeechCue=cueIndex;

@@ -349,8 +349,8 @@ def run(page,name,expected):
       const done=new Promise(r=>v.addEventListener('seeked',r,{once:true}));v.currentTime=.1;await done;
     }""")
     page.locator("#sfPause").click();page.wait_for_function("window.__previewAudit.events.some(x=>x.kind==='speech')",timeout=8000)
-    page.locator("#sfPause").click();assert "pause" in page.evaluate("window.__previewAudit.lifecycle")
-    page.locator("#sfPause").click();assert "resume" in page.evaluate("window.__previewAudit.lifecycle")
+    page.locator("#sfPause").click();assert "cancel" in page.evaluate("window.__previewAudit.lifecycle"),"pause must cancel speech, never synth.pause (wedges the local engine)"
+    page.locator("#sfPause").click();assert any(x.startswith("speak:") for x in page.evaluate("window.__previewAudit.lifecycle")),"resume must replay the interrupted line"
     page.evaluate("""async()=>{
       const v=document.querySelector('.sf-video-wrap video'),a=window.__previewAudit;a.phase='loop';a.events.length=0;a.lifecycle.length=0;
       const done=new Promise(r=>v.addEventListener('seeked',r,{once:true}));v.currentTime=v.duration-.45;await done;

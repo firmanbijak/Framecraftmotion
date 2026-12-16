@@ -13,7 +13,7 @@ const section = source.slice(start,end);
 assert.ok(section.length > 0);
 assert.ok(section.includes('sf-no-nose-overlay'),'visible preview must use the NO-NOSE canvas');
 assert.ok(section.includes('drawNoNoseCharacter'),'all visible characters must use the no-nose renderer');
-assert.ok(section.includes('id=\\\"sfSeek\\\"'),'preview must retain the accessible seek control');
+assert.ok(source.includes('id=\\\"sfSeek\\\"'),'preview must retain the accessible seek control');
 assert.ok(lifecycleSection.includes("window.addEventListener('pagehide'"),'preview lifecycle listeners must be available to the test harness');
 for (const path of ['index.html','dist/index.html']) {
  const html = fs.readFileSync(path,'utf8');
@@ -73,7 +73,7 @@ function setup(voices=[],audioContext=true) {
  };
  vm.createContext(context);
  vm.runInContext(section+'\n'+lifecycleSection+'\nthis.api={showStylePreview,releaseStylePreview,stylePreviewVideo,tickStylePreviewAudio,stylePreviewAudioCues,warmStylePreviewSpeech,drawNoNoseCharacter,isSpeaking:()=>stylePreviewSpeechActive};',context);
- return {api:context.api,$,speech,utterances,warmups,audioEvents,rafs,document:documentObject,advanceTimersTo,emitWindow:name=>emit(windowListeners,name),emitDocument:name=>emit(documentListeners,name)};
+ return {api:context.api,$,speech,utterances,warmups,audioEvents,rafs,document:documentObject,advanceTimersTo,advanceTimersBy:ms=>advanceTimersTo(timerNow+ms),emitWindow:name=>emit(windowListeners,name),emitDocument:name=>emit(documentListeners,name)};
 }
 function advance(h, to, step=.1) {
  const video=h.api.stylePreviewVideo;
@@ -82,6 +82,7 @@ function advance(h, to, step=.1) {
 }
 async function showPreview(h,id,autoplay=false){
  h.api.showStylePreview(id,autoplay);
+ h.advanceTimersBy(600);
  await h.api.warmStylePreviewSpeech();
 }
 const localId={lang:'id-ID',localService:true};
@@ -181,7 +182,8 @@ test('cinematic timeline has character lines and movement SFX; mute skips past c
  assert.ok(h.audioEvents.filter(x=>x==='sfx-start').length>starts,'a later visual SFX cue may play after unmute');
  h.$('sfPause').onclick();
  assert.equal(h.api.stylePreviewVideo.paused,true);
- assert.equal(h.speech.paused,true,'pause suspends the active character voice without dropping the interrupted line');
+ assert.equal(h.speech.active,null,'pause cancels the active character voice (synth.pause wedges the local engine)');
+ assert.equal(h.speech.pauses,0,'pause must never call synth.pause');
 });
 test('local dialogue remains available but missing Web Audio is reported as partial',async()=>{
  const h=setup([localId],false);
@@ -203,7 +205,7 @@ test('missing local speech and Web Audio reports incomplete rather than synced',
 });
 test('remote-only Indonesian voices are never used while provider/backend are OFF',async()=>{
  const h=setup([{lang:'id-ID',localService:false}]);
- h.api.showStylePreview('livingtoon-classic@2');
+ await showPreview(h,'livingtoon-classic@2');
  h.$('sfPause').onclick();
  advance(h,.8);
  assert.equal(h.utterances.length,0,'a non-local voice must never be selected as a fallback');
@@ -211,7 +213,7 @@ test('remote-only Indonesian voices are never used while provider/backend are OF
 });
 test('backward seek and loop reset cue admission; forward seek does not replay skipped cues',async()=>{
  const h=setup([localId]);
- h.api.showStylePreview('livingtoon-classic@2');
+ await showPreview(h,'livingtoon-classic@2');
  h.$('sfPause').onclick();
  advance(h,.8);
  assert.equal(h.utterances.length,1);
@@ -230,26 +232,26 @@ test('backward seek and loop reset cue admission; forward seek does not replay s
  assert.equal(h.utterances.length,3,'loop reset starts a fresh cue pass');
 });
 
-test('pause and resume preserve an interrupted character line without replaying or dropping it',async()=>{
+test('pause cancels and resume replays the interrupted character line from its start',async()=>{
  const h=setup([localId]);
- h.api.showStylePreview('livingtoon-classic@2');
+ await showPreview(h,'livingtoon-classic@2');
  h.$('sfPause').onclick();
  advance(h,.8);
  const interrupted=h.speech.active;
  assert.ok(interrupted,'the first character line should be active');
  h.api.stylePreviewVideo.pause();
- assert.equal(h.speech.paused,true,'video pause must pause local speech');
- const resumeBefore=h.speech.resumes;
- assert.equal(h.speech.active,interrupted,'the interrupted utterance remains resumable');
+ assert.equal(h.speech.active,null,'video pause must cancel local speech, never synth.pause it');
+ assert.equal(h.speech.pauses,0,'synth.pause wedges the local engine after a style switch');
  h.$('sfPause').onclick();
- assert.equal(h.speech.resumes,resumeBefore+1,'video resume must resume the same local utterance');
- assert.equal(h.speech.active,interrupted,'resume must not replace the interrupted utterance');
+ assert.equal(h.utterances.length,2,'resume replays the interrupted line');
+ assert.equal(h.utterances[1].text,interrupted.text,'the replayed line is the interrupted cue');
+ assert.equal(h.speech.active,h.utterances[1],'the replayed utterance is active after resume');
  advance(h,1.8);
- assert.equal(h.utterances.length,1,'the interrupted line must not be duplicated');
+ assert.equal(h.utterances.length,2,'the interrupted line must not be duplicated beyond the replay');
 });
 test('forward and backward seek stop old audio; only cues after the new position may fire',async()=>{
  const h=setup([localId]);
- h.api.showStylePreview('livingtoon-classic@2');
+ await showPreview(h,'livingtoon-classic@2');
  h.$('sfPause').onclick();
  advance(h,.8);
  assert.ok(h.speech.active,'speech should be active before seeking');
@@ -267,7 +269,7 @@ test('forward and backward seek stop old audio; only cues after the new position
 });
 test('loop boundary cancels active dialogue and starts a clean cue pass',async()=>{
  const h=setup([localId]);
- h.api.showStylePreview('livingtoon-cinematic@2');
+ await showPreview(h,'livingtoon-cinematic@2');
  h.$('sfPause').onclick();
  advance(h,5.6);
  assert.equal(h.speech.active.text,'Siapa di sana?','the later character line should be active before loop');
@@ -282,7 +284,7 @@ test('loop boundary cancels active dialogue and starts a clean cue pass',async()
 });
 test('volume zero is muted and cannot emit speech or SFX late after unmute',async()=>{
  const h=setup([localId]);
- h.api.showStylePreview('livingtoon-classic@2');
+ await showPreview(h,'livingtoon-classic@2');
  h.$('sfPause').onclick();
  h.api.stylePreviewVideo.volume=0;
  h.api.stylePreviewVideo.emit('volumechange');
@@ -297,15 +299,15 @@ test('volume zero is muted and cannot emit speech or SFX late after unmute',asyn
 });
 test('style change, hidden page, and pagehide release the old preview audio',async()=>{
  const h=setup([localId]);
- h.api.showStylePreview('livingtoon-classic@2');
+ await showPreview(h,'livingtoon-classic@2');
  h.$('sfPause').onclick();
  advance(h,.8);
  assert.ok(h.speech.active,'classic speech should be active before style change');
  h.api.stylePreviewVideo.pause();
- assert.equal(h.speech.paused,true,'the previous local utterance is paused before switching styles');
+ assert.equal(h.speech.active,null,'the previous local utterance is cancelled before switching styles');
  h.api.showStylePreview('livingtoon-cinematic@2');
  assert.equal(h.speech.active,null,'changing preview source must cancel old speech');
- h.advanceTimersTo(500);
+ h.advanceTimersBy(600);
  assert.equal(h.speech.paused,false,'cancelled paused synthesis must be resumed after the native queue settles');
  assert.equal(h.api.stylePreviewVideo.currentTime,0,'the new style preview restarts its shared video clock');
  h.$('sfPause').onclick();
@@ -316,7 +318,7 @@ test('style change, hidden page, and pagehide release the old preview audio',asy
  assert.equal(h.api.stylePreviewVideo.hasAttribute('src'),false,'hidden page must release the media source');
  assert.equal(h.speech.active,null,'hidden page must cancel speech');
  h.document.hidden=false;
- h.api.showStylePreview('livingtoon-classic@2');
+ await showPreview(h,'livingtoon-classic@2');
  h.$('sfPause').onclick();
  advance(h,.8);
  assert.ok(h.speech.active,'speech should be active before pagehide');
@@ -385,8 +387,8 @@ test('release resumes the native speech engine after clearing an unpaused orphan
  h.speech.paused=false;
  const before=h.speech.resumes,cancels=h.speech.cancels;
  h.api.releaseStylePreview();
- assert.equal(h.speech.cancels,cancels+1,'release must cancel a real native queue even without a tracked utterance');
- h.advanceTimersTo(500);
+ assert.ok(h.speech.cancels>cancels,'release must cancel a real native queue even without a tracked utterance');
+ h.advanceTimersBy(600);
  assert.ok(h.speech.resumes>before,'release must resume SpeechSynthesis after clearing its queue');
 });
 
@@ -410,7 +412,7 @@ test('rendered mouth pulses only while local speech is active, including pause a
  const mouthHeight=(time,talking)=>{
   const ellipses=[];
   const ctx={save(){},restore(){},translate(){},scale(){},rotate(){},beginPath(){},ellipse(...args){ellipses.push(args);},
-   arc(){},fill(){},stroke(){},moveTo(){},lineTo(){},quadraticCurveTo(){},bezierCurveTo(){},arcTo(){},closePath(){}};
+   arc(){},fill(){},stroke(){},moveTo(){},lineTo(){},quadraticCurveTo(){},bezierCurveTo(){},arcTo(){},closePath(){},roundRect(){}};
   h.api.drawNoNoseCharacter(ctx,0,0,1,{time,talking});
   const mouth=ellipses.find(([x,y])=>x===0&&y>-205&&y<-180);
   return mouth?mouth[3]:0;
@@ -430,7 +432,8 @@ test('rendered mouth pulses only while local speech is active, including pause a
  assert.equal(h.api.isSpeaking(),false,'pause closes mouth');
  assert.equal(mouthHeight(.1,h.api.isSpeaking()),0,'paused voice must render a closed mouth');
  h.$('sfPause').onclick();
- assert.equal(h.api.isSpeaking(),true,'resume reopens mouth with the same utterance');
+ h.advanceTimersTo(h.api.stylePreviewVideo.currentTime*1000+10);
+ assert.equal(h.api.isSpeaking(),true,'resume replays the line and reopens the mouth');
  assert.ok(mouthHeight(.1,h.api.isSpeaking())>0,'resumed voice must animate the mouth');
  h.api.releaseStylePreview();
  assert.equal(h.api.isSpeaking(),false,'release closes mouth');

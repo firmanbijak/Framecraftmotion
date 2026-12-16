@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v139)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v140)."""
 import argparse
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
+# v140: pause cancels and replays the preview line instead of synth.pause (wedges local speech).
 # v139: resume local SpeechSynthesis after queue cancellation to recover sequential style previews.
 # v134: include the expanded SS5 synchronized Style Studio preview lifecycle source fragment.
 # v129: append the same-origin email-verification fragment handler to the auth UI source pack.
@@ -174,7 +175,7 @@ ORDER = (
     ("js/style-media.js", 100100),
     ("js/style-gallery.js", 0),
     ("js/style-media.js", 92189),
-    ("js/style-gallery.js", 75370),
+    ("js/style-gallery.js", 75376),
     ("js/device-audit.js", 6796),
     ("js/project-flow.js", 8924),
     # SS1 foundation: append declarations in dependency order before closing script.
