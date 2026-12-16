@@ -37,7 +37,7 @@ INIT = r"""
   if(synth){
     const speak=synth.speak.bind(synth),cancel=synth.cancel.bind(synth),pause=synth.pause.bind(synth),resume=synth.resume.bind(synth);
     synth.speak=function(u){
-      audit.lifecycle.push('speak');
+      audit.lifecycle.push('speak:'+u.text);
       if(audit.suppressSpeech){audit.lifecycle.push('speech-suppressed');queueMicrotask(()=>{if(typeof u.onend==='function')u.onend();});return;}
       const v=video(),row={kind:'speech',label:u.text,dispatchTime:v?v.currentTime:0,phase:audit.phase,frame:audit.presented};
       u.addEventListener('start',()=>{const current=video();row.time=current?current.currentTime:row.dispatchTime;row.frame=audit.presented===null?row.time:audit.presented;row.synthesisStart=true;audit.events.push(row);});
@@ -274,7 +274,15 @@ def run(page,name,expected):
 
     combined_path,combined_offset,combined_web,combined_web_offset,combined_mouth,context_latency=capture_playback(page,name,"voice+SFX")
     rows=page.evaluate("window.__previewAudit.events.filter(x=>x.phase==='voice+SFX')");rows.sort(key=lambda x:x.get("time",0))
-    assert len(rows)==len(expected),(name,rows)
+    if len(rows)!=len(expected):
+        diagnostics=page.evaluate("""()=>{const v=document.querySelector('.sf-video-wrap video'),s=speechSynthesis,a=window.__previewAudit;return {
+          lifecycle:a.lifecycle.slice(),speaking:s.speaking,pending:s.pending,paused:s.paused,
+          localVoices:s.getVoices().filter(x=>x&&x.localService===true&&/^id(?:-|$)/i.test(x.lang||'')).length,
+          documentHidden:document.hidden,
+          video:{currentTime:v&&v.currentTime,paused:v&&v.paused,muted:v&&v.muted,volume:v&&v.volume},
+          phase:a.phase,suppressSpeech:a.suppressSpeech,events:a.events.slice(),mouthFrames:a.mouthFrames.length
+        }}""")
+        raise AssertionError((name,rows,diagnostics))
     speech_index=0
     for row,(cue,kind,label) in zip(rows,expected):
         assert (row["kind"],row["label"])==(kind,label),(name,row)
