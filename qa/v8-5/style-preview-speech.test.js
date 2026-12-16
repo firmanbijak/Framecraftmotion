@@ -27,7 +27,7 @@ assert.ok(source.includes("INCOMPLETE / WARNING — narasi lokal dan SFX Web Aud
 function setup(voices=[],audioContext=true) {
  const nodes = new Map(), utterances = [], warmups = [], audioEvents = [], rafs = new Map();
  let rafId = 0;
- const speech = {active:null,cancels:0,pauses:0,resumes:0,paused:false,getVoices:()=>voices,speak(u){
+ const speech = {active:null,cancels:0,pauses:0,resumes:0,paused:false,get speaking(){return !!this.active&&!this.paused;},get pending(){return false;},getVoices:()=>voices,speak(u){
   if(u.volume===0){warmups.push(u);this.active=u;this.paused=false;queueMicrotask(()=>{if(this.active===u)this.active=null;if(typeof u.onend==='function')u.onend();});return;}
   utterances.push(u);this.active=u;this.paused=false;if(typeof u.onstart==='function')u.onstart();
  },pause(){this.pauses++;this.paused=true;if(this.active&&typeof this.active.onpause==='function')this.active.onpause();},resume(){this.resumes++;this.paused=false;if(this.active&&typeof this.active.onresume==='function')this.active.onresume();},cancel(){this.cancels++;this.active=null;}};
@@ -361,13 +361,30 @@ test('release clears a stale native speech queue even when no utterance is track
  assert.equal(h.speech.paused,false,'release must resume native synthesis for the next style');
 });
 
-test('release resumes the native speech engine after cancel even when it is not marked paused',async()=>{
+test('release resumes the native speech engine after clearing an unpaused orphan queue',async()=>{
  const h=setup([localId]);
  await showPreview(h,'livingtoon-classic@2');
+ h.speech.active={orphaned:true};
  h.speech.paused=false;
- const before=h.speech.resumes;
+ const before=h.speech.resumes,cancels=h.speech.cancels;
  h.api.releaseStylePreview();
- assert.ok(h.speech.resumes>before,'release must nudge SpeechSynthesis after clearing its queue');
+ assert.equal(h.speech.cancels,cancels+1,'release must cancel a real native queue even without a tracked utterance');
+ assert.ok(h.speech.resumes>before,'release must resume SpeechSynthesis after clearing its queue');
+});
+
+test('Classic step cue articulates the character feet instead of sliding the body',()=>{
+ const h=setup([localId]);
+ const render=(walk,time)=>{
+  const segments=[];let from=null;
+  const ctx={save(){},restore(){},translate(){},scale(){},rotate(){},beginPath(){},ellipse(){},arc(){},fill(){},stroke(){},
+   moveTo(x,y){from=[x,y];},lineTo(x,y){segments.push([from,[x,y]]);},roundRect(){},quadraticCurveTo(){},bezierCurveTo(){},arcTo(){},closePath(){}};
+  h.api.drawNoNoseCharacter(ctx,0,566,1,{time,walk});
+  return segments.slice(0,4);
+ };
+ const still=render(0,1.85),stepping=render(1,1.85);
+ assert.equal(stepping.length,4,'both legs and feet must be drawn');
+ assert.notDeepEqual(stepping,still,'the step cue must move foot endpoints');
+ assert.ok(section.includes('walk:step'),'the Classic action timeline must drive the walking pose');
 });
 
 test('rendered mouth pulses only while local speech is active, including pause and resume',async()=>{

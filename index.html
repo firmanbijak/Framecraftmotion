@@ -4631,9 +4631,15 @@ function drawNoNoseCharacter(ctx,x,baseY,scale,options={}){
  const o=options;ctx.save();ctx.translate(x,baseY);ctx.scale(scale,scale);
  const skin=o.skin||'#f3c9a7',hair=o.hair||'#30252a',shirt=o.shirt||'#4d8b73',pants=o.pants||'#263447';
  const bob=Math.sin((o.time||0)*4.5)*2.2;
+ const walk=Math.max(0,Math.min(1,Number(o.walk)||0));
+ const phase=((o.time||0)-1.72)*Math.PI*2*1.15;
+ const stride=Math.sin(phase)*walk*12;
+ const leftLift=Math.max(0,Math.sin(phase))*walk*8;
+ const rightLift=Math.max(0,-Math.sin(phase))*walk*8;
+ const leftFootX=-22+stride,rightFootX=22-stride,leftFootY=-8-leftLift,rightFootY=-8-rightLift;
  ctx.fillStyle='rgba(0,0,0,.16)';ctx.beginPath();ctx.ellipse(0,0,42,9,0,0,Math.PI*2);ctx.fill();
- previewLine(ctx,-15,-54,-22,-8,pants,12);previewLine(ctx,15,-54,22,-8,pants,12);
- previewLine(ctx,-22,-8,-34,-5,'#e9e8e3',9);previewLine(ctx,22,-8,34,-5,'#e9e8e3',9);
+ previewLine(ctx,-15,-54,leftFootX,leftFootY,pants,12);previewLine(ctx,15,-54,rightFootX,rightFootY,pants,12);
+ previewLine(ctx,leftFootX,leftFootY,leftFootX-12,-5-leftLift,'#e9e8e3',9);previewLine(ctx,rightFootX,rightFootY,rightFootX+12,-5-rightLift,'#e9e8e3',9);
  previewRoundRect(ctx,-32,-164,64,112,20,shirt,'rgba(20,25,35,.28)');
  previewLine(ctx,-28,-145,-47,-100,shirt,13);previewLine(ctx,28,-145,47,-100,shirt,13);
  ctx.fillStyle=skin;ctx.beginPath();ctx.arc(-47,-98,8,0,Math.PI*2);ctx.arc(47,-98,8,0,Math.PI*2);ctx.fill();
@@ -4683,7 +4689,7 @@ function drawClassicPreview(ctx,t){
  for(let x=0;x<360;x+=60)previewLine(ctx,x,500,x+28,640,'rgba(128,91,65,.18)',2);
  previewRoundRect(ctx,20,320,48,78,8,'#ba805d');ctx.fillStyle='#3f875e';for(let i=0;i<5;i++){ctx.beginPath();ctx.ellipse(43+i*4,300-i*9,8,27,(i-2)*.2,0,Math.PI*2);ctx.fill();}
  previewRoundRect(ctx,275,355,62,14,5,'#9b6c4e');previewLine(ctx,306,369,306,425,'#8b644c',5);
- drawNoNoseCharacter(ctx,115+step*18,566,1.0,{time:t,shirt:'#4b8d6e',hair:'#3b2b27',mouth:'smile',talking:stylePreviewSpeechActive&&stylePreviewAudioStyleId==='livingtoon-classic@2',eyeShift:t<1.5?5:0,brows:t<1.5});
+ drawNoNoseCharacter(ctx,115+step*18,566,1.0,{time:t,walk:step,shirt:'#4b8d6e',hair:'#3b2b27',mouth:'smile',talking:stylePreviewSpeechActive&&stylePreviewAudioStyleId==='livingtoon-classic@2',eyeShift:t<1.5?5:0,brows:t<1.5});
  drawNoNoseCharacter(ctx,260,566,1.0,{time:t,shirt:'#4d76a7',hair:'#322c34',mouth:smile>.35?'smile':'',eyeShift:smile*1.5});
  const boxY=470-lift*112;
  previewRoundRect(ctx,151,boxY,78,66,6,'#b97b45','#80512f');
@@ -4828,15 +4834,17 @@ function scheduleStylePreviewMouthStart(utterance){
   }
  },STYLE_PREVIEW_MOUTH_START_DELAY_MS);
 }
-function stopStylePreviewSpeech(force=false){
+function stopStylePreviewSpeech(){
  clearStylePreviewMouthTimer();stylePreviewSpeechMouthPending=false;
  const hadSpeech=!!stylePreviewSpeech||stylePreviewSpeechPaused,hadWarm=!!stylePreviewSpeechWarmPromise;
+ const synth=window.speechSynthesis,hasNativeQueue=!!(synth&&(synth.speaking||synth.pending||synth.paused));
  stylePreviewSpeechActive=false;
  stylePreviewSpeech=null;stylePreviewSpeechCueIndex=-1;stylePreviewSpeechPaused=false;stylePreviewResumeSpeechCue=-1;
  if(hadWarm){stylePreviewSpeechWarmGeneration++;stylePreviewSpeechWarmPromise=null;stylePreviewSpeechWarmReady=false;}
  if(stylePreviewSpeechWarmRetryTimer){window.clearTimeout(stylePreviewSpeechWarmRetryTimer);stylePreviewSpeechWarmRetryTimer=0;}
- if(!hadSpeech&&!hadWarm&&!force){drawStylePreviewCanvas();return;}
- try{const synth=window.speechSynthesis;if(synth){synth.cancel();if(typeof synth.resume==='function')synth.resume();}}catch(_){}
+ // Avoid cancel() on an empty native queue: Chromium can race a new utterance against an unnecessary cancel.
+ if(!hadSpeech&&!hadWarm&&!hasNativeQueue){drawStylePreviewCanvas();return;}
+ try{if(synth&&hasNativeQueue){synth.cancel();if(typeof synth.resume==='function')synth.resume();}}catch(_){}
  drawStylePreviewCanvas();
 }
 function pauseStylePreviewSpeech(){
@@ -4978,7 +4986,7 @@ function tickStylePreviewAudio(){
 }
 function stopStylePreviewPlaybackAudio(reset=false){
  if(stylePreviewAudioRaf){cancelAnimationFrame(stylePreviewAudioRaf);stylePreviewAudioRaf=0;}
- stopStylePreviewSpeech(reset);stopStylePreviewSfx();
+ stopStylePreviewSpeech();stopStylePreviewSfx();
  if(reset){stylePreviewFiredCues.clear();stylePreviewLastTime=0;}
  if(stylePreviewAudioContext&&stylePreviewAudioContext.state==='running')stylePreviewAudioContext.suspend().catch(()=>{});
 }
@@ -5022,14 +5030,14 @@ stylePreviewVideo.addEventListener('seeking',()=>{
  const now=stylePreviewVideo.currentTime;
  const backwards=now<stylePreviewLastTime;
  // Seeking changes the visible action immediately; stop all audio from the old position.
- stopStylePreviewSpeech(true);stopStylePreviewSfx();
+ stopStylePreviewSpeech();stopStylePreviewSfx();
  if(backwards)stylePreviewFiredCues.clear();
  stylePreviewLastTime=now;drawStylePreviewCanvas();
 });
 stylePreviewVideo.addEventListener('seeked',drawStylePreviewCanvas);
 stylePreviewVideo.addEventListener('timeupdate',()=>{tickStylePreviewAudio();drawStylePreviewCanvas();syncStylePreviewControls();});
 stylePreviewVideo.addEventListener('volumechange',()=>{
- if(stylePreviewAudioMuted()){stopStylePreviewSpeech(true);stopStylePreviewSfx();setStylePreviewAudioGain();}
+ if(stylePreviewAudioMuted()){stopStylePreviewSpeech();stopStylePreviewSfx();setStylePreviewAudioGain();}
  else{setStylePreviewAudioGain();if(!stylePreviewVideo.paused)unlockStylePreviewAudio();}
 });
 for(const event of ['emptied','error'])stylePreviewVideo.addEventListener(event,()=>stopStylePreviewPlaybackAudio(true));
@@ -5068,7 +5076,7 @@ $('sfPause').onclick=()=>{
 $('sfMute').onclick=()=>{
  if(!stylePreviewAllowed()||stylePreviewWrap.hidden||!stylePreviewVideo.hasAttribute('src'))return;
  stylePreviewVideo.muted=!stylePreviewVideo.muted;
- if(stylePreviewVideo.muted){stopStylePreviewSpeech(true);stopStylePreviewSfx();}
+ if(stylePreviewVideo.muted){stopStylePreviewSpeech();stopStylePreviewSfx();}
  else if(!stylePreviewVideo.paused)unlockStylePreviewAudio();
  setStylePreviewAudioGain();syncStylePreviewControls();
 };
