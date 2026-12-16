@@ -212,10 +212,11 @@ def run(page,name,expected):
     overlay=capture_overlay_sheet(page,name,expected)
     # A second real browser playback suppresses only SpeechSynthesis at the QA
     # boundary so the recorded PulseAudio waveform independently proves SFX.
-    page.evaluate("""()=>{
+    page.evaluate("""async()=>{
       window.__previewAudit.suppressSpeech=true;
       const v=document.querySelector('.sf-video-wrap video');
-      v.currentTime=0;
+      const done=new Promise(r=>v.addEventListener('seeked',r,{once:true}));
+      v.currentTime=0;await done;
     }""")
     sfx_path,sfx_offset=capture_playback(page,name,"sfx-only")
     sfx_rows=page.evaluate("window.__previewAudit.events.filter(x=>x.phase==='sfx-only'&&x.kind==='sfx')")
