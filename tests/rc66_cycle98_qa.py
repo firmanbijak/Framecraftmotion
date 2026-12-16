@@ -199,7 +199,7 @@ try:
                     page.wait_for_function("document.getElementById('projectName').value==='Proyek baru'")
                     assert stored_name(page)=="Proyek baru" and page.evaluate("qaWrites.length===1")
                 else:
-                    assert page.locator("#projectName").input_value()=="QA active"
+                    assert page.locator("#creativeBrief").input_value()==label.replace("cancel first backup consent","QA active").replace("cancel final reset consent","QA active")
                     assert raw_project(page)==before and page.evaluate("qaWrites.length===0")
                 record(label,dialogs=len(dialogs),downloads=downloads,writes=page.evaluate("qaWrites.length"))
                 context.close()
