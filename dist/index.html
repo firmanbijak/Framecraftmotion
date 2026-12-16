@@ -4853,7 +4853,11 @@ function showStylePreview(id,autoplay=true){
  stylePreviewNoteBase=id==='livingtoon-classic@2'?'Demo 9 detik: serah-terima paket. Dialog karakter dan SFX mengikuti gerakan yang terlihat.':'Demo 9 detik: aksi kurir sinematik. Dialog karakter dan SFX mengikuti gerakan yang terlihat.';
  stylePreviewNoteBase+=' Putar untuk memulai; SFX dan narasi memakai kemampuan lokal perangkat. Tanpa suara Indonesia lokal, narasi tidak diputar (tidak ada TTS online).';
  stylePreviewFiredCues.clear();stylePreviewLastTime=stylePreviewVideo.currentTime-.05;
- syncStylePreviewAudioStatus();syncStylefunction renderStylePreview(id,autoplay=true){
+ syncStylePreviewAudioStatus();syncStylePreviewControls();
+ // No autoplay: Play is the permission for synchronized character dialogue and sound effects.
+ return true;
+}
+function renderStylePreview(id,autoplay=true){
  if(!stylePreviewAllowed()){releaseStylePreview();staticPreview.hidden=true;return;}
  if(showStylePreview(id,autoplay)){staticPreview.hidden=true;$('sfPreviewMode').textContent='VIDEO DEMO';return;}
  staticPreview.hidden=false;stylePreviewWrap.hidden=true;
