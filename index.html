@@ -4304,7 +4304,7 @@ gallery.innerHTML=[
 "<div class=\"sf-head\"><div><div class=\"micro\">FRAMECRAFT STYLE STUDIO</div><h2>Pilih gaya</h2></div><button id=\"sfClose\" class=\"sf-close\" type=\"button\" aria-label=\"Tutup galeri gaya\">×</button></div>",
 "<div id=\"sfLegacyNotice\" class=\"sf-legacy\" hidden>Proyek lama ini belum memakai katalog gaya. Aktifkan katalog untuk memilih template bawaan.</div>",
 "<div id=\"sfPickerContent\" class=\"sf-top\"><div class=\"sf-preview-column\"><div class=\"sf-preview-label\"><span>PREVIEW 9:16</span><span id=\"sfPreviewMode\">VISUAL STATIS</span></div><div id=\"sfPreviewStage\" class=\"sf-preview-stage\"><div id=\"sfStaticPreview\" class=\"sf-static-preview\"></div></div><p id=\"sfPreviewNote\" class=\"note sf-preview-note\" aria-live=\"polite\"></p></div><div class=\"sf-catalog\"><div class=\"sf-tools\"><div id=\"sfTabs\" class=\"sf-tabs\" role=\"group\" aria-label=\"Kategori gaya\"></div><label class=\"sf-search\"><span class=\"sf-sr-only\">Cari gaya</span><input id=\"sfSearch\" type=\"search\" placeholder=\"Cari nama, kategori, atau model…\" autocomplete=\"off\"></label></div><div class=\"sf-catalog-scroll\" tabindex=\"0\" aria-label=\"Daftar gaya\"><div id=\"sfCards\" class=\"sf-cards\" role=\"list\" aria-label=\"Template gaya\"></div><p id=\"sfEmpty\" class=\"note sf-empty\" hidden>Tidak ada gaya yang cocok. Ubah kata pencarian atau kategori.</p><details class=\"sf-detail\"><summary>Detail gaya terpilih</summary><div aria-live=\"polite\"><span id=\"sfCategory\" class=\"sf-category\"></span><h3 id=\"sfName\"></h3><p id=\"sfDesc\" class=\"sf-desc\"></p><div class=\"sf-meta\"><span>Jenis visual</span><strong id=\"sfVisualType\"></strong></div><div class=\"sf-meta\"><span>Saran model</span><strong id=\"sfModels\"></strong></div><div class=\"sf-meta\"><span>Arah palet</span><strong id=\"sfPalette\"></strong></div><div class=\"sf-meta\"><span>Status preview</span><strong id=\"sfRenderStatus\"></strong></div><div class=\"sf-meta\"><span>Audio gaya</span><strong id=\"sfAudioStatus\"></strong></div></div></details><p id=\"sfStatus\" class=\"note sf-status\" aria-live=\"polite\"></p></div></div></div>",
-"<div id=\"sfSticky\" class=\"sf-sticky\"><div class=\"sf-player-controls\" role=\"group\" aria-label=\"Kontrol video\"><button id=\"sfPause\" type=\"button\" disabled>Putar</button><button id=\"sfMute\" type=\"button\" disabled>Bisukan</button></div><div class=\"sf-selection\"><small>Gaya proyek saat ini</small><strong id=\"sfCurrent\"></strong><span id=\"sfPickHint\" class=\"note\" aria-live=\"polite\"></span></div><div class=\"sf-actions\"><button id=\"sfApply\" class=\"primary\" type=\"button\">Pakai gaya ini</button><button id=\"sfDone\" type=\"button\">Selesai</button></div></div>",
+"<div id=\"sfSticky\" class=\"sf-sticky\"><div class=\"sf-player-controls\" role=\"group\" aria-label=\"Kontrol video\"><button id=\"sfPause\" type=\"button\" disabled>Putar</button><input id=\"sfSeek\" type=\"range\" min=\"0\" max=\"9\" step=\"0.01\" value=\"0\" aria-label=\"Posisi video preview\" disabled><button id=\"sfMute\" type=\"button\" disabled>Bisukan</button></div><div class=\"sf-selection\"><small>Gaya proyek saat ini</small><strong id=\"sfCurrent\"></strong><span id=\"sfPickHint\" class=\"note\" aria-live=\"polite\"></span></div><div class=\"sf-actions\"><button id=\"sfApply\" class=\"primary\" type=\"button\">Pakai gaya ini</button><button id=\"sfDone\" type=\"button\">Selesai</button></div></div>",
 "<button id=\"sfEnable\" class=\"primary\" type=\"button\" hidden>Aktifkan katalog gaya</button>"
 ].join('');
 // SS6: no personal target, transaction or event handler until account storage is authoritative.
@@ -4340,6 +4340,9 @@ sfCss.textContent=[
 '.sf-static-preview,.sf-video-wrap{width:100%;height:100%;min-width:0;min-height:0}',
 '.sf-static-preview svg,.sf-static-preview img{display:block;width:100%;height:100%;object-fit:contain}',
 '.sf-video-wrap video{display:block;width:100%;height:100%;object-fit:contain;background:#08090c}',
+'.sf-no-nose-overlay{background:#111827}',
+'.sf-player-controls{display:grid;grid-template-columns:auto minmax(90px,1fr) auto;gap:8px;align-items:center}',
+'.sf-player-controls input[type=range]{width:100%;min-width:0;accent-color:var(--accent)}',
 '.sf-preview-note{max-width:320px;margin:7px auto 0;font-size:11px}',
 '.sf-detail{min-width:0;padding:18px;border:1px solid var(--line);border-radius:12px;background:var(--surface);display:flex;flex-direction:column;gap:10px}',
 '.sf-category{align-self:flex-start;padding:4px 8px;border-radius:20px;background:var(--selected,var(--control));color:var(--accent);font-size:10px;font-weight:750;letter-spacing:.06em;text-transform:uppercase}',
@@ -4601,11 +4604,131 @@ function resetStylePreviewAudio(){
 resetStylePreviewAudio();
 stylePreviewVideo.loop=true;
 stylePreviewVideo.playsInline=true;
-stylePreviewVideo.controls=true;
-stylePreviewVideo.setAttribute('aria-label','Video preview gaya Framecraft dengan narasi dan efek suara sinkron');
+stylePreviewVideo.controls=false;
+stylePreviewVideo.setAttribute('aria-hidden','true');
+stylePreviewVideo.setAttribute('aria-label','Clock video preview gaya Framecraft');
 stylePreviewVideo.preload='metadata';
-stylePreviewWrap.append(stylePreviewVideo);
+if(stylePreviewVideo.style)stylePreviewVideo.style.cssText='position:absolute;inset:0;width:100%;height:100%;opacity:0;pointer-events:none;';
+if(stylePreviewWrap.style)stylePreviewWrap.style.position='relative';
+const stylePreviewCanvas=document.createElement('canvas');
+stylePreviewCanvas.className='sf-no-nose-overlay';
+stylePreviewCanvas.setAttribute('aria-hidden','true');
+if(stylePreviewCanvas.style)stylePreviewCanvas.style.cssText='position:absolute;inset:0;z-index:2;display:block;width:100%;height:100%;pointer-events:none;';
+stylePreviewWrap.append(stylePreviewVideo,stylePreviewCanvas);
 $('sfPreviewStage').append(stylePreviewWrap);
+const stylePreviewCtx=typeof stylePreviewCanvas.getContext==='function'?stylePreviewCanvas.getContext('2d'):null;
+let stylePreviewCanvasRaf=0,stylePreviewCanvasSizeObserver=null;
+function previewEase(a,b,t){const x=Math.max(0,Math.min(1,(t-a)/(b-a)));return x*x*(3-2*x);}
+function previewRoundRect(ctx,x,y,w,h,r,fill,stroke){
+ ctx.beginPath();ctx.roundRect(x,y,w,h,r);
+ if(fill){ctx.fillStyle=fill;ctx.fill();}
+ if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=2;ctx.stroke();}
+}
+function previewLine(ctx,x1,y1,x2,y2,color,width=4){
+ ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.strokeStyle=color;ctx.lineWidth=width;ctx.lineCap='round';ctx.stroke();
+}
+function drawNoNoseCharacter(ctx,x,baseY,scale,options={}){
+ const o=options;ctx.save();ctx.translate(x,baseY);ctx.scale(scale,scale);
+ const skin=o.skin||'#f3c9a7',hair=o.hair||'#30252a',shirt=o.shirt||'#4d8b73',pants=o.pants||'#263447';
+ const bob=Math.sin((o.time||0)*4.5)*2.2;
+ ctx.fillStyle='rgba(0,0,0,.16)';ctx.beginPath();ctx.ellipse(0,0,42,9,0,0,Math.PI*2);ctx.fill();
+ previewLine(ctx,-15,-54,-22,-8,pants,12);previewLine(ctx,15,-54,22,-8,pants,12);
+ previewLine(ctx,-22,-8,-34,-5,'#e9e8e3',9);previewLine(ctx,22,-8,34,-5,'#e9e8e3',9);
+ previewRoundRect(ctx,-32,-164,64,112,20,shirt,'rgba(20,25,35,.28)');
+ previewLine(ctx,-28,-145,-47,-100,shirt,13);previewLine(ctx,28,-145,47,-100,shirt,13);
+ ctx.fillStyle=skin;ctx.beginPath();ctx.arc(-47,-98,8,0,Math.PI*2);ctx.arc(47,-98,8,0,Math.PI*2);ctx.fill();
+ ctx.fillStyle=skin;ctx.beginPath();ctx.ellipse(0,-222+bob,57,65,0,0,Math.PI*2);ctx.fill();
+ ctx.strokeStyle='rgba(49,38,37,.32)';ctx.lineWidth=2;ctx.stroke();
+ // Hair is a rear cap; the face itself contains only eyes and mouth.
+ ctx.fillStyle=hair;ctx.beginPath();ctx.moveTo(-55,-238+bob);ctx.bezierCurveTo(-65,-288+bob,-25,-304+bob,5,-292+bob);ctx.bezierCurveTo(42,-305+bob,65,-272+bob,54,-239+bob);ctx.quadraticCurveTo(27,-258+bob,0,-254+bob);ctx.quadraticCurveTo(-28,-250+bob,-55,-238+bob);ctx.fill();
+ if(o.bow){ctx.fillStyle=o.bow;ctx.beginPath();ctx.ellipse(-38,-284+bob,15,10,-.4,0,Math.PI*2);ctx.ellipse(-21,-293+bob,13,9,.4,0,Math.PI*2);ctx.fill();}
+ const eyeShift=o.eyeShift||0,eyeY=-226+bob;
+ ctx.fillStyle='#fff';ctx.beginPath();ctx.ellipse(-21,eyeY,10,14,0,0,Math.PI*2);ctx.ellipse(21,eyeY,10,14,0,0,Math.PI*2);ctx.fill();
+ ctx.fillStyle='#27242b';ctx.beginPath();ctx.arc(-21+eyeShift,eyeY+2,5.5,0,Math.PI*2);ctx.arc(21+eyeShift,eyeY+2,5.5,0,Math.PI*2);ctx.fill();
+ ctx.fillStyle='rgba(255,255,255,.9)';ctx.beginPath();ctx.arc(-23+eyeShift,eyeY-1,2,0,Math.PI*2);ctx.arc(19+eyeShift,eyeY-1,2,0,Math.PI*2);ctx.fill();
+ if(o.brows){previewLine(ctx,-31,-248+bob,-13,-251+bob,hair,3);previewLine(ctx,13,-251+bob,31,-248+bob,hair,3);}
+ if(o.mouth==='open'||o.mouth==='talk'){
+  ctx.fillStyle='#7b3341';ctx.beginPath();ctx.ellipse(0,-192+bob,o.mouth==='talk'?10:9,o.mouth==='talk'?12:14,0,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#f2a1a0';ctx.beginPath();ctx.ellipse(0,-185+bob,5,4,0,0,Math.PI*2);ctx.fill();
+ }else{
+  ctx.beginPath();ctx.moveTo(-12,-193+bob);ctx.quadraticCurveTo(0,-181+bob,12,-193+bob);ctx.strokeStyle='#8c4a4b';ctx.lineWidth=3;ctx.lineCap='round';ctx.stroke();
+ }
+ if(o.phone){
+  previewRoundRect(ctx,39,-132,25,43,5,'#202b3b','#91a9c9');
+  previewRoundRect(ctx,42,-126,19,30,3,'#9fe9ff');
+ }
+ if(o.handNearEar){
+  previewLine(ctx,28,-145,52,-196,'#202d43',12);
+  ctx.fillStyle=skin;ctx.beginPath();ctx.arc(54,-200,9,0,Math.PI*2);ctx.fill();
+ }
+ if(o.reach){
+  previewLine(ctx,25,-143,57,-96,shirt,13);
+  ctx.fillStyle=skin;ctx.beginPath();ctx.arc(59,-92,9,0,Math.PI*2);ctx.fill();
+ }
+ ctx.restore();
+}
+function drawClassicPreview(ctx,t){
+ const lift=previewEase(2.75,4.2,t),step=previewEase(1.2,2.3,t),smile=previewEase(5.8,6.5,t);
+ const bg=ctx.createLinearGradient(0,0,0,640);bg.addColorStop(0,'#f5dfc4');bg.addColorStop(1,'#d7b995');ctx.fillStyle=bg;ctx.fillRect(0,0,360,640);
+ ctx.fillStyle='#fff2df';ctx.fillRect(34,65,120,150);ctx.fillStyle='#91c4d9';ctx.fillRect(40,71,108,138);
+ ctx.strokeStyle='#f7f1e7';ctx.lineWidth=8;ctx.strokeRect(34,65,120,150);previewLine(ctx,94,70,94,210,'#f7f1e7',5);previewLine(ctx,40,140,148,140,'#f7f1e7',5);
+ previewRoundRect(ctx,222,80,96,112,5,'#bd916c','#8b644c');previewLine(ctx,230,111,308,111,'#e8c99e',3);
+ previewLine(ctx,0,500,360,500,'#b88e68',4);
+ for(let x=0;x<360;x+=60)previewLine(ctx,x,500,x+28,640,'rgba(128,91,65,.18)',2);
+ previewRoundRect(ctx,20,320,48,78,8,'#ba805d');ctx.fillStyle='#3f875e';for(let i=0;i<5;i++){ctx.beginPath();ctx.ellipse(43+i*4,300-i*9,8,27,(i-2)*.2,0,Math.PI*2);ctx.fill();}
+ previewRoundRect(ctx,275,355,62,14,5,'#9b6c4e');previewLine(ctx,306,369,306,425,'#8b644c',5);
+ drawNoNoseCharacter(ctx,115+step*18,566,1.0,{time:t,shirt:'#4b8d6e',hair:'#3b2b27',mouth:t<1?'open':t>4&&t<4.8?'talk':'smile',brows:t<1.1});
+ drawNoNoseCharacter(ctx,260,566,1.0,{time:t,shirt:'#4d76a7',hair:'#322c34',mouth:smile>.35?'smile':'',eyeShift:smile*1.5});
+ const boxY=470-lift*112;
+ previewRoundRect(ctx,151,boxY,78,66,6,'#b97b45','#80512f');
+ previewRoundRect(ctx,181,boxY-2,18,70,2,'#e7cba2');
+ previewLine(ctx,152,boxY+17,229,boxY+17,'#e5c69b',3);
+ if(t>6.2){ctx.fillStyle='#f8ca62';for(const [x,y,a] of [[235,340,-.5],[250,325,.2],[228,316,.8]]){ctx.save();ctx.translate(x,y);ctx.rotate(a);ctx.fillRect(-3,-13,6,26);ctx.restore();}}
+}
+function drawCinematicPreview(ctx,t){
+ const bg=ctx.createLinearGradient(0,0,0,640);bg.addColorStop(0,'#101a2b');bg.addColorStop(.65,'#18283b');bg.addColorStop(1,'#263b4b');ctx.fillStyle=bg;ctx.fillRect(0,0,360,640);
+ ctx.fillStyle='#0a1321';ctx.fillRect(0,80,82,420);ctx.fillRect(278,55,82,445);
+ for(const x of [12,42,292,325])for(let y=112;y<430;y+=65){ctx.fillStyle=(y/65+x)%2?'#29445c':'#1d344a';ctx.fillRect(x,y,18,28);}
+ previewLine(ctx,180,0,180,65,'#6e8298',5);ctx.fillStyle='#f7d99a';ctx.beginPath();ctx.ellipse(180,76,16,22,0,0,Math.PI*2);ctx.fill();
+ ctx.fillStyle='rgba(255,210,130,.13)';ctx.beginPath();ctx.ellipse(180,220,90,150,0,0,Math.PI*2);ctx.fill();
+ ctx.fillStyle='#172737';ctx.fillRect(0,500,360,140);for(let x=0;x<360;x+=45)previewLine(ctx,x,540,x+70,640,'rgba(116,151,173,.18)',2);
+ const push=1+previewEase(2.8,3.8,t)*.09;
+ ctx.save();ctx.translate(180,340);ctx.scale(push,push);ctx.translate(-180,-340);
+ drawNoNoseCharacter(ctx,180,570,1.03,{time:t,shirt:'#334c69',pants:'#172438',hair:'#202838',mouth:t<1?'open':t>5.1&&t<5.9?'talk':'smile',eyeShift:t<2? -5:t<5?4:0,brows:true,handNearEar:t<2.6,reach:t>3.2&&t<5.2,phone:t>5.9});
+ if(t>5.8){ctx.fillStyle='#91e6ff';ctx.beginPath();ctx.arc(245,438,22,0,Math.PI*2);ctx.fill();ctx.fillStyle='#18324b';ctx.beginPath();ctx.arc(245,438,17,0,Math.PI*2);ctx.fill();ctx.fillStyle='#e9fbff';ctx.fillRect(238,429,14,2);ctx.fillRect(238,437,10,2);}
+ ctx.restore();
+ if(t<1.4){ctx.strokeStyle='#f6d28a';ctx.lineWidth=4;for(let i=0;i<3;i++){ctx.beginPath();ctx.moveTo(92+i*12,225-i*8);ctx.lineTo(78+i*12,210-i*8);ctx.stroke();}}
+ if(t>6.75){ctx.fillStyle='#9deaff';for(let i=0;i<5;i++){ctx.beginPath();ctx.arc(265+Math.cos(i*1.256)*28,410+Math.sin(i*1.256)*28,3,0,Math.PI*2);ctx.fill();}}
+}
+function drawStylePreviewCanvas(){
+ if(!stylePreviewCtx)return;
+ if(typeof stylePreviewWrap.getBoundingClientRect!=='function')return;
+ const rect=stylePreviewWrap.getBoundingClientRect();if(!rect.width||!rect.height)return;
+ const dpr=Math.max(1,Math.min(2,window.devicePixelRatio||1));
+ const width=Math.round(rect.width*dpr),height=Math.round(rect.height*dpr);
+ if(stylePreviewCanvas.width!==width||stylePreviewCanvas.height!==height){stylePreviewCanvas.width=width;stylePreviewCanvas.height=height;}
+ const scale=Math.max(width/360,height/640),offsetX=(width-360*scale)/2,offsetY=(height-640*scale)/2;
+ stylePreviewCtx.setTransform(scale,0,0,scale,offsetX,offsetY);
+ stylePreviewCtx.clearRect(-offsetX/scale,-offsetY/scale,width/scale,height/scale);
+ const t=Math.max(0,Math.min(9,stylePreviewVideo.currentTime||0));
+ if(stylePreviewAudioStyleId==='livingtoon-classic@2')drawClassicPreview(stylePreviewCtx,t);
+ else if(stylePreviewAudioStyleId==='livingtoon-cinematic@2')drawCinematicPreview(stylePreviewCtx,t);
+ else {stylePreviewCtx.fillStyle='#111827';stylePreviewCtx.fillRect(0,0,360,640);}
+}
+function stopStylePreviewCanvasClock(){
+ if(stylePreviewCanvasRaf){cancelAnimationFrame(stylePreviewCanvasRaf);stylePreviewCanvasRaf=0;}
+ drawStylePreviewCanvas();
+}
+function startStylePreviewCanvasClock(){
+ if(stylePreviewCanvasRaf)cancelAnimationFrame(stylePreviewCanvasRaf);
+ const frame=()=>{drawStylePreviewCanvas();if(stylePreviewVideo.paused||!stylePreviewAllowed()||stylePreviewWrap.hidden){stylePreviewCanvasRaf=0;return;}stylePreviewCanvasRaf=requestAnimationFrame(frame);};
+ stylePreviewCanvasRaf=requestAnimationFrame(frame);
+}
+if(typeof ResizeObserver==='function'){
+ stylePreviewCanvasSizeObserver=new ResizeObserver(()=>drawStylePreviewCanvas());
+ stylePreviewCanvasSizeObserver.observe(stylePreviewWrap);
+}
+
 const staticPreview=$('sfStaticPreview');
 const stylePreviewMotion=matchMedia('(prefers-reduced-motion: reduce)');
 let stylePreviewPageActive=true,stylePreviewManualPause=false,stylePreviewAutoAttempted=false,stylePreviewExportBusy=false;
@@ -4813,7 +4936,7 @@ function startStylePreviewAudioClock(){
  stylePreviewAudioRaf=requestAnimationFrame(frame);
 }
 function releaseStylePreview(){
- stopStylePreviewPlaybackAudio(true);stylePreviewAudioStyleId='';
+ stopStylePreviewPlaybackAudio(true);stopStylePreviewCanvasClock();stylePreviewAudioStyleId='';
  const hadSource=stylePreviewVideo.hasAttribute('src');
  stylePreviewWrap.hidden=true;stylePreviewAutoAttempted=false;
  stylePreviewPlayGeneration++;stylePreviewPlayNotice='';
@@ -4823,14 +4946,14 @@ function releaseStylePreview(){
  syncStylePreviewControls();
 }
 stylePreviewVideo.addEventListener('pause',()=>{
- pauseStylePreviewPlaybackAudio();
+ pauseStylePreviewPlaybackAudio();stopStylePreviewCanvasClock();
  if(stylePreviewAllowed()&&!stylePreviewWrap.hidden&&stylePreviewVideo.hasAttribute('src')&&stylePreviewVideo.readyState>0&&stylePreviewVideo.paused)stylePreviewManualPause=true;
 });
 stylePreviewVideo.addEventListener('play',()=>{
  if(!stylePreviewAllowed()||stylePreviewWrap.hidden||!stylePreviewVideo.hasAttribute('src')){releaseStylePreview();return;}
  if(!stylePreviewVideo.paused){
   stylePreviewManualPause=false;stylePreviewAutoAttempted=true;stylePreviewPlayNotice='';
-  unlockStylePreviewAudio();resumeStylePreviewSpeech();startStylePreviewAudioClock();syncStylePreviewControls();
+  unlockStylePreviewAudio();resumeStylePreviewSpeech();startStylePreviewAudioClock();startStylePreviewCanvasClock();syncStylePreviewControls();
  }
 });
 stylePreviewVideo.addEventListener('seeking',()=>{
@@ -4839,9 +4962,10 @@ stylePreviewVideo.addEventListener('seeking',()=>{
  // Seeking changes the visible action immediately; stop all audio from the old position.
  stopStylePreviewSpeech();stopStylePreviewSfx();
  if(backwards)stylePreviewFiredCues.clear();
- stylePreviewLastTime=now;
+ stylePreviewLastTime=now;drawStylePreviewCanvas();
 });
-stylePreviewVideo.addEventListener('timeupdate',tickStylePreviewAudio);
+stylePreviewVideo.addEventListener('seeked',drawStylePreviewCanvas);
+stylePreviewVideo.addEventListener('timeupdate',()=>{tickStylePreviewAudio();drawStylePreviewCanvas();syncStylePreviewControls();});
 stylePreviewVideo.addEventListener('volumechange',()=>{
  if(stylePreviewAudioMuted()){stopStylePreviewSpeech();stopStylePreviewSfx();setStylePreviewAudioGain();}
  else{setStylePreviewAudioGain();if(!stylePreviewVideo.paused)unlockStylePreviewAudio();}
@@ -4856,6 +4980,8 @@ function syncStylePreviewControls(){
  play.setAttribute('aria-label',available&&!stylePreviewVideo.paused?'Jeda preview':'Putar preview');
  mute.textContent=stylePreviewVideo.muted?'Bunyikan':'Bisukan';
  mute.setAttribute('aria-label',stylePreviewVideo.muted?'Bunyikan preview':'Bisukan preview');
+ const seek=$('sfSeek');seek.disabled=!available;if(stylePreviewVideo.duration>0)seek.max=String(stylePreviewVideo.duration);
+ if(available&&(!seek.matches||!seek.matches(':active')))seek.value=String(stylePreviewVideo.currentTime||0);
  if(available)$('sfPreviewNote').textContent=stylePreviewNoteBase+(stylePreviewPlayNotice?' '+stylePreviewPlayNotice:'');
 }
 function requestStylePreviewPlay(){
@@ -4883,15 +5009,20 @@ $('sfMute').onclick=()=>{
  else if(!stylePreviewVideo.paused)unlockStylePreviewAudio();
  setStylePreviewAudioGain();syncStylePreviewControls();
 };
+$('sfSeek').oninput=()=>{
+ if(!stylePreviewAllowed()||stylePreviewWrap.hidden||!stylePreviewVideo.hasAttribute('src'))return;
+ stylePreviewVideo.currentTime=Math.max(0,Math.min(Number(stylePreviewVideo.duration)||9,Number($('sfSeek').value)||0));
+ drawStylePreviewCanvas();
+};
 function showStylePreview(id,autoplay=true){
  const src=id==='livingtoon-classic@2'?classicPreviewVideo:id==='livingtoon-cinematic@2'?cinematicPreviewVideo:'';
  if(!src||!stylePreviewAllowed()){releaseStylePreview();return false;}
  if(stylePreviewVideo.getAttribute('src')!==src){
   releaseStylePreview();stylePreviewManualPause=false;resetStylePreviewAudio();stylePreviewVideo.src=src;
  }
- stylePreviewWrap.hidden=false;stylePreviewAudioStyleId=id;
+ stylePreviewWrap.hidden=false;stylePreviewAudioStyleId=id;drawStylePreviewCanvas();
  stylePreviewNoteBase=id==='livingtoon-classic@2'?'Demo 9 detik: paket tertinggal ditemukan dan diambil. Dialog karakter dan SFX mengikuti gerakan yang terlihat.':'Demo 9 detik: karakter mendengar suara, menoleh, lalu mengecek ponsel. Dialog karakter dan SFX mengikuti gerakan yang terlihat.';
- stylePreviewNoteBase+=' Putar untuk memulai; SFX dan narasi memakai kemampuan lokal perangkat. Tanpa suara Indonesia lokal, narasi tidak diputar (tidak ada TTS online).';
+ stylePreviewNoteBase+=' Visual 2D ekspresif tanpa hidung; dialog karakter Indonesia dan SFX mengikuti gerakan. Putar untuk mendengar audio lokal perangkat (tanpa TTS online).';
  stylePreviewFiredCues.clear();stylePreviewLastTime=stylePreviewVideo.currentTime-.05;
  syncStylePreviewAudioStatus();syncStylePreviewControls();
  // No autoplay: Play is the permission for synchronized character dialogue and sound effects.
