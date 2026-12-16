@@ -37,7 +37,7 @@ function setup(voices=[],audioContext=true) {
    addEventListener(k,fn){if(!listeners.has(k))listeners.set(k,[]);listeners.get(k).push(fn);},
    emit(k){for(const fn of listeners.get(k)||[])fn();},
    play(){this.paused=false;this.emit('play');return Promise.resolve();},
-   pause(){this.paused=true;this.emit('pause');},load(){this.emit('emptied');}
+   pause(){this.paused=true;this.emit('pause');},load(){this.currentTime=0;this.paused=true;this.emit('emptied');}
   };
  }
  const $=id=>{if(!nodes.has(id))nodes.set(id,element());return nodes.get(id);};
