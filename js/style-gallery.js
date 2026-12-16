@@ -963,6 +963,49 @@ S['Jeda dramatis']=()=>{thump(0,.7);setTimeout(()=>thump(0,.5),900);};
 'Tiap DEMO wajib berisi urutan kejadian per detik, gerakan tokoh, suara yang bunyi, dan momen penekanannya. Tulis lengkap, jangan diringkas.';
  };
 })();
+// Demo kejadian berurutan buat 4 gaya Firman + Stikman 3D.
+(function(){
+ if(typeof arts==='undefined')return;
+ function hero(shirt,skin){return '<g><animateTransform attributeName="transform" type="translate" values="0 0;0 -3;0 0" dur="2.4s" repeatCount="indefinite"/>'+
+ '<circle cx="80" cy="40" r="19" fill="'+(skin||'#f3c9a7')+'"/>'+
+ '<ellipse cx="73" cy="38" rx="3" ry="4.5" fill="#fff"><animate attributeName="ry" values="4.5;4.5;.4;4.5" keyTimes="0;.92;.96;1" dur="3.7s" repeatCount="indefinite"/></ellipse>'+
+ '<ellipse cx="87" cy="38" rx="3" ry="4.5" fill="#fff"><animate attributeName="ry" values="4.5;4.5;.4;4.5" keyTimes="0;.92;.96;1" dur="3.7s" repeatCount="indefinite"/></ellipse>'+
+ '<circle cx="74" cy="39" r="1.6" fill="#222"><animate attributeName="cx" values="74;76;72;74" dur="5s" repeatCount="indefinite"/></circle>'+
+ '<circle cx="88" cy="39" r="1.6" fill="#222"><animate attributeName="cx" values="88;90;86;88" dur="5s" repeatCount="indefinite"/></circle>'+
+ '<path d="M71 50 Q80 57 89 50" stroke="#8c4a4b" stroke-width="3" fill="none" stroke-linecap="round"/>'+
+ '<path d="M65 60 Q80 54 95 60 L99 88 H61Z" fill="'+shirt+'"/>'+
+ '<path d="M66 64 Q52 74 50 84" stroke="'+shirt+'" stroke-width="7" fill="none" stroke-linecap="round"><animateTransform attributeName="transform" type="rotate" values="0 66 64;-14 66 64;0 66 64" dur="2.8s" repeatCount="indefinite"/></path>'+
+ '<path d="M94 64 Q108 72 112 80" stroke="'+shirt+'" stroke-width="7" fill="none" stroke-linecap="round"><animateTransform attributeName="transform" type="rotate" values="0 94 64;16 94 64;0 94 64" dur="2.8s" repeatCount="indefinite"/></path></g>';}
+ arts['dunia-hujan@1']='<rect width="160" height="94" fill="#20303c"/><circle cx="132" cy="18" r="10" fill="#ffd166" opacity=".85"/>'+
+  Array.from({length:16},(_,i)=>'<line x1="'+(8+i*10)+'" y1="-10" x2="'+(2+i*10)+'" y2="8" stroke="#7fd4ff" stroke-width="2" opacity=".75"><animate attributeName="y1" values="-18;96" dur="'+(0.9+(i%4)*.15)+'s" begin="'+(i*.07)+'s" repeatCount="indefinite"/><animate attributeName="y2" values="0;114" dur="'+(0.9+(i%4)*.15)+'s" begin="'+(i*.07)+'s" repeatCount="indefinite"/></line>').join('')+
+  '<ellipse cx="80" cy="90" rx="46" ry="5" fill="#7fd4ff" opacity=".35"><animate attributeName="rx" values="46;54;46" dur="2s" repeatCount="indefinite"/></ellipse>'+
+  '<path d="M44 34 Q80 12 116 34 L108 38 Q80 24 52 38Z" fill="#ff5a5f"><animateTransform attributeName="transform" type="rotate" values="-2 80 34;2 80 34;-2 80 34" dur="3s" repeatCount="indefinite"/></path>'+hero('#ffd166');
+ arts['doodle-neon-emas@1']='<rect width="160" height="94" fill="#12060a"/>'+
+  '<path d="M8 78 q18 -26 36 0 q18 26 36 0 q18 -26 36 0 q18 26 36 0" stroke="#ffe047" stroke-width="3" fill="none"><animate attributeName="opacity" values="1;.35;1" dur="1.6s" repeatCount="indefinite"/></path>'+
+  '<circle cx="128" cy="22" r="11" fill="none" stroke="#ffe047" stroke-width="3"><animate attributeName="r" values="11;15;11" dur="1.8s" repeatCount="indefinite"/></circle>'+
+  '<path d="M18 22 l3 7 7 3 -7 3 -3 7 -3 -7 -7 -3 7 -3Z" fill="#f8fafc"><animate attributeName="opacity" values=".3;1;.3" dur="1.4s" repeatCount="indefinite"/></path>'+hero('#ffe047');
+ arts['kelir-senja@1']='<rect width="160" height="94" fill="#2a1408"/><circle cx="80" cy="54" r="27" fill="#f5b041"><animate attributeName="r" values="27;31;27" dur="3.4s" repeatCount="indefinite"/></circle>'+
+  '<path d="M0 80 L34 60 L62 76 L96 58 L126 74 L160 62 V94 H0Z" fill="#120b07"/>'+
+  '<g fill="#ffd166"><circle cx="26" cy="30" r="2"><animate attributeName="opacity" values=".2;1;.2" dur="2s" repeatCount="indefinite"/></circle><circle cx="136" cy="38" r="2"><animate attributeName="opacity" values="1;.2;1" dur="2.6s" repeatCount="indefinite"/></circle></g>'+
+  '<path d="M14 24 q5 -5 10 0 q5 -5 10 0" stroke="#120b07" stroke-width="2.4" fill="none"><animateTransform attributeName="transform" type="translate" values="0 0;70 -6;0 0" dur="8s" repeatCount="indefinite"/></path>'+hero('#8c4b1f');
+ arts['balok-klasik@1']='<rect width="160" height="94" fill="#bfe8ff"/><circle cx="136" cy="16" r="11" fill="#ffd166"/>'+
+  '<rect x="10" y="60" width="34" height="34" fill="#0d69ac" stroke="#222" stroke-width="3"><animateTransform attributeName="transform" type="translate" values="0 0;0 -10;0 0" dur="1.6s" repeatCount="indefinite"/></rect>'+
+  '<rect x="116" y="60" width="34" height="34" fill="#4b974b" stroke="#222" stroke-width="3"><animateTransform attributeName="transform" type="translate" values="0 -10;0 0;0 -10" dur="1.6s" repeatCount="indefinite"/></rect>'+
+  '<rect x="63" y="6" width="34" height="18" fill="#ff2a55" stroke="#222" stroke-width="3"><animateTransform attributeName="transform" type="translate" values="0 -14;0 4;0 -14" dur="2.4s" repeatCount="indefinite"/></rect>'+hero('#f5cd30');
+ arts['stikman-3d-hidup@1']='<rect width="160" height="94" fill="#f7e8c9"/><polygon points="0,94 45,55 115,55 160,94" fill="#d9a05b"/><polygon points="45,55 45,8 115,8 115,55" fill="#ffe9bd"/><polygon points="0,94 0,20 45,8 45,55" fill="#f2cf9a"/><polygon points="160,94 160,20 115,8 115,55" fill="#e8bd7f"/>'+
+  '<circle cx="128" cy="26" r="9" fill="#ffd166"><animate attributeName="opacity" values="1;.45;1" dur="2s" repeatCount="indefinite"/></circle>'+
+  '<rect x="18" y="58" width="24" height="18" fill="#0d69ac"><animateTransform attributeName="transform" type="translate" values="0 0;0 -4;0 0" dur="2.2s" repeatCount="indefinite"/></rect>'+
+  '<g><animateTransform attributeName="transform" type="translate" values="-16 0;16 0;-16 0" dur="3.6s" repeatCount="indefinite"/>'+
+  '<circle cx="80" cy="34" r="15" fill="#fff" stroke="#222" stroke-width="3"/>'+
+  '<circle cx="74" cy="32" r="2" fill="#222"><animate attributeName="cx" values="74;76;72;74" dur="3.6s" repeatCount="indefinite"/></circle>'+
+  '<circle cx="86" cy="32" r="2" fill="#222"><animate attributeName="cx" values="86;88;84;86" dur="3.6s" repeatCount="indefinite"/></circle>'+
+  '<path d="M72 41 Q80 47 88 41" stroke="#222" stroke-width="2.5" fill="none" stroke-linecap="round"/>'+
+  '<path d="M80 49 V70" stroke="#222" stroke-width="4" stroke-linecap="round"/>'+
+  '<path d="M80 56 L64 66" stroke="#222" stroke-width="4" stroke-linecap="round"><animateTransform attributeName="transform" type="rotate" values="0 80 56;22 80 56;0 80 56" dur="1.8s" repeatCount="indefinite"/></path>'+
+  '<path d="M80 56 L96 46" stroke="#222" stroke-width="4" stroke-linecap="round"><animateTransform attributeName="transform" type="rotate" values="0 80 56;-22 80 56;0 80 56" dur="1.8s" repeatCount="indefinite"/></path>'+
+  '<path d="M80 70 L68 87" stroke="#222" stroke-width="4" stroke-linecap="round"><animateTransform attributeName="transform" type="rotate" values="0 80 70;18 80 70;0 80 70" dur="1.8s" repeatCount="indefinite"/></path>'+
+  '<path d="M80 70 L94 85" stroke="#222" stroke-width="4" stroke-linecap="round"><animateTransform attributeName="transform" type="rotate" values="0 80 70;-18 80 70;0 80 70" dur="1.8s" repeatCount="indefinite"/></path></g>';
+})();
 function renderStyleCards(ids){
  const grid=$('sfCards');grid.replaceChildren();
  const term=styleSearchValue;
