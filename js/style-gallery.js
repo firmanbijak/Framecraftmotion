@@ -292,20 +292,20 @@ let stylePreviewPlayGeneration=0,stylePreviewPlayNotice='',stylePreviewNoteBase=
 let stylePreviewAudioStyleId='',stylePreviewSpeech=null,stylePreviewAudioContext=null,stylePreviewAudioMaster=null;
 let stylePreviewAudioRaf=0,stylePreviewLastTime=0,stylePreviewFiredCues=new Set(),stylePreviewSfxNodes=new Set();
 let stylePreviewSpeechCueIndex=-1,stylePreviewSpeechPaused=false,stylePreviewResumeSpeechCue=-1;
-let stylePreviewSpeechWarmPromise=null,stylePreviewSpeechWarmReady=false,stylePreviewSpeechWarmGeneration=0;
+let stylePreviewSpeechWarmPromise=null,stylePreviewSpeechWarmReady=false,stylePreviewSpeechWarmGeneration=0,stylePreviewSpeechWarmRetryTimer=0;
 const stylePreviewAudioTimelines=Object.freeze({
  'livingtoon-classic@2':Object.freeze([
-  Object.freeze({at:.62,kind:'speech',action:'karakter melihat paket tertinggal',text:'Eh, ada paket!'}),
+  Object.freeze({at:.62,dispatchAt:.34,kind:'speech',action:'karakter melihat paket tertinggal',text:'Eh, ada paket!'}),
   Object.freeze({at:1.72,kind:'sfx',action:'karakter melangkah mendekati paket',effect:'step'}),
   Object.freeze({at:3.05,kind:'sfx',action:'karakter mengangkat paket',effect:'box'}),
-  Object.freeze({at:4.22,kind:'speech',action:'karakter sudah memegang paket',text:'Sudah kuambil!'}),
+  Object.freeze({at:4.22,dispatchAt:3.94,kind:'speech',action:'karakter sudah memegang paket',text:'Sudah kuambil!'}),
   Object.freeze({at:6.35,kind:'sfx',action:'teman kembali tersenyum',effect:'sparkle'})
  ]),
  'livingtoon-cinematic@2':Object.freeze([
-  Object.freeze({at:.58,kind:'speech',action:'karakter mendengar suara dari samping',text:'Ada suara!'}),
+  Object.freeze({at:.58,dispatchAt:.30,kind:'speech',action:'karakter mendengar suara dari samping',text:'Ada suara!'}),
   Object.freeze({at:1.55,kind:'sfx',action:'karakter menoleh ke samping',effect:'turn'}),
   Object.freeze({at:3.25,kind:'sfx',action:'kamera mendekat ke karakter',effect:'whoosh'}),
-  Object.freeze({at:5.35,kind:'speech',action:'karakter mencari sumber suara',text:'Siapa di sana?'}),
+  Object.freeze({at:5.35,dispatchAt:5.07,kind:'speech',action:'karakter mencari sumber suara',text:'Siapa di sana?'}),
   Object.freeze({at:6.95,kind:'sfx',action:'karakter mengecek ponsel',effect:'sparkle'})
  ])
 });
@@ -320,11 +320,21 @@ function stylePreviewLocalVoice(){
  const voices=synth.getVoices();
  return voices.find(v=>v&&v.localService===true&&/^id(?:-|$)/i.test(v.lang||''))||null;
 }
+function scheduleStylePreviewSpeechWarmRetry(){
+ if(stylePreviewSpeechWarmRetryTimer||typeof window.setTimeout!=='function')return;
+ stylePreviewSpeechWarmRetryTimer=window.setTimeout(()=>{
+  stylePreviewSpeechWarmRetryTimer=0;
+  if(stylePreviewWrap.hidden||stylePreviewSpeechWarmReady||stylePreviewSpeechWarmPromise)return;
+  warmStylePreviewSpeech();syncStylePreviewAudioStatus();syncStylePreviewControls();
+ },250);
+}
 function warmStylePreviewSpeech(){
  if(stylePreviewSpeechWarmReady)return Promise.resolve(true);
  if(stylePreviewSpeechWarmPromise)return stylePreviewSpeechWarmPromise;
  const synth=window.speechSynthesis,Utterance=window.SpeechSynthesisUtterance,voice=stylePreviewLocalVoice();
- if(!synth||typeof Utterance!=='function'||!voice)return Promise.resolve(false);
+ if(!synth||typeof Utterance!=='function')return Promise.resolve(false);
+ if(!voice){scheduleStylePreviewSpeechWarmRetry();syncStylePreviewAudioStatus();return Promise.resolve(false);}
+ if(stylePreviewSpeechWarmRetryTimer){window.clearTimeout(stylePreviewSpeechWarmRetryTimer);stylePreviewSpeechWarmRetryTimer=0;}
  const generation=++stylePreviewSpeechWarmGeneration;
  const utterance=new Utterance('a');
  utterance.lang=voice.lang||'id-ID';utterance.voice=voice;utterance.rate=1.04;utterance.pitch=1.08;utterance.volume=0;
@@ -333,11 +343,13 @@ function warmStylePreviewSpeech(){
   const finish=ok=>{
    if(settled||generation!==stylePreviewSpeechWarmGeneration)return;
    settled=true;stylePreviewSpeechWarmPromise=null;stylePreviewSpeechWarmReady=!!ok;
-   syncStylePreviewAudioStatus();syncStylePreviewControls();resolve(!!ok);
+   syncStylePreviewAudioStatus();syncStylePreviewControls();
+   if(!ok)scheduleStylePreviewSpeechWarmRetry();
+   resolve(!!ok);
   };
   utterance.onend=()=>finish(true);utterance.onerror=()=>finish(false);
   try{synth.speak(utterance);}catch(_){finish(false);}
-  if(typeof window.setTimeout==='function')window.setTimeout(()=>finish(false),2500);
+  if(typeof window.setTimeout==='function')window.setTimeout(()=>finish(false),5000);
  });
  syncStylePreviewAudioStatus();syncStylePreviewControls();
  return stylePreviewSpeechWarmPromise;
@@ -359,9 +371,7 @@ function syncStylePreviewAudioStatus(){
 }
 if(window.speechSynthesis&&typeof window.speechSynthesis.addEventListener==='function'){
  window.speechSynthesis.addEventListener('voiceschanged',()=>{
-  if(stylePreviewSpeechWarmPromise){try{window.speechSynthesis.cancel();}catch(_){}}
-  stylePreviewSpeechWarmGeneration++;stylePreviewSpeechWarmPromise=null;stylePreviewSpeechWarmReady=false;
-  if(!stylePreviewWrap.hidden)warmStylePreviewSpeech();
+  if(!stylePreviewSpeechWarmReady&&!stylePreviewSpeechWarmPromise&&!stylePreviewWrap.hidden)warmStylePreviewSpeech();
   syncStylePreviewAudioStatus();syncStylePreviewControls();
  });
 }
@@ -369,6 +379,7 @@ function stopStylePreviewSpeech(){
  const hadSpeech=!!stylePreviewSpeech||stylePreviewSpeechPaused,hadWarm=!!stylePreviewSpeechWarmPromise;
  stylePreviewSpeech=null;stylePreviewSpeechCueIndex=-1;stylePreviewSpeechPaused=false;stylePreviewResumeSpeechCue=-1;
  if(hadWarm){stylePreviewSpeechWarmGeneration++;stylePreviewSpeechWarmPromise=null;stylePreviewSpeechWarmReady=false;}
+ if(stylePreviewSpeechWarmRetryTimer){window.clearTimeout(stylePreviewSpeechWarmRetryTimer);stylePreviewSpeechWarmRetryTimer=0;}
  if(!hadSpeech&&!hadWarm)return;
  try{if(window.speechSynthesis)window.speechSynthesis.cancel();}catch(_){}
 }
@@ -495,8 +506,8 @@ function tickStylePreviewAudio(){
  }
  const cues=stylePreviewAudioCues(stylePreviewAudioStyleId);
  for(let i=0;i<cues.length;i++){
-  const cue=cues[i];
-  if(!stylePreviewFiredCues.has(i)&&cue.at>stylePreviewLastTime&&cue.at<=now){
+  const cue=cues[i],dispatchAt=cue.kind==='speech'&&Number.isFinite(cue.dispatchAt)?cue.dispatchAt:cue.at;
+  if(!stylePreviewFiredCues.has(i)&&dispatchAt>stylePreviewLastTime&&dispatchAt<=now){
    stylePreviewFiredCues.add(i);
    fireStylePreviewCue(cue,i);
   }
