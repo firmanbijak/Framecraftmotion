@@ -93,13 +93,22 @@ def capture_playback(page,name,phase):
     time.sleep(.30)
     capture_started=time.time()
     page.evaluate("""async phase=>{
+      const a=window.__previewAudit,v=document.querySelector('.sf-video-wrap video');
+      if(!v)throw Error('preview video missing before audio capture');
+      // Play once for one frame to create the real Style Studio AudioContext/master tap,
+      // then pause and rewind before starting the measured recording.
+      if(!window.__fcPreviewAudioTap){
+        v.muted=false;v.volume=1;
+        await v.play();
+        await new Promise(resolve=>requestAnimationFrame(resolve));
+        v.pause();
+      }
       const stream=window.__fcPreviewAudioTap;
-      if(!stream)throw Error('Web Audio master output tap missing');
+      if(!stream)throw Error('Web Audio master output tap missing after Play priming');
       const mime=MediaRecorder.isTypeSupported('audio/webm;codecs=opus')?'audio/webm;codecs=opus':'audio/webm';
       const recorder=new MediaRecorder(stream,{mimeType:mime}),chunks=[];
       recorder.addEventListener('dataavailable',event=>{if(event.data&&event.data.size)chunks.push(event.data);});
       const capture={recorder,chunks,mime,startEpochMs:null,playEpochMs:null};window.__fcAudioCapture=capture;
-      const a=window.__previewAudit,v=document.querySelector('.sf-video-wrap video');
       v.pause();
       if(Math.abs(v.currentTime)>.0005){const done=new Promise(r=>v.addEventListener('seeked',r,{once:true}));v.currentTime=0;await done;}
       v.muted=false;v.volume=1;
