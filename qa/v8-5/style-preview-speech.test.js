@@ -30,7 +30,7 @@ function setup(voices=[],audioContext=true) {
  const speech = {active:null,cancels:0,pauses:0,resumes:0,paused:false,getVoices:()=>voices,speak(u){
   if(u.volume===0){warmups.push(u);this.active=u;this.paused=false;queueMicrotask(()=>{if(this.active===u)this.active=null;if(typeof u.onend==='function')u.onend();});return;}
   utterances.push(u);this.active=u;this.paused=false;if(typeof u.onstart==='function')u.onstart();
- },pause(){this.pauses++;this.paused=true;if(this.active&&typeof this.active.onpause==='function')this.active.onpause();},resume(){this.resumes++;this.paused=false;if(this.active&&typeof this.active.onresume==='function')this.active.onresume();},cancel(){this.cancels++;this.active=null;this.paused=false;}};
+ },pause(){this.pauses++;this.paused=true;if(this.active&&typeof this.active.onpause==='function')this.active.onpause();},resume(){this.resumes++;this.paused=false;if(this.active&&typeof this.active.onresume==='function')this.active.onresume();},cancel(){this.cancels++;this.active=null;}};
  const param = () => ({value:0,setValueAtTime(v){this.value=v;},linearRampToValueAtTime(v){this.value=v;},exponentialRampToValueAtTime(v){this.value=v;},setTargetAtTime(v){this.value=v;}});
  class FakeAudioContext {
   constructor(){this.state='suspended';this.currentTime=0;this.destination={};}
@@ -274,8 +274,12 @@ test('style change, hidden page, and pagehide release the old preview audio',asy
  h.$('sfPause').onclick();
  advance(h,.8);
  assert.ok(h.speech.active,'classic speech should be active before style change');
+ h.api.stylePreviewVideo.pause();
+ assert.equal(h.speech.paused,true,'the previous local utterance is paused before switching styles');
  h.api.showStylePreview('livingtoon-cinematic@2');
  assert.equal(h.speech.active,null,'changing preview source must cancel old speech');
+ assert.equal(h.speech.paused,false,'cancelled paused synthesis must be resumed so the next style can speak');
+ assert.equal(h.api.stylePreviewVideo.currentTime,0,'the new style preview restarts its shared video clock');
  h.$('sfPause').onclick();
  advance(h,.8);
  assert.ok(h.speech.active,'cinematic speech should be active before hidden cleanup');
