@@ -87,6 +87,7 @@ jobs:
       - name: Style Studio real Indonesian speech, SFX recording, and NO NOSE frames
         env:
           FC_QA_PULSE_SOURCE: framecraftqa.monitor
+          PULSE_SINK: framecraftqa
         run: xvfb-run -a .qa-venv/bin/python qa/v8-5/style-preview-video-e2e.py
       - name: Preserve Style Studio frame evidence
         if: always()

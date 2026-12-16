@@ -29,8 +29,8 @@ function setup(voices=[],audioContext=true) {
  let rafId = 0;
  const speech = {active:null,cancels:0,pauses:0,resumes:0,paused:false,getVoices:()=>voices,speak(u){
   if(u.volume===0){warmups.push(u);this.active=u;this.paused=false;queueMicrotask(()=>{if(this.active===u)this.active=null;if(typeof u.onend==='function')u.onend();});return;}
-  utterances.push(u);this.active=u;this.paused=false;
- },pause(){this.pauses++;this.paused=true;},resume(){this.resumes++;this.paused=false;},cancel(){this.cancels++;this.active=null;this.paused=false;}};
+  utterances.push(u);this.active=u;this.paused=false;if(typeof u.onstart==='function')u.onstart();
+ },pause(){this.pauses++;this.paused=true;if(this.active&&typeof this.active.onpause==='function')this.active.onpause();},resume(){this.resumes++;this.paused=false;if(this.active&&typeof this.active.onresume==='function')this.active.onresume();},cancel(){this.cancels++;this.active=null;this.paused=false;}};
  const param = () => ({value:0,setValueAtTime(v){this.value=v;},linearRampToValueAtTime(v){this.value=v;},exponentialRampToValueAtTime(v){this.value=v;},setTargetAtTime(v){this.value=v;}});
  class FakeAudioContext {
   constructor(){this.state='suspended';this.currentTime=0;this.destination={};}
@@ -67,7 +67,7 @@ function setup(voices=[],audioContext=true) {
   styleInfo:id=>({name:id,tag:'description '+id})
  };
  vm.createContext(context);
- vm.runInContext(section+'\n'+lifecycleSection+'\nthis.api={showStylePreview,releaseStylePreview,stylePreviewVideo,tickStylePreviewAudio,stylePreviewAudioCues,warmStylePreviewSpeech};',context);
+ vm.runInContext(section+'\n'+lifecycleSection+'\nthis.api={showStylePreview,releaseStylePreview,stylePreviewVideo,tickStylePreviewAudio,stylePreviewAudioCues,warmStylePreviewSpeech,isSpeaking:()=>stylePreviewSpeechActive};',context);
  return {api:context.api,$,speech,utterances,warmups,audioEvents,rafs,document:documentObject,emitWindow:name=>emit(windowListeners,name),emitDocument:name=>emit(documentListeners,name)};
 }
 function advance(h, to, step=.1) {
@@ -306,4 +306,27 @@ test('muted loop clears old cue admission without replaying muted events',async(
  h.api.stylePreviewVideo.currentTime=.05;h.api.tickStylePreviewAudio();
  advance(h,.2);h.$('sfMute').onclick();advance(h,.8);
  assert.equal(h.utterances.length,2,'new loop may speak after unmute before the next cue');
+});
+
+test('mouth animation follows local speech start, pause, resume and stop',async()=>{
+ const h=setup([localId]);
+ await showPreview(h,'livingtoon-classic@2');
+ assert.equal(h.api.isSpeaking(),false,'mouth closed before dialogue');
+ h.$('sfPause').onclick();
+ advance(h,.8);
+ assert.equal(h.api.isSpeaking(),true,'mouth opens on utterance start');
+ h.api.stylePreviewVideo.pause();
+ assert.equal(h.api.isSpeaking(),false,'pause closes mouth');
+ h.$('sfPause').onclick();
+ assert.equal(h.api.isSpeaking(),true,'resume reopens mouth');
+ h.api.releaseStylePreview();
+ assert.equal(h.api.isSpeaking(),false,'release closes mouth');
+});
+test('Classic and Cinematic cards/posters use NO-NOSE artwork',()=>{
+ assert.ok(source.includes('function styleNoNoseThumb(id,portrait=false){'));
+ assert.ok(source.includes('if(styleHasVideo(id))thumb.innerHTML=styleNoNoseThumb(id,false);'));
+ assert.ok(source.includes('if(styleHasVideo(id))staticPreview.innerHTML=styleNoNoseThumb(id,true);'));
+ assert.ok(!source.includes('thumb.append(img)'),'legacy nose-bearing covers must not render');
+ assert.ok(source.includes('headTurn:-.55*turn'));
+ assert.ok(source.includes('ctx.translate(0,-164+bob);ctx.rotate(headTurn)'));
 });
