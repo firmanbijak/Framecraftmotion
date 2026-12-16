@@ -365,10 +365,10 @@ if(window.speechSynthesis&&typeof window.speechSynthesis.addEventListener==='fun
  });
 }
 function stopStylePreviewSpeech(){
- const hadSpeech=!!stylePreviewSpeech||stylePreviewSpeechPaused;
+ const hadSpeech=!!stylePreviewSpeech||stylePreviewSpeechPaused,hadWarm=!!stylePreviewSpeechWarmPromise;
  stylePreviewSpeech=null;stylePreviewSpeechCueIndex=-1;stylePreviewSpeechPaused=false;stylePreviewResumeSpeechCue=-1;
- if(stylePreviewSpeechWarmPromise){stylePreviewSpeechWarmGeneration++;stylePreviewSpeechWarmPromise=null;stylePreviewSpeechWarmReady=false;}
- if(!hadSpeech&&!stylePreviewSpeechWarmPromise)return;
+ if(hadWarm){stylePreviewSpeechWarmGeneration++;stylePreviewSpeechWarmPromise=null;stylePreviewSpeechWarmReady=false;}
+ if(!hadSpeech&&!hadWarm)return;
  try{if(window.speechSynthesis)window.speechSynthesis.cancel();}catch(_){}
 }
 function pauseStylePreviewSpeech(){
