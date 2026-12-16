@@ -288,6 +288,7 @@ const stylePreviewMotion=matchMedia('(prefers-reduced-motion: reduce)');
 let stylePreviewPageActive=true,stylePreviewManualPause=false,stylePreviewAutoAttempted=false,stylePreviewExportBusy=false;
 let stylePreviewPlayGeneration=0,stylePreviewPlayNotice='',stylePreviewNoteBase='';
 let stylePreviewAudioStyleId='',stylePreviewSpeech=null,stylePreviewAudioContext=null,stylePreviewAudioMaster=null;
+let stylePreviewNarrationBuffers=Object.create(null),stylePreviewNarrationPromises=Object.create(null);
 let stylePreviewAudioRaf=0,stylePreviewLastTime=0,stylePreviewFiredCues=new Set(),stylePreviewSfxNodes=new Set();
 let stylePreviewSpeechCueIndex=-1,stylePreviewSpeechPaused=false,stylePreviewResumeSpeechCue=-1;
 const stylePreviewAudioTimelines=Object.freeze({
@@ -311,11 +312,41 @@ let activeStyleCategory='Semua',styleSearchValue='';
 function stylePreviewAllowed(){return stylePreviewPageActive&&uxStep===0&&styleActive()&&!gallery.hidden&&!document.hidden&&!exportController&&!stylePreviewExportBusy;}
 function stylePreviewAudioMuted(){return stylePreviewVideo.muted||stylePreviewVideo.volume<=0;}
 function stylePreviewAudioCues(id){return stylePreviewAudioTimelines[id]||[];}
-function stylePreviewLocalVoice(){
- const synth=window.speechSynthesis;
- if(!synth||typeof synth.getVoices!=='function'||typeof window.SpeechSynthesisUtterance!=='function')return null;
- const voices=synth.getVoices();
- return voices.find(v=>v&&v.localService===true&&/^id(?:-|$)/i.test(v.lang||''))||null;
+function ensureStylePreviewAudioContext(){
+ try{
+  const Ctor=window.AudioContext||window.webkitAudioContext;
+  if(!Ctor)return null;
+  if(!stylePreviewAudioContext){
+   stylePreviewAudioContext=new Ctor();
+   stylePreviewAudioMaster=stylePreviewAudioContext.createGain();
+   stylePreviewAudioMaster.gain.value=0;
+   stylePreviewAudioMaster.connect(stylePreviewAudioContext.destination);
+  }
+  return stylePreviewAudioContext;
+ }catch(_){return null;}
+}
+function decodeStylePreviewAudioData(uri){
+ const base64=String(uri||'').split(',')[1]||'';
+ const binary=window.atob(base64),bytes=new Uint8Array(binary.length);
+ for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
+ return bytes.buffer;
+}
+function loadStylePreviewNarration(id){
+ if(stylePreviewNarrationBuffers[id])return Promise.resolve(true);
+ if(stylePreviewNarrationPromises[id])return stylePreviewNarrationPromises[id];
+ const assets=typeof stylePreviewSpeechAudio!=='undefined'?stylePreviewSpeechAudio[id]:null;
+ const ctx=ensureStylePreviewAudioContext();
+ if(!ctx||!assets){syncStylePreviewAudioStatus();return Promise.resolve(false);}
+ stylePreviewNarrationPromises[id]=Promise.all(Object.keys(assets).map(async text=>[
+  text,await ctx.decodeAudioData(decodeStylePreviewAudioData(assets[text]))
+ ])).then(entries=>{
+  const decoded=Object.create(null);for(const [text,buffer] of entries)decoded[text]=buffer;
+  stylePreviewNarrationBuffers[id]=decoded;delete stylePreviewNarrationPromises[id];
+  syncStylePreviewAudioStatus();syncStylePreviewControls();return true;
+ }).catch(()=>{
+  delete stylePreviewNarrationPromises[id];syncStylePreviewAudioStatus();syncStylePreviewControls();return false;
+ });
+ return stylePreviewNarrationPromises[id];
 }
 function stylePreviewHasSfxSupport(){
  return typeof (window.AudioContext||window.webkitAudioContext)==='function';
@@ -324,48 +355,25 @@ function syncStylePreviewAudioStatus(){
  const status=$('sfAudioStatus');
  if(!status)return;
  const id=stylePreviewAudioStyleId||pendingStyleId;
- if(!styleHasVideo(id)){status.textContent='INCOMPLETE / WARNING — belum ada SFX terverifikasi.';return;}
- const hasLocalVoice=!!stylePreviewLocalVoice(),hasLocalSfx=stylePreviewHasSfxSupport();
- if(hasLocalVoice&&hasLocalSfx)status.textContent='SYNCED — narasi Indonesia lokal + SFX mengikuti gerakan demo.';
- else if(hasLocalSfx)status.textContent='PARTIAL — SFX tersinkron; narasi menunggu suara Indonesia lokal di perangkat (tanpa TTS online).';
- else if(hasLocalVoice)status.textContent='PARTIAL — narasi Indonesia lokal tersedia; SFX Web Audio tidak tersedia di perangkat.';
- else status.textContent='INCOMPLETE / WARNING — narasi lokal dan SFX Web Audio tidak tersedia di perangkat.';
-}
-if(window.speechSynthesis&&typeof window.speechSynthesis.addEventListener==='function'){
- window.speechSynthesis.addEventListener('voiceschanged',syncStylePreviewAudioStatus);
+ if(!styleHasVideo(id)){status.textContent='INCOMPLETE / WARNING — belum ada audio demo terverifikasi.';return;}
+ const ready=!!stylePreviewNarrationBuffers[id],loading=!!stylePreviewNarrationPromises[id],hasSfx=stylePreviewHasSfxSupport();
+ if(ready&&hasSfx)status.textContent='SYNCED — narasi Indonesia offline + SFX mengikuti gerakan demo.';
+ else if(loading)status.textContent='LOADING — menyiapkan voice pack Indonesia offline dan SFX lokal.';
+ else if(hasSfx)status.textContent='PARTIAL — SFX tersedia; voice pack Indonesia offline belum siap.';
+ else status.textContent='INCOMPLETE / WARNING — audio offline dan SFX Web Audio tidak tersedia.';
 }
 function stopStylePreviewSpeech(){
- const hadSpeech=!!stylePreviewSpeech||stylePreviewSpeechPaused;
+ const source=stylePreviewSpeech,hadSpeech=!!source||stylePreviewSpeechPaused;
  stylePreviewSpeech=null;stylePreviewSpeechCueIndex=-1;stylePreviewSpeechPaused=false;stylePreviewResumeSpeechCue=-1;
  if(!hadSpeech)return;
- try{if(window.speechSynthesis)window.speechSynthesis.cancel();}catch(_){}
+ try{if(source)source.stop();}catch(_){}
+ try{if(source)source.disconnect();}catch(_){}
 }
 function pauseStylePreviewSpeech(){
- if(!stylePreviewSpeech)return;
- const synth=window.speechSynthesis;
- try{
-  if(synth&&typeof synth.pause==='function'){synth.pause();stylePreviewSpeechPaused=true;return;}
- }catch(_){}
- const cueIndex=stylePreviewSpeechCueIndex;
- stopStylePreviewSpeech();
- if(cueIndex>=0)stylePreviewResumeSpeechCue=cueIndex;
+ if(stylePreviewSpeech)stylePreviewSpeechPaused=true;
 }
 function resumeStylePreviewSpeech(){
- const synth=window.speechSynthesis;
- if(stylePreviewSpeechPaused){
-  try{
-   if(synth&&typeof synth.resume==='function'){synth.resume();stylePreviewSpeechPaused=false;return;}
-  }catch(_){}
-  const cueIndex=stylePreviewSpeechCueIndex;
-  stopStylePreviewSpeech();
-  if(cueIndex>=0)stylePreviewResumeSpeechCue=cueIndex;
- }
- if(stylePreviewResumeSpeechCue>=0){
-  const cueIndex=stylePreviewResumeSpeechCue;
-  stylePreviewResumeSpeechCue=-1;
-  const cue=stylePreviewAudioCues(stylePreviewAudioStyleId)[cueIndex];
-  if(cue&&cue.kind==='speech')speakStylePreviewLine(cue.text,cueIndex);
- }
+ stylePreviewSpeechPaused=false;stylePreviewResumeSpeechCue=-1;
 }
 function stopStylePreviewSfx(){
  for(const node of stylePreviewSfxNodes){
@@ -380,36 +388,23 @@ function setStylePreviewAudioGain(){
  try{stylePreviewAudioMaster.gain.setTargetAtTime(volume,stylePreviewAudioContext.currentTime,.025);}catch(_){stylePreviewAudioMaster.gain.value=volume;}
 }
 function unlockStylePreviewAudio(){
- if(!stylePreviewAllowed()||stylePreviewAudioMuted())return;
- try{
-  const AudioContextCtor=window.AudioContext||window.webkitAudioContext;
-  if(AudioContextCtor&&!stylePreviewAudioContext){
-   stylePreviewAudioContext=new AudioContextCtor();
-   stylePreviewAudioMaster=stylePreviewAudioContext.createGain();
-   stylePreviewAudioMaster.gain.value=0;
-   stylePreviewAudioMaster.connect(stylePreviewAudioContext.destination);
-  }
-  setStylePreviewAudioGain();
-  if(stylePreviewAudioContext&&stylePreviewAudioContext.state==='suspended')stylePreviewAudioContext.resume().catch(()=>{});
- }catch(_){}
+ if(!stylePreviewAllowed())return;
+ const ctx=ensureStylePreviewAudioContext();if(!ctx)return;
+ setStylePreviewAudioGain();
+ if(ctx.state==='suspended')ctx.resume().catch(()=>{});
 }
 function speakStylePreviewLine(text,cueIndex=-1){
  if(!text||stylePreviewAudioMuted()||!stylePreviewAllowed())return;
- const synth=window.speechSynthesis,Utterance=window.SpeechSynthesisUtterance;
- if(!synth||typeof Utterance!=='function')return;
- // Provider/backend remain OFF: use only an installed local Indonesian voice.
- const voice=stylePreviewLocalVoice();
- if(!voice){syncStylePreviewAudioStatus();return;}
- syncStylePreviewAudioStatus();
+ const ctx=ensureStylePreviewAudioContext();
+ const buffer=stylePreviewNarrationBuffers[stylePreviewAudioStyleId]&&stylePreviewNarrationBuffers[stylePreviewAudioStyleId][text];
+ if(!ctx||ctx.state!=='running'||!buffer||!stylePreviewAudioMaster){syncStylePreviewAudioStatus();return;}
  try{
   if(stylePreviewSpeech)stopStylePreviewSpeech();
-  const utterance=new Utterance(text);
-  utterance.lang=voice.lang||'id-ID';utterance.voice=voice;
-  utterance.rate=1.04;utterance.pitch=1.08;
-  utterance.volume=Math.max(0,Math.min(1,stylePreviewVideo.volume));
-  stylePreviewSpeech=utterance;stylePreviewSpeechCueIndex=cueIndex;stylePreviewSpeechPaused=false;
-  utterance.onend=utterance.onerror=()=>{if(stylePreviewSpeech===utterance){stylePreviewSpeech=null;stylePreviewSpeechCueIndex=-1;stylePreviewSpeechPaused=false;}};
-  synth.speak(utterance);
+  const source=ctx.createBufferSource();
+  source.buffer=buffer;source.__fcPreviewSpeech=text;source.connect(stylePreviewAudioMaster);
+  stylePreviewSpeech=source;stylePreviewSpeechCueIndex=cueIndex;stylePreviewSpeechPaused=false;
+  source.onended=()=>{if(stylePreviewSpeech===source){stylePreviewSpeech=null;stylePreviewSpeechCueIndex=-1;stylePreviewSpeechPaused=false;}};
+  source.start(0);
  }catch(_){stylePreviewSpeech=null;}
 }
 function playStylePreviewSfx(effect){
@@ -532,7 +527,8 @@ for(const event of ['play','pause','volumechange','loadedmetadata','emptied','er
 function syncStylePreviewControls(){
  const available=stylePreviewAllowed()&&!stylePreviewWrap.hidden&&stylePreviewVideo.hasAttribute('src');
  const play=$('sfPause'),mute=$('sfMute');
- play.disabled=mute.disabled=!available;
+ const narrationReady=!!stylePreviewNarrationBuffers[stylePreviewAudioStyleId];
+ play.disabled=!available||!narrationReady;mute.disabled=!available;
  play.textContent=available&&!stylePreviewVideo.paused?'Jeda':'Putar';
  play.setAttribute('aria-label',available&&!stylePreviewVideo.paused?'Jeda preview':'Putar preview');
  mute.textContent=stylePreviewVideo.muted?'Bunyikan':'Bisukan';
@@ -577,9 +573,9 @@ function showStylePreview(id,autoplay=true){
  if(stylePreviewVideo.getAttribute('src')!==src){
   releaseStylePreview();stylePreviewManualPause=false;resetStylePreviewAudio();stylePreviewVideo.src=src;
  }
- stylePreviewWrap.hidden=false;stylePreviewAudioStyleId=id;drawStylePreviewCanvas();
+ stylePreviewWrap.hidden=false;stylePreviewAudioStyleId=id;drawStylePreviewCanvas();loadStylePreviewNarration(id);
  stylePreviewNoteBase=id==='livingtoon-classic@2'?'Demo 9 detik: paket tertinggal ditemukan dan diambil. Dialog karakter dan SFX mengikuti gerakan yang terlihat.':'Demo 9 detik: karakter mendengar suara, menoleh, lalu mengecek ponsel. Dialog karakter dan SFX mengikuti gerakan yang terlihat.';
- stylePreviewNoteBase+=' Visual 2D ekspresif tanpa hidung; dialog karakter Indonesia dan SFX mengikuti gerakan. Putar untuk mendengar audio lokal perangkat (tanpa TTS online).';
+ stylePreviewNoteBase+=' Visual 2D ekspresif tanpa hidung; narasi Indonesia offline dan SFX tertanam lokal mengikuti gerakan (tanpa TTS online).';
  stylePreviewFiredCues.clear();stylePreviewLastTime=stylePreviewVideo.currentTime-.05;
  syncStylePreviewAudioStatus();syncStylePreviewControls();
  // No autoplay: Play is the permission for synchronized character dialogue and sound effects.
