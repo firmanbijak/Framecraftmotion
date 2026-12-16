@@ -5390,6 +5390,32 @@ S['Jeda dramatis']=()=>{thump(0,.7);setTimeout(()=>thump(0,.5),900);};
  }
  btn.onclick=()=>{panel.hidden=!panel.hidden;if(!panel.hidden)raf=requestAnimationFrame(draw);else if(raf)cancelAnimationFrame(raf);};
 })();
+// Generator prompt lengkap buat AI eksternal.
+(function(){
+ const btn=document.createElement('button');btn.type='button';btn.className='primary';btn.textContent='Prompt gaya lengkap';
+ const panel=document.createElement('section');panel.className='section panel';panel.hidden=true;
+ panel.innerHTML='<h2>Prompt gaya lengkap buat AI eksternal</h2><p class="note">Isi ide gaya, salin promptnya, kasih ke AI mana pun. Hasilnya skrip gaya lengkap yang bisa ditempel balik ke sini.</p><input id="fcPgIdea" style="width:100%" placeholder="Ide gaya, contoh: stikman di warung kopi malam hujan"><div style="display:flex;gap:8px;margin:8px 0"><button type="button" class="primary" id="fcPgGo">Buat prompt</button><button type="button" id="fcPgCopy">Salin</button></div><textarea id="fcPgOut" rows="12" style="width:100%"></textarea>';
+ styleGalleryOpen.before(btn,panel);
+ btn.onclick=()=>{panel.hidden=!panel.hidden;if(!panel.hidden)panel.querySelector('#fcPgIdea').focus();};
+ panel.querySelector('#fcPgCopy').onclick=()=>{const o=panel.querySelector('#fcPgOut');o.select();document.execCommand('copy');};
+ panel.querySelector('#fcPgGo').onclick=()=>{
+  const idea=panel.querySelector('#fcPgIdea').value.trim()||'gaya animasi cerita yang hidup';
+  panel.querySelector('#fcPgOut').value=
+'Buatkan SATU gaya video animasi lengkap dari ide ini: '+idea+'\n\n'+
+'Keluaran WAJIB format persis:\n// ===== GAYA =====\n{"name":"Nama Gaya","prompt":"resep gaya sangat detail"}\n// ===== DEMO 1 =====\n... sampai DEMO 4, tiap demo adegan 9 detik.\n\n'+
+'Resep gaya wajib sedetail mungkin, jangan kasar, mencakup:\n'+
+'1. Tampilan: teknik gambar, garis, tekstur, bayangan, kedalaman berlapis depan-tengah-belakang.\n'+
+'2. Warna: palet lengkap dengan kode hex, warna aksen, warna cahaya.\n'+
+'3. Tokoh: proporsi tetap, wajah ekspresif mata alis mulut, TANPA HIDUNG sama sekali, tidak faceless. Warna baju identitas tokoh, bukan penanda emosi.\n'+
+'4. Gerak natural kayak manusia: mulai pelan cepat di tengah pelan berhenti, persiapan kecil sebelum bergerak, mata melirik dulu baru kepala dan badan menyusul, tangan dan rambut ikutan mengayun setelah badan berhenti, napas naik turun, berkedip, goyang halus, berat terasa saat mendarat.\n'+
+'5. Kejadian pendukung tiap adegan: latar hidup terus bergerak, cuaca, burung atau orang lewat, lampu berkedip, properti ikut cerita dan berubah.\n'+
+'6. Suara: narasi natural, efek lingkungan sesuai kejadian (hujan, langkah, deg-degan, helaan napas, tok pintu, burung, hutan, mengerikan, dan sejenisnya), musik latar lembut.\n'+
+'7. Penekanan momen penting saja: gambar bergetar halus atau membesar, bunyi dong, kata kunci subtitle digarisbawahi dan disorot. Jangan tiap kalimat.\n'+
+'8. Kamera vertikal 9:16, area bawah aman subtitle, gerakan kamera pelan dan termotivasi.\n'+
+'9. Larangan: tanpa hidung, tanpa faceless, tanpa meniru merek atau aset orang lain.\n\n'+
+'Tiap DEMO wajib berisi urutan kejadian per detik, gerakan tokoh, suara yang bunyi, dan momen penekanannya. Tulis lengkap, jangan diringkas.';
+ };
+})();
 function renderStyleCards(ids){
  const grid=$('sfCards');grid.replaceChildren();
  const term=styleSearchValue;
