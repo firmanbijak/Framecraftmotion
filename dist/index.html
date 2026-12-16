@@ -4304,7 +4304,7 @@ gallery.innerHTML=[
 "<div class=\"sf-head\"><div><div class=\"micro\">FRAMECRAFT STYLE STUDIO</div><h2>Pilih gaya</h2></div><button id=\"sfClose\" class=\"sf-close\" type=\"button\" aria-label=\"Tutup galeri gaya\">×</button></div>",
 "<div id=\"sfLegacyNotice\" class=\"sf-legacy\" hidden>Proyek lama ini belum memakai katalog gaya. Aktifkan katalog untuk memilih template bawaan.</div>",
 "<div id=\"sfPickerContent\" class=\"sf-top\"><div class=\"sf-preview-column\"><div class=\"sf-preview-label\"><span>PREVIEW 9:16</span><span id=\"sfPreviewMode\">VISUAL STATIS</span></div><div id=\"sfPreviewStage\" class=\"sf-preview-stage\"><div id=\"sfStaticPreview\" class=\"sf-static-preview\"></div></div><p id=\"sfPreviewNote\" class=\"note sf-preview-note\" aria-live=\"polite\"></p></div><div class=\"sf-catalog\"><div class=\"sf-tools\"><div id=\"sfTabs\" class=\"sf-tabs\" role=\"group\" aria-label=\"Kategori gaya\"></div><label class=\"sf-search\"><span class=\"sf-sr-only\">Cari gaya</span><input id=\"sfSearch\" type=\"search\" placeholder=\"Cari nama, kategori, atau model…\" autocomplete=\"off\"></label></div><div class=\"sf-catalog-scroll\" tabindex=\"0\" aria-label=\"Daftar gaya\"><div id=\"sfCards\" class=\"sf-cards\" role=\"list\" aria-label=\"Template gaya\"></div><p id=\"sfEmpty\" class=\"note sf-empty\" hidden>Tidak ada gaya yang cocok. Ubah kata pencarian atau kategori.</p><details class=\"sf-detail\"><summary>Detail gaya terpilih</summary><div aria-live=\"polite\"><span id=\"sfCategory\" class=\"sf-category\"></span><h3 id=\"sfName\"></h3><p id=\"sfDesc\" class=\"sf-desc\"></p><div class=\"sf-meta\"><span>Jenis visual</span><strong id=\"sfVisualType\"></strong></div><div class=\"sf-meta\"><span>Saran model</span><strong id=\"sfModels\"></strong></div><div class=\"sf-meta\"><span>Arah palet</span><strong id=\"sfPalette\"></strong></div><div class=\"sf-meta\"><span>Status preview</span><strong id=\"sfRenderStatus\"></strong></div><div class=\"sf-meta\"><span>Audio gaya</span><strong id=\"sfAudioStatus\"></strong></div></div></details><p id=\"sfStatus\" class=\"note sf-status\" aria-live=\"polite\"></p></div></div></div>",
-"<div id=\"sfSticky\" class=\"sf-sticky\"><div class=\"sf-player-controls\" role=\"group\" aria-label=\"Kontrol video\"><button id=\"sfPause\" type=\"button\" disabled>Putar</button><button id=\"sfMute\" type=\"button\" disabled>Bisukan</button></div><div class=\"sf-selection\"><small>Gaya proyek saat ini</small><strong id=\"sfCurrent\"></strong><span id=\"sfPickHint\" class=\"note\" aria-live=\"polite\"></span></div><div class=\"sf-actions\"><button id=\"sfApply\" class=\"primary\" type=\"button\">Pakai gaya ini</button><button id=\"sfDone\" type=\"button\">Selesai</button></div></div>",
+"<div id=\"sfSticky\" class=\"sf-sticky\"><div class=\"sf-player-controls\" role=\"group\" aria-label=\"Kontrol video\"><button id=\"sfPause\" type=\"button\" disabled>Putar</button><input id=\"sfSeek\" type=\"range\" min=\"0\" max=\"9\" step=\"0.01\" value=\"0\" aria-label=\"Posisi video preview\" disabled><button id=\"sfMute\" type=\"button\" disabled>Bisukan</button></div><div class=\"sf-selection\"><small>Gaya proyek saat ini</small><strong id=\"sfCurrent\"></strong><span id=\"sfPickHint\" class=\"note\" aria-live=\"polite\"></span></div><div class=\"sf-actions\"><button id=\"sfApply\" class=\"primary\" type=\"button\">Pakai gaya ini</button><button id=\"sfDone\" type=\"button\">Selesai</button></div></div>",
 "<button id=\"sfEnable\" class=\"primary\" type=\"button\" hidden>Aktifkan katalog gaya</button>"
 ].join('');
 // SS6: no personal target, transaction or event handler until account storage is authoritative.
@@ -4340,6 +4340,9 @@ sfCss.textContent=[
 '.sf-static-preview,.sf-video-wrap{width:100%;height:100%;min-width:0;min-height:0}',
 '.sf-static-preview svg,.sf-static-preview img{display:block;width:100%;height:100%;object-fit:contain}',
 '.sf-video-wrap video{display:block;width:100%;height:100%;object-fit:contain;background:#08090c}',
+'.sf-no-nose-overlay{background:#111827}',
+'.sf-player-controls{display:grid;grid-template-columns:auto minmax(90px,1fr) auto;gap:8px;align-items:center}',
+'.sf-player-controls input[type=range]{width:100%;min-width:0;accent-color:var(--accent)}',
 '.sf-preview-note{max-width:320px;margin:7px auto 0;font-size:11px}',
 '.sf-detail{min-width:0;padding:18px;border:1px solid var(--line);border-radius:12px;background:var(--surface);display:flex;flex-direction:column;gap:10px}',
 '.sf-category{align-self:flex-start;padding:4px 8px;border-radius:20px;background:var(--selected,var(--control));color:var(--accent);font-size:10px;font-weight:750;letter-spacing:.06em;text-transform:uppercase}',
@@ -4588,6 +4591,7 @@ const cinematicCover="data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAU
  window.FramecraftMediaIntake={mount,open,close,invalidate,requestAnalysis};
 })();
 // SS5-40 v8: Saturn demo is visual-only; no audio controller is installed.
+// SS5-40 v9: demo audio cues follow the visible action timeline.
 const stylePreviewWrap=document.createElement('div');
 stylePreviewWrap.className='sf-video-wrap';
 stylePreviewWrap.hidden=true;
@@ -4600,42 +4604,429 @@ function resetStylePreviewAudio(){
 resetStylePreviewAudio();
 stylePreviewVideo.loop=true;
 stylePreviewVideo.playsInline=true;
-stylePreviewVideo.controls=true;
-stylePreviewVideo.setAttribute('aria-label','Video preview gaya Framecraft');
+stylePreviewVideo.controls=false;
+stylePreviewVideo.setAttribute('aria-hidden','true');
+stylePreviewVideo.setAttribute('aria-label','Clock video preview gaya Framecraft');
 stylePreviewVideo.preload='metadata';
-stylePreviewWrap.append(stylePreviewVideo);
+if(stylePreviewVideo.style)stylePreviewVideo.style.cssText='position:absolute;inset:0;width:100%;height:100%;opacity:0;pointer-events:none;';
+if(stylePreviewWrap.style)stylePreviewWrap.style.position='relative';
+const stylePreviewCanvas=document.createElement('canvas');
+stylePreviewCanvas.className='sf-no-nose-overlay';
+stylePreviewCanvas.setAttribute('aria-hidden','true');
+if(stylePreviewCanvas.style)stylePreviewCanvas.style.cssText='position:absolute;inset:0;z-index:2;display:block;width:100%;height:100%;pointer-events:none;';
+stylePreviewWrap.append(stylePreviewVideo,stylePreviewCanvas);
 $('sfPreviewStage').append(stylePreviewWrap);
+const stylePreviewCtx=typeof stylePreviewCanvas.getContext==='function'?stylePreviewCanvas.getContext('2d'):null;
+let stylePreviewCanvasRaf=0,stylePreviewCanvasSizeObserver=null;
+function previewEase(a,b,t){const x=Math.max(0,Math.min(1,(t-a)/(b-a)));return x*x*(3-2*x);}
+function previewRoundRect(ctx,x,y,w,h,r,fill,stroke){
+ ctx.beginPath();ctx.roundRect(x,y,w,h,r);
+ if(fill){ctx.fillStyle=fill;ctx.fill();}
+ if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=2;ctx.stroke();}
+}
+function previewLine(ctx,x1,y1,x2,y2,color,width=4){
+ ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.strokeStyle=color;ctx.lineWidth=width;ctx.lineCap='round';ctx.stroke();
+}
+function drawNoNoseCharacter(ctx,x,baseY,scale,options={}){
+ const o=options;ctx.save();ctx.translate(x,baseY);ctx.scale(scale,scale);
+ const skin=o.skin||'#f3c9a7',hair=o.hair||'#30252a',shirt=o.shirt||'#4d8b73',pants=o.pants||'#263447';
+ const bob=Math.sin((o.time||0)*4.5)*2.2;
+ const walk=Math.max(0,Math.min(1,Number(o.walk)||0));
+ const phase=((o.time||0)-1.72)*Math.PI*2*1.15;
+ const stride=Math.sin(phase)*walk*12;
+ const leftLift=Math.max(0,Math.sin(phase))*walk*8;
+ const rightLift=Math.max(0,-Math.sin(phase))*walk*8;
+ const leftFootX=-22+stride,rightFootX=22-stride,leftFootY=-8-leftLift,rightFootY=-8-rightLift;
+ ctx.fillStyle='rgba(0,0,0,.16)';ctx.beginPath();ctx.ellipse(0,0,42,9,0,0,Math.PI*2);ctx.fill();
+ previewLine(ctx,-15,-54,leftFootX,leftFootY,pants,12);previewLine(ctx,15,-54,rightFootX,rightFootY,pants,12);
+ previewLine(ctx,leftFootX,leftFootY,leftFootX-12,-5-leftLift,'#e9e8e3',9);previewLine(ctx,rightFootX,rightFootY,rightFootX+12,-5-rightLift,'#e9e8e3',9);
+ previewRoundRect(ctx,-32,-164,64,112,20,shirt,'rgba(20,25,35,.28)');
+ previewLine(ctx,-28,-145,-47,-100,shirt,13);previewLine(ctx,28,-145,47,-100,shirt,13);
+ ctx.fillStyle=skin;ctx.beginPath();ctx.arc(-47,-98,8,0,Math.PI*2);ctx.arc(47,-98,8,0,Math.PI*2);ctx.fill();
+ ctx.save();const headTurn=Number.isFinite(o.headTurn)?o.headTurn:0;ctx.translate(0,-164+bob);ctx.rotate(headTurn);ctx.translate(0,164-bob);
+ ctx.fillStyle=skin;ctx.beginPath();ctx.ellipse(0,-222+bob,57,65,0,0,Math.PI*2);ctx.fill();
+ ctx.strokeStyle='rgba(49,38,37,.32)';ctx.lineWidth=2;ctx.stroke();
+ // Hair is a rear cap; the face itself contains only eyes and mouth.
+ ctx.fillStyle=hair;ctx.beginPath();ctx.moveTo(-55,-238+bob);ctx.bezierCurveTo(-65,-288+bob,-25,-304+bob,5,-292+bob);ctx.bezierCurveTo(42,-305+bob,65,-272+bob,54,-239+bob);ctx.quadraticCurveTo(27,-258+bob,0,-254+bob);ctx.quadraticCurveTo(-28,-250+bob,-55,-238+bob);ctx.fill();
+ if(o.bow){ctx.fillStyle=o.bow;ctx.beginPath();ctx.ellipse(-38,-284+bob,15,10,-.4,0,Math.PI*2);ctx.ellipse(-21,-293+bob,13,9,.4,0,Math.PI*2);ctx.fill();}
+ const eyeShift=o.eyeShift||0,eyeY=-226+bob;
+ ctx.fillStyle='#fff';ctx.beginPath();ctx.ellipse(-21,eyeY,10,14,0,0,Math.PI*2);ctx.ellipse(21,eyeY,10,14,0,0,Math.PI*2);ctx.fill();
+ ctx.fillStyle='#27242b';ctx.beginPath();ctx.arc(-21+eyeShift,eyeY+2,5.5,0,Math.PI*2);ctx.arc(21+eyeShift,eyeY+2,5.5,0,Math.PI*2);ctx.fill();
+ ctx.fillStyle='rgba(255,255,255,.9)';ctx.beginPath();ctx.arc(-23+eyeShift,eyeY-1,2,0,Math.PI*2);ctx.arc(19+eyeShift,eyeY-1,2,0,Math.PI*2);ctx.fill();
+ if(o.brows){previewLine(ctx,-31,-248+bob,-13,-251+bob,hair,3);previewLine(ctx,13,-251+bob,31,-248+bob,hair,3);}
+ if(o.talking){
+  const opening=.25+.75*(.5+.5*Math.sin((o.time||0)*17));
+  ctx.fillStyle='#7b3341';ctx.beginPath();ctx.ellipse(0,-192+bob,9,3+opening*9,0,0,Math.PI*2);ctx.fill();
+  if(opening>.55){ctx.fillStyle='#f2a1a0';ctx.beginPath();ctx.ellipse(0,-186+bob,4,2.5,0,0,Math.PI*2);ctx.fill();}
+ }else if(o.mouth==='open'||o.mouth==='talk'){
+  ctx.fillStyle='#7b3341';ctx.beginPath();ctx.ellipse(0,-192+bob,o.mouth==='talk'?10:9,o.mouth==='talk'?12:14,0,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#f2a1a0';ctx.beginPath();ctx.ellipse(0,-185+bob,5,4,0,0,Math.PI*2);ctx.fill();
+ }else{
+  ctx.beginPath();ctx.moveTo(-12,-193+bob);ctx.quadraticCurveTo(0,-181+bob,12,-193+bob);ctx.strokeStyle='#8c4a4b';ctx.lineWidth=3;ctx.lineCap='round';ctx.stroke();
+ }
+ ctx.restore();
+ if(o.phone){
+  previewRoundRect(ctx,39,-132,25,43,5,'#202b3b','#91a9c9');
+  previewRoundRect(ctx,42,-126,19,30,3,'#9fe9ff');
+ }
+ if(o.handNearEar){
+  previewLine(ctx,28,-145,52,-196,'#202d43',12);
+  ctx.fillStyle=skin;ctx.beginPath();ctx.arc(54,-200,9,0,Math.PI*2);ctx.fill();
+ }
+ if(o.reach){
+  previewLine(ctx,25,-143,57,-96,shirt,13);
+  ctx.fillStyle=skin;ctx.beginPath();ctx.arc(59,-92,9,0,Math.PI*2);ctx.fill();
+ }
+ ctx.restore();
+}
+function drawClassicPreview(ctx,t){
+ const lift=previewEase(2.75,4.2,t),step=previewEase(1.2,2.3,t),smile=previewEase(5.8,6.5,t);
+ const bg=ctx.createLinearGradient(0,0,0,640);bg.addColorStop(0,'#f5dfc4');bg.addColorStop(1,'#d7b995');ctx.fillStyle=bg;ctx.fillRect(0,0,360,640);
+ ctx.fillStyle='#fff2df';ctx.fillRect(34,65,120,150);ctx.fillStyle='#91c4d9';ctx.fillRect(40,71,108,138);
+ ctx.strokeStyle='#f7f1e7';ctx.lineWidth=8;ctx.strokeRect(34,65,120,150);previewLine(ctx,94,70,94,210,'#f7f1e7',5);previewLine(ctx,40,140,148,140,'#f7f1e7',5);
+ previewRoundRect(ctx,222,80,96,112,5,'#bd916c','#8b644c');previewLine(ctx,230,111,308,111,'#e8c99e',3);
+ previewLine(ctx,0,500,360,500,'#b88e68',4);
+ for(let x=0;x<360;x+=60)previewLine(ctx,x,500,x+28,640,'rgba(128,91,65,.18)',2);
+ previewRoundRect(ctx,20,320,48,78,8,'#ba805d');ctx.fillStyle='#3f875e';for(let i=0;i<5;i++){ctx.beginPath();ctx.ellipse(43+i*4,300-i*9,8,27,(i-2)*.2,0,Math.PI*2);ctx.fill();}
+ previewRoundRect(ctx,275,355,62,14,5,'#9b6c4e');previewLine(ctx,306,369,306,425,'#8b644c',5);
+ drawNoNoseCharacter(ctx,115+step*18,566,1.0,{time:t,walk:step,shirt:'#4b8d6e',hair:'#3b2b27',mouth:'smile',talking:stylePreviewSpeechActive&&stylePreviewAudioStyleId==='livingtoon-classic@2',eyeShift:t<1.5?5:0,brows:t<1.5});
+ drawNoNoseCharacter(ctx,260,566,1.0,{time:t,shirt:'#4d76a7',hair:'#322c34',mouth:smile>.35?'smile':'',eyeShift:smile*1.5});
+ const boxY=470-lift*112;
+ previewRoundRect(ctx,151,boxY,78,66,6,'#b97b45','#80512f');
+ previewRoundRect(ctx,181,boxY-2,18,70,2,'#e7cba2');
+ previewLine(ctx,152,boxY+17,229,boxY+17,'#e5c69b',3);
+ if(lift>.08){
+  const handY=boxY+38,shoulderY=428;
+  previewLine(ctx,115+step*18-24,shoulderY,164,handY,'#4b8d6e',11);
+  previewLine(ctx,115+step*18+24,shoulderY,216,handY,'#4b8d6e',11);
+  ctx.fillStyle='#f3c9a7';ctx.beginPath();ctx.arc(164,handY,8,0,Math.PI*2);ctx.arc(216,handY,8,0,Math.PI*2);ctx.fill();
+ }
+ if(t>6.2){ctx.fillStyle='#f8ca62';for(const [x,y,a] of [[235,340,-.5],[250,325,.2],[228,316,.8]]){ctx.save();ctx.translate(x,y);ctx.rotate(a);ctx.fillRect(-3,-13,6,26);ctx.restore();}}
+}
+function drawCinematicPreview(ctx,t){
+ const bg=ctx.createLinearGradient(0,0,0,640);bg.addColorStop(0,'#101a2b');bg.addColorStop(.65,'#18283b');bg.addColorStop(1,'#263b4b');ctx.fillStyle=bg;ctx.fillRect(0,0,360,640);
+ ctx.fillStyle='#0a1321';ctx.fillRect(0,80,82,420);ctx.fillRect(278,55,82,445);
+ for(const x of [12,42,292,325])for(let y=112;y<430;y+=65){ctx.fillStyle=(y/65+x)%2?'#29445c':'#1d344a';ctx.fillRect(x,y,18,28);}
+ previewLine(ctx,180,0,180,65,'#6e8298',5);ctx.fillStyle='#f7d99a';ctx.beginPath();ctx.ellipse(180,76,16,22,0,0,Math.PI*2);ctx.fill();
+ ctx.fillStyle='rgba(255,210,130,.13)';ctx.beginPath();ctx.ellipse(180,220,90,150,0,0,Math.PI*2);ctx.fill();
+ ctx.fillStyle='#172737';ctx.fillRect(0,500,360,140);for(let x=0;x<360;x+=45)previewLine(ctx,x,540,x+70,640,'rgba(116,151,173,.18)',2);
+ const push=1+previewEase(2.8,3.8,t)*.09;
+ const turn=previewEase(1.25,1.85,t);
+ ctx.save();ctx.translate(180,340);ctx.scale(push,push);ctx.translate(-180,-340);
+ drawNoNoseCharacter(ctx,180+turn*2,570,1.03,{time:t,shirt:'#334c69',pants:'#172438',hair:'#202838',mouth:'smile',talking:stylePreviewSpeechActive&&stylePreviewAudioStyleId==='livingtoon-cinematic@2',eyeShift:-5+turn*2,headTurn:-.55*turn,brows:true,handNearEar:t<2.6,reach:t>3.2&&t<5.2,phone:t>5.9});
+ if(t>5.8){ctx.fillStyle='#91e6ff';ctx.beginPath();ctx.arc(245,438,22,0,Math.PI*2);ctx.fill();ctx.fillStyle='#18324b';ctx.beginPath();ctx.arc(245,438,17,0,Math.PI*2);ctx.fill();ctx.fillStyle='#e9fbff';ctx.fillRect(238,429,14,2);ctx.fillRect(238,437,10,2);}
+ ctx.restore();
+ if(t<1.65){ctx.strokeStyle='#f6d28a';ctx.lineWidth=4;for(let i=0;i<3;i++){ctx.beginPath();ctx.moveTo(92+i*12,225-i*8);ctx.lineTo(78+i*12,210-i*8);ctx.stroke();}}
+ if(t>6.75){ctx.fillStyle='#9deaff';for(let i=0;i<5;i++){ctx.beginPath();ctx.arc(265+Math.cos(i*1.256)*28,410+Math.sin(i*1.256)*28,3,0,Math.PI*2);ctx.fill();}}
+}
+function drawStylePreviewCanvas(){
+ if(!stylePreviewCtx)return;
+ if(typeof stylePreviewWrap.getBoundingClientRect!=='function')return;
+ const rect=stylePreviewWrap.getBoundingClientRect();if(!rect.width||!rect.height)return;
+ const dpr=Math.max(1,Math.min(2,window.devicePixelRatio||1));
+ const width=Math.round(rect.width*dpr),height=Math.round(rect.height*dpr);
+ if(stylePreviewCanvas.width!==width||stylePreviewCanvas.height!==height){stylePreviewCanvas.width=width;stylePreviewCanvas.height=height;}
+ const scale=Math.max(width/360,height/640),offsetX=(width-360*scale)/2,offsetY=(height-640*scale)/2;
+ stylePreviewCtx.setTransform(scale,0,0,scale,offsetX,offsetY);
+ stylePreviewCtx.clearRect(-offsetX/scale,-offsetY/scale,width/scale,height/scale);
+ const t=Math.max(0,Math.min(9,stylePreviewVideo.currentTime||0));
+ if(stylePreviewAudioStyleId==='livingtoon-classic@2')drawClassicPreview(stylePreviewCtx,t);
+ else if(stylePreviewAudioStyleId==='livingtoon-cinematic@2')drawCinematicPreview(stylePreviewCtx,t);
+ else {stylePreviewCtx.fillStyle='#111827';stylePreviewCtx.fillRect(0,0,360,640);}
+}
+function stopStylePreviewCanvasClock(){
+ if(stylePreviewCanvasRaf){cancelAnimationFrame(stylePreviewCanvasRaf);stylePreviewCanvasRaf=0;}
+ drawStylePreviewCanvas();
+}
+function startStylePreviewCanvasClock(){
+ if(stylePreviewCanvasRaf)cancelAnimationFrame(stylePreviewCanvasRaf);
+ const frame=()=>{drawStylePreviewCanvas();if(stylePreviewVideo.paused||!stylePreviewAllowed()||stylePreviewWrap.hidden){stylePreviewCanvasRaf=0;return;}stylePreviewCanvasRaf=requestAnimationFrame(frame);};
+ stylePreviewCanvasRaf=requestAnimationFrame(frame);
+}
+if(typeof ResizeObserver==='function'){
+ stylePreviewCanvasSizeObserver=new ResizeObserver(()=>drawStylePreviewCanvas());
+ stylePreviewCanvasSizeObserver.observe(stylePreviewWrap);
+}
+
 const staticPreview=$('sfStaticPreview');
 const stylePreviewMotion=matchMedia('(prefers-reduced-motion: reduce)');
 let stylePreviewPageActive=true,stylePreviewManualPause=false,stylePreviewAutoAttempted=false,stylePreviewExportBusy=false;
 let stylePreviewPlayGeneration=0,stylePreviewPlayNotice='',stylePreviewNoteBase='';
-let stylePreviewSpeechId='',stylePreviewSpeech=null,stylePreviewSpoken=false;
-function stopStylePreviewSpeech(){
- if(!stylePreviewSpeech)return;
- stylePreviewSpeech=null;
- try{window.speechSynthesis.cancel();}catch(_){}
-}
-function speakStylePreview(){
- if(stylePreviewSpoken||stylePreviewVideo.muted||stylePreviewVideo.volume===0||!stylePreviewAllowed()||stylePreviewWrap.hidden||!styleHasVideo(stylePreviewSpeechId))return;
- const synth=window.speechSynthesis,Utterance=window.SpeechSynthesisUtterance;
- if(!synth||typeof Utterance!=='function')return;
- try{
-  const info=styleInfo(stylePreviewSpeechId),utterance=new Utterance(info.name+'. '+info.tag);
-  utterance.lang='id-ID';
-  const voices=typeof synth.getVoices==='function'?synth.getVoices():[];
-  const indonesian=voices.filter(v=>/^id(?:-|$)/i.test(v.lang||''));
-  const voice=indonesian.find(v=>v.localService===true)||indonesian[0];
-  if(voice)utterance.voice=voice; // Otherwise let the browser choose its default voice.
-  stylePreviewSpoken=true;stylePreviewSpeech=utterance;
-  utterance.onend=utterance.onerror=()=>{if(stylePreviewSpeech===utterance)stylePreviewSpeech=null;};
-  synth.speak(utterance);
- }catch(_){stylePreviewSpeech=null;stylePreviewSpoken=false;}
-}
+let stylePreviewAudioStyleId='',stylePreviewSpeech=null,stylePreviewAudioContext=null,stylePreviewAudioMaster=null;
+let stylePreviewAudioRaf=0,stylePreviewLastTime=0,stylePreviewFiredCues=new Set(),stylePreviewSfxNodes=new Set();
+let stylePreviewSpeechCueIndex=-1,stylePreviewSpeechPaused=false,stylePreviewResumeSpeechCue=-1,stylePreviewSpeechMouthTimer=0,stylePreviewSpeechMouthPending=false;
+let stylePreviewSpeechWarmPromise=null,stylePreviewSpeechWarmReady=false,stylePreviewSpeechWarmGeneration=0,stylePreviewSpeechWarmRetryTimer=0,stylePreviewSpeechCancelTimer=0;
+let stylePreviewSpeechActive=false;
+const stylePreviewAudioTimelines=Object.freeze({
+ 'livingtoon-classic@2':Object.freeze([
+  Object.freeze({at:.62,dispatchAt:.58,kind:'speech',action:'karakter melihat paket tertinggal',text:'Eh, ada paket!'}),
+  Object.freeze({at:1.72,kind:'sfx',action:'karakter melangkah mendekati paket',effect:'step'}),
+  Object.freeze({at:3.05,kind:'sfx',action:'karakter mengangkat paket',effect:'box'}),
+  Object.freeze({at:4.22,dispatchAt:4.18,kind:'speech',action:'karakter sudah memegang paket',text:'Sudah kuambil!'}),
+  Object.freeze({at:6.35,kind:'sfx',action:'teman kembali tersenyum',effect:'sparkle'})
+ ]),
+ 'livingtoon-cinematic@2':Object.freeze([
+  Object.freeze({at:.58,dispatchAt:.54,kind:'speech',action:'karakter mendengar suara dari samping',text:'Ada suara!'}),
+  Object.freeze({at:1.55,kind:'sfx',action:'karakter menoleh ke samping',effect:'turn'}),
+  Object.freeze({at:3.25,kind:'sfx',action:'kamera mendekat ke karakter',effect:'whoosh'}),
+  Object.freeze({at:5.35,dispatchAt:5.31,kind:'speech',action:'karakter mencari sumber suara',text:'Siapa di sana?'}),
+  Object.freeze({at:6.95,kind:'sfx',action:'karakter mengecek ponsel',effect:'sparkle'})
+ ])
+});
 let pendingStyleId=styleRequested()||STYLE_AUTO,lastCommittedStyleId=styleRequested();
 let activeStyleCategory='Semua',styleSearchValue='';
 function stylePreviewAllowed(){return stylePreviewPageActive&&uxStep===0&&styleActive()&&!gallery.hidden&&!document.hidden&&!exportController&&!stylePreviewExportBusy;}
+function stylePreviewAudioMuted(){return stylePreviewVideo.muted||stylePreviewVideo.volume<=0;}
+function stylePreviewAudioCues(id){return stylePreviewAudioTimelines[id]||[];}
+function stylePreviewLocalVoice(){
+ const synth=window.speechSynthesis;
+ if(!synth||typeof synth.getVoices!=='function'||typeof window.SpeechSynthesisUtterance!=='function')return null;
+ const voices=synth.getVoices();
+ return voices.find(v=>v&&v.localService===true&&/^id(?:-|$)/i.test(v.lang||''))||null;
+}
+function scheduleStylePreviewSpeechWarmRetry(){
+ if(stylePreviewSpeechWarmRetryTimer||typeof window.setTimeout!=='function')return;
+ stylePreviewSpeechWarmRetryTimer=window.setTimeout(()=>{
+  stylePreviewSpeechWarmRetryTimer=0;
+  if(stylePreviewWrap.hidden||stylePreviewSpeechWarmReady||stylePreviewSpeechWarmPromise)return;
+  warmStylePreviewSpeech();syncStylePreviewAudioStatus();syncStylePreviewControls();
+ },250);
+}
+function warmStylePreviewSpeech(){
+ // Readiness is local voice availability plus an idle native queue; never synthesize hidden audio before Play.
+ const voice=stylePreviewLocalVoice(),synth=window.speechSynthesis;
+ if(!voice){stylePreviewSpeechWarmReady=false;scheduleStylePreviewSpeechWarmRetry();syncStylePreviewAudioStatus();return Promise.resolve(false);}
+ if(stylePreviewSpeechCancelTimer){
+  stylePreviewSpeechWarmReady=false;syncStylePreviewAudioStatus();return Promise.resolve(false);
+ }
+ if(synth&&(synth.speaking||synth.pending||synth.paused)){
+  stylePreviewSpeechWarmReady=false;scheduleStylePreviewSpeechWarmRetry();syncStylePreviewAudioStatus();return Promise.resolve(false);
+ }
+ if(stylePreviewSpeechWarmRetryTimer){window.clearTimeout(stylePreviewSpeechWarmRetryTimer);stylePreviewSpeechWarmRetryTimer=0;}
+ stylePreviewSpeechWarmPromise=null;
+ stylePreviewSpeechWarmReady=true;
+ syncStylePreviewAudioStatus();syncStylePreviewControls();
+ return Promise.resolve(true);
+}
+function stylePreviewHasSfxSupport(){
+ return typeof (window.AudioContext||window.webkitAudioContext)==='function';
+}
+function syncStylePreviewAudioStatus(){
+ const status=$('sfAudioStatus');
+ if(!status)return;
+ const id=stylePreviewAudioStyleId||pendingStyleId;
+ if(!styleHasVideo(id)){status.textContent='INCOMPLETE / WARNING — belum ada SFX terverifikasi.';return;}
+ const hasLocalVoice=!!stylePreviewLocalVoice(),hasLocalSfx=stylePreviewHasSfxSupport();
+ if(hasLocalVoice&&hasLocalSfx&&stylePreviewSpeechWarmReady)status.textContent='SYNCED — narasi Indonesia lokal + SFX mengikuti gerakan demo.';
+ else if(hasLocalVoice&&hasLocalSfx)status.textContent='LOADING — menyiapkan suara Indonesia lokal untuk sinkronisasi.';
+ else if(hasLocalSfx)status.textContent='PARTIAL — SFX tersinkron; narasi menunggu suara Indonesia lokal di perangkat (tanpa TTS online).';
+ else if(hasLocalVoice)status.textContent='PARTIAL — narasi Indonesia lokal tersedia; SFX Web Audio tidak tersedia di perangkat.';
+ else status.textContent='INCOMPLETE / WARNING — narasi lokal dan SFX Web Audio tidak tersedia di perangkat.';
+}
+if(window.speechSynthesis&&typeof window.speechSynthesis.addEventListener==='function'){
+ window.speechSynthesis.addEventListener('voiceschanged',()=>{
+  if(!stylePreviewSpeechWarmReady&&!stylePreviewSpeechWarmPromise&&!stylePreviewWrap.hidden)warmStylePreviewSpeech();
+  syncStylePreviewAudioStatus();syncStylePreviewControls();
+ });
+}
+const STYLE_PREVIEW_MOUTH_START_DELAY_MS=0;
+function clearStylePreviewMouthTimer(){if(stylePreviewSpeechMouthTimer){window.clearTimeout(stylePreviewSpeechMouthTimer);stylePreviewSpeechMouthTimer=0;}}
+function scheduleStylePreviewMouthStart(utterance){
+ clearStylePreviewMouthTimer();stylePreviewSpeechMouthPending=true;
+ stylePreviewSpeechMouthTimer=window.setTimeout(()=>{
+  stylePreviewSpeechMouthTimer=0;
+  if(stylePreviewSpeech===utterance&&!stylePreviewSpeechPaused&&stylePreviewAllowed()){
+   stylePreviewSpeechMouthPending=false;stylePreviewSpeechActive=true;drawStylePreviewCanvas();
+  }
+ },STYLE_PREVIEW_MOUTH_START_DELAY_MS);
+}
+function stopStylePreviewSpeech(force=false){
+ clearStylePreviewMouthTimer();stylePreviewSpeechMouthPending=false;
+ const hadSpeech=!!stylePreviewSpeech||stylePreviewSpeechPaused,hadWarm=!!stylePreviewSpeechWarmPromise;
+ const synth=window.speechSynthesis,hasNativeQueue=!!(synth&&(synth.speaking||synth.pending||synth.paused));
+ const shouldCancel=!!(synth&&(force||hasNativeQueue));
+ stylePreviewSpeechActive=false;
+ stylePreviewSpeech=null;stylePreviewSpeechCueIndex=-1;stylePreviewSpeechPaused=false;stylePreviewResumeSpeechCue=-1;
+ if(hadWarm||force){stylePreviewSpeechWarmGeneration++;stylePreviewSpeechWarmPromise=null;stylePreviewSpeechWarmReady=false;}
+ if(stylePreviewSpeechWarmRetryTimer&&(hadWarm||force)){window.clearTimeout(stylePreviewSpeechWarmRetryTimer);stylePreviewSpeechWarmRetryTimer=0;}
+ if(!hadSpeech&&!hadWarm&&!shouldCancel){drawStylePreviewCanvas();return;}
+ if(shouldCancel){
+  if(force&&synth.paused&&typeof synth.resume==='function'){try{synth.resume();}catch(_){}}
+  try{synth.cancel();}catch(_){}
+  if(force){
+   if(stylePreviewSpeechCancelTimer)window.clearTimeout(stylePreviewSpeechCancelTimer);
+   stylePreviewSpeechCancelTimer=window.setTimeout(()=>{
+    stylePreviewSpeechCancelTimer=0;
+    try{if(synth&&typeof synth.resume==='function')synth.resume();}catch(_){}
+    if(!stylePreviewWrap.hidden)warmStylePreviewSpeech();
+   },500);
+  }else if(!stylePreviewSpeechCancelTimer){
+   try{if(synth&&typeof synth.resume==='function')synth.resume();}catch(_){}
+  }
+ }
+ drawStylePreviewCanvas();
+}
+function pauseStylePreviewSpeech(){
+ if(!stylePreviewSpeech)return;
+ // Never synth.pause(): pausing a line (e.g. after a loop wrap) then switching
+ // style wedges the local speech engine — it reports idle, but the next
+ // style's dialogue never starts. Cancel instead and replay the same cue
+ // from its start when playback resumes, keeping voice and mouth in sync.
+ clearStylePreviewMouthTimer();
+ const cueIndex=stylePreviewSpeechCueIndex;
+ stopStylePreviewSpeech();
+ if(cueIndex>=0)stylePreviewResumeSpeechCue=cueIndex;
+}
+function resumeStylePreviewSpeech(){
+ const synth=window.speechSynthesis;
+ if(stylePreviewSpeechCancelTimer)return;
+ if(!stylePreviewSpeechPaused){try{if(synth&&typeof synth.resume==='function')synth.resume();}catch(_){}}
+ if(stylePreviewSpeechPaused){
+  try{
+   if(synth&&typeof synth.resume==='function'){synth.resume();stylePreviewSpeechPaused=false;if(stylePreviewSpeechMouthPending)scheduleStylePreviewMouthStart(stylePreviewSpeech);else{stylePreviewSpeechActive=true;drawStylePreviewCanvas();}return;}
+  }catch(_){}
+  const cueIndex=stylePreviewSpeechCueIndex;
+  stopStylePreviewSpeech();
+  if(cueIndex>=0)stylePreviewResumeSpeechCue=cueIndex;
+ }
+ if(stylePreviewResumeSpeechCue>=0){
+  const cueIndex=stylePreviewResumeSpeechCue;
+  stylePreviewResumeSpeechCue=-1;
+  const cue=stylePreviewAudioCues(stylePreviewAudioStyleId)[cueIndex];
+  if(cue&&cue.kind==='speech')speakStylePreviewLine(cue.text,cueIndex);
+ }
+}
+function stopStylePreviewSfx(){
+ for(const node of stylePreviewSfxNodes){
+  try{node.stop();}catch(_){}
+  try{node.disconnect();}catch(_){}
+ }
+ stylePreviewSfxNodes.clear();
+}
+function setStylePreviewAudioGain(){
+ if(!stylePreviewAudioMaster)return;
+ const volume=stylePreviewAudioMuted()?0:Math.max(0,Math.min(1,stylePreviewVideo.volume))*.24;
+ try{stylePreviewAudioMaster.gain.setTargetAtTime(volume,stylePreviewAudioContext.currentTime,.025);}catch(_){stylePreviewAudioMaster.gain.value=volume;}
+}
+function unlockStylePreviewAudio(){
+ if(!stylePreviewAllowed()||stylePreviewAudioMuted())return;
+ try{
+  const AudioContextCtor=window.AudioContext||window.webkitAudioContext;
+  if(AudioContextCtor&&!stylePreviewAudioContext){
+   stylePreviewAudioContext=new AudioContextCtor({latencyHint:'interactive'});
+   stylePreviewAudioMaster=stylePreviewAudioContext.createGain();
+   stylePreviewAudioMaster.gain.value=0;
+   stylePreviewAudioMaster.connect(stylePreviewAudioContext.destination);
+  }
+  setStylePreviewAudioGain();
+  if(stylePreviewAudioContext&&stylePreviewAudioContext.state==='suspended')stylePreviewAudioContext.resume().catch(()=>{});
+ }catch(_){}
+}
+function speakStylePreviewLine(text,cueIndex=-1){
+ if(!text||stylePreviewAudioMuted()||!stylePreviewAllowed())return;
+ const synth=window.speechSynthesis,Utterance=window.SpeechSynthesisUtterance;
+ if(!synth||typeof Utterance!=='function')return;
+ // Provider/backend remain OFF: use only an installed local Indonesian voice.
+ const voice=stylePreviewLocalVoice();
+ if(!voice){syncStylePreviewAudioStatus();return;}
+ syncStylePreviewAudioStatus();
+ try{
+  if(stylePreviewSpeech)stopStylePreviewSpeech();
+  const utterance=new Utterance(text);
+  utterance.lang=voice.lang||'id-ID';utterance.voice=voice;
+  utterance.rate=1.04;utterance.pitch=1.08;
+  utterance.volume=Math.max(0,Math.min(1,stylePreviewVideo.volume));
+  stylePreviewSpeech=utterance;stylePreviewSpeechCueIndex=cueIndex;stylePreviewSpeechPaused=false;stylePreviewSpeechActive=false;
+  utterance.onstart=()=>{if(stylePreviewSpeech===utterance){stylePreviewSpeechActive=false;scheduleStylePreviewMouthStart(utterance);drawStylePreviewCanvas();}};
+  utterance.onpause=()=>{if(stylePreviewSpeech===utterance){const pending=stylePreviewSpeechMouthPending;clearStylePreviewMouthTimer();stylePreviewSpeechActive=false;stylePreviewSpeechMouthPending=pending;drawStylePreviewCanvas();}};
+  utterance.onresume=()=>{if(stylePreviewSpeech===utterance&&!stylePreviewSpeechMouthPending){stylePreviewSpeechActive=true;drawStylePreviewCanvas();}};
+  utterance.onend=utterance.onerror=()=>{if(stylePreviewSpeech===utterance){clearStylePreviewMouthTimer();stylePreviewSpeechMouthPending=false;stylePreviewSpeechActive=false;stylePreviewSpeech=null;stylePreviewSpeechCueIndex=-1;stylePreviewSpeechPaused=false;drawStylePreviewCanvas();}};
+  synth.speak(utterance);
+ }catch(_){stylePreviewSpeech=null;}
+}
+function playStylePreviewSfx(effect){
+ const ctx=stylePreviewAudioContext;
+ if(!ctx||ctx.state!=='running'||stylePreviewAudioMuted()||!stylePreviewAudioMaster)return;
+ const presets={
+  step:{from:220,to:90,duration:.20,gain:.20,type:'triangle'},
+  turn:{from:330,to:150,duration:.28,gain:.12,type:'triangle'},
+  whoosh:{from:480,to:145,duration:.23,gain:.14,type:'sawtooth'},
+  box:{from:310,to:118,duration:.24,gain:.19,type:'triangle'},
+  sparkle:{from:980,to:1560,duration:.20,gain:.14,type:'sine'}
+ };
+ const preset=presets[effect];
+ if(!preset)return;
+ try{
+  const now=ctx.currentTime,osc=ctx.createOscillator(),gain=ctx.createGain();
+  osc.type=preset.type;
+  osc.frequency.setValueAtTime(preset.from,now);
+  osc.frequency.exponentialRampToValueAtTime(preset.to,now+preset.duration);
+  gain.gain.setValueAtTime(.0001,now);
+  gain.gain.linearRampToValueAtTime(preset.gain,now+.012);
+  gain.gain.exponentialRampToValueAtTime(.0001,now+preset.duration);
+  osc.connect(gain);gain.connect(stylePreviewAudioMaster);
+  stylePreviewSfxNodes.add(osc);
+  osc.onended=()=>{stylePreviewSfxNodes.delete(osc);try{osc.disconnect();gain.disconnect();}catch(_){}};
+  osc.start(now);osc.stop(now+preset.duration);
+ }catch(_){}
+}
+function fireStylePreviewCue(cue,index){
+ if(cue.kind==='speech')speakStylePreviewLine(cue.text,index);
+ else if(cue.kind==='sfx')playStylePreviewSfx(cue.effect);
+}
+function tickStylePreviewAudio(){
+ if(stylePreviewVideo.paused||!stylePreviewAllowed()||stylePreviewWrap.hidden)return;
+ const now=stylePreviewVideo.currentTime;
+ if(now<stylePreviewLastTime-.25){
+  // Reset the loop even while muted; old cue admission must not survive a wrap.
+  stopStylePreviewSpeech();stopStylePreviewSfx();
+  stylePreviewFiredCues.clear();
+  stylePreviewLastTime=now;
+  return;
+ }
+ // Advance the cue cursor while muted; missed cues must never replay after unmute.
+ if(stylePreviewAudioMuted()){
+  stylePreviewLastTime=now;
+  return;
+ }
+ if(now-stylePreviewLastTime>.45){
+  stylePreviewLastTime=now;
+  return;
+ }
+ const cues=stylePreviewAudioCues(stylePreviewAudioStyleId);
+ // Honor per-dialogue lead-ins to compensate for local speech startup latency.
+ for(let i=0;i<cues.length;i++){
+  const cue=cues[i],dispatchAt=cue.kind==='speech'?(Number.isFinite(cue.dispatchAt)?cue.dispatchAt:Math.max(0,cue.at-.04)):cue.at;
+  if(!stylePreviewFiredCues.has(i)&&dispatchAt>stylePreviewLastTime&&dispatchAt<=now){
+   stylePreviewFiredCues.add(i);
+      fireStylePreviewCue(cue,i);
+  }
+ }
+ stylePreviewLastTime=now;
+}
+function stopStylePreviewPlaybackAudio(reset=false){
+ if(stylePreviewAudioRaf){cancelAnimationFrame(stylePreviewAudioRaf);stylePreviewAudioRaf=0;}
+ stopStylePreviewSpeech(reset);stopStylePreviewSfx();
+ if(reset){stylePreviewFiredCues.clear();stylePreviewLastTime=0;}
+ if(stylePreviewAudioContext&&stylePreviewAudioContext.state==='running')stylePreviewAudioContext.suspend().catch(()=>{});
+}
+function pauseStylePreviewPlaybackAudio(){
+ if(stylePreviewAudioRaf){cancelAnimationFrame(stylePreviewAudioRaf);stylePreviewAudioRaf=0;}
+ pauseStylePreviewSpeech();stopStylePreviewSfx();
+ if(stylePreviewAudioContext&&stylePreviewAudioContext.state==='running')stylePreviewAudioContext.suspend().catch(()=>{});
+}
+function startStylePreviewAudioClock(){
+ if(stylePreviewAudioRaf)cancelAnimationFrame(stylePreviewAudioRaf);
+ stylePreviewLastTime=stylePreviewVideo.currentTime-.05;
+ const frame=()=>{
+  if(stylePreviewVideo.paused||!stylePreviewAllowed()||stylePreviewWrap.hidden){stylePreviewAudioRaf=0;return;}
+  tickStylePreviewAudio();
+  stylePreviewAudioRaf=requestAnimationFrame(frame);
+ };
+ stylePreviewAudioRaf=requestAnimationFrame(frame);
+}
 function releaseStylePreview(){
- stopStylePreviewSpeech();stylePreviewSpoken=false;stylePreviewSpeechId='';
+ stopStylePreviewPlaybackAudio(true);stopStylePreviewCanvasClock();stylePreviewAudioStyleId='';
  const hadSource=stylePreviewVideo.hasAttribute('src');
  stylePreviewWrap.hidden=true;stylePreviewAutoAttempted=false;
  stylePreviewPlayGeneration++;stylePreviewPlayNotice='';
@@ -4645,49 +5036,74 @@ function releaseStylePreview(){
  syncStylePreviewControls();
 }
 stylePreviewVideo.addEventListener('pause',()=>{
- stopStylePreviewSpeech();stylePreviewSpoken=false;
+ pauseStylePreviewPlaybackAudio();stopStylePreviewCanvasClock();
  if(stylePreviewAllowed()&&!stylePreviewWrap.hidden&&stylePreviewVideo.hasAttribute('src')&&stylePreviewVideo.readyState>0&&stylePreviewVideo.paused)stylePreviewManualPause=true;
 });
 stylePreviewVideo.addEventListener('play',()=>{
  if(!stylePreviewAllowed()||stylePreviewWrap.hidden||!stylePreviewVideo.hasAttribute('src')){releaseStylePreview();return;}
- if(!stylePreviewVideo.paused){stylePreviewManualPause=false;stylePreviewAutoAttempted=true;stylePreviewPlayNotice='';speakStylePreview();syncStylePreviewControls();}
+ if(!stylePreviewVideo.paused){
+  stylePreviewManualPause=false;stylePreviewAutoAttempted=true;stylePreviewPlayNotice='';
+  unlockStylePreviewAudio();resumeStylePreviewSpeech();startStylePreviewAudioClock();startStylePreviewCanvasClock();syncStylePreviewControls();
+ }
 });
+stylePreviewVideo.addEventListener('seeking',()=>{
+ const now=stylePreviewVideo.currentTime;
+ const backwards=now<stylePreviewLastTime;
+ // Seeking changes the visible action immediately; stop all audio from the old position.
+ stopStylePreviewSpeech();stopStylePreviewSfx();
+ if(backwards)stylePreviewFiredCues.clear();
+ stylePreviewLastTime=now;drawStylePreviewCanvas();
+});
+stylePreviewVideo.addEventListener('seeked',drawStylePreviewCanvas);
+stylePreviewVideo.addEventListener('timeupdate',()=>{tickStylePreviewAudio();drawStylePreviewCanvas();syncStylePreviewControls();});
+stylePreviewVideo.addEventListener('volumechange',()=>{
+ if(stylePreviewAudioMuted()){stopStylePreviewSpeech();stopStylePreviewSfx();setStylePreviewAudioGain();}
+ else{setStylePreviewAudioGain();if(!stylePreviewVideo.paused)unlockStylePreviewAudio();}
+});
+for(const event of ['emptied','error'])stylePreviewVideo.addEventListener(event,()=>stopStylePreviewPlaybackAudio(true));
+for(const event of ['play','pause','volumechange','loadedmetadata','emptied','error'])stylePreviewVideo.addEventListener(event,syncStylePreviewControls);
 function syncStylePreviewControls(){
  const available=stylePreviewAllowed()&&!stylePreviewWrap.hidden&&stylePreviewVideo.hasAttribute('src');
  const play=$('sfPause'),mute=$('sfMute');
- play.disabled=mute.disabled=!available;
+ play.disabled=!available||!stylePreviewSpeechWarmReady;mute.disabled=!available;
  play.textContent=available&&!stylePreviewVideo.paused?'Jeda':'Putar';
  play.setAttribute('aria-label',available&&!stylePreviewVideo.paused?'Jeda preview':'Putar preview');
  mute.textContent=stylePreviewVideo.muted?'Bunyikan':'Bisukan';
  mute.setAttribute('aria-label',stylePreviewVideo.muted?'Bunyikan preview':'Bisukan preview');
+ const seek=$('sfSeek');seek.disabled=!available;if(stylePreviewVideo.duration>0)seek.max=String(stylePreviewVideo.duration);
+ if(available&&(!seek.matches||!seek.matches(':active')))seek.value=String(stylePreviewVideo.currentTime||0);
  if(available)$('sfPreviewNote').textContent=stylePreviewNoteBase+(stylePreviewPlayNotice?' '+stylePreviewPlayNotice:'');
 }
 function requestStylePreviewPlay(){
+ if(!stylePreviewSpeechWarmReady){warmStylePreviewSpeech();return;}
  const generation=++stylePreviewPlayGeneration;
  stylePreviewPlayNotice='';
- const playback=stylePreviewVideo.play();
- // Keep speech inside the explicit Play gesture where browser activation matters.
- speakStylePreview();
- playback.catch(error=>{
+ unlockStylePreviewAudio();
+ stylePreviewVideo.play().catch(error=>{
   if(generation!==stylePreviewPlayGeneration||!stylePreviewAllowed()||stylePreviewWrap.hidden||!stylePreviewVideo.hasAttribute('src')||!stylePreviewVideo.paused)return;
-  stopStylePreviewSpeech();stylePreviewSpoken=false;
+  stopStylePreviewPlaybackAudio(false);
   if(error&&error.name==='AbortError')return;
   stylePreviewPlayNotice=error&&error.name==='NotAllowedError'?'Autoplay diblokir browser. Klik Putar untuk memulai preview.':'Preview gagal diputar. Klik Putar untuk mencoba lagi.';
   syncStylePreviewControls();
  });
 }
-stylePreviewVideo.addEventListener('volumechange',()=>{if(stylePreviewVideo.muted||stylePreviewVideo.volume===0)stopStylePreviewSpeech();});
-for(const event of ['emptied','error'])stylePreviewVideo.addEventListener(event,()=>{stopStylePreviewSpeech();stylePreviewSpoken=false;});
-for(const event of ['play','pause','volumechange','loadedmetadata','emptied','error'])stylePreviewVideo.addEventListener(event,syncStylePreviewControls);
 $('sfPause').onclick=()=>{
  if(!stylePreviewAllowed()||stylePreviewWrap.hidden||!stylePreviewVideo.hasAttribute('src'))return;
  if(stylePreviewVideo.paused){stylePreviewManualPause=false;requestStylePreviewPlay();}
- else{stylePreviewManualPause=true;stopStylePreviewSpeech();stylePreviewSpoken=false;stylePreviewVideo.pause();}
+ else{stylePreviewManualPause=true;stylePreviewVideo.pause();}
  syncStylePreviewControls();
 };
 $('sfMute').onclick=()=>{
  if(!stylePreviewAllowed()||stylePreviewWrap.hidden||!stylePreviewVideo.hasAttribute('src'))return;
- stylePreviewVideo.muted=!stylePreviewVideo.muted;if(stylePreviewVideo.muted)stopStylePreviewSpeech();syncStylePreviewControls();
+ stylePreviewVideo.muted=!stylePreviewVideo.muted;
+ if(stylePreviewVideo.muted){stopStylePreviewSpeech();stopStylePreviewSfx();}
+ else if(!stylePreviewVideo.paused)unlockStylePreviewAudio();
+ setStylePreviewAudioGain();syncStylePreviewControls();
+};
+$('sfSeek').oninput=()=>{
+ if(!stylePreviewAllowed()||stylePreviewWrap.hidden||!stylePreviewVideo.hasAttribute('src'))return;
+ stylePreviewVideo.currentTime=Math.max(0,Math.min(Number(stylePreviewVideo.duration)||9,Number($('sfSeek').value)||0));
+ drawStylePreviewCanvas();
 };
 function showStylePreview(id,autoplay=true){
  const src=id==='livingtoon-classic@2'?classicPreviewVideo:id==='livingtoon-cinematic@2'?cinematicPreviewVideo:'';
@@ -4695,19 +5111,25 @@ function showStylePreview(id,autoplay=true){
  if(stylePreviewVideo.getAttribute('src')!==src){
   releaseStylePreview();stylePreviewManualPause=false;resetStylePreviewAudio();stylePreviewVideo.src=src;
  }
- stylePreviewWrap.hidden=false;stylePreviewSpeechId=id;
- stylePreviewNoteBase=id==='livingtoon-classic@2'?'Demo video bawaan 9 detik; berkas tanpa trek audio.':'Demo video procedural bawaan 9 detik; bukan latar fotografis. Berkas tanpa trek audio.';
- stylePreviewNoteBase+=' Klik Putar untuk narasi nama dan deskripsi gaya; layanan suara browser mungkin memproses teks gaya bawaan ini secara online.';
- syncStylePreviewControls();
- // No autoplay: Play is the permission for catalog narration.
+ stylePreviewWrap.hidden=false;stylePreviewAudioStyleId=id;drawStylePreviewCanvas();warmStylePreviewSpeech();
+ stylePreviewNoteBase=id==='livingtoon-classic@2'?'Demo 9 detik: paket tertinggal ditemukan dan diambil. Dialog karakter dan SFX mengikuti gerakan yang terlihat.':'Demo 9 detik: karakter mendengar suara, menoleh, lalu mengecek ponsel. Dialog karakter dan SFX mengikuti gerakan yang terlihat.';
+ stylePreviewNoteBase+=' Visual 2D ekspresif tanpa hidung; dialog karakter Indonesia lokal dan SFX mengikuti gerakan. Putar aktif setelah suara lokal siap (tanpa TTS online).';
+ stylePreviewFiredCues.clear();stylePreviewLastTime=stylePreviewVideo.currentTime-.05;
+ syncStylePreviewAudioStatus();syncStylePreviewControls();
+ // No autoplay: Play is the permission for synchronized character dialogue and sound effects.
  return true;
+}
+function styleNoNoseThumb(id,portrait=false){
+ const cinematic=id==='livingtoon-cinematic@2';
+ const bg=cinematic?'#172b40':'#f0dcc2',shirt=cinematic?'#334c69':'#4b8d6e',hair=cinematic?'#202838':'#3b2b27';
+ if(portrait)return '<svg viewBox="0 0 160 284" role="img" aria-label="Karakter ekspresif tanpa hidung"><rect width="160" height="284" fill="'+bg+'"/><path d="M20 284 Q28 180 80 174 Q132 180 140 284" fill="'+shirt+'"/><ellipse cx="80" cy="112" rx="48" ry="57" fill="#f3c9a7"/><path d="M33 105 Q27 47 79 48 Q135 43 128 106 Q108 79 80 82 Q53 80 33 105" fill="'+hair+'"/><ellipse cx="61" cy="112" rx="8" ry="11" fill="#fff"/><ellipse cx="99" cy="112" rx="8" ry="11" fill="#fff"/><circle cx="62" cy="114" r="4" fill="#27242b"/><circle cx="100" cy="114" r="4" fill="#27242b"/><path d="M61 145 Q80 160 99 145" fill="none" stroke="#8c4a4b" stroke-width="4" stroke-linecap="round"/></svg>';
+ return '<svg viewBox="0 0 160 94" role="img" aria-label="Karakter ekspresif tanpa hidung"><rect width="160" height="94" rx="8" fill="'+bg+'"/><path d="M38 94 Q43 64 80 62 Q117 64 122 94" fill="'+shirt+'"/><ellipse cx="80" cy="38" rx="27" ry="30" fill="#f3c9a7"/><path d="M54 35 Q49 7 79 7 Q110 7 106 35 Q94 21 80 23 Q66 22 54 35" fill="'+hair+'"/><ellipse cx="69" cy="39" rx="5" ry="7" fill="#fff"/><ellipse cx="91" cy="39" rx="5" ry="7" fill="#fff"/><circle cx="70" cy="40" r="2.8" fill="#27242b"/><circle cx="92" cy="40" r="2.8" fill="#27242b"/><path d="M69 55 Q80 63 91 55" fill="none" stroke="#8c4a4b" stroke-width="3" stroke-linecap="round"/></svg>';
 }
 function renderStylePreview(id,autoplay=true){
  if(!stylePreviewAllowed()){releaseStylePreview();staticPreview.hidden=true;return;}
  if(showStylePreview(id,autoplay)){staticPreview.hidden=true;$('sfPreviewMode').textContent='VIDEO DEMO';return;}
  staticPreview.hidden=false;stylePreviewWrap.hidden=true;
- const cover=id==='livingtoon-classic@2'?classicCover:id==='livingtoon-cinematic@2'?cinematicCover:'';
- if(cover)staticPreview.innerHTML='<img alt="Cover statis '+(id==='livingtoon-classic@2'?'LivingToon Classic':'LivingToon Cinematic')+'" src="'+cover+'">';
+ if(styleHasVideo(id))staticPreview.innerHTML=styleNoNoseThumb(id,true);
  else staticPreview.innerHTML='<svg viewBox="0 0 160 284" role="img" aria-label="Ilustrasi statis gaya"><rect width="160" height="284" fill="#111827"/><g transform="translate(0 95)">'+(arts[id]||arts[STYLE_AUTO])+'</g></svg>';
  $('sfPreviewMode').textContent='VISUAL STATIS';
  $('sfPreviewNote').textContent=id===STYLE_AUTO?'Mode otomatis. Tampilan gaya ditentukan saat ide atau storyboard dibuat.':'Preview visual statis. Demo video hidup untuk gaya ini belum tersedia.';
@@ -4763,8 +5185,7 @@ function renderStyleCards(ids){
   const info=styleInfo(id),b=document.createElement('button');b.type='button';b.className='sf-card';b.setAttribute('aria-pressed',String(id===pendingStyleId));b.setAttribute('aria-label','Pilih '+info.name);
   b.disabled=!styleCompatible(id)&&id!==pendingStyleId;
   const thumb=document.createElement('div');thumb.className='sf-thumb';
-  const cover=id==='livingtoon-classic@2'?classicCover:id==='livingtoon-cinematic@2'?cinematicCover:'';
-  if(cover){const img=document.createElement('img');img.src=cover;img.alt='';thumb.append(img);}
+  if(styleHasVideo(id))thumb.innerHTML=styleNoNoseThumb(id,false);
   else thumb.innerHTML='<svg viewBox="0 0 160 94" aria-hidden="true">'+(arts[id]||arts[STYLE_AUTO])+'</svg>';
   const kind=document.createElement('small');kind.className='sf-card-kind';kind.textContent=(styleHasVideo(id)?'Video demo':'Preview statis')+(id===(styleRequested()||STYLE_AUTO)?' · Dipakai':'');
   const title=document.createElement('strong');title.textContent=info.name;
@@ -4800,7 +5221,7 @@ function renderStyleGallery(){
  $('sfModels').textContent=info.models;
  $('sfPalette').textContent=info.palette;
  $('sfRenderStatus').textContent=styleHasVideo(pendingStyleId)?'Demo video bawaan tersedia (9 detik).':'Preview statis; demo hidup belum tersedia.';
- $('sfAudioStatus').textContent='INCOMPLETE / WARNING — belum ada SFX terverifikasi.'+(styleHasVideo(pendingStyleId)?' Narasi browser saat Putar (bukan trek audio video).':'');
+ syncStylePreviewAudioStatus();
  $('sfCurrent').textContent=styleInfo(committed||STYLE_AUTO).name;
  $('sfPickHint').textContent=pendingStyleId===committed?'Pilihan sudah diterapkan.':'Pilihan sementara: '+info.name;
  $('sfApply').disabled=pendingStyleId===committed||!styleCompatible(pendingStyleId);
