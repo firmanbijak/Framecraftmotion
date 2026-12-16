@@ -339,6 +339,16 @@ test('muted loop clears old cue admission without replaying muted events',async(
  assert.equal(h.utterances.length,2,'new loop may speak after unmute before the next cue');
 });
 
+test('release clears a stale native speech queue even when no utterance is tracked',async()=>{
+ const h=setup([localId]);
+ await showPreview(h,'livingtoon-classic@2');
+ h.speech.paused=true;
+ const before=h.speech.cancels;
+ h.api.releaseStylePreview();
+ assert.ok(h.speech.cancels>before,'release must cancel native speech even without a tracked utterance');
+ assert.equal(h.speech.paused,false,'release must resume native synthesis for the next style');
+});
+
 test('rendered mouth pulses only while local speech is active, including pause and resume',async()=>{
  const h=setup([localId]);
  const mouthHeight=(time,talking)=>{

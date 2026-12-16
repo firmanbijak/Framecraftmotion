@@ -4828,14 +4828,14 @@ function scheduleStylePreviewMouthStart(utterance){
   }
  },STYLE_PREVIEW_MOUTH_START_DELAY_MS);
 }
-function stopStylePreviewSpeech(){
+function stopStylePreviewSpeech(force=false){
  clearStylePreviewMouthTimer();stylePreviewSpeechMouthPending=false;
  const hadSpeech=!!stylePreviewSpeech||stylePreviewSpeechPaused,hadWarm=!!stylePreviewSpeechWarmPromise;
  stylePreviewSpeechActive=false;
  stylePreviewSpeech=null;stylePreviewSpeechCueIndex=-1;stylePreviewSpeechPaused=false;stylePreviewResumeSpeechCue=-1;
  if(hadWarm){stylePreviewSpeechWarmGeneration++;stylePreviewSpeechWarmPromise=null;stylePreviewSpeechWarmReady=false;}
  if(stylePreviewSpeechWarmRetryTimer){window.clearTimeout(stylePreviewSpeechWarmRetryTimer);stylePreviewSpeechWarmRetryTimer=0;}
- if(!hadSpeech&&!hadWarm){drawStylePreviewCanvas();return;}
+ if(!hadSpeech&&!hadWarm&&!force){drawStylePreviewCanvas();return;}
  try{const synth=window.speechSynthesis;if(synth){synth.cancel();if(synth.paused&&typeof synth.resume==='function')synth.resume();}}catch(_){}
  drawStylePreviewCanvas();
 }
@@ -4977,7 +4977,7 @@ function tickStylePreviewAudio(){
 }
 function stopStylePreviewPlaybackAudio(reset=false){
  if(stylePreviewAudioRaf){cancelAnimationFrame(stylePreviewAudioRaf);stylePreviewAudioRaf=0;}
- stopStylePreviewSpeech();stopStylePreviewSfx();
+ stopStylePreviewSpeech(reset);stopStylePreviewSfx();
  if(reset){stylePreviewFiredCues.clear();stylePreviewLastTime=0;}
  if(stylePreviewAudioContext&&stylePreviewAudioContext.state==='running')stylePreviewAudioContext.suspend().catch(()=>{});
 }
@@ -5021,14 +5021,14 @@ stylePreviewVideo.addEventListener('seeking',()=>{
  const now=stylePreviewVideo.currentTime;
  const backwards=now<stylePreviewLastTime;
  // Seeking changes the visible action immediately; stop all audio from the old position.
- stopStylePreviewSpeech();stopStylePreviewSfx();
+ stopStylePreviewSpeech(true);stopStylePreviewSfx();
  if(backwards)stylePreviewFiredCues.clear();
  stylePreviewLastTime=now;drawStylePreviewCanvas();
 });
 stylePreviewVideo.addEventListener('seeked',drawStylePreviewCanvas);
 stylePreviewVideo.addEventListener('timeupdate',()=>{tickStylePreviewAudio();drawStylePreviewCanvas();syncStylePreviewControls();});
 stylePreviewVideo.addEventListener('volumechange',()=>{
- if(stylePreviewAudioMuted()){stopStylePreviewSpeech();stopStylePreviewSfx();setStylePreviewAudioGain();}
+ if(stylePreviewAudioMuted()){stopStylePreviewSpeech(true);stopStylePreviewSfx();setStylePreviewAudioGain();}
  else{setStylePreviewAudioGain();if(!stylePreviewVideo.paused)unlockStylePreviewAudio();}
 });
 for(const event of ['emptied','error'])stylePreviewVideo.addEventListener(event,()=>stopStylePreviewPlaybackAudio(true));
@@ -5067,7 +5067,7 @@ $('sfPause').onclick=()=>{
 $('sfMute').onclick=()=>{
  if(!stylePreviewAllowed()||stylePreviewWrap.hidden||!stylePreviewVideo.hasAttribute('src'))return;
  stylePreviewVideo.muted=!stylePreviewVideo.muted;
- if(stylePreviewVideo.muted){stopStylePreviewSpeech();stopStylePreviewSfx();}
+ if(stylePreviewVideo.muted){stopStylePreviewSpeech(true);stopStylePreviewSfx();}
  else if(!stylePreviewVideo.paused)unlockStylePreviewAudio();
  setStylePreviewAudioGain();syncStylePreviewControls();
 };
