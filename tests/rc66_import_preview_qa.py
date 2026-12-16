@@ -177,19 +177,17 @@ try:
                 page.locator("#stopBtn").click()
                 page.wait_for_function("document.querySelectorAll('#stage iframe').length===0")
                 record(kind+" manual first-scene preview executes only after user action")
-                # A second scene reference in compact storage must remain distinct
-                # and equally inert until the user deliberately starts it.
+                # Choosing a scene in the Video selector is itself an explicit
+                # preview action, as the UI help text states. It must load scene 2,
+                # not replay scene 1 or an arbitrary shared-source reference.
                 page.evaluate("window.qaImportMarkers=[]")
                 page.locator("#scenePick5").select_option(index=1)
-                page.wait_for_timeout(250)
-                st=marker_state(page)
-                assert st["step"]==5 and st["iframeCount"]==0 and not st["markers"],st
-                page.locator("#scenePlayBtn").click()
                 page.wait_for_function("window.qaImportMarkers.includes(2)",timeout=10000)
-                assert marker_state(page)["markers"]==[2]
+                st=marker_state(page)
+                assert st["step"]==5 and st["iframeCount"]==1 and st["markers"]==[2],st
                 page.locator("#stopBtn").click()
                 page.wait_for_function("document.querySelectorAll('#stage iframe').length===0")
-                record(kind+" manual second-scene preview preserves scene identity")
+                record(kind+" explicit second-scene selection previews the correct scene")
 
         if args.mode=="candidate":
             # A cancelled import must leave both visible project and durable bytes untouched.
