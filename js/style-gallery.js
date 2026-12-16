@@ -466,8 +466,8 @@ function playStylePreviewSfx(effect){
  const ctx=stylePreviewAudioContext;
  if(!ctx||ctx.state!=='running'||stylePreviewAudioMuted()||!stylePreviewAudioMaster)return;
  const presets={
-  step:{from:220,to:90,duration:.12,gain:.20,type:'triangle'},
-  turn:{from:330,to:150,duration:.12,gain:.12,type:'triangle'},
+  step:{from:220,to:90,duration:.20,gain:.20,type:'triangle'},
+  turn:{from:330,to:150,duration:.20,gain:.12,type:'triangle'},
   whoosh:{from:480,to:145,duration:.23,gain:.14,type:'sawtooth'},
   box:{from:310,to:118,duration:.15,gain:.19,type:'triangle'},
   sparkle:{from:980,to:1560,duration:.20,gain:.14,type:'sine'}
