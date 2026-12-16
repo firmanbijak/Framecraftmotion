@@ -30,6 +30,9 @@ INIT = r"""
     if(this.context&&destination===this.context.destination&&!window.__fcPreviewAudioTap){
       const tap=this.context.createMediaStreamDestination();
       connectGain.call(this,tap);
+      const silent=this.context.createOscillator(),zero=this.context.createGain();
+      zero.gain.value=0;silent.connect(zero);zero.connect(tap);silent.start();
+      window.__fcPreviewAudioSilence=silent;
       window.__fcPreviewAudioTap=tap.stream;
     }
     return result;
@@ -113,12 +116,15 @@ def capture_playback(page,name,phase):
       const recorder=new MediaRecorder(stream,{mimeType:mime});
       const chunks=[];
       recorder.addEventListener('dataavailable',event=>{if(event.data&&event.data.size)chunks.push(event.data);});
-      const capture={recorder,chunks,mime,startEpochMs:performance.timeOrigin+performance.now(),playEpochMs:null};
+      const capture={recorder,chunks,mime,startEpochMs:null,playEpochMs:null};
       window.__fcAudioCapture=capture;
       const a=window.__previewAudit,v=document.querySelector('.sf-video-wrap video');
       a.phase=phase;a.events.length=0;a.lifecycle.length=0;a.playEpochMs=null;
-      v.addEventListener('play',()=>{capture.playEpochMs=performance.timeOrigin+performance.now();a.playEpochMs=capture.playEpochMs;},{once:true});
-      recorder.start(50);
+      v.addEventListener('play',()=>{
+        const now=performance.timeOrigin+performance.now();
+        capture.startEpochMs=now;capture.playEpochMs=now;a.playEpochMs=now;
+        recorder.start(50);
+      },{once:true});
     }""",phase)
     page.locator("#sfPause").click()
     page.wait_for_function("window.__previewAudit.playEpochMs !== null",timeout=5000)
@@ -135,7 +141,7 @@ def capture_playback(page,name,phase):
           capture.recorder.stop();
         });
       }
-      if(capture.playEpochMs===null)throw Error('video play clock missing from Web Audio capture');
+      if(capture.playEpochMs===null||capture.startEpochMs===null)throw Error('video/audio capture clock missing');
       const blob=new Blob(capture.chunks,{type:capture.mime});
       const bytes=new Uint8Array(await blob.arrayBuffer());
       let binary='';
@@ -159,6 +165,10 @@ def capture_playback(page,name,phase):
                     "-ac","1","-ar","48000","-c:a","pcm_s16le",str(web_wav_path)],check=True)
     if not web_wav_path.exists() or web_wav_path.stat().st_size<4096:
         raise AssertionError("decoded Web Audio SFX WAV is missing")
+    with wave.open(str(web_wav_path),"rb") as wf:
+        web_duration=wf.getnframes()/wf.getframerate()
+    if web_duration<7.0:
+        raise AssertionError(("Web Audio capture did not preserve silent gaps / video duration",web_duration))
     return pulse_path,pulse_offset,web_wav_path,recorded["offset"]
 
 def audio_windows(path,expected,offset,only_sfx=False):
@@ -307,15 +317,13 @@ def run(page,name,expected):
         row["cue"]=cue
         row["frame_delta_ms"]=round((row["frame"]-cue)*1000,1)
         row["dispatch_delta_ms"]=round((row["time"]-cue)*1000,1)
+        assert abs(row["frame_delta_ms"])<=100,(name,row)
         if kind=="speech":
-            # Speech requests are intentionally dispatched 280ms before the
-            # visual cue to compensate for measured local SpeechSynthesis output latency.
-            assert -400<=row["frame_delta_ms"]<=100,(name,row)
-            assert -400<=row["dispatch_delta_ms"]<=200,(name,row)
+            # Speech requests are dispatched early; acoustic waveform must still land on the visual cue.
+            assert -400<=row["dispatch_delta_ms"]<=-150,(name,row)
             assert row.get("acousticStart") is True,row
         else:
-            assert abs(row["frame_delta_ms"])<=100,(name,row)
-            assert abs(row["dispatch_delta_ms"])<=200,(name,row)
+            assert abs(row["dispatch_delta_ms"])<=100,(name,row)
 
     expected_speech=[x for x in expected if x[1]=="speech"]
     expected_sfx=[x for x in expected if x[1]=="sfx"]
