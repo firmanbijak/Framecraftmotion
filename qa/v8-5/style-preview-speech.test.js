@@ -5,11 +5,13 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const source = fs.readFileSync('js/style-gallery.js','utf8');
 const start = source.indexOf("const stylePreviewWrap=document.createElement('div');");
-const endMarker = "window.addEventListener('pageshow',()=>{stylePreviewPageActive=true;});";
-const endAt = source.indexOf(endMarker, start);
-const end = endAt < 0 ? -1 : endAt + endMarker.length;
+const end = source.indexOf('function renderStylePreview(id,autoplay=true){', start);
+const lifecycleStart = source.indexOf("document.addEventListener('visibilitychange',", end);
+const lifecycleEnd = source.indexOf('\nconst stylePreviewStep=goStep;', lifecycleStart);
+const lifecycleSection = lifecycleStart < 0 || lifecycleEnd < 0 ? '' : source.slice(lifecycleStart, lifecycleEnd);
 const section = source.slice(start,end);
 assert.ok(section.length > 0);
+assert.ok(lifecycleSection.includes("window.addEventListener('pagehide'"),'preview lifecycle listeners must be available to the test harness');
 for (const path of ['index.html','dist/index.html']) {
  const html = fs.readFileSync(path,'utf8');
  assert.ok(html.includes(section), path+' must contain the exact synchronized preview source');
@@ -59,7 +61,7 @@ function setup(voices=[],audioContext=true) {
   styleInfo:id=>({name:id,tag:'description '+id})
  };
  vm.createContext(context);
- vm.runInContext(section+'\nthis.api={showStylePreview,releaseStylePreview,stylePreviewVideo,tickStylePreviewAudio,stylePreviewAudioCues};',context);
+ vm.runInContext(section+'\n'+lifecycleSection+'\nthis.api={showStylePreview,releaseStylePreview,stylePreviewVideo,tickStylePreviewAudio,stylePreviewAudioCues};',context);
  return {api:context.api,$,speech,utterances,audioEvents,rafs,document:documentObject,emitWindow:name=>emit(windowListeners,name),emitDocument:name=>emit(documentListeners,name)};
 }
 function advance(h, to, step=.1) {
@@ -261,14 +263,16 @@ test('export busy transition releases Style Studio preview before export',()=>{
  const exportStart=source.indexOf('const stylePreviewBusy=setExportBusy;');
  const exportEnd=source.indexOf('\nfunction styleGalleryIds()',exportStart);
  assert.ok(exportStart>=0&&exportEnd>exportStart,'export guard source must exist');
- const context={calls:[],releases:0,stylePreviewExportBusy:false,
-  setExportBusy(b){this.calls.push(b);return b;},
-  releaseStylePreview(){this.releases++;}
+ let releases=0;const calls=[];
+ const context={stylePreviewExportBusy:false,
+  setExportBusy(b){calls.push(b);return b;},
+  releaseStylePreview(){releases++;}
  };
  vm.runInNewContext(source.slice(exportStart,exportEnd)+'\nthis.setBusy=setExportBusy;',context);
  assert.equal(context.setBusy(true),true,'export busy transition must preserve the host setter result');
  assert.equal(context.stylePreviewExportBusy,true,'export busy state must be recorded');
- assert.equal(context.releases,1,'starting export must release the preview');
+ assert.equal(releases,1,'starting export must release the preview');
  assert.equal(context.setBusy(false),false,'export completion must preserve the host setter result');
- assert.equal(context.releases,1,'ending export must not release a second time');
+ assert.equal(releases,1,'ending export must not release a second time');
+ assert.deepEqual(calls,[true,false],'host export setter must be called once for each state');
 });
