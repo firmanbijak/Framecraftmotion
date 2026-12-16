@@ -42,11 +42,19 @@ def style(page,selector):
         transform:s.transform,height:r.height,disabled:e.disabled};
     }""")
 
+def go_step(page,index):
+    button=page.locator("#stepNav button").nth(index)
+    button.focus()
+    button.press("Enter")
+    page.wait_for_function(
+        "i=>[...document.querySelectorAll('#stepNav button')].findIndex(x=>x.getAttribute('aria-current')==='step')===i",
+        arg=index,timeout=5000)
+
 def prepare_storyboard(page):
     page.locator("#narrativeMode").select_option("manual")
     page.locator("#storyText").wait_for(state="visible")
     page.locator("#storyText").fill("Storyboard QA: sebuah karakter menemukan cahaya, menoleh, lalu melangkah maju.")
-    page.locator("#stepNav button").nth(2).click()
+    go_step(page,2)
     # makeStoryboard/storyboardOutput are intentionally hidden legacy controls;
     # the public copy affordance remains visible in the storyboard workflow.
     button=page.locator("#copyStoryboard")
@@ -74,7 +82,7 @@ def stored_name(page):
     }""")
 
 def make_active(page,name="QA active"):
-    page.locator("#stepNav button").nth(0).click()
+    go_step(page,0)
     page.locator("#creativeBrief").fill(name)
     page.wait_for_function(
         "name=>{try{return JSON.parse(localStorage.getItem('framecraft-v45-creative')||'{}').creative.brief===name}catch(_){return false}}",
@@ -153,7 +161,7 @@ try:
             context,page=launch_page(browser,origin,"after",probe=True)
             page.locator("#newProjectBtn").wait_for(state="visible")
             assert page.locator("#newProjectBtn").bounding_box()["height"]>=44
-            page.locator("#stepNav button").nth(1).click()
+            go_step(page,1)
             assert page.locator("#newProjectBtn").is_hidden()
             page.locator("#stepNav button").nth(0).click()
             assert page.locator("#newProjectBtn").is_visible()
