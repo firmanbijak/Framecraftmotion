@@ -5266,6 +5266,43 @@ Object.assign(arts,{"stikman-3d-hidup@1": "<rect width=\"160\" height=\"94\" fil
   'Kilau ajaib':()=>{[1560,2090,2630,3130].forEach((f,i)=>tone(f,.5,'sine',.1,null,i*.12));},
   'Desir lewat':()=>{const n=noise(.7,600,'bandpass',0);n.g.gain.linearRampToValueAtTime(.4,ctx.currentTime+.3);n.g.gain.linearRampToValueAtTime(0,ctx.currentTime+.7);n.f.frequency.linearRampToValueAtTime(2400,ctx.currentTime+.7);}
  };
+,S['Keramaian pasar']=()=>{noise(4,1100,'bandpass',.16,true);for(let i=0;i<8;i++)tone(300+Math.random()*500,.18,'triangle',.05,null,i*.5);setTimeout(stopAll,4200);};
+S['Tepuk tangan']=()=>{for(let i=0;i<26;i++)setTimeout(()=>noise(.05,1800,'bandpass',.25),Math.random()*1800);};
+S['Bel sekolah']=()=>{for(let i=0;i<8;i++)tone(2090,.22,'sine',.14,null,i*.28);};
+S['Motor lewat']=()=>{tone(90,1.8,'sawtooth',.14,220);noise(1.8,700,'lowpass',.1);};
+S['Klakson']=()=>{tone(370,.5,'square',.12);tone(466,.5,'square',.12);};
+S['Kereta']=()=>{noise(3,400,'lowpass',.3,true);for(let i=0;i<6;i++)setTimeout(()=>{noise(.08,900,'bandpass',.3);},i*450);setTimeout(stopAll,3200);};
+S['Dapur masak']=()=>{noise(3,3000,'highpass',.12,true);setTimeout(stopAll,3200);};
+S['Detik jam']=()=>{for(let i=0;i<8;i++)tone(1800,.04,'sine',.1,null,i*.5);};
+S['Alarm bangun']=()=>{for(let i=0;i<6;i++)tone(1560,.16,'square',.08,null,i*.3);};
+S['Koin jatuh']=()=>{[2630,3130,3520].forEach((f,i)=>tone(f,.35,'sine',.12,null,i*.09));};
+S['Mesin kasir']=()=>{tone(1560,.12,'sine',.14);noise(.25,2400,'highpass',.15);tone(2090,.3,'sine',.12,null,.25);};
+S['Berhasil']=()=>{[523,659,784,1046].forEach((f,i)=>tone(f,.35,'triangle',.16,null,i*.13));};
+S['Gagal']=()=>{[392,370,349,311].forEach((f,i)=>tone(f,.4,'triangle',.16,null,i*.22));};
+S['Tegang naik']=()=>tone(180,2.6,'sawtooth',.1,720);
+S['Kaget horor']=()=>{tone(1400,.7,'sawtooth',.18,300);noise(.7,2000,'highpass',.2);thump(.1,.9);};
+S['Bisikan']=()=>{const n=noise(1.4,1800,'bandpass',0);n.g.gain.linearRampToValueAtTime(.22,ctx.currentTime+.4);n.g.gain.linearRampToValueAtTime(0,ctx.currentTime+1.4);};
+S['Menangis']=()=>{for(let i=0;i<3;i++)tone(880,.4,'sine',.12,620,i*.55);};
+S['Ngorok']=()=>{for(let i=0;i<3;i++)tone(110,.6,'sawtooth',.12,80,i*1.1);};
+S['Menguap']=()=>tone(500,1,'sine',.14,300);
+S['Bersin']=()=>{noise(.28,1600,'bandpass',.45);tone(700,.2,'triangle',.2,350);};
+S['Batuk']=()=>{[0,.35].forEach(d=>setTimeout(()=>noise(.14,900,'bandpass',.4),d*1000));};
+S['Perut bunyi']=()=>tone(140,.7,'sine',.22,90);
+S['Ledakan kecil']=()=>{noise(.9,220,'lowpass',.8);tone(60,.9,'sine',.7,34);};
+S['Kaca pecah']=()=>{for(let i=0;i<10;i++)tone(2800+Math.random()*1800,.18,'sine',.07,null,Math.random()*.35);noise(.3,4000,'highpass',.2);};
+S['Kertas sobek']=()=>noise(.6,2600,'highpass',.3);
+S['Ritsleting']=()=>noise(.45,3200,'bandpass',.25);
+S['Kamera jepret']=()=>{noise(.04,3000,'highpass',.35);setTimeout(()=>noise(.04,2600,'highpass',.3),120);};
+S['Notifikasi']=()=>{tone(1318,.16,'sine',.14);tone(1760,.28,'sine',.14,null,.16);};
+S['Pop lucu']=()=>tone(500,.14,'sine',.25,1100);
+S['Peluit meluncur']=()=>tone(600,.8,'sine',.16,1600);
+S['Drum roll']=()=>{for(let i=0;i<30;i++)setTimeout(()=>noise(.04,700,'lowpass',.3),i*55);setTimeout(()=>noise(.3,500,'lowpass',.6),1750);};
+S['Fanfare']=()=>{[523,523,523,659].forEach((f,i)=>tone(f,.32,'square',.1,null,i*.18));};
+S['Ayam berkokok']=()=>{[900,1300,1100,1500].forEach((f,i)=>tone(f,.22,'sawtooth',.08,f*.8,i*.2));};
+S['Kucing mengeong']=()=>tone(760,.55,'sine',.16,520);
+S['Anjing menggonggong']=()=>{[0,.32].forEach(d=>tone(420,.16,'square',.16,260,d));};
+S['Adzan jauh']=()=>tone(440,2.4,'sine',.06,523);
+S['Gamelan lembut']=()=>{[523,587,659,784,659].forEach((f,i)=>tone(f,1,'sine',.1,null,i*.42));};
  function stopAll(){loops.forEach(s=>{try{s.stop()}catch(e){}});loops=[];}
  window.FCSfx={play:name=>{ac();if(S[name])S[name]();},stop:stopAll,list:Object.keys(S)};
  const btn=document.createElement('button');btn.type='button';btn.className='primary';btn.textContent='Suara lingkungan';
