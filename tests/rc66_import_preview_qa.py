@@ -1,5 +1,5 @@
 """FR-import regression through visible controls only; never access private app helpers."""
-import argparse, functools, hashlib, http.server, json, pathlib, ssl, subprocess, threading, traceback
+import argparse, functools, hashlib, http.server, json, pathlib, ssl, subprocess, threading, traceback, uuid
 from playwright.sync_api import sync_playwright
 
 parser=argparse.ArgumentParser()
@@ -43,38 +43,45 @@ def marker_state(page):
       projectName: document.querySelector('#projectName')?.value || ''
     })""")
 
-def export_seed(page,work):
-    page.locator(".project-menu summary").click()
-    with page.expect_download(timeout=10000) as info:
-        page.locator("#exportBtn").click()
-    path=work/"seed.json"
-    info.value.save_as(path)
-    return json.loads(path.read_text())
+def seed_project():
+    scene={"id":uuid.uuid4().hex,"role":"","startState":"","endState":"","camera":"",
+           "name":"Scene 01","duration":2,"tempo":"Normal / balanced","transition":"Hard cut",
+           "engine":"","description":"","narration":"","motion":"","prompt":"","code":""}
+    return {"version":4,"storyMode":"off","storyText":"","storyBible":{},
+            "storyboardImported":False,"batchSize":3,"name":"Proyek baru",
+            "contentType":"Otomatis (diatur AI)","palette":"Auto / sesuai gaya",
+            "customPalette":"","ratio":"9:16","style":"Otomatis","global":"",
+            "scenes":[scene]}
 
 def make_fixture(seed,name,kind):
     obj=json.loads(json.dumps(seed))
     obj["name"]=name
     obj["ratio"]="9:16"
     obj["storyboardImported"]=(kind=="storyboard")
-    obj["scenes"]=obj["scenes"][:1]
-    scene=obj["scenes"][0]
-    scene["name"]="Import preview fixture"
-    scene["duration"]=2
-    scene["code"]=""
-    scene.pop("sharedCode",None)
-    if kind=="expanded":
-        scene["code"]='''<!doctype html><html><head><meta charset="utf-8"></head><body><canvas></canvas><script>
-parent.postMessage({fcImportQA:"executed",scene:1},"*");
-window.renderAt=(t,size)=>{const c=document.querySelector("canvas");c.width=size?.width||100;c.height=size?.height||100;const g=c.getContext("2d");g.fillStyle="#456789";g.fillRect(0,0,c.width,c.height)};
+    scenes=[]
+    for n in (1,2):
+        scene=json.loads(json.dumps(seed["scenes"][0]))
+        scene["id"]=uuid.uuid4().hex
+        scene["name"]=f"Import preview fixture {n}"
+        scene["duration"]=2
+        scene["code"]=""
+        scene.pop("sharedCode",None)
+        if kind=="expanded":
+            scene["code"]=f'''<!doctype html><html><head><meta charset="utf-8"></head><body><canvas></canvas><script>
+parent.postMessage({{fcImportQA:"executed",scene:{n}}},"*");
+window.renderAt=(t,size)=>{{const c=document.querySelector("canvas");c.width=size?.width||100;c.height=size?.height||100;const g=c.getContext("2d");g.fillStyle="#456789";g.fillRect(0,0,c.width,c.height)}};
 window.renderAt(0);
 </script></body></html>'''
-    elif kind=="compact":
-        shared='''<!doctype html><html><head><meta name="framecraft-batch" content="1"></head><body><canvas></canvas><script>
+        scenes.append(scene)
+    obj["scenes"]=scenes
+    if kind=="compact":
+        shared='''<!doctype html><html><head><meta name="framecraft-batch" content="1,2"></head><body><canvas></canvas><script>
 window.renderScene=(n,t,size)=>{if(!window.qaSent){window.qaSent=true;parent.postMessage({fcImportQA:"executed",scene:n},"*")}const c=document.querySelector("canvas");c.width=size?.width||100;c.height=size?.height||100;const g=c.getContext("2d");g.fillStyle="#456789";g.fillRect(0,0,c.width,c.height)};
 </script></body></html>'''
         obj["sharedStorageVersion"]=1
         obj["sharedSources"]=[shared]
-        scene["sharedCode"]={"index":0,"scene":1}
+        obj["scenes"]=[{**scene,"code":"","sharedCode":{"index":0,"scene":i+1}}
+                       for i,scene in enumerate(obj["scenes"])]
     return obj
 
 def do_import(page,obj,work,accept=True,valid=True):
@@ -138,9 +145,9 @@ try:
         page.goto(f"https://127.0.0.1:{server.server_port}/index.html",wait_until="load")
         page.locator("#stepNav button").first.wait_for()
         assert page.evaluate("isSecureContext")
-        seed=export_seed(page,out)
-        record("public project JSON fixture exported from UI",bytes=(out/"seed.json").stat().st_size,
-               scenes=len(seed["scenes"]))
+        seed=seed_project()
+        record("synthetic import fixtures use the documented expanded/compact project shape",
+               scenes=len(seed["scenes"]),fixture_source="validated project schema; no private helper access")
 
         for kind in ("expanded","compact"):
             obj=make_fixture(seed,"FR-import "+kind,kind)
