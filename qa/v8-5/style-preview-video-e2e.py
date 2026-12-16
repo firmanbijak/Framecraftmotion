@@ -197,7 +197,7 @@ def audio_windows(path,expected,offset,only_sfx=False):
         acoustic_end=peaks[group[-1]][1]+block/rate-offset
         onset_delta=(onset-cue)*1000;acoustic_duration=acoustic_end-onset
         assert abs(onset_delta)<=100,(path.name,label,"waveform onset outside +/-100ms",onset,cue,onset_delta)
-        if kind=="sfx":assert .06<=acoustic_duration<=.40,(path.name,label,"SFX duration outside envelope",acoustic_duration)
+        if kind=="sfx":assert .06-1e-9<=acoustic_duration<=.40+1e-9,(path.name,label,"SFX duration outside envelope",acoustic_duration)
         else:assert .15<=acoustic_duration<=1.45,(path.name,label,"speech duration outside envelope",acoustic_duration)
         rows.append({"label":label,"kind":kind,"cue_seconds":cue,"waveform_onset_video_seconds":round(onset,3),
                      "waveform_offset_video_seconds":round(acoustic_end,3),"onset_delta_ms":round(onset_delta,1),
