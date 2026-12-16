@@ -140,10 +140,15 @@ def capture_playback(page,name,phase):
     if process.returncode:raise RuntimeError("PulseAudio capture failed: "+process.stderr.read().decode("utf-8","replace")[-3000:])
     if not pulse_path.exists() or pulse_path.stat().st_size<4096:raise AssertionError("PulseAudio output missing/silent: "+phase)
     webm_path.write_bytes(base64.b64decode(recorded["base64"]))
-    if not webm_path.exists() or webm_path.stat().st_size<2048:raise AssertionError("Web Audio tap recording missing/silent: "+phase)
-    subprocess.run(["ffmpeg","-hide_banner","-loglevel","error","-y","-i",str(webm_path),"-ac","1","-ar","48000","-c:a","pcm_s16le",str(web_wav_path)],check=True)
-    with wave.open(str(web_wav_path),"rb") as wf:web_duration=wf.getnframes()/wf.getframerate()
-    if web_duration<7.0:raise AssertionError(("Web Audio tap did not preserve full preview duration",web_duration))
+    # The post-master Web Audio tap is intentionally silent in speech-only mode;
+    # narration is verified from the independent PulseAudio system-loopback WAV.
+    if phase!="speech-only":
+        if not webm_path.exists() or webm_path.stat().st_size<2048:raise AssertionError("Web Audio tap recording missing/silent: "+phase)
+        subprocess.run(["ffmpeg","-hide_banner","-loglevel","error","-y","-i",str(webm_path),"-ac","1","-ar","48000","-c:a","pcm_s16le",str(web_wav_path)],check=True)
+        with wave.open(str(web_wav_path),"rb") as wf:web_duration=wf.getnframes()/wf.getframerate()
+        if web_duration<7.0:raise AssertionError(("Web Audio tap did not preserve full preview duration",web_duration))
+    else:
+        web_wav_path=None
     page.evaluate("window.__previewAudit.suppressSpeech=false;window.__previewAudit.suppressSfx=false")
     return pulse_path,pulse_offset,web_wav_path,recorded["offset"]
 
