@@ -75,9 +75,9 @@ def stored_name(page):
 
 def make_active(page,name="QA active"):
     page.locator("#stepNav button").nth(0).click()
-    page.locator("#projectName").fill(name)
+    page.locator("#creativeBrief").fill(name)
     page.wait_for_function(
-        "name=>{try{return JSON.parse(localStorage.getItem('framecraft-v45-creative')||'{}').name===name}catch(_){return false}}",
+        "name=>{try{return JSON.parse(localStorage.getItem('framecraft-v45-creative')||'{}').creative.brief===name}catch(_){return false}}",
         arg=name,timeout=10000)
     page.evaluate("window.qaWrites.length=0")
     return raw_project(page)
@@ -205,8 +205,8 @@ try:
             other=context.new_page()
             other.on("pageerror",lambda error:result["page_errors"].append(str(error)))
             other.goto(origin+"/after/index.html",wait_until="load")
-            other.locator("#projectName").fill("Remote B")
-            other.wait_for_function("JSON.parse(localStorage.getItem('framecraft-v45-creative')||'{}').name==='Remote B'")
+            other.locator("#creativeBrief").fill("Remote B")
+            other.wait_for_function("JSON.parse(localStorage.getItem('framecraft-v45-creative')||'{}').creative.brief==='Remote B'")
             remote=raw_project(other)
             page.wait_for_function("document.getElementById('saveState').textContent.toLowerCase().includes('konflik')",timeout=10000)
             page.evaluate("window.qaWrites.length=0")
