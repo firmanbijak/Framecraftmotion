@@ -122,11 +122,14 @@ def capture_playback(page,name,phase):
       v.muted=false;v.volume=1;
       a.phase=phase;a.events.length=0;a.lifecycle.length=0;a.mouthFrames.length=0;a.presented=null;a.playEpochMs=null;
       a.suppressSpeech=phase==='sfx-only';a.suppressSfx=phase==='speech-only';
+      const frame=(_,m)=>{a.presented=m.mediaTime;if(!v.paused)v.requestVideoFrameCallback(frame);};
       v.addEventListener('play',()=>{
         const now=performance.timeOrigin+performance.now();
         capture.startEpochMs=now;capture.playEpochMs=now;a.playEpochMs=now;recorder.start(50);
+        // Start frame tracking only after measured playback begins; a paused
+        // priming frame must not consume the one-shot callback.
+        if(v.requestVideoFrameCallback)v.requestVideoFrameCallback(frame);
       },{once:true});
-      if(v.requestVideoFrameCallback){const frame=(_,m)=>{a.presented=m.mediaTime;if(!v.paused)v.requestVideoFrameCallback(frame);};v.requestVideoFrameCallback(frame);}
     }""",phase)
     page.locator("#sfPause").click()
     page.wait_for_function("window.__previewAudit.playEpochMs!==null",timeout=5000)
