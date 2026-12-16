@@ -80,15 +80,14 @@ async function showPreview(h,id,autoplay=false){
  await h.api.warmStylePreviewSpeech();
 }
 const localId={lang:'id-ID',localService:true};
-test('local Indonesian voice is warmed silently before synchronized Play is enabled',async()=>{
+test('local Indonesian voice readiness is detected without hidden speech before Play',async()=>{
  const h=setup([localId]);
- h.api.showStylePreview('livingtoon-classic@2');
- assert.equal(h.$('sfPause').disabled,true,'Play stays disabled while the local voice engine warms');
- assert.equal(h.warmups.length,1,'one silent warm-up utterance must prime the local voice engine');
- assert.equal(h.warmups[0].volume,0,'warm-up must be silent');
- await h.api.warmStylePreviewSpeech();
+ await showPreview(h,'livingtoon-classic@2');
+ assert.equal(h.api.stylePreviewVideo.paused,true,'selection must not autoplay');
+ assert.equal(h.utterances.length,0,'selection must not speak before explicit Play');
+ assert.equal(h.warmups.length,0,'readiness check must not synthesize hidden warm-up audio');
  assert.match(h.$('sfAudioStatus').textContent,/SYNCED — narasi Indonesia lokal/);
- assert.equal(h.$('sfPause').disabled,false,'Play enables only after warm-up completes');
+ assert.equal(h.$('sfPause').disabled,false,'Play enables when a local Indonesian voice and Web Audio are available');
 });
 
 test('explicit Play starts character dialogue and SFX at visual event timecodes, not style metadata',async()=>{

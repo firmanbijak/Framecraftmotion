@@ -272,10 +272,13 @@ def run(page,name,expected):
         if kind=="speech":
             row["dispatch_delta_ms"]=round((row["dispatchTime"]-dispatch_at)*1000,1)
             assert abs(row["dispatch_delta_ms"])<=100,(name,row)
-        row["frame_start_delta_ms"]=round((row["frame"]-cue)*1000,1)
-        row["synthesis_start_delta_ms"]=round((row["time"]-cue)*1000,1)
-        assert abs(row["frame_start_delta_ms"])<=100,(name,row)
-        assert abs(row["synthesis_start_delta_ms"])<=100,(name,row)
+        # Speech start/frame events are measured against the lead-in; actual acoustic onset is checked separately against the visible cue in WAV loopback.
+        event_at=dispatch_at if kind=="speech" else cue
+        row["expected_event_at"]=round(event_at,3)
+        row["frame_event_delta_ms"]=round((row["frame"]-event_at)*1000,1)
+        row["synthesis_event_delta_ms"]=round((row["time"]-event_at)*1000,1)
+        assert abs(row["frame_event_delta_ms"])<=100,(name,row)
+        assert abs(row["synthesis_event_delta_ms"])<=100,(name,row)
         if kind=="speech":assert row.get("synthesisStart") is True,row
 
     expected_speech=[x for x in expected if x[1]=="speech"]
@@ -332,7 +335,7 @@ def main():
     threading.Thread(target=server.serve_forever,daemon=True).start()
     try:
         with sync_playwright() as p:
-            browser=p.chromium.launch(args=["--autoplay-policy=no-user-gesture-required","--enable-speech-dispatcher"])
+            browser=p.chromium.launch(headless=False,args=["--autoplay-policy=no-user-gesture-required","--enable-speech-dispatcher"])
             page=browser.new_page(viewport={"width":1360,"height":900});page.add_init_script(INIT)
             page.goto("http://127.0.0.1:"+str(server.server_port)+"/index.html")
             failures=[]
