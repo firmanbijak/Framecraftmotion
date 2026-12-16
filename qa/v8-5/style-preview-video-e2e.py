@@ -147,6 +147,8 @@ def capture_overlay_sheet(page,name,expected):
     for cue,kind,label in expected:
         samples.extend([(max(0,cue-.25),kind,label+" before"),(cue,kind,label),
                         (min(8.9,cue+.25),kind,label+" after")])
+    exact={"Cinematic":[.86,.89,1.14],"Classic":[.38,.63,.88,1.46,1.71,1.96]}
+    samples.extend([(t,"NO NOSE","QA exact sample "+str(t)+"s") for t in exact[name]])
     data=page.evaluate("""async rows=>{
       const v=document.querySelector('.sf-video-wrap video');
       const overlay=document.querySelector('.sf-no-nose-overlay');
