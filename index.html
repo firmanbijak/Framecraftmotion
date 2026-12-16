@@ -4733,8 +4733,13 @@ function fireStylePreviewCue(cue){
  else if(cue.kind==='sfx')playStylePreviewSfx(cue.effect);
 }
 function tickStylePreviewAudio(){
- if(stylePreviewVideo.paused||stylePreviewAudioMuted()||!stylePreviewAllowed()||stylePreviewWrap.hidden)return;
+ if(stylePreviewVideo.paused||!stylePreviewAllowed()||stylePreviewWrap.hidden)return;
  const now=stylePreviewVideo.currentTime;
+ // Advance the cue cursor while muted; missed cues must never replay after unmute.
+ if(stylePreviewAudioMuted()){
+  stylePreviewLastTime=now;
+  return;
+ }
  if(now<stylePreviewLastTime-.25){
   stylePreviewFiredCues.clear();
   stylePreviewLastTime=now;
@@ -4848,11 +4853,7 @@ function showStylePreview(id,autoplay=true){
  stylePreviewNoteBase=id==='livingtoon-classic@2'?'Demo 9 detik: serah-terima paket. Dialog karakter dan SFX mengikuti gerakan yang terlihat.':'Demo 9 detik: aksi kurir sinematik. Dialog karakter dan SFX mengikuti gerakan yang terlihat.';
  stylePreviewNoteBase+=' Putar untuk memulai; SFX dan narasi memakai kemampuan lokal perangkat. Tanpa suara Indonesia lokal, narasi tidak diputar (tidak ada TTS online).';
  stylePreviewFiredCues.clear();stylePreviewLastTime=stylePreviewVideo.currentTime-.05;
- syncStylePreviewAudioStatus();syncStylePreviewControls();
- // No autoplay: Play is the permission for synchronized character dialogue and sound effects.
- return true;
-}
-function renderStylePreview(id,autoplay=true){
+ syncStylePreviewAudioStatus();syncStylefunction renderStylePreview(id,autoplay=true){
  if(!stylePreviewAllowed()){releaseStylePreview();staticPreview.hidden=true;return;}
  if(showStylePreview(id,autoplay)){staticPreview.hidden=true;$('sfPreviewMode').textContent='VIDEO DEMO';return;}
  staticPreview.hidden=false;stylePreviewWrap.hidden=true;

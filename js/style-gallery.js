@@ -280,8 +280,13 @@ function fireStylePreviewCue(cue){
  else if(cue.kind==='sfx')playStylePreviewSfx(cue.effect);
 }
 function tickStylePreviewAudio(){
- if(stylePreviewVideo.paused||stylePreviewAudioMuted()||!stylePreviewAllowed()||stylePreviewWrap.hidden)return;
+ if(stylePreviewVideo.paused||!stylePreviewAllowed()||stylePreviewWrap.hidden)return;
  const now=stylePreviewVideo.currentTime;
+ // Advance the cue cursor while muted; missed cues must never replay after unmute.
+ if(stylePreviewAudioMuted()){
+  stylePreviewLastTime=now;
+  return;
+ }
  if(now<stylePreviewLastTime-.25){
   stylePreviewFiredCues.clear();
   stylePreviewLastTime=now;

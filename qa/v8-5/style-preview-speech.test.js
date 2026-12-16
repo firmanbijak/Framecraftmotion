@@ -78,7 +78,7 @@ test('explicit Play starts character dialogue and SFX at visual event timecodes,
  advance(h,4.3);
  assert.equal(h.utterances[1].text,'Terima kasih!');
 });
-test('cinematic timeline has character lines and movement SFX; mute and pause stop all active audio',()=>{
+test('cinematic timeline has character lines and movement SFX; mute skips past cues and pause stops active audio',()=>{
  const h=setup([localId]);
  h.api.showStylePreview('livingtoon-cinematic@2');
  h.$('sfPause').onclick();
@@ -92,8 +92,11 @@ test('cinematic timeline has character lines and movement SFX; mute and pause st
  assert.equal(h.audioEvents.filter(x=>x==='sfx-start').length,starts,'muted preview must not emit SFX');
  h.$('sfMute').onclick();
  h.api.stylePreviewVideo.emit('volumechange');
+ advance(h,5.5);
+ assert.equal(h.audioEvents.filter(x=>x==='sfx-start').length,starts,'SFX events crossed while muted must not replay late after unmute');
+ assert.equal(h.utterances[1].text,'Paket sampai!','later character dialogue remains synchronized after unmute');
  advance(h,7.1);
- assert.ok(h.audioEvents.filter(x=>x==='sfx-start').length>starts,'unmuted later cues may play');
+ assert.ok(h.audioEvents.filter(x=>x==='sfx-start').length>starts,'a later visual SFX cue may play after unmute');
  h.$('sfPause').onclick();
  assert.equal(h.api.stylePreviewVideo.paused,true);
  assert.equal(h.speech.active,null,'pause cancels character voice');
