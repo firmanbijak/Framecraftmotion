@@ -5088,8 +5088,7 @@ function renderStylePreview(id,autoplay=true){
  if(!stylePreviewAllowed()){releaseStylePreview();staticPreview.hidden=true;return;}
  if(showStylePreview(id,autoplay)){staticPreview.hidden=true;$('sfPreviewMode').textContent='VIDEO DEMO';return;}
  staticPreview.hidden=false;stylePreviewWrap.hidden=true;
- const cover=id==='livingtoon-classic@2'?classicCover:id==='livingtoon-cinematic@2'?cinematicCover:'';
- if(cover)staticPreview.innerHTML='<img alt="Cover statis '+(id==='livingtoon-classic@2'?'LivingToon Classic':'LivingToon Cinematic')+'" src="'+cover+'">';
+ if(styleHasVideo(id))staticPreview.innerHTML=styleNoNoseThumb(id,true);
  else staticPreview.innerHTML='<svg viewBox="0 0 160 284" role="img" aria-label="Ilustrasi statis gaya"><rect width="160" height="284" fill="#111827"/><g transform="translate(0 95)">'+(arts[id]||arts[STYLE_AUTO])+'</g></svg>';
  $('sfPreviewMode').textContent='VISUAL STATIS';
  $('sfPreviewNote').textContent=id===STYLE_AUTO?'Mode otomatis. Tampilan gaya ditentukan saat ide atau storyboard dibuat.':'Preview visual statis. Demo video hidup untuk gaya ini belum tersedia.';
@@ -5145,8 +5144,7 @@ function renderStyleCards(ids){
   const info=styleInfo(id),b=document.createElement('button');b.type='button';b.className='sf-card';b.setAttribute('aria-pressed',String(id===pendingStyleId));b.setAttribute('aria-label','Pilih '+info.name);
   b.disabled=!styleCompatible(id)&&id!==pendingStyleId;
   const thumb=document.createElement('div');thumb.className='sf-thumb';
-  const cover=id==='livingtoon-classic@2'?classicCover:id==='livingtoon-cinematic@2'?cinematicCover:'';
-  if(cover){const img=document.createElement('img');img.src=cover;img.alt='';thumb.append(img);}
+  if(styleHasVideo(id))thumb.innerHTML=styleNoNoseThumb(id,false);
   else thumb.innerHTML='<svg viewBox="0 0 160 94" aria-hidden="true">'+(arts[id]||arts[STYLE_AUTO])+'</svg>';
   const kind=document.createElement('small');kind.className='sf-card-kind';kind.textContent=(styleHasVideo(id)?'Video demo':'Preview statis')+(id===(styleRequested()||STYLE_AUTO)?' · Dipakai':'');
   const title=document.createElement('strong');title.textContent=info.name;
