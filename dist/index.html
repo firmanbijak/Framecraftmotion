@@ -5500,7 +5500,7 @@ S['Jeda dramatis']=()=>{thump(0,.7);setTimeout(()=>thump(0,.5),900);};
    const walk=seg(t,.6,3.2),jump=seg(t,4.2,4.9)-seg(t,5.1,5.9);
    x.fillStyle='#ff5a5f';x.beginPath();x.arc(70+walk*170,238-jump*44,86,Math.PI,0);x.fill();
    hero(70+walk*170,330-jump*44,1.25,'#ffd166','#f3c9a7',t<3?-1:1,seg(t,6,6.6));
-   caption(t<3?'Hujan turun deras':t<6?'Dia melompat genangan':'Tetap jalan, tetap semangat',t>6.4?'SEMANGAT':null,t);
+   caption(t<2.25?'Hujan datang, langkahmu tetap berjalan':t<4.5?'Berteduh sebentar bukan berarti menyerah':t<6.75?'Selalu ada pintu hangat menunggumu':'Esok langit cerah menyambutmu',t>6.4?'CERAH':null,t);
   }else if(mode===1){x.fillStyle='#12060a';x.fillRect(0,0,360,640);
    x.strokeStyle='#ffe047';x.lineWidth=4;x.shadowColor='#ffe047';x.shadowBlur=18;
    for(let r=0;r<3;r++){x.beginPath();for(let i=0;i<=36;i++){const px=i*10,py=500+r*38+Math.sin(i*.7+t*3+r)*13;i?x.lineTo(px,py):x.moveTo(px,py);}x.stroke();}
@@ -5508,19 +5508,19 @@ S['Jeda dramatis']=()=>{thump(0,.7);setTimeout(()=>thump(0,.5),900);};
    for(let i=0;i<26;i++){x.fillStyle=i%2?'#fff':'#ffe047';x.globalAlpha=.35+.65*Math.abs(Math.sin(t*2+i));x.fillRect((i*61)%350,(i*97)%430,4,4);}x.globalAlpha=1;
    const pop=seg(t,1,1.7),wave=Math.sin(t*2.2)*.5+.5;
    hero(180,330-pop*26,1.35,'#ffe047','#f3c9a7',Math.sin(t*1.4),wave);
-   caption(t<3?'Coretan mulai menyala':t<6?'Ide kecil jadi terang':'Berani tampil beda',t>6.4?'BERANI':null,t);
+   caption(t<2.25?'Kerja keras angkut ember bikin tenaga habis':t<4.5?'Berhenti sejenak, rancang sistem pipa':t<6.75?'Saat sistem jalan hasil mengalir deras':'Kendalikan strategi dari meja',t>6.4?'STRATEGI':null,t);
   }else if(mode===2){const g=x.createLinearGradient(0,0,0,640);g.addColorStop(0,'#3a1c08');g.addColorStop(.62,'#b85c1e');g.addColorStop(1,'#120b07');x.fillStyle=g;x.fillRect(0,0,360,640);
    x.fillStyle='#f5b041';x.beginPath();x.arc(180,382-seg(t,0,7)*58,82+Math.sin(t*1.8)*5,0,7);x.fill();
    x.strokeStyle='#120b07';x.lineWidth=4;for(let i=0;i<4;i++){const bx=((t*34+i*96)%430)-40,by=96+i*30;x.beginPath();x.moveTo(bx,by);x.quadraticCurveTo(bx+13,by-11,bx+26,by);x.quadraticCurveTo(bx+39,by-11,bx+52,by);x.stroke();}
    x.fillStyle='#120b07';x.beginPath();x.moveTo(0,520);x.lineTo(84,452);x.lineTo(154,506);x.lineTo(238,442);x.lineTo(360,500);x.lineTo(360,640);x.lineTo(0,640);x.fill();
    const rise=seg(t,2,5);hero(180,470-rise*54,1.2,'#8c4b1f','#3a2110',0,seg(t,5.6,6.4));
-   caption(t<3?'Senja mulai turun':t<6?'Pelita dinyalakan':'Harapan tetap menyala',t>6.4?'HARAPAN':null,t);
+   caption(t<2.25?'Kopi panas muncul tiap maghrib':t<4.5?'Asapnya menembus bayangan kayu':t<6.75?'Di balik kelir duri mistis tumbuh':'Tabib melayang menukar nasibmu',t>6.4?'MELAYANG':null,t);
   }else{x.fillStyle='#bfe8ff';x.fillRect(0,0,360,640);x.fillStyle='#ffd166';x.beginPath();x.arc(306,82,34,0,7);x.fill();
    x.fillStyle='#4b974b';x.fillRect(0,520,360,120);
    const cols=['#0d69ac','#ff2a55','#f5cd30','#4b974b'];
    for(let i=0;i<4;i++){const drop=seg(t,.7+i*.85,1.5+i*.85),by=-70+drop*(452-(i%2)*54);x.fillStyle=cols[i];x.strokeStyle='#222';x.lineWidth=5;x.beginPath();x.roundRect(28+i*82,by,66,52,8);x.fill();x.stroke();x.fillStyle='rgba(255,255,255,.45)';x.fillRect(38+i*82,by+8,18,10);}
    const hop=Math.abs(Math.sin(t*3.2))*seg(t,4.4,5)*30;hero(180,356-hop,1.3,'#f5cd30','#f3c9a7',Math.sin(t*2),seg(t,6,6.6));
-   caption(t<3?'Balok jatuh satu-satu':t<6?'Disusun jadi tangga':'Naik selangkah lagi',t>6.4?'NAIK':null,t);
+   caption(t<2.25?'Spawn pertama siap tancap gas':t<4.5?'Lompat lewati balok obby':t<6.75?'Jangan injak laser merah':'Tembus finis raih piala',t>6.4?'FINIS':null,t);
   }
   x.restore();
  }
