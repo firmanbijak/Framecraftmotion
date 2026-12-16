@@ -359,6 +359,7 @@ function syncStylePreviewAudioStatus(){
 }
 if(window.speechSynthesis&&typeof window.speechSynthesis.addEventListener==='function'){
  window.speechSynthesis.addEventListener('voiceschanged',()=>{
+  if(stylePreviewSpeechWarmPromise){try{window.speechSynthesis.cancel();}catch(_){}}
   stylePreviewSpeechWarmGeneration++;stylePreviewSpeechWarmPromise=null;stylePreviewSpeechWarmReady=false;
   if(!stylePreviewWrap.hidden)warmStylePreviewSpeech();
   syncStylePreviewAudioStatus();syncStylePreviewControls();
@@ -573,6 +574,7 @@ function syncStylePreviewControls(){
  if(available)$('sfPreviewNote').textContent=stylePreviewNoteBase+(stylePreviewPlayNotice?' '+stylePreviewPlayNotice:'');
 }
 function requestStylePreviewPlay(){
+ if(!stylePreviewSpeechWarmReady){warmStylePreviewSpeech();return;}
  const generation=++stylePreviewPlayGeneration;
  stylePreviewPlayNotice='';
  unlockStylePreviewAudio();
