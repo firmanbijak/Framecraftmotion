@@ -119,7 +119,7 @@ def run(page, name, expected):
       return c.toDataURL('image/jpeg',.72).split(',')[1];
     }""",samples)
     (OUT/(name+".jpg")).write_bytes(base64.b64decode(sheet))
-    print("FRAME_SHEET_"+name+"="+sheet,flush=True)
+    print("FRAME_SHEET_"+name+"="+str(OUT/(name+".jpg")),flush=True)
     assert len(rows)==len(expected), (name,rows)
     for row,(cue,kind,label) in zip(rows,expected):
         assert (row["kind"],row["label"])==(kind,label), (name,row)
@@ -184,9 +184,21 @@ def main():
             page=browser.new_page(viewport={"width":1360,"height":900})
             page.add_init_script(INIT)
             page.goto(f"http://127.0.0.1:{server.server_port}/index.html")
+            failures=[]
             for name,expected in EXPECTED.items():
-                result["demos"][name]=run(page,name,expected)
+                try:
+                    result["demos"][name]=run(page,name,expected)
+                except Exception as exc:
+                    failures.append({"demo":name,"error":repr(exc)})
+                    print("PREVIEW_DEMO_FAILURE="+json.dumps(failures[-1],ensure_ascii=False),flush=True)
+                    # Reset the entire app so one failed clip cannot suppress evidence from the other.
+                    page.close()
+                    page=browser.new_page(viewport={"width":1360,"height":900})
+                    page.add_init_script(INIT)
+                    page.goto(f"http://127.0.0.1:{server.server_port}/index.html")
             browser.close()
+        result["failures"]=failures
+        assert not failures, failures
         result["status"]="PASS_BROWSER_CLOCK_AND_LIFECYCLE"
     finally:
         server.shutdown()
