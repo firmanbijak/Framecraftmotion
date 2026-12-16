@@ -67,7 +67,7 @@ function setup(voices=[],audioContext=true) {
   styleInfo:id=>({name:id,tag:'description '+id})
  };
  vm.createContext(context);
- vm.runInContext(section+'\n'+lifecycleSection+'\nthis.api={showStylePreview,releaseStylePreview,stylePreviewVideo,tickStylePreviewAudio,stylePreviewAudioCues,warmStylePreviewSpeech,isSpeaking:()=>stylePreviewSpeechActive};',context);
+ vm.runInContext(section+'\n'+lifecycleSection+'\nthis.api={showStylePreview,releaseStylePreview,stylePreviewVideo,tickStylePreviewAudio,stylePreviewAudioCues,warmStylePreviewSpeech,drawNoNoseCharacter,isSpeaking:()=>stylePreviewSpeechActive};',context);
  return {api:context.api,$,speech,utterances,warmups,audioEvents,rafs,document:documentObject,emitWindow:name=>emit(windowListeners,name),emitDocument:name=>emit(documentListeners,name)};
 }
 function advance(h, to, step=.1) {
@@ -107,6 +107,22 @@ test('explicit Play starts character dialogue and SFX at visual event timecodes,
  advance(h,4.3);
  assert.equal(h.utterances[1].text,'Sudah kuambil!');
 });
+test('explicit per-dialogue dispatchAt compensates local speech startup latency',async()=>{
+ const classic=setup([localId]);
+ await showPreview(classic,'livingtoon-classic@2');
+ classic.$('sfPause').onclick();
+ advance(classic,3.95);
+ assert.equal(classic.utterances[1].text,'Sudah kuambil!','Classic second line must dispatch before its visible 4.22s cue');
+ assert.equal(classic.api.stylePreviewAudioCues('livingtoon-classic@2')[3].dispatchAt,3.89);
+
+ const cinematic=setup([localId]);
+ await showPreview(cinematic,'livingtoon-cinematic@2');
+ cinematic.$('sfPause').onclick();
+ advance(cinematic,5.08);
+ assert.equal(cinematic.utterances[1].text,'Siapa di sana?','Cinematic second line must dispatch before its visible 5.35s cue');
+ assert.equal(cinematic.api.stylePreviewAudioCues('livingtoon-cinematic@2')[3].dispatchAt,5.02);
+});
+
 test('cinematic timeline has character lines and movement SFX; mute skips past cues and pause stops active audio',async()=>{
  const h=setup([localId]);
  await showPreview(h,'livingtoon-cinematic@2');
@@ -308,19 +324,32 @@ test('muted loop clears old cue admission without replaying muted events',async(
  assert.equal(h.utterances.length,2,'new loop may speak after unmute before the next cue');
 });
 
-test('mouth animation follows local speech start, pause, resume and stop',async()=>{
+test('rendered mouth pulses only while local speech is active, including pause and resume',async()=>{
  const h=setup([localId]);
+ const mouthHeight=(time,talking)=>{
+  const ellipses=[];
+  const ctx={save(){},restore(){},translate(){},scale(){},rotate(){},beginPath(){},ellipse(...args){ellipses.push(args);},
+   arc(){},fill(){},stroke(){},moveTo(){},lineTo(){},quadraticCurveTo(){},bezierCurveTo(){},arcTo(){},closePath(){}};
+  h.api.drawNoNoseCharacter(ctx,0,0,1,{time,talking});
+  const mouth=ellipses.find(([x,y])=>x===0&&y>-205&&y<-180);
+  return mouth?mouth[3]:0;
+ };
  await showPreview(h,'livingtoon-classic@2');
  assert.equal(h.api.isSpeaking(),false,'mouth closed before dialogue');
+ assert.equal(mouthHeight(0,h.api.isSpeaking()),0,'closed speech state renders a closed smile');
  h.$('sfPause').onclick();
  advance(h,.8);
- assert.equal(h.api.isSpeaking(),true,'mouth opens on utterance start');
+ assert.equal(h.api.isSpeaking(),true,'mouth opens on actual local utterance start');
+ assert.notEqual(mouthHeight(0,true),mouthHeight(.1,true),'mouth geometry must animate during speech');
  h.api.stylePreviewVideo.pause();
  assert.equal(h.api.isSpeaking(),false,'pause closes mouth');
+ assert.equal(mouthHeight(.1,h.api.isSpeaking()),0,'paused voice must render a closed mouth');
  h.$('sfPause').onclick();
- assert.equal(h.api.isSpeaking(),true,'resume reopens mouth');
+ assert.equal(h.api.isSpeaking(),true,'resume reopens mouth with the same utterance');
+ assert.ok(mouthHeight(.1,h.api.isSpeaking())>0,'resumed voice must animate the mouth');
  h.api.releaseStylePreview();
  assert.equal(h.api.isSpeaking(),false,'release closes mouth');
+ assert.equal(mouthHeight(.1,h.api.isSpeaking()),0,'released voice must render a closed mouth');
 });
 test('Classic and Cinematic cards/posters use NO-NOSE artwork',()=>{
  assert.ok(source.includes('function styleNoNoseThumb(id,portrait=false){'));

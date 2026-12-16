@@ -235,7 +235,7 @@ def run(page,name,expected):
     card.click()
     v=page.locator(".sf-video-wrap video")
     v.wait_for(state="attached");page.wait_for_function("document.querySelector('.sf-video-wrap video').readyState>=2")
-    page.evaluate("v=>{v.pause();v.muted=true;v.volume=0;}",v)
+    page.evaluate("()=>{const v=document.querySelector('.sf-video-wrap video');if(!v)throw Error('preview video missing before capture');v.pause();v.muted=true;v.volume=0;}")
     frame_pts=preview_clock_frames(name);overlay=capture_overlay_sheet(page,name,expected,frame_pts)
     page.evaluate("""async()=>{
       const v=document.querySelector('.sf-video-wrap video');v.muted=false;v.volume=1;
@@ -257,13 +257,16 @@ def run(page,name,expected):
         assert row.get("frame") is not None,row
         dispatch_at=cue
         if kind=="speech":
-            if speech_index>0:dispatch_at=cue-.33
+            dispatch_at=cue-(.28 if speech_index==0 else .33)
             speech_index+=1
         row["cue"]=cue;row["expected_dispatch_at"]=round(dispatch_at,3)
-        row["frame_dispatch_delta_ms"]=round((row["frame"]-dispatch_at)*1000,1)
-        row["synthesis_dispatch_delta_ms"]=round((row["time"]-dispatch_at)*1000,1)
-        assert abs(row["frame_dispatch_delta_ms"])<=100,(name,row)
-        assert abs(row["synthesis_dispatch_delta_ms"])<=100,(name,row)
+        if kind=="speech":
+            row["dispatch_delta_ms"]=round((row["dispatchTime"]-dispatch_at)*1000,1)
+            assert abs(row["dispatch_delta_ms"])<=100,(name,row)
+        row["frame_start_delta_ms"]=round((row["frame"]-cue)*1000,1)
+        row["synthesis_start_delta_ms"]=round((row["time"]-cue)*1000,1)
+        assert abs(row["frame_start_delta_ms"])<=100,(name,row)
+        assert abs(row["synthesis_start_delta_ms"])<=100,(name,row)
         if kind=="speech":assert row.get("synthesisStart") is True,row
 
     expected_speech=[x for x in expected if x[1]=="speech"]

@@ -499,13 +499,12 @@ function tickStylePreviewAudio(){
   return;
  }
  const cues=stylePreviewAudioCues(stylePreviewAudioStyleId);
- let speechAlreadyDispatched=cues.some((candidate,j)=>candidate.kind==='speech'&&stylePreviewFiredCues.has(j));
+ // Honor per-dialogue lead-ins to compensate for local speech startup latency.
  for(let i=0;i<cues.length;i++){
-  const cue=cues[i],dispatchAt=cue.kind==='speech'&&!speechAlreadyDispatched?Math.max(0,cue.at-.28):cue.at;
+  const cue=cues[i],dispatchAt=cue.kind==='speech'?(Number.isFinite(cue.dispatchAt)?cue.dispatchAt:Math.max(0,cue.at-.28)):cue.at;
   if(!stylePreviewFiredCues.has(i)&&dispatchAt>stylePreviewLastTime&&dispatchAt<=now){
    stylePreviewFiredCues.add(i);
-   if(cue.kind==='speech')speechAlreadyDispatched=true;
-   fireStylePreviewCue(cue,i);
+      fireStylePreviewCue(cue,i);
   }
  }
  stylePreviewLastTime=now;
