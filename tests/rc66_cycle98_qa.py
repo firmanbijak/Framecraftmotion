@@ -255,7 +255,8 @@ try:
             page.evaluate("window.qaWrites.length=0")
             page.locator("#newProjectBtn").click()
             page.wait_for_function("!document.getElementById('toast').hidden")
-            assert raw_project(page)==remote and stored_name(page)=="Remote B"
+            assert raw_project(page)==remote
+            assert page.evaluate("JSON.parse(localStorage.getItem('framecraft-v45-creative')||'{}').creative.brief==='Remote B'")
             assert page.evaluate("qaWrites.length===0")
             record("two-tab conflict blocks stale project reset without overwriting remote bytes")
             context.close()
