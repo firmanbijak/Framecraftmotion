@@ -4615,18 +4615,18 @@ let stylePreviewAudioRaf=0,stylePreviewLastTime=0,stylePreviewFiredCues=new Set(
 let stylePreviewSpeechCueIndex=-1,stylePreviewSpeechPaused=false,stylePreviewResumeSpeechCue=-1;
 const stylePreviewAudioTimelines=Object.freeze({
  'livingtoon-classic@2':Object.freeze([
-  Object.freeze({at:.62,kind:'speech',action:'menunjukkan paket',text:'Paketnya sudah siap!'}),
-  Object.freeze({at:1.72,kind:'sfx',action:'paket bergerak',effect:'whoosh'}),
-  Object.freeze({at:3.05,kind:'sfx',action:'serah terima paket',effect:'box'}),
-  Object.freeze({at:4.22,kind:'speech',action:'karakter menerima paket',text:'Terima kasih!'}),
-  Object.freeze({at:6.35,kind:'sfx',action:'pose akhir',effect:'sparkle'})
+  Object.freeze({at:.62,kind:'speech',action:'karakter melihat paket tertinggal',text:'Eh, ada paket!'}),
+  Object.freeze({at:1.72,kind:'sfx',action:'karakter melangkah mendekati paket',effect:'step'}),
+  Object.freeze({at:3.05,kind:'sfx',action:'karakter mengangkat paket',effect:'box'}),
+  Object.freeze({at:4.22,kind:'speech',action:'karakter sudah memegang paket',text:'Sudah kuambil!'}),
+  Object.freeze({at:6.35,kind:'sfx',action:'teman kembali tersenyum',effect:'sparkle'})
  ]),
  'livingtoon-cinematic@2':Object.freeze([
-  Object.freeze({at:.58,kind:'speech',action:'karakter bersiap bergerak',text:'Siap, berangkat!'}),
-  Object.freeze({at:1.70,kind:'sfx',action:'langkah karakter',effect:'step'}),
-  Object.freeze({at:3.25,kind:'sfx',action:'gerakan melintas',effect:'whoosh'}),
-  Object.freeze({at:5.35,kind:'speech',action:'karakter tiba',text:'Paket sampai!'}),
-  Object.freeze({at:6.95,kind:'sfx',action:'pose akhir',effect:'sparkle'})
+  Object.freeze({at:.58,kind:'speech',action:'karakter mendengar suara dari samping',text:'Ada suara!'}),
+  Object.freeze({at:.88,kind:'sfx',action:'karakter menoleh ke samping',effect:'turn'}),
+  Object.freeze({at:3.25,kind:'sfx',action:'kamera mendekat ke karakter',effect:'whoosh'}),
+  Object.freeze({at:5.35,kind:'speech',action:'karakter mencari sumber suara',text:'Siapa di sana?'}),
+  Object.freeze({at:6.95,kind:'sfx',action:'karakter mengecek ponsel',effect:'sparkle'})
  ])
 });
 let pendingStyleId=styleRequested()||STYLE_AUTO,lastCommittedStyleId=styleRequested();
@@ -4737,6 +4737,7 @@ function playStylePreviewSfx(effect){
  if(!ctx||ctx.state!=='running'||stylePreviewAudioMuted()||!stylePreviewAudioMaster)return;
  const presets={
   step:{from:125,to:62,duration:.12,gain:.16,type:'triangle'},
+  turn:{from:330,to:150,duration:.12,gain:.055,type:'triangle'},
   whoosh:{from:480,to:145,duration:.23,gain:.10,type:'sawtooth'},
   box:{from:310,to:118,duration:.15,gain:.19,type:'triangle'},
   sparkle:{from:980,to:1560,duration:.20,gain:.11,type:'sine'}
@@ -4764,15 +4765,15 @@ function fireStylePreviewCue(cue,index){
 function tickStylePreviewAudio(){
  if(stylePreviewVideo.paused||!stylePreviewAllowed()||stylePreviewWrap.hidden)return;
  const now=stylePreviewVideo.currentTime;
- // Advance the cue cursor while muted; missed cues must never replay after unmute.
- if(stylePreviewAudioMuted()){
+ if(now<stylePreviewLastTime-.25){
+  // Reset the loop even while muted; old cue admission must not survive a wrap.
+  stopStylePreviewSpeech();stopStylePreviewSfx();
+  stylePreviewFiredCues.clear();
   stylePreviewLastTime=now;
   return;
  }
- if(now<stylePreviewLastTime-.25){
-  // A backward clock jump is either a loop boundary or a seek; never let old audio cross it.
-  stopStylePreviewSpeech();stopStylePreviewSfx();
-  stylePreviewFiredCues.clear();
+ // Advance the cue cursor while muted; missed cues must never replay after unmute.
+ if(stylePreviewAudioMuted()){
   stylePreviewLastTime=now;
   return;
  }
@@ -4834,7 +4835,7 @@ stylePreviewVideo.addEventListener('play',()=>{
 });
 stylePreviewVideo.addEventListener('seeking',()=>{
  const now=stylePreviewVideo.currentTime;
- const backwards=now<stylePreviewLastTime-.25;
+ const backwards=now<stylePreviewLastTime;
  // Seeking changes the visible action immediately; stop all audio from the old position.
  stopStylePreviewSpeech();stopStylePreviewSfx();
  if(backwards)stylePreviewFiredCues.clear();
@@ -4889,7 +4890,7 @@ function showStylePreview(id,autoplay=true){
   releaseStylePreview();stylePreviewManualPause=false;resetStylePreviewAudio();stylePreviewVideo.src=src;
  }
  stylePreviewWrap.hidden=false;stylePreviewAudioStyleId=id;
- stylePreviewNoteBase=id==='livingtoon-classic@2'?'Demo 9 detik: serah-terima paket. Dialog karakter dan SFX mengikuti gerakan yang terlihat.':'Demo 9 detik: aksi kurir sinematik. Dialog karakter dan SFX mengikuti gerakan yang terlihat.';
+ stylePreviewNoteBase=id==='livingtoon-classic@2'?'Demo 9 detik: paket tertinggal ditemukan dan diambil. Dialog karakter dan SFX mengikuti gerakan yang terlihat.':'Demo 9 detik: karakter mendengar suara, menoleh, lalu mengecek ponsel. Dialog karakter dan SFX mengikuti gerakan yang terlihat.';
  stylePreviewNoteBase+=' Putar untuk memulai; SFX dan narasi memakai kemampuan lokal perangkat. Tanpa suara Indonesia lokal, narasi tidak diputar (tidak ada TTS online).';
  stylePreviewFiredCues.clear();stylePreviewLastTime=stylePreviewVideo.currentTime-.05;
  syncStylePreviewAudioStatus();syncStylePreviewControls();
