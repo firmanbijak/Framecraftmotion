@@ -42,8 +42,9 @@ def blocked(reason,capability):
 
 def probe(path):
     raw=subprocess.check_output([
-        "ffprobe","-v","error","-select_streams","v:0",
+        "ffprobe","-v","error","-select_streams","v:0","-show_frames",
         "-show_entries","stream=codec_name,width,height,avg_frame_rate,r_frame_rate",
+        "-show_entries","frame=best_effort_timestamp_time",
         "-show_entries","format=duration,format_name","-of","json",str(path)
     ],text=True)
     (out/"ffprobe.json").write_text(raw)
@@ -55,15 +56,27 @@ def probe(path):
     duration=float(fmt["duration"])
     names=fmt["format_name"].split(",")
     expected_codec=("h264",) if args.format=="mp4" else ("vp8","vp9")
+    frames=data.get("frames",[])
+    pts=[float(frame["best_effort_timestamp_time"]) for frame in frames]
     assert (width,height)==(480,854),(width,height)
-    assert duration>0,(duration,fmt)
+    assert duration>0 and pts,(duration,frames)
     assert stream["codec_name"] in expected_codec,stream
     assert ("mp4" if args.format=="mp4" else "webm") in names,names
+    assert all(right>left for left,right in zip(pts,pts[1:])),pts
+    if args.engine=="webcodecs":
+        assert len(pts)==120,(len(pts),120)
+        assert abs(duration-5.0)<=0.03,duration
+        max_pts_error=max(abs(t-i/24) for i,t in enumerate(pts))
+        assert max_pts_error<=0.0021,max_pts_error
+    else:
+        max_pts_error=None
+        assert 4.0<=duration<=6.5,duration
     subprocess.run(["ffmpeg","-v","error","-xerror","-i",str(path),"-f","null","-"],check=True)
     return {"codec":stream["codec_name"],"width":width,"height":height,
-            "duration_seconds":duration,"container":names,
+            "duration_seconds":duration,"frame_count":len(pts),"container":names,
             "avg_frame_rate":stream.get("avg_frame_rate"),
             "r_frame_rate":stream.get("r_frame_rate"),
+            "max_pts_error_seconds":max_pts_error,
             "bytes":path.stat().st_size,
             "sha256":hashlib.sha256(path.read_bytes()).hexdigest(),
             "independent_ffmpeg_decode":"PASS"}
