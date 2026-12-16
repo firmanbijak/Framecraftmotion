@@ -69,22 +69,12 @@ jobs:
           .qa-venv/bin/playwright install chromium
       - name: Run real-browser BFCache autosave E2E
         run: xvfb-run -a .qa-venv/bin/python qa/v8-5/pagehide-e2e.py
-      - name: Install local Indonesian speech and audio loopback
+      - name: Install ffmpeg for real browser audio evidence
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y ffmpeg pulseaudio pulseaudio-utils
-          pulseaudio --start --exit-idle-time=-1
-          for attempt in $(seq 1 10); do
-            if pactl info >/dev/null 2>&1; then break; fi
-            sleep 1
-          done
-          pactl load-module module-null-sink sink_name=framecraftqa sink_properties=device.description=FramecraftQA
-          pactl set-default-sink framecraftqa
-          pactl list short sources
+          sudo apt-get install -y ffmpeg
       - name: Style Studio offline Indonesian dialogue, SFX recording, and NO NOSE frames
-        env:
-          FC_QA_PULSE_SOURCE: framecraftqa.monitor
         run: xvfb-run -a .qa-venv/bin/python qa/v8-5/style-preview-video-e2e.py
       - name: Preserve Style Studio frame evidence
         if: always()
