@@ -8,6 +8,7 @@ import os
 import subprocess
 import threading
 import time
+import traceback
 import wave
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -23,6 +24,16 @@ INIT = r"""
 (() => {
   const audit = {events:[], lifecycle:[], presented:null, phase:'idle', suppressSpeech:false, suppressSfx:false, playEpochMs:null};
   const video = () => document.querySelector('.sf-video-wrap video');
+  const connectGain=GainNode.prototype.connect;
+  GainNode.prototype.connect=function(destination,...args){
+    const result=connectGain.call(this,destination,...args);
+    if(this.context&&destination===this.context.destination&&!window.__fcPreviewAudioTap){
+      const tap=this.context.createMediaStreamDestination();
+      connectGain.call(this,tap);
+      window.__fcPreviewAudioTap=tap.stream;
+    }
+    return result;
+  };
   const synth = window.speechSynthesis;
   if (synth) {
     const speak = synth.speak.bind(synth);
@@ -86,34 +97,69 @@ class Quiet(SimpleHTTPRequestHandler):
         pass
 
 def capture_playback(page,name,phase):
-    path=OUT/(name+"_"+phase.replace("+","_")+".wav")
+    pulse_path=OUT/(name+"_"+phase.replace("+","_")+"_speech_loopback.wav")
+    webm_path=OUT/(name+"_"+phase.replace("+","_")+"_sfx_web_audio.webm")
+    web_wav_path=webm_path.with_suffix(".wav")
     command=["ffmpeg","-nostdin","-hide_banner","-loglevel","error","-y",
              "-f","pulse","-i",PULSE_SOURCE,"-t","9.4","-ac","1","-ar","48000",
-             "-c:a","pcm_s16le",str(path)]
+             "-c:a","pcm_s16le",str(pulse_path)]
     process=subprocess.Popen(command,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE)
-    time.sleep(.30)  # allow ffmpeg to open the PulseAudio monitor before the video clock starts
     capture_started=time.time()
+    time.sleep(.30)  # allow ffmpeg to open PulseAudio before the video clock starts
     page.evaluate("""phase=>{
+      const stream=window.__fcPreviewAudioTap;
+      if(!stream)throw Error('Web Audio master output tap missing');
+      const mime=MediaRecorder.isTypeSupported('audio/webm;codecs=opus')?'audio/webm;codecs=opus':'audio/webm';
+      const recorder=new MediaRecorder(stream,{mimeType:mime});
+      const chunks=[];
+      recorder.addEventListener('dataavailable',event=>{if(event.data&&event.data.size)chunks.push(event.data);});
+      const capture={recorder,chunks,mime,startEpochMs:performance.timeOrigin+performance.now(),playEpochMs:null};
+      window.__fcAudioCapture=capture;
       const a=window.__previewAudit,v=document.querySelector('.sf-video-wrap video');
       a.phase=phase;a.events.length=0;a.lifecycle.length=0;a.playEpochMs=null;
-      v.addEventListener('play',()=>{a.playEpochMs=performance.timeOrigin+performance.now();},{once:true});
+      v.addEventListener('play',()=>{capture.playEpochMs=performance.timeOrigin+performance.now();a.playEpochMs=capture.playEpochMs;},{once:true});
+      recorder.start(50);
     }""",phase)
     page.locator("#sfPause").click()
     page.wait_for_function("window.__previewAudit.playEpochMs !== null",timeout=5000)
     play_epoch=page.evaluate("window.__previewAudit.playEpochMs")
-    offset=play_epoch/1000-capture_started
+    pulse_offset=play_epoch/1000-capture_started
     page.wait_for_function("document.querySelector('.sf-video-wrap video').currentTime > 7.3",timeout=20000)
     page.locator("#sfPause").click()
+    recorded=page.evaluate("""async()=>{
+      const capture=window.__fcAudioCapture;
+      if(!capture)throw Error('Web Audio MediaRecorder session missing');
+      if(capture.recorder.state!=='inactive'){
+        await new Promise(resolve=>{
+          capture.recorder.addEventListener('stop',resolve,{once:true});
+          capture.recorder.stop();
+        });
+      }
+      if(capture.playEpochMs===null)throw Error('video play clock missing from Web Audio capture');
+      const blob=new Blob(capture.chunks,{type:capture.mime});
+      const bytes=new Uint8Array(await blob.arrayBuffer());
+      let binary='';
+      for(let i=0;i<bytes.length;i+=0x8000)
+        binary+=String.fromCharCode(...bytes.subarray(i,Math.min(bytes.length,i+0x8000)));
+      return {base64:btoa(binary),offset:(capture.playEpochMs-capture.startEpochMs)/1000,mime:capture.mime};
+    }""")
     try:
         process.wait(timeout=15)
     except subprocess.TimeoutExpired:
         process.kill()
-        raise RuntimeError("audio loopback recorder timed out")
+        raise RuntimeError("PulseAudio loopback recorder timed out")
     if process.returncode:
-        raise RuntimeError("ffmpeg pulse capture failed: "+process.stderr.read().decode("utf-8","replace")[-3000:])
-    if not path.exists() or path.stat().st_size<4096:
-        raise AssertionError("loopback recording is missing or unexpectedly silent")
-    return path,offset
+        raise RuntimeError("ffmpeg PulseAudio capture failed: "+process.stderr.read().decode("utf-8","replace")[-3000:])
+    if not pulse_path.exists() or pulse_path.stat().st_size<4096:
+        raise AssertionError("SpeechSynthesis loopback WAV is missing or silent")
+    webm_path.write_bytes(base64.b64decode(recorded["base64"]))
+    if not webm_path.exists() or webm_path.stat().st_size<2048:
+        raise AssertionError("Web Audio MediaRecorder output is missing or silent")
+    subprocess.run(["ffmpeg","-hide_banner","-loglevel","error","-y","-i",str(webm_path),
+                    "-ac","1","-ar","48000","-c:a","pcm_s16le",str(web_wav_path)],check=True)
+    if not web_wav_path.exists() or web_wav_path.stat().st_size<4096:
+        raise AssertionError("decoded Web Audio SFX WAV is missing")
+    return pulse_path,pulse_offset,web_wav_path,recorded["offset"]
 
 def audio_windows(path,expected,offset,only_sfx=False):
     with wave.open(str(path),"rb") as wf:
@@ -232,6 +278,16 @@ def run(page,name,expected):
     page.wait_for_function("document.getElementById('sfAudioStatus').textContent.includes('SYNCED')",timeout=5000)
     status=page.locator("#sfAudioStatus").text_content() or ""
     assert "SYNCED" in status,status
+
+    # Unlock the app's native Web Audio graph before recording; no preview cue is reached here.
+    page.locator("#sfPause").click()
+    page.wait_for_function("window.__fcPreviewAudioTap !== undefined && document.querySelector('.sf-video-wrap video').currentTime>.12",timeout=5000)
+    page.locator("#sfPause").click()
+    page.evaluate("""async()=>{
+      const v=document.querySelector('.sf-video-wrap video');
+      const done=new Promise(r=>v.addEventListener('seeked',r,{once:true}));
+      v.currentTime=0;await done;
+    }""")
     page.evaluate("""()=>{
       const v=document.querySelector('.sf-video-wrap video'),a=window.__previewAudit;
       a.events.length=0;a.lifecycle.length=0;a.presented=null;a.phase='voice+SFX';
@@ -239,9 +295,9 @@ def run(page,name,expected):
       if(!v.requestVideoFrameCallback)throw Error('video frame callback unavailable');
       const frame=(_,m)=>{a.presented=m.mediaTime;v.requestVideoFrameCallback(frame);};
       v.requestVideoFrameCallback(frame);
-      v.currentTime=0;
     }""")
-    combined_path,combined_offset=capture_playback(page,name,"voice+SFX")
+
+    pulse_path,pulse_offset,sfx_path,sfx_offset=capture_playback(page,name,"voice+SFX")
     rows=page.evaluate("window.__previewAudit.events.filter(x=>x.phase==='voice+SFX')")
     rows.sort(key=lambda x:x.get("time",0))
     assert len(rows)==len(expected),(name,rows)
@@ -249,40 +305,19 @@ def run(page,name,expected):
         assert (row["kind"],row["label"])==(kind,label),(name,row)
         assert row.get("frame") is not None,row
         row["cue"]=cue
+        row["frame_delta_ms"]=round((row["frame"]-cue)*1000,1)
         row["dispatch_delta_ms"]=round((row["time"]-cue)*1000,1)
+        assert abs(row["frame_delta_ms"])<=100,(name,row)
         assert abs(row["dispatch_delta_ms"])<=200,(name,row)
         if kind=="speech":
             assert row.get("acousticStart") is True,row
-    combined_audio=audio_windows(combined_path,expected,combined_offset)
 
-    page.evaluate("""async()=>{
-      const a=window.__previewAudit,v=document.querySelector('.sf-video-wrap video');
-      a.suppressSpeech=false;a.suppressSfx=true;
-      const done=new Promise(r=>v.addEventListener('seeked',r,{once:true}));
-      v.currentTime=0;await done;
-    }""")
-    speech_path,speech_offset=capture_playback(page,name,"speech-only")
-    speech_rows=page.evaluate("window.__previewAudit.events.filter(x=>x.phase==='speech-only'&&x.kind==='speech')")
     expected_speech=[x for x in expected if x[1]=="speech"]
-    assert len(speech_rows)==len(expected_speech),(name,speech_rows)
-    speech_audio=audio_windows(speech_path,expected_speech,speech_offset)
-
-    page.evaluate("""async()=>{
-      const a=window.__previewAudit,v=document.querySelector('.sf-video-wrap video');
-      a.suppressSpeech=true;a.suppressSfx=false;
-      const done=new Promise(r=>v.addEventListener('seeked',r,{once:true}));
-      v.currentTime=0;await done;
-    }""")
-    sfx_path,sfx_offset=capture_playback(page,name,"sfx-only")
-    sfx_rows=page.evaluate("window.__previewAudit.events.filter(x=>x.phase==='sfx-only'&&x.kind==='sfx')")
     expected_sfx=[x for x in expected if x[1]=="sfx"]
-    assert len(sfx_rows)==len(expected_sfx),(name,sfx_rows)
-    for row,(cue,kind,label) in zip(sfx_rows,expected_sfx):
-        assert row["label"]==label,(name,row)
-        assert abs((row["time"]-cue)*1000)<=100,(name,row)
+    speech_audio=audio_windows(pulse_path,expected_speech,pulse_offset)
     sfx_audio=audio_windows(sfx_path,expected_sfx,sfx_offset,only_sfx=True)
-    page.evaluate("window.__previewAudit.suppressSpeech=false;window.__previewAudit.suppressSfx=false")
 
+    # Mute/seek: muted cues are not replayed after unmute; backward seek re-arms future cues.
     page.evaluate("""async()=>{
       const v=document.querySelector('.sf-video-wrap video'),a=window.__previewAudit;
       a.phase='muted';a.events.length=0;v.muted=true;
@@ -298,7 +333,7 @@ def run(page,name,expected):
     page.locator("#sfPause").click()
     page.evaluate("""async()=>{
       const v=document.querySelector('.sf-video-wrap video'),a=window.__previewAudit;
-      a.phase='resume';a.events.length=0;a.lifecycle.length=0;
+      a.phase='seek';a.events.length=0;a.lifecycle.length=0;
       const done=new Promise(r=>v.addEventListener('seeked',r,{once:true}));
       v.currentTime=.1;await done;
     }""")
@@ -320,16 +355,15 @@ def run(page,name,expected):
     assert loop[0]["label"]==expected[0][2],loop
     page.locator("#sfPause").click()
     return {"voice":voices,"status":status,"events":rows,
-            "combined_waveform":combined_audio,
-            "speech_only_events":speech_rows,"speech_only_waveform":speech_audio,
-            "sfx_events":sfx_rows,"sfx_waveform":sfx_audio,
-            "visual_overlay":overlay.name,
-            "recordings":[combined_path.name,speech_path.name,sfx_path.name]}
+            "speech_waveform":speech_audio,"sfx_waveform":sfx_audio,
+            "recordings":[pulse_path.name,sfx_path.name],
+            "capture":"same playback: PulseAudio local SpeechSynthesis + Web Audio master MediaRecorder tap",
+            "visual_overlay":overlay.name}
 
 def main():
     sha=subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip()
     result={"tested_sha":sha,"speech":"real local Indonesian SpeechSynthesis output recorded from PulseAudio loopback",
-            "sfx":"real Web Audio output recorded independently from PulseAudio loopback",
+            "sfx":"native Web Audio SFX master output recorded from a MediaRecorder tap",
             "visual":"NO-NOSE canvas overlay captured at every cue before/at/after",
             "no_nose":"HUMAN_REVIEW_REQUIRED","demos":{}}
     server=ThreadingHTTPServer(("127.0.0.1",0),partial(Quiet,directory=str(ROOT)))
@@ -345,7 +379,7 @@ def main():
                 try:
                     result["demos"][name]=run(page,name,expected)
                 except Exception as exc:
-                    failures.append({"demo":name,"error":repr(exc)})
+                    failures.append({"demo":name,"error":repr(exc),"traceback":traceback.format_exc()})
                     if (OUT/(name+".jpg")).exists():
                         result["demos"][name]={"visual_overlay":name+".jpg","status":"VISUAL_CAPTURED_AUDIO_FAILED"}
                     print("PREVIEW_DEMO_FAILURE="+json.dumps(failures[-1],ensure_ascii=False),flush=True)
