@@ -242,3 +242,33 @@ test('style change, hidden page, and pagehide release the old preview audio',()=
  assert.equal(h.api.stylePreviewVideo.hasAttribute('src'),false,'pagehide must release the media source');
  assert.equal(h.speech.active,null,'pagehide must cancel speech');
 });
+
+test('closing the gallery releases active preview audio and source',()=>{
+ let releases=0;
+ const gallery={hidden:false};
+ const styleGalleryOpen={hidden:true,textContent:'',focused:false,focus(){this.focused=true;}};
+ const closeStart=source.indexOf('function closeStyleGallery(){');
+ const closeEnd=source.indexOf('\nfunction renderStyleGallery()',closeStart);
+ assert.ok(closeStart>=0&&closeEnd>closeStart,'close handler source must exist');
+ const context={gallery,styleGalleryOpen,releaseStylePreview(){releases++;},styleRequested:()=> 'livingtoon-classic@2',STYLE_AUTO:'Otomatis',styleInfo:()=>({name:'LivingToon Classic'})};
+ vm.runInNewContext(source.slice(closeStart,closeEnd)+'\ncloseStyleGallery();',context);
+ assert.equal(gallery.hidden,true,'close must hide the gallery');
+ assert.equal(styleGalleryOpen.hidden,false,'close must reveal the gallery opener');
+ assert.equal(styleGalleryOpen.focused,true,'close must restore focus to the opener');
+ assert.equal(releases,1,'close must release the active preview exactly once');
+});
+test('export busy transition releases Style Studio preview before export',()=>{
+ const exportStart=source.indexOf('const stylePreviewBusy=setExportBusy;');
+ const exportEnd=source.indexOf('\nfunction styleGalleryIds()',exportStart);
+ assert.ok(exportStart>=0&&exportEnd>exportStart,'export guard source must exist');
+ const context={calls:[],releases:0,stylePreviewExportBusy:false,
+  setExportBusy(b){this.calls.push(b);return b;},
+  releaseStylePreview(){this.releases++;}
+ };
+ vm.runInNewContext(source.slice(exportStart,exportEnd)+'\nthis.setBusy=setExportBusy;',context);
+ assert.equal(context.setBusy(true),true,'export busy transition must preserve the host setter result');
+ assert.equal(context.stylePreviewExportBusy,true,'export busy state must be recorded');
+ assert.equal(context.releases,1,'starting export must release the preview');
+ assert.equal(context.setBusy(false),false,'export completion must preserve the host setter result');
+ assert.equal(context.releases,1,'ending export must not release a second time');
+});
