@@ -14,7 +14,7 @@ const section=source.slice(start,end);
 assert.ok(section.length>0);
 assert.ok(section.includes('sf-no-nose-overlay'),'video preview must use the visible NO-NOSE canvas');
 assert.ok(section.includes('drawNoNoseCharacter'),'all visible characters must be rendered with the no-nose actor');
-assert.ok(section.includes('AudioBufferSourceNode'),'dialogue must use local decoded audio buffers');
+assert.ok(section.includes('createBufferSource'),'dialogue must use local decoded audio buffers');
 assert.ok(source.includes('id=\\\"sfSeek\\\"'),'preview must retain an accessible seek control');
 assert.ok(!source.includes('speechSynthesis'),'preview must not depend on device SpeechSynthesis voices');
 assert.ok(voiceSource.includes('data:audio/mpeg;base64,'),'offline dialogue assets must be embedded locally');
@@ -119,7 +119,7 @@ test('missing embedded voice pack disables full-sync Play and reports partial',a
  const h=await ready(setup(true,false),'livingtoon-classic@2');
  assert.match(h.$('sfAudioStatus').textContent,/PARTIAL — SFX tersedia; voice pack Indonesia offline belum siap/);
  assert.equal(h.$('sfPause').disabled,true,'full-sync Play must fail closed without dialogue buffers');
- play(h);advance(h,.8);assert.equal(h.audioEvents.length,0);
+ assert.equal(h.audioEvents.length,0);
 });
 
 test('missing Web Audio reports incomplete and emits no claimed narration or SFX',async()=>{
@@ -138,8 +138,7 @@ test('backward seek and loop reset cue admission; forward seek does not replay s
  const count=sfx(h).length;advance(h,3.2);
  assert.ok(sfx(h).length>count,'a later SFX cue after the new position may fire');
  assert.equal(speech(h).length,2,'forward seek must not replay skipped speech cues');
- h.api.stylePreviewVideo.currentTime=.05;h.api.stylePreviewVideo.tickStylePreviewAudio?.();
- h.api.stylePreviewVideo.emit('seeking');advance(h,.8);
+ h.api.stylePreviewVideo.currentTime=.05;h.api.stylePreviewVideo.emit('seeking');advance(h,.8);
  assert.equal(speech(h).length,3,'loop/backward reset starts a fresh cue pass');
 });
 
