@@ -48,7 +48,7 @@ INIT = r"""
   OscillatorNode.prototype.start = function(...args) {
     const result = start.apply(this,args);
     const frequency = scheduled.get(this.frequency);
-    const name = {125:'step',480:'whoosh',310:'box',980:'sparkle'}[frequency];
+    const name = {125:'step',330:'turn',480:'whoosh',310:'box',980:'sparkle'}[frequency];
     audit.lifecycle.push({oscillatorStart:true,frequency,observed:this.frequency.value,state:this.context.state});
     if(name) add('sfx',name);
     else if(video() && !video().paused) add('sfx','unidentified');
@@ -58,10 +58,10 @@ INIT = r"""
 })();
 """
 EXPECTED = {
-    "Classic": [(.62,"speech","Paketnya sudah siap!"),(1.72,"sfx","whoosh"),
-                (3.05,"sfx","box"),(4.22,"speech","Terima kasih!"),(6.35,"sfx","sparkle")],
-    "Cinematic": [(.58,"speech","Siap, berangkat!"),(1.70,"sfx","step"),
-                  (3.25,"sfx","whoosh"),(5.35,"speech","Paket sampai!"),(6.95,"sfx","sparkle")],
+    "Classic": [(.62,"speech","Eh, ada paket!"),(1.72,"sfx","step"),
+                (3.05,"sfx","box"),(4.22,"speech","Sudah kuambil!"),(6.35,"sfx","sparkle")],
+    "Cinematic": [(.58,"speech","Ada suara!"),(.88,"sfx","turn"),
+                  (3.25,"sfx","whoosh"),(5.35,"speech","Siapa di sana?"),(6.95,"sfx","sparkle")],
 }
 class Quiet(SimpleHTTPRequestHandler):
     def log_message(self,*args):
