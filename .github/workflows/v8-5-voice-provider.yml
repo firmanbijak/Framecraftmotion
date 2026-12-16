@@ -82,6 +82,8 @@ jobs:
           pactl set-default-sink framecraftqa
           speech-dispatcher --spawn
           pactl list short sources
+      - name: Generate offline Indonesian voice pack for preview
+        run: .qa-venv/bin/python tools/generate-style-preview-voice-assets.py
       - name: Style Studio real Indonesian speech, SFX recording, and NO NOSE frames
         env:
           FC_QA_PULSE_SOURCE: framecraftqa.monitor
