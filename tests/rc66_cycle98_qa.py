@@ -105,6 +105,12 @@ def reset_via_ui(page,answers):
     page.remove_listener("dialog",on_dialog)
     return dialogs,downloads
 
+def close_style_gallery(page):
+    close=page.locator("#sfClose")
+    if close.count() and close.is_visible():
+        close.click()
+        page.wait_for_function("document.querySelector('.sf-gallery').hidden",timeout=5000)
+
 def launch_page(browser,origin,path,viewport=(1280,800),probe=False):
     context=browser.new_context(viewport={"width":viewport[0],"height":viewport[1]},accept_downloads=True)
     page=context.new_page()
@@ -112,6 +118,10 @@ def launch_page(browser,origin,path,viewport=(1280,800),probe=False):
     if probe:install_storage_probe(page)
     page.goto(origin+"/"+path+"/index.html",wait_until="load")
     page.locator("#stepNav button").first.wait_for()
+    if probe:
+        # Style Studio opens as a modal picker for active-style projects.
+        # Close it via its visible close control before testing project reset UI.
+        close_style_gallery(page)
     return context,page
 
 try:
@@ -256,6 +266,7 @@ try:
             other=context.new_page()
             other.on("pageerror",lambda error:result["page_errors"].append(str(error)))
             other.goto(origin+"/after/index.html",wait_until="load")
+            close_style_gallery(other)
             other.locator("#creativeBrief").fill("Remote B")
             other.wait_for_function("JSON.parse(localStorage.getItem('framecraft-v45-creative')||'{}').creative.brief==='Remote B'")
             remote=raw_project(other)
