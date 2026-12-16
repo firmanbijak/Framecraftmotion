@@ -4745,6 +4745,7 @@ let stylePreviewPlayGeneration=0,stylePreviewPlayNotice='',stylePreviewNoteBase=
 let stylePreviewAudioStyleId='',stylePreviewSpeech=null,stylePreviewAudioContext=null,stylePreviewAudioMaster=null;
 let stylePreviewAudioRaf=0,stylePreviewLastTime=0,stylePreviewFiredCues=new Set(),stylePreviewSfxNodes=new Set();
 let stylePreviewSpeechCueIndex=-1,stylePreviewSpeechPaused=false,stylePreviewResumeSpeechCue=-1;
+let stylePreviewSpeechWarmPromise=null,stylePreviewSpeechWarmReady=false,stylePreviewSpeechWarmGeneration=0;
 const stylePreviewAudioTimelines=Object.freeze({
  'livingtoon-classic@2':Object.freeze([
   Object.freeze({at:.62,kind:'speech',action:'karakter melihat paket tertinggal',text:'Eh, ada paket!'}),
@@ -4772,6 +4773,28 @@ function stylePreviewLocalVoice(){
  const voices=synth.getVoices();
  return voices.find(v=>v&&v.localService===true&&/^id(?:-|$)/i.test(v.lang||''))||null;
 }
+function warmStylePreviewSpeech(){
+ if(stylePreviewSpeechWarmReady)return Promise.resolve(true);
+ if(stylePreviewSpeechWarmPromise)return stylePreviewSpeechWarmPromise;
+ const synth=window.speechSynthesis,Utterance=window.SpeechSynthesisUtterance,voice=stylePreviewLocalVoice();
+ if(!synth||typeof Utterance!=='function'||!voice)return Promise.resolve(false);
+ const generation=++stylePreviewSpeechWarmGeneration;
+ const utterance=new Utterance('a');
+ utterance.lang=voice.lang||'id-ID';utterance.voice=voice;utterance.rate=1.04;utterance.pitch=1.08;utterance.volume=0;
+ stylePreviewSpeechWarmPromise=new Promise(resolve=>{
+  let settled=false;
+  const finish=ok=>{
+   if(settled||generation!==stylePreviewSpeechWarmGeneration)return;
+   settled=true;stylePreviewSpeechWarmPromise=null;stylePreviewSpeechWarmReady=!!ok;
+   syncStylePreviewAudioStatus();syncStylePreviewControls();resolve(!!ok);
+  };
+  utterance.onend=()=>finish(true);utterance.onerror=()=>finish(false);
+  try{synth.speak(utterance);}catch(_){finish(false);}
+  if(typeof window.setTimeout==='function')window.setTimeout(()=>finish(false),2500);
+ });
+ syncStylePreviewAudioStatus();syncStylePreviewControls();
+ return stylePreviewSpeechWarmPromise;
+}
 function stylePreviewHasSfxSupport(){
  return typeof (window.AudioContext||window.webkitAudioContext)==='function';
 }
@@ -4781,18 +4804,24 @@ function syncStylePreviewAudioStatus(){
  const id=stylePreviewAudioStyleId||pendingStyleId;
  if(!styleHasVideo(id)){status.textContent='INCOMPLETE / WARNING — belum ada SFX terverifikasi.';return;}
  const hasLocalVoice=!!stylePreviewLocalVoice(),hasLocalSfx=stylePreviewHasSfxSupport();
- if(hasLocalVoice&&hasLocalSfx)status.textContent='SYNCED — narasi Indonesia lokal + SFX mengikuti gerakan demo.';
+ if(hasLocalVoice&&hasLocalSfx&&stylePreviewSpeechWarmReady)status.textContent='SYNCED — narasi Indonesia lokal + SFX mengikuti gerakan demo.';
+ else if(hasLocalVoice&&hasLocalSfx)status.textContent='LOADING — menyiapkan suara Indonesia lokal untuk sinkronisasi.';
  else if(hasLocalSfx)status.textContent='PARTIAL — SFX tersinkron; narasi menunggu suara Indonesia lokal di perangkat (tanpa TTS online).';
  else if(hasLocalVoice)status.textContent='PARTIAL — narasi Indonesia lokal tersedia; SFX Web Audio tidak tersedia di perangkat.';
  else status.textContent='INCOMPLETE / WARNING — narasi lokal dan SFX Web Audio tidak tersedia di perangkat.';
 }
 if(window.speechSynthesis&&typeof window.speechSynthesis.addEventListener==='function'){
- window.speechSynthesis.addEventListener('voiceschanged',syncStylePreviewAudioStatus);
+ window.speechSynthesis.addEventListener('voiceschanged',()=>{
+  stylePreviewSpeechWarmGeneration++;stylePreviewSpeechWarmPromise=null;stylePreviewSpeechWarmReady=false;
+  if(!stylePreviewWrap.hidden)warmStylePreviewSpeech();
+  syncStylePreviewAudioStatus();syncStylePreviewControls();
+ });
 }
 function stopStylePreviewSpeech(){
- const hadSpeech=!!stylePreviewSpeech||stylePreviewSpeechPaused;
+ const hadSpeech=!!stylePreviewSpeech||stylePreviewSpeechPaused,hadWarm=!!stylePreviewSpeechWarmPromise;
  stylePreviewSpeech=null;stylePreviewSpeechCueIndex=-1;stylePreviewSpeechPaused=false;stylePreviewResumeSpeechCue=-1;
- if(!hadSpeech)return;
+ if(hadWarm){stylePreviewSpeechWarmGeneration++;stylePreviewSpeechWarmPromise=null;stylePreviewSpeechWarmReady=false;}
+ if(!hadSpeech&&!hadWarm)return;
  try{if(window.speechSynthesis)window.speechSynthesis.cancel();}catch(_){}
 }
 function pauseStylePreviewSpeech(){
@@ -4987,7 +5016,7 @@ for(const event of ['play','pause','volumechange','loadedmetadata','emptied','er
 function syncStylePreviewControls(){
  const available=stylePreviewAllowed()&&!stylePreviewWrap.hidden&&stylePreviewVideo.hasAttribute('src');
  const play=$('sfPause'),mute=$('sfMute');
- play.disabled=mute.disabled=!available;
+ play.disabled=!available||!stylePreviewSpeechWarmReady;mute.disabled=!available;
  play.textContent=available&&!stylePreviewVideo.paused?'Jeda':'Putar';
  play.setAttribute('aria-label',available&&!stylePreviewVideo.paused?'Jeda preview':'Putar preview');
  mute.textContent=stylePreviewVideo.muted?'Bunyikan':'Bisukan';
@@ -5032,9 +5061,9 @@ function showStylePreview(id,autoplay=true){
  if(stylePreviewVideo.getAttribute('src')!==src){
   releaseStylePreview();stylePreviewManualPause=false;resetStylePreviewAudio();stylePreviewVideo.src=src;
  }
- stylePreviewWrap.hidden=false;stylePreviewAudioStyleId=id;drawStylePreviewCanvas();
+ stylePreviewWrap.hidden=false;stylePreviewAudioStyleId=id;drawStylePreviewCanvas();warmStylePreviewSpeech();
  stylePreviewNoteBase=id==='livingtoon-classic@2'?'Demo 9 detik: paket tertinggal ditemukan dan diambil. Dialog karakter dan SFX mengikuti gerakan yang terlihat.':'Demo 9 detik: karakter mendengar suara, menoleh, lalu mengecek ponsel. Dialog karakter dan SFX mengikuti gerakan yang terlihat.';
- stylePreviewNoteBase+=' Visual 2D ekspresif tanpa hidung; dialog karakter Indonesia dan SFX mengikuti gerakan. Putar untuk mendengar audio lokal perangkat (tanpa TTS online).';
+ stylePreviewNoteBase+=' Visual 2D ekspresif tanpa hidung; dialog karakter Indonesia lokal dan SFX mengikuti gerakan. Putar aktif setelah suara lokal siap (tanpa TTS online).';
  stylePreviewFiredCues.clear();stylePreviewLastTime=stylePreviewVideo.currentTime-.05;
  syncStylePreviewAudioStatus();syncStylePreviewControls();
  // No autoplay: Play is the permission for synchronized character dialogue and sound effects.
