@@ -91,8 +91,8 @@ def capture_playback(page,name,phase):
              "-f","pulse","-i",PULSE_SOURCE,"-t","9.4","-ac","1","-ar","48000",
              "-c:a","pcm_s16le",str(path)]
     process=subprocess.Popen(command,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE)
+    time.sleep(.30)  # allow ffmpeg to open the PulseAudio monitor before the video clock starts
     capture_started=time.time()
-    time.sleep(.30)
     page.evaluate("""phase=>{
       const a=window.__previewAudit,v=document.querySelector('.sf-video-wrap video');
       a.phase=phase;a.events.length=0;a.lifecycle.length=0;a.playEpochMs=null;
