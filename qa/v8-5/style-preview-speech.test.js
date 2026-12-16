@@ -1,45 +1,52 @@
 'use strict';
-const test = require('node:test');
-const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const vm = require('node:vm');
-const source = fs.readFileSync('js/style-gallery.js','utf8');
-const start = source.indexOf("const stylePreviewWrap=document.createElement('div');");
-const end = source.indexOf('function renderStylePreview(id,autoplay=true){', start);
-const lifecycleStart = source.indexOf("document.addEventListener('visibilitychange',", end);
-const lifecycleEnd = source.indexOf('\nconst stylePreviewStep=goStep;', lifecycleStart);
-const lifecycleSection = lifecycleStart < 0 || lifecycleEnd < 0 ? '' : source.slice(lifecycleStart, lifecycleEnd);
-const section = source.slice(start,end);
-assert.ok(section.length > 0);
-assert.ok(section.includes("sf-no-nose-overlay"),'video must be covered by the nose-free animated canvas');
-assert.ok(section.includes("drawNoNoseCharacter"),'preview faces must use the explicit no-nose vector actor');
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+const source=fs.readFileSync('js/style-gallery.js','utf8');
+const voiceSource=fs.readFileSync('js/style-voice-assets.js','utf8');
+const start=source.indexOf("const stylePreviewWrap=document.createElement('div');");
+const end=source.indexOf('function renderStylePreview(id,autoplay=true){',start);
+const lifecycleStart=source.indexOf("document.addEventListener('visibilitychange',",end);
+const lifecycleEnd=source.indexOf('\nconst stylePreviewStep=goStep;',lifecycleStart);
+const lifecycleSection=lifecycleStart<0||lifecycleEnd<0?'':source.slice(lifecycleStart,lifecycleEnd);
+const section=source.slice(start,end);
+assert.ok(section.length>0);
+assert.ok(section.includes('sf-no-nose-overlay'),'video preview must use the visible NO-NOSE canvas');
+assert.ok(section.includes('drawNoNoseCharacter'),'all visible characters must be rendered with the no-nose actor');
+assert.ok(section.includes('AudioBufferSourceNode'),'dialogue must use local decoded audio buffers');
 assert.ok(source.includes('id=\\\"sfSeek\\\"'),'preview must retain an accessible seek control');
-assert.ok(lifecycleSection.includes("window.addEventListener('pagehide'"),'preview lifecycle listeners must be available to the test harness');
-for (const path of ['index.html','dist/index.html']) {
- const html = fs.readFileSync(path,'utf8');
- assert.ok(html.includes(section), path+' must contain the exact synchronized preview source');
- assert.ok(html.includes("syncStylePreviewAudioStatus();"), path+' must invoke the dynamic local-audio status');
+assert.ok(!source.includes('speechSynthesis'),'preview must not depend on device SpeechSynthesis voices');
+assert.ok(voiceSource.includes('data:audio/mpeg;base64,'),'offline dialogue assets must be embedded locally');
+for(const phrase of ['Eh, ada paket!','Sudah kuambil!','Ada suara!','Siapa di sana?'])assert.ok(voiceSource.includes(phrase),'missing offline Indonesian dialogue: '+phrase);
+assert.ok(lifecycleSection.includes("window.addEventListener('pagehide'"),'preview lifecycle listeners must remain available');
+for(const path of ['index.html','dist/index.html']){
+ const html=fs.readFileSync(path,'utf8');
+ assert.ok(html.includes(section),path+' must contain the exact synchronized preview source');
+ assert.ok(html.includes(voiceSource),path+' must contain the offline Indonesian voice pack');
 }
-assert.ok(source.includes("SYNCED — narasi Indonesia lokal + SFX mengikuti gerakan demo."),"source must expose the truthful full-sync state");
-assert.ok(source.includes("PARTIAL — SFX tersinkron; narasi menunggu suara Indonesia lokal di perangkat (tanpa TTS online)."),"source must expose the fail-closed no-local-voice state");
-assert.ok(source.includes("PARTIAL — narasi Indonesia lokal tersedia; SFX Web Audio tidak tersedia di perangkat."),"source must report missing Web Audio honestly");
-assert.ok(source.includes("INCOMPLETE / WARNING — narasi lokal dan SFX Web Audio tidak tersedia di perangkat."),"source must report when both local audio paths are unavailable");
-function setup(voices=[],audioContext=true) {
- const nodes = new Map(), utterances = [], audioEvents = [], rafs = new Map();
- let rafId = 0;
- const speech = {active:null,cancels:0,pauses:0,resumes:0,paused:false,getVoices:()=>voices,speak(u){utterances.push(u);this.active=u;this.paused=false;},pause(){this.pauses++;this.paused=true;},resume(){this.resumes++;this.paused=false;},cancel(){this.cancels++;this.active=null;this.paused=false;}};
- const param = () => ({value:0,setValueAtTime(v){this.value=v;},linearRampToValueAtTime(v){this.value=v;},exponentialRampToValueAtTime(v){this.value=v;},setTargetAtTime(v){this.value=v;}});
- class FakeAudioContext {
+assert.ok(source.includes('SYNCED — narasi Indonesia offline + SFX mengikuti gerakan demo.'),'source must expose the truthful offline full-sync state');
+assert.ok(source.includes('PARTIAL — SFX tersedia; voice pack Indonesia offline belum siap.'),'source must report missing offline dialogue assets honestly');
+assert.ok(source.includes('INCOMPLETE / WARNING — audio offline dan SFX Web Audio tidak tersedia.'),'source must report unavailable local audio honestly');
+
+function setup(audioContext=true,assets=true){
+ const nodes=new Map(),audioEvents=[],rafs=new Map();
+ let rafId=0;
+ const param=()=>({value:0,setValueAtTime(v){this.value=v;},linearRampToValueAtTime(v){this.value=v;},exponentialRampToValueAtTime(v){this.value=v;},setTargetAtTime(v){this.value=v;}});
+ class FakeAudioContext{
   constructor(){this.state='suspended';this.currentTime=0;this.destination={};}
   createGain(){return {gain:param(),connect(){},disconnect(){}};}
-  createOscillator(){return {frequency:param(),type:'sine',connect(){},disconnect(){},start(){audioEvents.push('sfx-start');},stop(){audioEvents.push('sfx-stop');if(this.onended)this.onended();}};}
-  resume(){this.state='running';return Promise.resolve();}
-  suspend(){this.state='suspended';return Promise.resolve();}
+  decodeAudioData(){return Promise.resolve({duration:1.45});}
+  createBufferSource(){return {buffer:null,onended:null,connect(){},disconnect(){},start(){audioEvents.push('speech-start:'+this.__fcPreviewSpeech);},stop(){audioEvents.push('speech-stop:'+this.__fcPreviewSpeech);if(this.onended)this.onended();}};}
+  createOscillator(){return {frequency:param(),type:'sine',onended:null,connect(){},disconnect(){},start(){audioEvents.push('sfx-start:'+this.frequency.value);},stop(){audioEvents.push('sfx-stop');if(this.onended)this.onended();}};}
+  resume(){this.state='running';audioEvents.push('context-resume');return Promise.resolve();}
+  suspend(){this.state='suspended';audioEvents.push('context-pause');return Promise.resolve();}
  }
  function element(){
-  const attrs = new Map(), listeners = new Map();
-  return {hidden:false,paused:true,readyState:4,muted:false,volume:1,currentTime:0,textContent:'',disabled:false,
-   append(){},setAttribute(k,v){attrs.set(k,v);},getAttribute(k){return attrs.get(k)||null;},hasAttribute(k){return attrs.has(k);},removeAttribute(k){attrs.delete(k);},
+  const attrs=new Map(),listeners=new Map();
+  return {style:{},hidden:false,paused:true,readyState:4,muted:false,volume:1,currentTime:0,duration:9,textContent:'',disabled:false,value:'0',max:'9',
+   append(){},matches(){return false;},getBoundingClientRect(){return {width:360,height:640};},getContext(){return null;},
+   setAttribute(k,v){attrs.set(k,v);},getAttribute(k){return attrs.get(k)||null;},hasAttribute(k){return attrs.has(k);},removeAttribute(k){attrs.delete(k);},
    set src(v){attrs.set('src',v);},get src(){return attrs.get('src');},
    addEventListener(k,fn){if(!listeners.has(k))listeners.set(k,[]);listeners.get(k).push(fn);},
    emit(k){for(const fn of listeners.get(k)||[])fn();},
@@ -51,241 +58,179 @@ function setup(voices=[],audioContext=true) {
  const windowListeners=new Map(),documentListeners=new Map();
  const listen=(store,name,fn)=>{if(!store.has(name))store.set(name,[]);store.get(name).push(fn);};
  const emit=(store,name)=>{for(const fn of store.get(name)||[])fn();};
- const windowObject={speechSynthesis:speech,SpeechSynthesisUtterance:function(text){this.text=text;},addEventListener(name,fn){listen(windowListeners,name,fn);}};
+ const windowObject={atob:()=> 'A',addEventListener(name,fn){listen(windowListeners,name,fn);}};
  if(audioContext)windowObject.AudioContext=FakeAudioContext;
  const documentObject={createElement:element,hidden:false,addEventListener(name,fn){listen(documentListeners,name,fn);}};
- const context={
-  document:documentObject,
-  window:windowObject,
-  $,matchMedia:()=>({matches:false,addEventListener(){}}),requestAnimationFrame:fn=>{const id=++rafId;rafs.set(id,fn);return id;},
-  cancelAnimationFrame:id=>rafs.delete(id),styleRequested:()=> 'livingtoon-classic@2',STYLE_AUTO:'Otomatis',uxStep:0,
-  styleActive:()=>true,gallery:{hidden:false},stylePreviewMotion:{addEventListener(){}},exportController:null,classicPreviewVideo:'classic',cinematicPreviewVideo:'cinematic',
+ const voicePack=assets?{
+  'livingtoon-classic@2':{'Eh, ada paket!':'data:audio/mpeg;base64,QQ==','Sudah kuambil!':'data:audio/mpeg;base64,QQ=='},
+  'livingtoon-cinematic@2':{'Ada suara!':'data:audio/mpeg;base64,QQ==','Siapa di sana?':'data:audio/mpeg;base64,QQ=='}
+ }:{};
+ const context={document:documentObject,window:windowObject,$,stylePreviewSpeechAudio:voicePack,
+  matchMedia:()=>({matches:false,addEventListener(){}}),
+  requestAnimationFrame:fn=>{const id=++rafId;rafs.set(id,fn);return id;},cancelAnimationFrame:id=>rafs.delete(id),
+  styleRequested:()=> 'livingtoon-classic@2',STYLE_AUTO:'Otomatis',uxStep:0,
+  styleActive:()=>true,gallery:{hidden:false},stylePreviewMotion:{addEventListener(){}},exportController:null,
+  classicPreviewVideo:'classic',cinematicPreviewVideo:'cinematic',
   styleHasVideo:id=>id==='livingtoon-classic@2'||id==='livingtoon-cinematic@2',
   styleInfo:id=>({name:id,tag:'description '+id})
  };
  vm.createContext(context);
- vm.runInContext(section+'\n'+lifecycleSection+'\nthis.api={showStylePreview,releaseStylePreview,stylePreviewVideo,tickStylePreviewAudio,stylePreviewAudioCues};',context);
- return {api:context.api,$,speech,utterances,audioEvents,rafs,document:documentObject,emitWindow:name=>emit(windowListeners,name),emitDocument:name=>emit(documentListeners,name)};
+ vm.runInContext(section+'\n'+lifecycleSection+
+  '\nthis.api={showStylePreview,releaseStylePreview,stylePreviewVideo,tickStylePreviewAudio,stylePreviewAudioCues,loadStylePreviewNarration,getSpeech:()=>stylePreviewSpeech,getContext:()=>stylePreviewAudioContext};',context);
+ return {api:context.api,$,audioEvents,rafs,document:documentObject,
+  emitWindow:name=>emit(windowListeners,name),emitDocument:name=>emit(documentListeners,name)};
 }
-function advance(h, to, step=.1) {
+async function ready(h,id){h.api.showStylePreview(id);await h.api.loadStylePreviewNarration(id);return h;}
+function advance(h,to,step=.1){
  const video=h.api.stylePreviewVideo;
  while(video.currentTime+step<to){video.currentTime+=step;h.api.tickStylePreviewAudio();}
  video.currentTime=to;h.api.tickStylePreviewAudio();
 }
-const localId={lang:'id-ID',localService:true};
-test('explicit Play starts character dialogue and SFX at visual event timecodes, not style metadata',()=>{
- const h=setup([localId]);
- h.api.showStylePreview('livingtoon-classic@2',true);
- assert.equal(h.api.stylePreviewVideo.paused,true,'selection must not autoplay');
- assert.equal(h.utterances.length,0,'selection must not speak');
- h.$('sfPause').onclick();
- assert.equal(h.api.stylePreviewVideo.paused,false);
- advance(h,.7);
- assert.equal(h.utterances[0].text,'Eh, ada paket!');
- assert.match(h.$('sfAudioStatus').textContent,/SYNCED — narasi Indonesia lokal/);
- assert.notEqual(h.utterances[0].text,'LivingToon Classic');
- advance(h,1.8);
- assert.ok(h.audioEvents.includes('sfx-start'),'character approach cue must generate a local sound effect');
- advance(h,4.3);
- assert.equal(h.utterances[1].text,'Sudah kuambil!');
-});
-test('cinematic timeline has character lines and movement SFX; mute skips past cues and pause stops active audio',()=>{
- const h=setup([localId]);
- h.api.showStylePreview('livingtoon-cinematic@2');
- h.$('sfPause').onclick();
- advance(h,.7);
- assert.equal(h.utterances[0].text,'Ada suara!');
- h.$('sfMute').onclick();
- h.api.stylePreviewVideo.emit('volumechange');
- assert.equal(h.speech.active,null,'mute cancels the active character voice');
- const starts=h.audioEvents.filter(x=>x==='sfx-start').length;
- advance(h,3.5);
- assert.equal(h.audioEvents.filter(x=>x==='sfx-start').length,starts,'muted preview must not emit SFX');
- h.$('sfMute').onclick();
- h.api.stylePreviewVideo.emit('volumechange');
- advance(h,5.5);
- assert.equal(h.audioEvents.filter(x=>x==='sfx-start').length,starts,'SFX events crossed while muted must not replay late after unmute');
- assert.equal(h.utterances[1].text,'Siapa di sana?','later character dialogue remains synchronized after unmute');
- advance(h,7.1);
- assert.ok(h.audioEvents.filter(x=>x==='sfx-start').length>starts,'a later visual SFX cue may play after unmute');
- h.$('sfPause').onclick();
- assert.equal(h.api.stylePreviewVideo.paused,true);
- assert.equal(h.speech.paused,true,'pause suspends the active character voice without dropping the interrupted line');
-});
-test('local dialogue remains available but missing Web Audio is reported as partial',()=>{
- const h=setup([localId],false);
- h.api.showStylePreview('livingtoon-classic@2');
- assert.match(h.$('sfAudioStatus').textContent,/narasi Indonesia lokal tersedia; SFX Web Audio tidak tersedia/);
- h.$('sfPause').onclick();
- advance(h,.8);
- assert.equal(h.utterances[0].text,'Eh, ada paket!');
- assert.equal(h.audioEvents.length,0,'missing Web Audio must not claim or emit SFX');
-});
-test('missing local speech and Web Audio reports incomplete rather than synced',()=>{
- const h=setup([{lang:'id-ID',localService:false}],false);
- h.api.showStylePreview('livingtoon-classic@2');
- assert.match(h.$('sfAudioStatus').textContent,/INCOMPLETE \/ WARNING/);
- h.$('sfPause').onclick();
- advance(h,.8);
- assert.equal(h.utterances.length,0);
- assert.equal(h.audioEvents.length,0);
-});
-test('remote-only Indonesian voices are never used while provider/backend are OFF',()=>{
- const h=setup([{lang:'id-ID',localService:false}]);
- h.api.showStylePreview('livingtoon-classic@2');
- h.$('sfPause').onclick();
- advance(h,.8);
- assert.equal(h.utterances.length,0,'a non-local voice must never be selected as a fallback');
- assert.match(h.$('sfAudioStatus').textContent,/tanpa TTS online/);
-});
-test('backward seek and loop reset cue admission; forward seek does not replay skipped cues',()=>{
- const h=setup([localId]);
- h.api.showStylePreview('livingtoon-classic@2');
- h.$('sfPause').onclick();
- advance(h,.8);
- assert.equal(h.utterances.length,1);
- h.api.stylePreviewVideo.currentTime=0;
- h.api.stylePreviewVideo.emit('seeking');
- advance(h,.8);
- assert.equal(h.utterances.length,2,'backward seek can replay the cue on a later pass');
- h.api.stylePreviewVideo.currentTime=7.5;
- h.api.stylePreviewVideo.emit('seeking');
- const count=h.audioEvents.filter(x=>x==='sfx-start').length;
- advance(h,8);
- assert.equal(h.audioEvents.filter(x=>x==='sfx-start').length,count,'forward seek must not synthesize skipped events');
- h.api.stylePreviewVideo.currentTime=.05;
- h.api.tickStylePreviewAudio();
- advance(h,.8);
- assert.equal(h.utterances.length,3,'loop reset starts a fresh cue pass');
+function play(h){h.$('sfPause').onclick();}
+function speech(h){return h.audioEvents.filter(x=>x.startsWith('speech-start:'));}
+function sfx(h){return h.audioEvents.filter(x=>x.startsWith('sfx-start:'));}
+
+test('explicit Play starts embedded Indonesian dialogue and SFX on visual timecodes, not style metadata',async()=>{
+ const h=await ready(setup(),'livingtoon-classic@2');
+ assert.equal(h.api.stylePreviewVideo.paused,true,'selecting a style must not autoplay');
+ assert.equal(speech(h).length,0,'selection must not speak');
+ assert.match(h.$('sfAudioStatus').textContent,/SYNCED — narasi Indonesia offline/);
+ assert.equal(h.$('sfPause').disabled,false,'Play must enable after the offline voice buffers decode');
+ play(h);assert.equal(h.api.stylePreviewVideo.paused,false);
+ advance(h,.7);assert.ok(speech(h).includes('speech-start:Eh, ada paket!'));
+ assert.ok(!speech(h).some(x=>x.includes('LivingToon Classic')),'dialogue must not read style metadata');
+ advance(h,1.8);assert.ok(sfx(h).length>=1,'character approach cue must produce a Web Audio SFX');
+ advance(h,4.3);assert.ok(speech(h).includes('speech-start:Sudah kuambil!'));
 });
 
-test('pause and resume preserve an interrupted character line without replaying or dropping it',()=>{
- const h=setup([localId]);
- h.api.showStylePreview('livingtoon-classic@2');
- h.$('sfPause').onclick();
- advance(h,.8);
- const interrupted=h.speech.active;
- assert.ok(interrupted,'the first character line should be active');
+test('cinematic dialogue, turn and whoosh SFX follow the same video clock; mute skips crossed cues',async()=>{
+ const h=await ready(setup(),'livingtoon-cinematic@2');play(h);advance(h,.7);
+ assert.ok(speech(h).includes('speech-start:Ada suara!'));
+ h.$('sfMute').onclick();h.api.stylePreviewVideo.emit('volumechange');
+ const starts=sfx(h).length;advance(h,3.5);
+ assert.equal(sfx(h).length,starts,'muted preview must not emit SFX');
+ h.$('sfMute').onclick();h.api.stylePreviewVideo.emit('volumechange');advance(h,5.5);
+ assert.equal(sfx(h).length,starts,'SFX crossed while muted must not replay late');
+ assert.ok(speech(h).includes('speech-start:Siapa di sana?'),'later dialogue must remain synchronized after unmute');
+ advance(h,7.1);assert.ok(sfx(h).length>starts,'a later visual SFX cue may play after unmute');
+});
+
+test('missing embedded voice pack disables full-sync Play and reports partial',async()=>{
+ const h=await ready(setup(true,false),'livingtoon-classic@2');
+ assert.match(h.$('sfAudioStatus').textContent,/PARTIAL — SFX tersedia; voice pack Indonesia offline belum siap/);
+ assert.equal(h.$('sfPause').disabled,true,'full-sync Play must fail closed without dialogue buffers');
+ play(h);advance(h,.8);assert.equal(h.audioEvents.length,0);
+});
+
+test('missing Web Audio reports incomplete and emits no claimed narration or SFX',async()=>{
+ const h=await ready(setup(false,true),'livingtoon-classic@2');
+ assert.match(h.$('sfAudioStatus').textContent,/INCOMPLETE \/ WARNING/);
+ assert.equal(h.$('sfPause').disabled,true);
+ play(h);advance(h,.8);assert.equal(h.audioEvents.length,0);
+});
+
+test('backward seek and loop reset cue admission; forward seek does not replay skipped cues',async()=>{
+ const h=await ready(setup(),'livingtoon-classic@2');play(h);advance(h,.8);
+ assert.equal(speech(h).length,1);
+ h.api.stylePreviewVideo.currentTime=0;h.api.stylePreviewVideo.emit('seeking');advance(h,.8);
+ assert.equal(speech(h).length,2,'backward seek can replay a cue on a later pass');
+ h.api.stylePreviewVideo.currentTime=2.2;h.api.stylePreviewVideo.emit('seeking');
+ const count=sfx(h).length;advance(h,3.2);
+ assert.ok(sfx(h).length>count,'a later SFX cue after the new position may fire');
+ assert.equal(speech(h).length,2,'forward seek must not replay skipped speech cues');
+ h.api.stylePreviewVideo.currentTime=.05;h.api.stylePreviewVideo.tickStylePreviewAudio?.();
+ h.api.stylePreviewVideo.emit('seeking');advance(h,.8);
+ assert.equal(speech(h).length,3,'loop/backward reset starts a fresh cue pass');
+});
+
+test('pause and resume preserve an interrupted buffer dialogue while suspending the shared audio clock',async()=>{
+ const h=await ready(setup(),'livingtoon-classic@2');play(h);advance(h,.8);
+ const interrupted=h.api.getSpeech();assert.ok(interrupted,'first line must be active');
  h.api.stylePreviewVideo.pause();
- assert.equal(h.speech.paused,true,'video pause must pause local speech');
- assert.equal(h.speech.active,interrupted,'the interrupted utterance remains resumable');
- h.$('sfPause').onclick();
- assert.equal(h.speech.resumes,1,'video resume must resume the same local utterance');
- assert.equal(h.speech.active,interrupted,'resume must not replace the interrupted utterance');
- advance(h,1.8);
- assert.equal(h.utterances.length,1,'the interrupted line must not be duplicated');
+ assert.equal(h.api.getSpeech(),interrupted,'pause must preserve the same buffer source');
+ assert.equal(h.api.getContext().state,'suspended','pause must suspend the shared Web Audio clock');
+ play(h);
+ assert.equal(h.api.getSpeech(),interrupted,'resume must not replace the interrupted buffer source');
+ assert.equal(h.api.getContext().state,'running');
+ advance(h,1.8);assert.equal(speech(h).length,1,'resume must not duplicate the interrupted line');
 });
-test('forward and backward seek stop old audio; only cues after the new position may fire',()=>{
- const h=setup([localId]);
- h.api.showStylePreview('livingtoon-classic@2');
- h.$('sfPause').onclick();
- advance(h,.8);
- assert.ok(h.speech.active,'speech should be active before seeking');
- h.api.stylePreviewVideo.currentTime=2.2;
- h.api.stylePreviewVideo.emit('seeking');
- assert.equal(h.speech.active,null,'forward seek must cancel speech from the old visual position');
- advance(h,3.2);
- assert.equal(h.utterances.length,1,'forward seek must not replay a skipped speech cue');
- assert.ok(h.audioEvents.includes('sfx-start'),'a later SFX cue after the new position may fire');
- h.api.stylePreviewVideo.currentTime=.05;
- h.api.stylePreviewVideo.emit('seeking');
- assert.equal(h.speech.active,null,'backward seek must also leave no old speech playing');
- advance(h,.8);
- assert.equal(h.utterances.length,2,'backward seek may replay cues from the new earlier position');
+
+test('forward and backward seek stop old dialogue; only cues after the new position may fire',async()=>{
+ const h=await ready(setup(),'livingtoon-classic@2');play(h);advance(h,.8);
+ assert.ok(h.api.getSpeech(),'speech should be active before seeking');
+ h.api.stylePreviewVideo.currentTime=2.2;h.api.stylePreviewVideo.emit('seeking');
+ assert.equal(h.api.getSpeech(),null,'forward seek must stop speech from the old visual position');
+ advance(h,3.2);assert.equal(speech(h).length,1,'forward seek must not replay skipped speech');
+ assert.ok(sfx(h).length>=1,'a later SFX cue after the new position may fire');
+ h.api.stylePreviewVideo.currentTime=.05;h.api.stylePreviewVideo.emit('seeking');
+ assert.equal(h.api.getSpeech(),null,'backward seek must leave no old speech playing');
+ advance(h,.8);assert.equal(speech(h).length,2,'backward seek may replay cues from the earlier position');
 });
-test('loop boundary cancels active dialogue and starts a clean cue pass',()=>{
- const h=setup([localId]);
- h.api.showStylePreview('livingtoon-cinematic@2');
- h.$('sfPause').onclick();
- advance(h,5.6);
- assert.equal(h.speech.active.text,'Siapa di sana?','the later character line should be active before loop');
- const cancels=h.speech.cancels;
- h.api.stylePreviewVideo.currentTime=.05;
- h.api.tickStylePreviewAudio();
- assert.equal(h.speech.active,null,'loop wrap must stop speech from the previous pass');
- assert.ok(h.speech.cancels>cancels,'loop wrap must cancel the old utterance');
- advance(h,.8);
- assert.equal(h.utterances.length,3,'the first line may play again on the next loop');
- assert.equal(h.utterances[2].text,'Ada suara!');
+
+test('loop boundary stops active dialogue and starts a clean cue pass',async()=>{
+ const h=await ready(setup(),'livingtoon-cinematic@2');play(h);advance(h,5.6);
+ assert.equal(h.api.getSpeech().__fcPreviewSpeech,'Siapa di sana?');
+ const stops=h.audioEvents.filter(x=>x.startsWith('speech-stop:')).length;
+ h.api.stylePreviewVideo.currentTime=.05;h.api.tickStylePreviewAudio();
+ assert.equal(h.api.getSpeech(),null,'loop wrap must stop speech from previous pass');
+ assert.ok(h.audioEvents.filter(x=>x.startsWith('speech-stop:')).length>stops);
+ advance(h,.8);assert.equal(speech(h).length,3);
+ assert.ok(speech(h)[2].includes('Ada suara!'));
 });
-test('volume zero is muted and cannot emit speech or SFX late after unmute',()=>{
- const h=setup([localId]);
- h.api.showStylePreview('livingtoon-classic@2');
- h.$('sfPause').onclick();
- h.api.stylePreviewVideo.volume=0;
- h.api.stylePreviewVideo.emit('volumechange');
- advance(h,2.2);
- assert.equal(h.utterances.length,0,'volume zero must suppress local speech');
- assert.equal(h.audioEvents.filter(x=>x==='sfx-start').length,0,'volume zero must suppress SFX');
- h.api.stylePreviewVideo.volume=1;
- h.api.stylePreviewVideo.emit('volumechange');
- advance(h,3.2);
- assert.equal(h.utterances.length,0,'unmuting must not replay speech cues crossed at volume zero');
- assert.equal(h.audioEvents.filter(x=>x==='sfx-start').length,1,'a later cue after unmute may play once');
+
+test('volume zero is muted and cannot emit speech or SFX late after unmute',async()=>{
+ const h=await ready(setup(),'livingtoon-classic@2');play(h);
+ h.api.stylePreviewVideo.volume=0;h.api.stylePreviewVideo.emit('volumechange');advance(h,2.2);
+ assert.equal(speech(h).length,0);assert.equal(sfx(h).length,0);
+ h.api.stylePreviewVideo.volume=1;h.api.stylePreviewVideo.emit('volumechange');advance(h,3.2);
+ assert.equal(speech(h).length,0,'unmuting must not replay speech crossed at volume zero');
+ assert.equal(sfx(h).length,1,'a later cue after unmute may play once');
 });
-test('style change, hidden page, and pagehide release the old preview audio',()=>{
- const h=setup([localId]);
- h.api.showStylePreview('livingtoon-classic@2');
- h.$('sfPause').onclick();
- advance(h,.8);
- assert.ok(h.speech.active,'classic speech should be active before style change');
- h.api.showStylePreview('livingtoon-cinematic@2');
- assert.equal(h.speech.active,null,'changing preview source must cancel old speech');
- h.$('sfPause').onclick();
- advance(h,.8);
- assert.ok(h.speech.active,'cinematic speech should be active before hidden cleanup');
- h.document.hidden=true;
- h.emitDocument('visibilitychange');
- assert.equal(h.api.stylePreviewVideo.hasAttribute('src'),false,'hidden page must release the media source');
- assert.equal(h.speech.active,null,'hidden page must cancel speech');
- h.document.hidden=false;
- h.api.showStylePreview('livingtoon-classic@2');
- h.$('sfPause').onclick();
- advance(h,.8);
- assert.ok(h.speech.active,'speech should be active before pagehide');
- h.emitWindow('pagehide');
- assert.equal(h.api.stylePreviewVideo.hasAttribute('src'),false,'pagehide must release the media source');
- assert.equal(h.speech.active,null,'pagehide must cancel speech');
+
+test('style change, hidden page, and pagehide release old preview audio and source',async()=>{
+ const h=await ready(setup(),'livingtoon-classic@2');play(h);advance(h,.8);
+ assert.ok(h.api.getSpeech());
+ await ready(h,'livingtoon-cinematic@2');assert.equal(h.api.getSpeech(),null,'style change must stop old dialogue');
+ play(h);advance(h,.8);assert.ok(h.api.getSpeech());
+ h.document.hidden=true;h.emitDocument('visibilitychange');
+ assert.equal(h.api.stylePreviewVideo.hasAttribute('src'),false,'hidden page must release media source');
+ assert.equal(h.api.getSpeech(),null);
+ h.document.hidden=false;await ready(h,'livingtoon-classic@2');play(h);advance(h,.8);
+ assert.ok(h.api.getSpeech());h.emitWindow('pagehide');
+ assert.equal(h.api.stylePreviewVideo.hasAttribute('src'),false,'pagehide must release media source');
+ assert.equal(h.api.getSpeech(),null);
 });
 
 test('closing the gallery releases active preview audio and source',()=>{
- let releases=0;
- const gallery={hidden:false};
+ let releases=0;const gallery={hidden:false};
  const styleGalleryOpen={hidden:true,textContent:'',focused:false,focus(){this.focused=true;}};
  const closeStart=source.indexOf('function closeStyleGallery(){');
  const closeEnd=source.indexOf('\nfunction renderStyleGallery()',closeStart);
  assert.ok(closeStart>=0&&closeEnd>closeStart,'close handler source must exist');
- const context={gallery,styleGalleryOpen,pendingStyleId:'',releaseStylePreview(){releases++;},styleRequested:()=> 'livingtoon-classic@2',STYLE_AUTO:'Otomatis',styleInfo:()=>({name:'LivingToon Classic'})};
+ const context={gallery,styleGalleryOpen,pendingStyleId:'',releaseStylePreview(){releases++;},
+  styleRequested:()=> 'livingtoon-classic@2',STYLE_AUTO:'Otomatis',styleInfo:()=>({name:'LivingToon Classic'})};
  vm.runInNewContext(source.slice(closeStart,closeEnd)+'\ncloseStyleGallery();',context);
- assert.equal(gallery.hidden,true,'close must hide the gallery');
- assert.equal(styleGalleryOpen.hidden,false,'close must reveal the gallery opener');
- assert.equal(styleGalleryOpen.focused,true,'close must restore focus to the opener');
- assert.equal(releases,1,'close must release the active preview exactly once');
+ assert.equal(gallery.hidden,true);assert.equal(styleGalleryOpen.hidden,false);
+ assert.equal(styleGalleryOpen.focused,true);assert.equal(releases,1);
 });
+
 test('export busy transition releases Style Studio preview before export',()=>{
  const exportStart=source.indexOf('const stylePreviewBusy=setExportBusy;');
  const exportEnd=source.indexOf('\nfunction styleGalleryIds()',exportStart);
  assert.ok(exportStart>=0&&exportEnd>exportStart,'export guard source must exist');
  let releases=0;const calls=[];
- const context={stylePreviewExportBusy:false,
-  setExportBusy(b){calls.push(b);return b;},
-  releaseStylePreview(){releases++;}
- };
+ const context={stylePreviewExportBusy:false,setExportBusy(b){calls.push(b);return b;},releaseStylePreview(){releases++;}};
  vm.runInNewContext(source.slice(exportStart,exportEnd)+'\nthis.setBusy=setExportBusy;',context);
- assert.equal(context.setBusy(true),true,'export busy transition must preserve the host setter result');
- assert.equal(context.stylePreviewExportBusy,true,'export busy state must be recorded');
- assert.equal(releases,1,'starting export must release the preview');
- assert.equal(context.setBusy(false),false,'export completion must preserve the host setter result');
- assert.equal(releases,1,'ending export must not release a second time');
- assert.deepEqual(calls,[true,false],'host export setter must be called once for each state');
+ assert.equal(context.setBusy(true),true);assert.equal(context.stylePreviewExportBusy,true);
+ assert.equal(releases,1);assert.equal(context.setBusy(false),false);
+ assert.equal(releases,1);assert.deepEqual(calls,[true,false]);
 });
 
-test('muted loop clears old cue admission without replaying muted events',()=>{
- const h=setup([localId]);
- h.api.showStylePreview('livingtoon-classic@2');h.$('sfPause').onclick();
- advance(h,.8);assert.equal(h.utterances.length,1);
- h.$('sfMute').onclick();advance(h,7.8);
- h.api.stylePreviewVideo.currentTime=.05;h.api.tickStylePreviewAudio();
- advance(h,.2);h.$('sfMute').onclick();advance(h,.8);
- assert.equal(h.utterances.length,2,'new loop may speak after unmute before the next cue');
+test('muted loop clears old cue admission without replaying muted events',async()=>{
+ const h=await ready(setup(),'livingtoon-classic@2');play(h);advance(h,.8);
+ assert.equal(speech(h).length,1);
+ h.$('sfMute').onclick();h.api.stylePreviewVideo.emit('volumechange');advance(h,7.8);
+ h.api.stylePreviewVideo.currentTime=.05;h.api.stylePreviewVideo.emit('seeking');advance(h,.2);
+ h.$('sfMute').onclick();h.api.stylePreviewVideo.emit('volumechange');advance(h,.8);
+ assert.equal(speech(h).length,2,'new loop may speak after unmute before next cue');
 });
