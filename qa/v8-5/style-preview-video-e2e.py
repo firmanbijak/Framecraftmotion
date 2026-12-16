@@ -18,7 +18,6 @@ from playwright.sync_api import sync_playwright
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "style-preview-evidence"
 OUT.mkdir(exist_ok=True)
-PULSE_SOURCE = os.environ.get("FC_QA_PULSE_SOURCE", "default")
 INIT = r"""
 (() => {
   const audit = {events:[], lifecycle:[], presented:null, phase:'idle', suppressSpeech:false};
@@ -35,6 +34,22 @@ INIT = r"""
       return suspend.apply(this,args);
     };
   }
+  const connectGain=GainNode.prototype.connect;
+  GainNode.prototype.connect=function(destination,...args){
+    const result=connectGain.call(this,destination,...args);
+    if(this.context&&destination===this.context.destination&&!window.__fcPreviewAudioTap){
+      const tap=this.context.createMediaStreamDestination();
+      connectGain.call(this,tap);
+      window.__fcPreviewAudioTap=tap.stream;
+    }
+    return result;
+  };
+  const mediaPlay=HTMLMediaElement.prototype.play;
+  HTMLMediaElement.prototype.play=function(...args){
+    const result=mediaPlay.apply(this,args);
+    if(this.matches&&this.matches('.sf-video-wrap video'))audit.playStartPerf=performance.now();
+    return result;
+  };
   if (window.AudioBufferSourceNode) {
     const startBuffer = AudioBufferSourceNode.prototype.start;
     const stopBuffer = AudioBufferSourceNode.prototype.stop;
@@ -86,28 +101,46 @@ class Quiet(SimpleHTTPRequestHandler):
         pass
 
 def capture_playback(page,name,phase):
-    path=OUT/(name+"_"+phase.replace("+","_")+".wav")
-    command=["ffmpeg","-nostdin","-hide_banner","-loglevel","error","-y",
-             "-f","pulse","-i",PULSE_SOURCE,"-t","9.4","-ac","1","-ar","48000",
-             "-c:a","pcm_s16le",str(path)]
-    capture_started=time.monotonic()
-    process=subprocess.Popen(command,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE)
-    time.sleep(.30)
-    play_started=time.monotonic()
-    page.evaluate("(phase)=>{const a=window.__previewAudit;a.phase=phase;a.events.length=0;a.lifecycle.length=0;}",phase)
+    webm_path=OUT/(name+"_"+phase.replace("+","_")+".webm")
+    wav_path=webm_path.with_suffix(".wav")
+    page.evaluate("""phase=>{
+      const stream=window.__fcPreviewAudioTap;
+      if(!stream)throw Error('Web Audio output recording tap missing');
+      const mime=MediaRecorder.isTypeSupported('audio/webm;codecs=opus')?'audio/webm;codecs=opus':'audio/webm';
+      const recorder=new MediaRecorder(stream,{mimeType:mime});
+      const chunks=[];
+      recorder.addEventListener('dataavailable',event=>{if(event.data&&event.data.size)chunks.push(event.data);});
+      recorder.start(50);
+      window.__fcAudioCapture={recorder,chunks,mime,startPerf:performance.now()};
+      const a=window.__previewAudit;a.phase=phase;a.events.length=0;a.lifecycle.length=0;
+    }""",phase)
     page.locator("#sfPause").click()
     page.wait_for_function("document.querySelector('.sf-video-wrap video').currentTime > 7.3",timeout=20000)
     page.locator("#sfPause").click()
-    try:
-        process.wait(timeout=15)
-    except subprocess.TimeoutExpired:
-        process.kill()
-        raise RuntimeError("audio loopback recorder timed out")
-    if process.returncode:
-        raise RuntimeError("ffmpeg pulse capture failed: "+process.stderr.read().decode("utf-8","replace")[-3000:])
-    if not path.exists() or path.stat().st_size<4096:
-        raise AssertionError("loopback recording is missing or unexpectedly silent")
-    return path,play_started-capture_started
+    recorded=page.evaluate("""async()=>{
+      const capture=window.__fcAudioCapture,a=window.__previewAudit;
+      if(!capture)throw Error('audio recording session missing');
+      if(capture.recorder.state!=='inactive'){
+        await new Promise(resolve=>{
+          capture.recorder.addEventListener('stop',resolve,{once:true});
+          capture.recorder.stop();
+        });
+      }
+      const blob=new Blob(capture.chunks,{type:capture.mime});
+      const bytes=new Uint8Array(await blob.arrayBuffer());
+      let binary='';
+      for(let i=0;i<bytes.length;i+=0x8000)
+        binary+=String.fromCharCode(...bytes.subarray(i,Math.min(bytes.length,i+0x8000)));
+      return {base64:btoa(binary),offset:(a.playStartPerf-capture.startPerf)/1000,mime:capture.mime};
+    }""")
+    webm_path.write_bytes(base64.b64decode(recorded["base64"]))
+    if not webm_path.exists() or webm_path.stat().st_size<2048:
+        raise AssertionError("MediaRecorder audio output is missing or unexpectedly silent")
+    subprocess.run(["ffmpeg","-hide_banner","-loglevel","error","-y","-i",str(webm_path),
+                    "-ac","1","-ar","48000","-c:a","pcm_s16le",str(wav_path)],check=True)
+    if not wav_path.exists() or wav_path.stat().st_size<4096:
+        raise AssertionError("decoded Web Audio recording is missing")
+    return wav_path,recorded["offset"]
 
 def audio_windows(path,expected,offset):
     with wave.open(str(path),"rb") as wf:
@@ -253,7 +286,7 @@ def main():
     sha=subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip()
     result={"tested_sha":sha,
             "speech":"embedded offline Indonesian voice pack recorded from actual browser audio output",
-            "sfx":"real Web Audio output independently recorded from PulseAudio loopback",
+            "sfx":"real Web Audio output independently recorded through a MediaRecorder tap on the master output graph",
             "visual":"NO-NOSE canvas overlay captured at every cue before/at/after and exact QA timestamps",
             "no_nose":"HUMAN_REVIEW_REQUIRED","demos":{}}
     server=ThreadingHTTPServer(("127.0.0.1",0),partial(Quiet,directory=str(ROOT)))
