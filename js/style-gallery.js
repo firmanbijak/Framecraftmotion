@@ -302,7 +302,7 @@ let stylePreviewPlayGeneration=0,stylePreviewPlayNotice='',stylePreviewNoteBase=
 let stylePreviewAudioStyleId='',stylePreviewSpeech=null,stylePreviewAudioContext=null,stylePreviewAudioMaster=null;
 let stylePreviewAudioRaf=0,stylePreviewLastTime=0,stylePreviewFiredCues=new Set(),stylePreviewSfxNodes=new Set();
 let stylePreviewSpeechCueIndex=-1,stylePreviewSpeechPaused=false,stylePreviewResumeSpeechCue=-1,stylePreviewSpeechMouthTimer=0,stylePreviewSpeechMouthPending=false;
-let stylePreviewSpeechWarmPromise=null,stylePreviewSpeechWarmReady=false,stylePreviewSpeechWarmGeneration=0,stylePreviewSpeechWarmRetryTimer=0;
+let stylePreviewSpeechWarmPromise=null,stylePreviewSpeechWarmReady=false,stylePreviewSpeechWarmGeneration=0,stylePreviewSpeechWarmRetryTimer=0,stylePreviewSpeechCancelTimer=0;
 let stylePreviewSpeechActive=false;
 const stylePreviewAudioTimelines=Object.freeze({
  'livingtoon-classic@2':Object.freeze([
@@ -381,17 +381,28 @@ function scheduleStylePreviewMouthStart(utterance){
   }
  },STYLE_PREVIEW_MOUTH_START_DELAY_MS);
 }
-function stopStylePreviewSpeech(){
+function stopStylePreviewSpeech(force=false){
  clearStylePreviewMouthTimer();stylePreviewSpeechMouthPending=false;
  const hadSpeech=!!stylePreviewSpeech||stylePreviewSpeechPaused,hadWarm=!!stylePreviewSpeechWarmPromise;
  const synth=window.speechSynthesis,hasNativeQueue=!!(synth&&(synth.speaking||synth.pending||synth.paused));
+ const shouldCancel=!!(synth&&(force||hasNativeQueue));
  stylePreviewSpeechActive=false;
  stylePreviewSpeech=null;stylePreviewSpeechCueIndex=-1;stylePreviewSpeechPaused=false;stylePreviewResumeSpeechCue=-1;
  if(hadWarm){stylePreviewSpeechWarmGeneration++;stylePreviewSpeechWarmPromise=null;stylePreviewSpeechWarmReady=false;}
  if(stylePreviewSpeechWarmRetryTimer){window.clearTimeout(stylePreviewSpeechWarmRetryTimer);stylePreviewSpeechWarmRetryTimer=0;}
- // Avoid cancel() on an empty native queue: Chromium can race a new utterance against an unnecessary cancel.
- if(!hadSpeech&&!hadWarm&&!hasNativeQueue){drawStylePreviewCanvas();return;}
- try{if(synth&&hasNativeQueue){synth.cancel();if(typeof synth.resume==='function')synth.resume();}}catch(_){}
+ if(!hadSpeech&&!hadWarm&&!shouldCancel){drawStylePreviewCanvas();return;}
+ if(shouldCancel){
+  try{synth.cancel();}catch(_){}
+  if(force){
+   if(stylePreviewSpeechCancelTimer)window.clearTimeout(stylePreviewSpeechCancelTimer);
+   stylePreviewSpeechCancelTimer=window.setTimeout(()=>{
+    stylePreviewSpeechCancelTimer=0;
+    try{if(synth&&typeof synth.resume==='function')synth.resume();}catch(_){}
+   },50);
+  }else if(!stylePreviewSpeechCancelTimer){
+   try{if(synth&&typeof synth.resume==='function')synth.resume();}catch(_){}
+  }
+ }
  drawStylePreviewCanvas();
 }
 function pauseStylePreviewSpeech(){
@@ -407,6 +418,7 @@ function pauseStylePreviewSpeech(){
 }
 function resumeStylePreviewSpeech(){
  const synth=window.speechSynthesis;
+ if(stylePreviewSpeechCancelTimer)return;
  if(!stylePreviewSpeechPaused){try{if(synth&&typeof synth.resume==='function')synth.resume();}catch(_){}}
  if(stylePreviewSpeechPaused){
   try{
@@ -533,7 +545,7 @@ function tickStylePreviewAudio(){
 }
 function stopStylePreviewPlaybackAudio(reset=false){
  if(stylePreviewAudioRaf){cancelAnimationFrame(stylePreviewAudioRaf);stylePreviewAudioRaf=0;}
- stopStylePreviewSpeech();stopStylePreviewSfx();
+ stopStylePreviewSpeech(reset);stopStylePreviewSfx();
  if(reset){stylePreviewFiredCues.clear();stylePreviewLastTime=0;}
  if(stylePreviewAudioContext&&stylePreviewAudioContext.state==='running')stylePreviewAudioContext.suspend().catch(()=>{});
 }
