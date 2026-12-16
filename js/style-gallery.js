@@ -340,9 +340,15 @@ function scheduleStylePreviewSpeechWarmRetry(){
  },250);
 }
 function warmStylePreviewSpeech(){
- // Readiness is local voice availability only; never synthesize hidden audio before Play.
- const voice=stylePreviewLocalVoice();
+ // Readiness is local voice availability plus an idle native queue; never synthesize hidden audio before Play.
+ const voice=stylePreviewLocalVoice(),synth=window.speechSynthesis;
  if(!voice){stylePreviewSpeechWarmReady=false;scheduleStylePreviewSpeechWarmRetry();syncStylePreviewAudioStatus();return Promise.resolve(false);}
+ if(stylePreviewSpeechCancelTimer){
+  stylePreviewSpeechWarmReady=false;syncStylePreviewAudioStatus();return Promise.resolve(false);
+ }
+ if(synth&&(synth.speaking||synth.pending||synth.paused)){
+  stylePreviewSpeechWarmReady=false;scheduleStylePreviewSpeechWarmRetry();syncStylePreviewAudioStatus();return Promise.resolve(false);
+ }
  if(stylePreviewSpeechWarmRetryTimer){window.clearTimeout(stylePreviewSpeechWarmRetryTimer);stylePreviewSpeechWarmRetryTimer=0;}
  stylePreviewSpeechWarmPromise=null;
  stylePreviewSpeechWarmReady=true;
@@ -388,16 +394,18 @@ function stopStylePreviewSpeech(force=false){
  const shouldCancel=!!(synth&&(force||hasNativeQueue));
  stylePreviewSpeechActive=false;
  stylePreviewSpeech=null;stylePreviewSpeechCueIndex=-1;stylePreviewSpeechPaused=false;stylePreviewResumeSpeechCue=-1;
- if(hadWarm){stylePreviewSpeechWarmGeneration++;stylePreviewSpeechWarmPromise=null;stylePreviewSpeechWarmReady=false;}
- if(stylePreviewSpeechWarmRetryTimer){window.clearTimeout(stylePreviewSpeechWarmRetryTimer);stylePreviewSpeechWarmRetryTimer=0;}
+ if(hadWarm||force){stylePreviewSpeechWarmGeneration++;stylePreviewSpeechWarmPromise=null;stylePreviewSpeechWarmReady=false;}
+ if(stylePreviewSpeechWarmRetryTimer&&(hadWarm||force)){window.clearTimeout(stylePreviewSpeechWarmRetryTimer);stylePreviewSpeechWarmRetryTimer=0;}
  if(!hadSpeech&&!hadWarm&&!shouldCancel){drawStylePreviewCanvas();return;}
  if(shouldCancel){
+  if(force&&synth.paused&&typeof synth.resume==='function'){try{synth.resume();}catch(_){}}
   try{synth.cancel();}catch(_){}
   if(force){
    if(stylePreviewSpeechCancelTimer)window.clearTimeout(stylePreviewSpeechCancelTimer);
    stylePreviewSpeechCancelTimer=window.setTimeout(()=>{
     stylePreviewSpeechCancelTimer=0;
     try{if(synth&&typeof synth.resume==='function')synth.resume();}catch(_){}
+    if(!stylePreviewWrap.hidden)warmStylePreviewSpeech();
    },50);
   }else if(!stylePreviewSpeechCancelTimer){
    try{if(synth&&typeof synth.resume==='function')synth.resume();}catch(_){}

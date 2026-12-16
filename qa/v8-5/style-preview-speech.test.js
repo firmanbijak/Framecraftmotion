@@ -127,6 +127,19 @@ test('explicit per-dialogue dispatchAt compensates local speech startup latency'
  assert.equal(cinematic.api.stylePreviewAudioCues('livingtoon-cinematic@2')[3].dispatchAt,5.31);
 });
 
+test('local voice readiness waits for the native speech queue to drain after a style switch',async()=>{
+ const h=setup([localId]);
+ await showPreview(h,'livingtoon-classic@2');
+ h.advanceTimersTo(50);
+ h.speech.active={orphaned:true};
+ const ready=await h.api.warmStylePreviewSpeech();
+ assert.equal(ready,false,'an orphan native utterance must keep preview readiness fail-closed');
+ assert.match(h.$('sfAudioStatus').textContent,/LOADING/,'Play remains unavailable while the native queue is busy');
+ h.speech.active=null;
+ h.advanceTimersTo(300);
+ assert.match(h.$('sfAudioStatus').textContent,/SYNCED/,'readiness returns only after the native queue is idle');
+});
+
 test('first dialogue dispatchAt matches measured local voice onset for both styles',async()=>{
  const classic=setup([localId]);await showPreview(classic,'livingtoon-classic@2');
  assert.equal(classic.api.stylePreviewAudioCues('livingtoon-classic@2')[0].dispatchAt,.58);
