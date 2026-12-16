@@ -5336,6 +5336,22 @@ S['Jeda dramatis']=()=>{thump(0,.7);setTimeout(()=>thump(0,.5),900);};
  panel.querySelector('#fcSfxStop').onclick=stopAll;
  btn.onclick=()=>panel.hidden=!panel.hidden;
 })();
+// Perkaya preview: lapisan kejadian hidup di semua kartu gaya.
+(function(){
+ if(typeof arts==='undefined')return;
+ const overlay=
+ '<ellipse cx="80" cy="88" rx="34" ry="5" fill="#000" opacity=".18"><animate attributeName="rx" values="34;28;34" dur="1.8s" repeatCount="indefinite"/></ellipse>'+
+ '<g opacity=".9"><path d="M18 20 q5 -5 10 0 q5 -5 10 0" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round"><animateTransform attributeName="transform" type="translate" values="-6 0;26 -4;-6 0" dur="6s" repeatCount="indefinite"/></path>'+
+ '<path d="M112 14 q4 -4 8 0 q4 -4 8 0" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round"><animateTransform attributeName="transform" type="translate" values="8 0;-20 3;8 0" dur="7s" repeatCount="indefinite"/></path></g>'+
+ '<g fill="#ffd166"><circle cx="24" cy="66" r="2"><animate attributeName="cy" values="66;48;66" dur="2.6s" repeatCount="indefinite"/><animate attributeName="opacity" values=".2;1;.2" dur="2.6s" repeatCount="indefinite"/></circle>'+
+ '<circle cx="138" cy="60" r="2.4"><animate attributeName="cy" values="60;40;60" dur="3.1s" repeatCount="indefinite"/><animate attributeName="opacity" values="1;.2;1" dur="3.1s" repeatCount="indefinite"/></circle>'+
+ '<circle cx="120" cy="78" r="1.8"><animate attributeName="cy" values="78;62;78" dur="2.2s" repeatCount="indefinite"/></circle>'+
+ '<path d="M34 34 l2 5 5 2 -5 2 -2 5 -2 -5 -5 -2 5 -2Z"><animate attributeName="opacity" values=".2;1;.2" dur="1.9s" repeatCount="indefinite"/></path>'+
+ '<path d="M132 30 l1.6 4 4 1.6 -4 1.6 -1.6 4 -1.6 -4 -4 -1.6 4 -1.6Z"><animate attributeName="opacity" values="1;.2;1" dur="2.3s" repeatCount="indefinite"/></path></g>'+
+ '<g stroke="#ffffff" stroke-width="1.6" opacity=".55"><line x1="10" y1="84" x2="34" y2="84"><animate attributeName="x2" values="34;48;34" dur="2.8s" repeatCount="indefinite"/></line>'+
+ '<line x1="126" y1="84" x2="150" y2="84"><animate attributeName="x1" values="126;112;126" dur="2.8s" repeatCount="indefinite"/></line></g>';
+ Object.keys(arts).forEach(k=>{if(!arts[k].includes('Kejadian hidup'))arts[k]=arts[k]+'<!--Kejadian hidup-->'+overlay;});
+})();
 function renderStyleCards(ids){
  const grid=$('sfCards');grid.replaceChildren();
  const term=styleSearchValue;
