@@ -177,7 +177,7 @@ ORDER = (
     ("js/style-media.js", 100100),
     ("js/style-gallery.js", 0),
     ("js/style-media.js", 92189),
-    ("js/style-gallery.js", 136064),
+    ("js/style-gallery.js", 136397),
     ("js/device-audit.js", 6814),
     ("js/project-flow.js", 8924),
     # SS1 foundation: append declarations in dependency order before closing script.
