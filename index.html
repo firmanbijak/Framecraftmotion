@@ -4683,6 +4683,12 @@ function drawClassicPreview(ctx,t){
  previewRoundRect(ctx,151,boxY,78,66,6,'#b97b45','#80512f');
  previewRoundRect(ctx,181,boxY-2,18,70,2,'#e7cba2');
  previewLine(ctx,152,boxY+17,229,boxY+17,'#e5c69b',3);
+ if(lift>.08){
+  const handY=boxY+38,shoulderY=428;
+  previewLine(ctx,115+step*18-24,shoulderY,164,handY,'#4b8d6e',11);
+  previewLine(ctx,115+step*18+24,shoulderY,216,handY,'#4b8d6e',11);
+  ctx.fillStyle='#f3c9a7';ctx.beginPath();ctx.arc(164,handY,8,0,Math.PI*2);ctx.arc(216,handY,8,0,Math.PI*2);ctx.fill();
+ }
  if(t>6.2){ctx.fillStyle='#f8ca62';for(const [x,y,a] of [[235,340,-.5],[250,325,.2],[228,316,.8]]){ctx.save();ctx.translate(x,y);ctx.rotate(a);ctx.fillRect(-3,-13,6,26);ctx.restore();}}
 }
 function drawCinematicPreview(ctx,t){
@@ -4693,8 +4699,9 @@ function drawCinematicPreview(ctx,t){
  ctx.fillStyle='rgba(255,210,130,.13)';ctx.beginPath();ctx.ellipse(180,220,90,150,0,0,Math.PI*2);ctx.fill();
  ctx.fillStyle='#172737';ctx.fillRect(0,500,360,140);for(let x=0;x<360;x+=45)previewLine(ctx,x,540,x+70,640,'rgba(116,151,173,.18)',2);
  const push=1+previewEase(2.8,3.8,t)*.09;
+ const turn=previewEase(.75,1.2,t);
  ctx.save();ctx.translate(180,340);ctx.scale(push,push);ctx.translate(-180,-340);
- drawNoNoseCharacter(ctx,180,570,1.03,{time:t,shirt:'#334c69',pants:'#172438',hair:'#202838',mouth:t<1?'open':t>5.1&&t<5.9?'talk':'smile',eyeShift:t<2? -5:t<5?4:0,brows:true,handNearEar:t<2.6,reach:t>3.2&&t<5.2,phone:t>5.9});
+ drawNoNoseCharacter(ctx,180+turn*7,570,1.03,{time:t,shirt:'#334c69',pants:'#172438',hair:'#202838',mouth:t<1?'open':t>5.1&&t<5.9?'talk':'smile',eyeShift:t<2?-5:t<5?4:0,brows:true,handNearEar:t<2.6,reach:t>3.2&&t<5.2,phone:t>5.9});
  if(t>5.8){ctx.fillStyle='#91e6ff';ctx.beginPath();ctx.arc(245,438,22,0,Math.PI*2);ctx.fill();ctx.fillStyle='#18324b';ctx.beginPath();ctx.arc(245,438,17,0,Math.PI*2);ctx.fill();ctx.fillStyle='#e9fbff';ctx.fillRect(238,429,14,2);ctx.fillRect(238,437,10,2);}
  ctx.restore();
  if(t<1.4){ctx.strokeStyle='#f6d28a';ctx.lineWidth=4;for(let i=0;i<3;i++){ctx.beginPath();ctx.moveTo(92+i*12,225-i*8);ctx.lineTo(78+i*12,210-i*8);ctx.stroke();}}
