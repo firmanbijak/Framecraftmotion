@@ -4756,20 +4756,20 @@ let stylePreviewAudioStyleId='',stylePreviewSpeech=null,stylePreviewAudioContext
 let stylePreviewAudioRaf=0,stylePreviewLastTime=0,stylePreviewFiredCues=new Set(),stylePreviewSfxNodes=new Set();
 let stylePreviewSpeechCueIndex=-1,stylePreviewSpeechPaused=false,stylePreviewResumeSpeechCue=-1,stylePreviewSpeechMouthTimer=0,stylePreviewSpeechMouthPending=false;
 let stylePreviewSpeechWarmPromise=null,stylePreviewSpeechWarmReady=false,stylePreviewSpeechWarmGeneration=0,stylePreviewSpeechWarmRetryTimer=0,stylePreviewSpeechCancelTimer=0;
-let stylePreviewSpeechActive=false;
+let stylePreviewSpeechActive=false,stylePreviewSpeechAudio=null;
 const stylePreviewAudioTimelines=Object.freeze({
  'livingtoon-classic@2':Object.freeze([
-  Object.freeze({at:.62,dispatchAt:.58,kind:'speech',action:'karakter melihat paket tertinggal',text:'Eh, ada paket!'}),
+  Object.freeze({at:.62,dispatchAt:.58,kind:'speech',action:'karakter melihat paket tertinggal',text:'Eh, ada paket!',audio:'audio/classic-1.mp3'}),
   Object.freeze({at:1.72,kind:'sfx',action:'karakter melangkah mendekati paket',effect:'step'}),
   Object.freeze({at:3.05,kind:'sfx',action:'karakter mengangkat paket',effect:'box'}),
-  Object.freeze({at:4.22,dispatchAt:4.18,kind:'speech',action:'karakter sudah memegang paket',text:'Sudah kuambil!'}),
+  Object.freeze({at:4.22,dispatchAt:4.18,kind:'speech',action:'karakter sudah memegang paket',text:'Sudah kuambil!',audio:'audio/classic-2.mp3'}),
   Object.freeze({at:6.35,kind:'sfx',action:'teman kembali tersenyum',effect:'sparkle'})
  ]),
  'livingtoon-cinematic@2':Object.freeze([
-  Object.freeze({at:.58,dispatchAt:.54,kind:'speech',action:'karakter mendengar suara dari samping',text:'Ada suara!'}),
+  Object.freeze({at:.58,dispatchAt:.54,kind:'speech',action:'karakter mendengar suara dari samping',text:'Ada suara!',audio:'audio/cinematic-1.mp3'}),
   Object.freeze({at:1.55,kind:'sfx',action:'karakter menoleh ke samping',effect:'turn'}),
   Object.freeze({at:3.25,kind:'sfx',action:'kamera mendekat ke karakter',effect:'whoosh'}),
-  Object.freeze({at:5.35,dispatchAt:5.31,kind:'speech',action:'karakter mencari sumber suara',text:'Siapa di sana?'}),
+  Object.freeze({at:5.35,dispatchAt:5.31,kind:'speech',action:'karakter mencari sumber suara',text:'Siapa di sana?',audio:'audio/cinematic-2.mp3'}),
   Object.freeze({at:6.95,kind:'sfx',action:'karakter mengecek ponsel',effect:'sparkle'})
  ])
 });
@@ -4842,6 +4842,7 @@ function scheduleStylePreviewMouthStart(utterance){
 }
 function stopStylePreviewSpeech(force=false){
  clearStylePreviewMouthTimer();stylePreviewSpeechMouthPending=false;
+ if(stylePreviewSpeechAudio){try{stylePreviewSpeechAudio.pause();}catch(_){}stylePreviewSpeechAudio=null;}
  const hadSpeech=!!stylePreviewSpeech||stylePreviewSpeechPaused,hadWarm=!!stylePreviewSpeechWarmPromise;
  const synth=window.speechSynthesis,hasNativeQueue=!!(synth&&(synth.speaking||synth.pending||synth.paused));
  const shouldCancel=!!(synth&&(force||hasNativeQueue));
@@ -4867,7 +4868,7 @@ function stopStylePreviewSpeech(force=false){
  drawStylePreviewCanvas();
 }
 function pauseStylePreviewSpeech(){
- if(!stylePreviewSpeech)return;
+ if(!stylePreviewSpeech&&!stylePreviewSpeechAudio)return;
  // Never synth.pause(): pausing a line (e.g. after a loop wrap) then switching
  // style wedges the local speech engine — it reports idle, but the next
  // style's dialogue never starts. Cancel instead and replay the same cue
@@ -4924,6 +4925,19 @@ function unlockStylePreviewAudio(){
 }
 function speakStylePreviewLine(text,cueIndex=-1){
  if(!text||stylePreviewAudioMuted()||!stylePreviewAllowed())return;
+ const cue=stylePreviewAudioCues(stylePreviewAudioStyleId)[cueIndex];
+ if(cue&&cue.audio&&typeof Audio==='function'){
+  try{
+   if(stylePreviewSpeech||stylePreviewSpeechAudio)stopStylePreviewSpeech();
+   const base=(window.location&&window.location.pathname||'').includes('/dist/')?'../':'';
+   const audio=new Audio(base+cue.audio);audio.volume=Math.max(0,Math.min(1,stylePreviewVideo.volume));
+   stylePreviewSpeechAudio=audio;stylePreviewSpeechCueIndex=cueIndex;stylePreviewSpeechPaused=false;stylePreviewSpeechActive=false;
+   audio.onplaying=()=>{if(stylePreviewSpeechAudio===audio){stylePreviewSpeechActive=true;drawStylePreviewCanvas();}};
+   audio.onended=audio.onerror=()=>{if(stylePreviewSpeechAudio===audio){stylePreviewSpeechActive=false;stylePreviewSpeechAudio=null;stylePreviewSpeechCueIndex=-1;drawStylePreviewCanvas();}};
+   audio.play().catch(()=>{if(stylePreviewSpeechAudio===audio){stylePreviewSpeechAudio=null;stylePreviewSpeechActive=false;}});
+   return;
+  }catch(_){}
+ }
  const synth=window.speechSynthesis,Utterance=window.SpeechSynthesisUtterance;
  if(!synth||typeof Utterance!=='function')return;
  // Provider/backend remain OFF: use only an installed local Indonesian voice.
