@@ -186,6 +186,7 @@ def run(page,name,expected):
     page.wait_for_function("speechSynthesis.getVoices().some(v=>v&&v.localService===true&&/^id(?:-|$)/i.test(v.lang||''))",timeout=15000)
     voices=page.evaluate("speechSynthesis.getVoices().filter(v=>v&&v.localService===true&&/^id(?:-|$)/i.test(v.lang||'')).map(v=>({name:v.name,lang:v.lang,localService:v.localService}))")
     assert voices, "real local Indonesian voice is unavailable; no mock fallback is allowed"
+    page.wait_for_function("document.getElementById('sfAudioStatus').textContent.includes('SYNCED')",timeout=5000)
     status=page.locator("#sfAudioStatus").inner_text()
     assert "SYNCED" in status,status
     page.evaluate("""()=>{
