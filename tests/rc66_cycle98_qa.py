@@ -251,6 +251,7 @@ try:
             context,page=launch_page(browser,origin,"after",probe=True)
             page.evaluate("localStorage.setItem('framecraft-v45-creative','{corrupt')")
             page.reload(wait_until="load")
+            close_style_gallery(page)
             page.evaluate("window.qaWrites.length=0")
             corrupt=raw_project(page)
             page.locator("#newProjectBtn").click()
