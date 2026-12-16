@@ -59,7 +59,7 @@ def main():
                              "INTERNAL QA ONLY. DO NOT DEPLOY OR DISTRIBUTE.\n")
             archive.writestr("QA-PACKAGE-MANIFEST.json", json.dumps(manifest, indent=2))
         with zipfile.ZipFile(temporary) as archive:
-            if archive.testzip() is not None or tuple(archive.namelist()) != FILES:
+            if archive.testzip() is not None or tuple(sorted(archive.namelist())) != FILES:
                 raise RuntimeError("Native QA archive inventory/integrity mismatch")
             if archive.read("index.html") != source:
                 raise RuntimeError("Native QA index integrity mismatch")
