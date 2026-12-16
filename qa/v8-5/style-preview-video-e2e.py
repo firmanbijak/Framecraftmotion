@@ -53,6 +53,7 @@ INIT = r"""
   AudioParam.prototype.setValueAtTime=function(value,time){const result=set.call(this,value,time);scheduled.set(this,value);return result;};
   const gainConnect=GainNode.prototype.connect;
   GainNode.prototype.connect=function(destination,...args){
+    if(this.context)window.__fcPreviewAudioContext=this.context;
     const result=gainConnect.apply(this,[destination,...args]);
     if(this.context&&destination===this.context.destination&&!window.__fcPreviewAudioTap){
       const tap=this.context.createMediaStreamDestination();gainConnect.call(this,tap);
@@ -139,7 +140,9 @@ def capture_playback(page,name,phase):
       if(capture.playEpochMs===null||capture.startEpochMs===null)throw Error('audio/video capture clock missing');
       const blob=new Blob(capture.chunks,{type:capture.mime}),bytes=new Uint8Array(await blob.arrayBuffer());let binary='';
       for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,Math.min(bytes.length,i+0x8000)));
-      return {base64:btoa(binary),offset:(capture.playEpochMs-capture.startEpochMs)/1000,mime:capture.mime,mouthFrames:window.__previewAudit.mouthFrames.slice()};
+      const ctx=window.__fcPreviewAudioContext;
+      return {base64:btoa(binary),offset:(capture.playEpochMs-capture.startEpochMs)/1000,mime:capture.mime,mouthFrames:window.__previewAudit.mouthFrames.slice(),
+        contextLatency:{baseLatency:ctx&&Number.isFinite(ctx.baseLatency)?ctx.baseLatency:null,outputLatency:ctx&&Number.isFinite(ctx.outputLatency)?ctx.outputLatency:null}};
     }""")
     try:process.wait(timeout=15)
     except subprocess.TimeoutExpired:
@@ -157,7 +160,7 @@ def capture_playback(page,name,phase):
     else:
         web_wav_path=None
     page.evaluate("window.__previewAudit.suppressSpeech=false;window.__previewAudit.suppressSfx=false")
-    return pulse_path,pulse_offset,web_wav_path,recorded["offset"],recorded["mouthFrames"]
+    return pulse_path,pulse_offset,web_wav_path,recorded["offset"],recorded["mouthFrames"],recorded["contextLatency"]
 
 def audio_windows(path,expected,offset,only_sfx=False):
     with wave.open(str(path),"rb") as wf:
@@ -269,7 +272,7 @@ def run(page,name,expected):
     page.wait_for_function("document.getElementById('sfAudioStatus').textContent.includes('SYNCED')",timeout=15000)
     status=page.locator("#sfAudioStatus").text_content() or "";assert "SYNCED" in status,status
 
-    combined_path,combined_offset,combined_web,combined_web_offset,combined_mouth=capture_playback(page,name,"voice+SFX")
+    combined_path,combined_offset,combined_web,combined_web_offset,combined_mouth,context_latency=capture_playback(page,name,"voice+SFX")
     rows=page.evaluate("window.__previewAudit.events.filter(x=>x.phase==='voice+SFX')");rows.sort(key=lambda x:x.get("time",0))
     assert len(rows)==len(expected),(name,rows)
     speech_index=0
@@ -278,7 +281,7 @@ def run(page,name,expected):
         assert row.get("frame") is not None,row
         dispatch_at=cue
         if kind=="speech":
-            dispatch_at=cue-.16
+            dispatch_at=cue-.04
             speech_index+=1
         row["cue"]=cue;row["expected_dispatch_at"]=round(dispatch_at,3)
         if kind=="speech":
@@ -294,7 +297,7 @@ def run(page,name,expected):
         if kind=="speech":assert row.get("synthesisStart") is True,row
 
     expected_speech=[x for x in expected if x[1]=="speech"]
-    speech_path,speech_offset,speech_web,speech_web_offset,speech_mouth=capture_playback(page,name,"speech-only")
+    speech_path,speech_offset,speech_web,speech_web_offset,speech_mouth,_=capture_playback(page,name,"speech-only")
     speech_rows=page.evaluate("window.__previewAudit.events.filter(x=>x.phase==='speech-only'&&x.kind==='speech')")
     assert len(speech_rows)==len(expected_speech),(name,speech_rows)
     speech_audio=audio_windows(speech_path,expected_speech,speech_offset)
@@ -314,7 +317,7 @@ def run(page,name,expected):
                            "rendered_mouth_frames":len(samples)})
 
     expected_sfx=[x for x in expected if x[1]=="sfx"]
-    sfx_path,sfx_offset,sfx_web,sfx_web_offset,sfx_mouth=capture_playback(page,name,"sfx-only")
+    sfx_path,sfx_offset,sfx_web,sfx_web_offset,sfx_mouth,_=capture_playback(page,name,"sfx-only")
     sfx_rows=page.evaluate("window.__previewAudit.events.filter(x=>x.phase==='sfx-only'&&x.kind==='sfx')")
     assert len(sfx_rows)==len(expected_sfx),(name,sfx_rows)
     sfx_audio=audio_windows(sfx_path,expected_sfx,sfx_offset,only_sfx=True)
@@ -351,7 +354,7 @@ def run(page,name,expected):
             "mouth_frames_combined":len(combined_mouth),"mouth_frames_speech_only":len(speech_mouth),
             "sfx_only_recording":sfx_path.name,"sfx_waveform":sfx_audio,
             "pulse_capture_offsets_seconds":{"combined":round(combined_offset,4),"speech_only":round(speech_offset,4),"sfx_only":round(sfx_offset,4)},
-            "sfx_graph_waveform_secondary":sfx_graph_audio,"visual_overlay":overlay,
+            "sfx_graph_waveform_secondary":sfx_graph_audio,"visual_overlay":overlay,"audio_context_latency":context_latency,
             "decoded_clock_frames":len(frame_pts)}
 
 def main():
@@ -364,7 +367,7 @@ def main():
     threading.Thread(target=server.serve_forever,daemon=True).start()
     try:
         with sync_playwright() as p:
-            browser=p.chromium.launch(headless=False,args=["--autoplay-policy=no-user-gesture-required","--enable-speech-dispatcher"])
+            browser=p.chromium.launch(headless=False,args=["--autoplay-policy=no-user-gesture-required","--enable-speech-dispatcher"],env={**os.environ,"PULSE_LATENCY_MSEC":"20"})
             page=browser.new_page(viewport={"width":1360,"height":900});page.add_init_script(INIT)
             page.goto("http://127.0.0.1:"+str(server.server_port)+"/index.html")
             failures=[]

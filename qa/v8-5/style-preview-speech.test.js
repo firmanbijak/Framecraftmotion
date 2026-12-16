@@ -117,14 +117,21 @@ test('explicit per-dialogue dispatchAt compensates local speech startup latency'
  classic.$('sfPause').onclick();
  advance(classic,4.25);
  assert.equal(classic.utterances[1].text,'Sudah kuambil!','Classic second line must dispatch before its visible 4.22s cue');
- assert.equal(classic.api.stylePreviewAudioCues('livingtoon-classic@2')[3].dispatchAt,4.06);
+ assert.equal(classic.api.stylePreviewAudioCues('livingtoon-classic@2')[3].dispatchAt,4.18);
 
  const cinematic=setup([localId]);
  await showPreview(cinematic,'livingtoon-cinematic@2');
  cinematic.$('sfPause').onclick();
  advance(cinematic,5.4);
  assert.equal(cinematic.utterances[1].text,'Siapa di sana?','Cinematic second line must dispatch before its visible 5.35s cue');
- assert.equal(cinematic.api.stylePreviewAudioCues('livingtoon-cinematic@2')[3].dispatchAt,5.19);
+ assert.equal(cinematic.api.stylePreviewAudioCues('livingtoon-cinematic@2')[3].dispatchAt,5.31);
+});
+
+test('first dialogue dispatchAt matches measured local voice onset for both styles',async()=>{
+ const classic=setup([localId]);await showPreview(classic,'livingtoon-classic@2');
+ assert.equal(classic.api.stylePreviewAudioCues('livingtoon-classic@2')[0].dispatchAt,.58);
+ const cinematic=setup([localId]);await showPreview(cinematic,'livingtoon-cinematic@2');
+ assert.equal(cinematic.api.stylePreviewAudioCues('livingtoon-cinematic@2')[0].dispatchAt,.54);
 });
 
 test('cinematic timeline has character lines and movement SFX; mute skips past cues and pause stops active audio',async()=>{

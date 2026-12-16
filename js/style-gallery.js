@@ -300,17 +300,17 @@ let stylePreviewSpeechWarmPromise=null,stylePreviewSpeechWarmReady=false,stylePr
 let stylePreviewSpeechActive=false;
 const stylePreviewAudioTimelines=Object.freeze({
  'livingtoon-classic@2':Object.freeze([
-  Object.freeze({at:.62,kind:'speech',action:'karakter melihat paket tertinggal',text:'Eh, ada paket!'}),
+  Object.freeze({at:.62,dispatchAt:.58,kind:'speech',action:'karakter melihat paket tertinggal',text:'Eh, ada paket!'}),
   Object.freeze({at:1.72,kind:'sfx',action:'karakter melangkah mendekati paket',effect:'step'}),
   Object.freeze({at:3.05,kind:'sfx',action:'karakter mengangkat paket',effect:'box'}),
-  Object.freeze({at:4.22,dispatchAt:4.06,kind:'speech',action:'karakter sudah memegang paket',text:'Sudah kuambil!'}),
+  Object.freeze({at:4.22,dispatchAt:4.18,kind:'speech',action:'karakter sudah memegang paket',text:'Sudah kuambil!'}),
   Object.freeze({at:6.35,kind:'sfx',action:'teman kembali tersenyum',effect:'sparkle'})
  ]),
  'livingtoon-cinematic@2':Object.freeze([
-  Object.freeze({at:.58,kind:'speech',action:'karakter mendengar suara dari samping',text:'Ada suara!'}),
+  Object.freeze({at:.58,dispatchAt:.54,kind:'speech',action:'karakter mendengar suara dari samping',text:'Ada suara!'}),
   Object.freeze({at:1.55,kind:'sfx',action:'karakter menoleh ke samping',effect:'turn'}),
   Object.freeze({at:3.25,kind:'sfx',action:'kamera mendekat ke karakter',effect:'whoosh'}),
-  Object.freeze({at:5.35,dispatchAt:5.19,kind:'speech',action:'karakter mencari sumber suara',text:'Siapa di sana?'}),
+  Object.freeze({at:5.35,dispatchAt:5.31,kind:'speech',action:'karakter mencari sumber suara',text:'Siapa di sana?'}),
   Object.freeze({at:6.95,kind:'sfx',action:'karakter mengecek ponsel',effect:'sparkle'})
  ])
 });
@@ -364,7 +364,7 @@ if(window.speechSynthesis&&typeof window.speechSynthesis.addEventListener==='fun
   syncStylePreviewAudioStatus();syncStylePreviewControls();
  });
 }
-const STYLE_PREVIEW_MOUTH_START_DELAY_MS=120;
+const STYLE_PREVIEW_MOUTH_START_DELAY_MS=0;
 function clearStylePreviewMouthTimer(){if(stylePreviewSpeechMouthTimer){window.clearTimeout(stylePreviewSpeechMouthTimer);stylePreviewSpeechMouthTimer=0;}}
 function scheduleStylePreviewMouthStart(utterance){
  clearStylePreviewMouthTimer();stylePreviewSpeechMouthPending=true;
@@ -431,7 +431,7 @@ function unlockStylePreviewAudio(){
  try{
   const AudioContextCtor=window.AudioContext||window.webkitAudioContext;
   if(AudioContextCtor&&!stylePreviewAudioContext){
-   stylePreviewAudioContext=new AudioContextCtor();
+   stylePreviewAudioContext=new AudioContextCtor({latencyHint:'interactive'});
    stylePreviewAudioMaster=stylePreviewAudioContext.createGain();
    stylePreviewAudioMaster.gain.value=0;
    stylePreviewAudioMaster.connect(stylePreviewAudioContext.destination);
@@ -514,7 +514,7 @@ function tickStylePreviewAudio(){
  const cues=stylePreviewAudioCues(stylePreviewAudioStyleId);
  // Honor per-dialogue lead-ins to compensate for local speech startup latency.
  for(let i=0;i<cues.length;i++){
-  const cue=cues[i],dispatchAt=cue.kind==='speech'?(Number.isFinite(cue.dispatchAt)?cue.dispatchAt:Math.max(0,cue.at-.16)):cue.at;
+  const cue=cues[i],dispatchAt=cue.kind==='speech'?(Number.isFinite(cue.dispatchAt)?cue.dispatchAt:Math.max(0,cue.at-.04)):cue.at;
   if(!stylePreviewFiredCues.has(i)&&dispatchAt>stylePreviewLastTime&&dispatchAt<=now){
    stylePreviewFiredCues.add(i);
       fireStylePreviewCue(cue,i);
