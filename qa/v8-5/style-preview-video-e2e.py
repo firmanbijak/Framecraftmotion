@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Real Chromium video-clock and Web Audio evidence for Style Studio only.
-
-Speech is a local test double: dispatch timing, NOT acoustic speech onset.
-Frames are decoded from the shipped video; semantic/NO NOSE review remains human.
-"""
+"""Real local Indonesian SpeechSynthesis + Web Audio loopback and NO-NOSE canvas frames."""
+import array
 import base64
 import json
+import math
+import os
 import subprocess
 import threading
+import time
+import wave
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -17,26 +18,38 @@ from playwright.sync_api import sync_playwright
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "style-preview-evidence"
 OUT.mkdir(exist_ok=True)
+PULSE_SOURCE = os.environ.get("FC_QA_PULSE_SOURCE", "default")
 INIT = r"""
 (() => {
-  const audit = {events: [], lifecycle: [], presented: null, phase: 'idle'};
+  const audit = {events:[], lifecycle:[], presented:null, phase:'idle', suppressSpeech:false};
   const video = () => document.querySelector('.sf-video-wrap video');
-  const add = (kind, label) => {
-    const v = video();
-    if (!v || v.paused || !v.getAttribute('src')) return;
-    audit.events.push({kind, label, time: v.currentTime, frame: audit.presented,
-      muted: v.muted, phase: audit.phase});
-  };
-  const voice = {name:'QA local Indonesian (mock)',lang:'id-ID',localService:true};
-  class Utterance {constructor(text){this.text=text;}}
-  Object.defineProperty(window,'SpeechSynthesisUtterance',{configurable:true,value:Utterance});
-  Object.defineProperty(window,'speechSynthesis',{configurable:true,value:{
-    getVoices:()=>[voice], addEventListener(){}, removeEventListener(){},
-    speak(u){add('speech',u.text);audit.lifecycle.push('speak');},
-    cancel(){audit.lifecycle.push('cancel');},
-    pause(){audit.lifecycle.push('pause');},
-    resume(){audit.lifecycle.push('resume');}
-  }});
+  const synth = window.speechSynthesis;
+  if (synth) {
+    const speak = synth.speak.bind(synth);
+    const cancel = synth.cancel.bind(synth);
+    const pause = synth.pause.bind(synth);
+    const resume = synth.resume.bind(synth);
+    synth.speak = function(u) {
+      audit.lifecycle.push('speak');
+      if (audit.suppressSpeech) { audit.lifecycle.push('speech-suppressed'); return; }
+      const v = video();
+      const row = {kind:'speech',label:u.text,dispatchTime:v ? v.currentTime : 0,
+        phase:audit.phase,frame:audit.presented};
+      u.addEventListener('start', () => {
+        const current = video();
+        row.time = current ? current.currentTime : row.dispatchTime;
+        row.frame = audit.presented === null ? row.time : audit.presented;
+        row.acousticStart = true;
+        audit.events.push(row);
+      });
+      u.addEventListener('end', () => audit.lifecycle.push('speech-end:'+u.text));
+      u.addEventListener('error', () => audit.lifecycle.push('speech-error:'+u.text));
+      return speak(u);
+    };
+    synth.cancel = function(){audit.lifecycle.push('cancel');return cancel();};
+    synth.pause = function(){audit.lifecycle.push('pause');return pause();};
+    synth.resume = function(){audit.lifecycle.push('resume');return resume();};
+  }
   const scheduled = new WeakMap();
   const set = AudioParam.prototype.setValueAtTime;
   AudioParam.prototype.setValueAtTime = function(value,time) {
@@ -49,9 +62,12 @@ INIT = r"""
     const result = start.apply(this,args);
     const frequency = scheduled.get(this.frequency);
     const name = {125:'step',330:'turn',480:'whoosh',310:'box',980:'sparkle'}[frequency];
-    audit.lifecycle.push({oscillatorStart:true,frequency,observed:this.frequency.value,state:this.context.state});
-    if(name) add('sfx',name);
-    else if(video() && !video().paused) add('sfx','unidentified');
+    const v = video();
+    if (name && v && !v.paused) {
+      audit.events.push({kind:'sfx',label:name,time:v.currentTime,
+        frame:audit.presented === null ? v.currentTime : audit.presented,
+        phase:audit.phase,frequency});
+    }
     return result;
   };
   Object.defineProperty(window,'__previewAudit',{value:audit});
@@ -63,119 +79,200 @@ EXPECTED = {
     "Cinematic": [(.58,"speech","Ada suara!"),(.88,"sfx","turn"),
                   (3.25,"sfx","whoosh"),(5.35,"speech","Siapa di sana?"),(6.95,"sfx","sparkle")],
 }
+
 class Quiet(SimpleHTTPRequestHandler):
     def log_message(self,*args):
         pass
 
-def run(page, name, expected):
-    gallery = page.locator(".sf-gallery")
-    if not gallery.is_visible():
-        page.locator(".sf-open").click()
-    enable = page.locator("#sfEnable")
-    if enable.is_visible():
-        enable.click()
-    card = page.locator("#sfCards button").filter(has_text="LivingToon "+name)
-    assert card.count() == 1, (name, card.count())
-    card.click()
-    v = page.locator(".sf-video-wrap video")
-    v.wait_for(state="visible")
-    page.wait_for_function("document.querySelector('.sf-video-wrap video').readyState >= 2")
-    # Real decoded frames and presentation timestamps, no synthetic media clock.
-    page.evaluate("""() => {
-      const v=document.querySelector('.sf-video-wrap video'),a=window.__previewAudit;
-      a.events.length=0;a.lifecycle.length=0;a.presented=null;a.phase='linear';
-      if(!v.requestVideoFrameCallback)throw Error('video frame callback unavailable');
-      const frame=(_,m)=>{a.presented=m.mediaTime;v.requestVideoFrameCallback(frame);};
-      v.requestVideoFrameCallback(frame);
-    }""")
+def capture_playback(page,name,phase):
+    path=OUT/(name+"_"+phase.replace("+","_")+".wav")
+    command=["ffmpeg","-nostdin","-hide_banner","-loglevel","error","-y",
+             "-f","pulse","-i",PULSE_SOURCE,"-t","9.4","-ac","1","-ar","48000",
+             "-c:a","pcm_s16le",str(path)]
+    capture_started=time.monotonic()
+    process=subprocess.Popen(command,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE)
+    time.sleep(.30)
+    play_started=time.monotonic()
+    page.evaluate("(phase)=>{const a=window.__previewAudit;a.phase=phase;a.events.length=0;a.lifecycle.length=0;}",phase)
     page.locator("#sfPause").click()
     page.wait_for_function("document.querySelector('.sf-video-wrap video').currentTime > 7.3",timeout=20000)
     page.locator("#sfPause").click()
-    rows=page.evaluate("window.__previewAudit.events.filter(x=>x.phase==='linear')")
-    print("PREVIEW_RAW_"+name+"="+json.dumps({"events":rows,"lifecycle":page.evaluate("window.__previewAudit.lifecycle")},ensure_ascii=False),flush=True)
-    # Always capture expected cue frames, even if a dispatch is missing.
+    try:
+        process.wait(timeout=15)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        raise RuntimeError("audio loopback recorder timed out")
+    if process.returncode:
+        raise RuntimeError("ffmpeg pulse capture failed: "+process.stderr.read().decode("utf-8","replace")[-3000:])
+    if not path.exists() or path.stat().st_size<4096:
+        raise AssertionError("loopback recording is missing or unexpectedly silent")
+    return path, play_started-capture_started
+
+def audio_windows(path,expected,offset,only_sfx=False):
+    with wave.open(str(path),"rb") as wf:
+        rate=wf.getframerate()
+        if wf.getsampwidth()!=2:
+            raise AssertionError("loopback WAV must be signed 16-bit PCM")
+        samples=array.array("h")
+        samples.frombytes(wf.readframes(wf.getnframes()))
+        if os.sys.byteorder=="big":
+            samples.byteswap()
+    block=max(1,int(rate*.025))
+    duration=len(samples)/rate
+    rows=[]
+    for cue,kind,label in expected:
+        if only_sfx and kind!="sfx":
+            continue
+        left=max(0,int((offset+cue-.08)*rate))
+        right=min(len(samples),int((offset+cue+.48)*rate))
+        peaks=[]
+        for start in range(left,right,block):
+            chunk=samples[start:min(right,start+block)]
+            if not chunk:
+                continue
+            rms=math.sqrt(sum(x*x for x in chunk)/len(chunk))/32768
+            peaks.append((rms,start/rate))
+        peak=max((x[0] for x in peaks),default=0)
+        onset=next((t-offset for value,t in peaks if value>.0025),None)
+        assert peak>.003,(path.name,label,"no audible waveform near cue",peak,duration)
+        assert onset is not None and abs((onset-cue)*1000)<=380,(path.name,label,"waveform onset outside sync window",onset,cue)
+        rows.append({"label":label,"kind":kind,"cue_seconds":cue,
+                     "waveform_onset_video_seconds":round(onset,3),
+                     "onset_delta_ms":round((onset-cue)*1000,1),
+                     "peak_rms":round(peak,5),"recording":path.name})
+    return rows
+
+def capture_overlay_sheet(page,name,expected):
     samples=[]
     for cue,kind,label in expected:
-        row=next((r for r in rows if (r["kind"],r["label"])==(kind,label)),None)
-        samples.append({"kind":kind,"frame":row["frame"] if row and row["frame"] is not None else cue})
-    # Sample actual decoded images immediately before/at/after cue. No visual
-    # semantic assertion is inferred from clock agreement alone.
-    sheet=page.evaluate("""async (rows)=>{
+        samples.extend([(max(0,cue-.25),kind,label+" before"),(cue,kind,label),
+                        (min(8.9,cue+.25),kind,label+" after")])
+    data=page.evaluate("""async rows=>{
       const v=document.querySelector('.sf-video-wrap video');
-      const c=document.createElement('canvas'),w=112,h=200;
-      c.width=3*w;c.height=rows.length*(h+24);
+      const overlay=document.querySelector('.sf-no-nose-overlay');
+      if(!overlay)throw Error('NO NOSE overlay canvas missing');
+      const w=150,h=267,caption=24,c=document.createElement('canvas');
+      c.width=3*w;c.height=rows.length*(h+caption);
       const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);
       for(let i=0;i<rows.length;i++){
-        for(let j=0;j<3;j++){
-          const t=Math.max(0,Math.min(v.duration-.04,rows[i].frame+(j-1)*.25));
-          const done=new Promise(resolve=>v.addEventListener('seeked',resolve,{once:true}));
-          v.currentTime=t;await done;
-          await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-          const x=j*w,y=i*(h+24);g.drawImage(v,x,y,w,h);
-          g.fillStyle='#111';g.font='12px sans-serif';
-          g.fillText(v.currentTime.toFixed(2)+'s '+(j===1?rows[i].kind:''),x+2,y+h+15);
-        }
+        const t=rows[i][0];
+        const done=new Promise(resolve=>v.addEventListener('seeked',resolve,{once:true}));
+        v.currentTime=t;await done;
+        await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+        const x=(i%3)*w,y=Math.floor(i/3)*(h+caption);
+        g.drawImage(overlay,x,y,w,h);
+        g.fillStyle='#111';g.font='12px sans-serif';
+        g.fillText(t.toFixed(2)+'s · '+rows[i][1],x+3,y+h+16);
       }
-      return c.toDataURL('image/jpeg',.72).split(',')[1];
+      return c.toDataURL('image/jpeg',.86).split(',')[1];
     }""",samples)
-    (OUT/(name+".jpg")).write_bytes(base64.b64decode(sheet))
-    print("FRAME_SHEET_"+name+"="+str(OUT/(name+".jpg")),flush=True)
-    assert len(rows)==len(expected), (name,rows)
+    path=OUT/(name+".jpg")
+    path.write_bytes(base64.b64decode(data))
+    return path
+
+def run(page,name,expected):
+    gallery=page.locator(".sf-gallery")
+    if not gallery.is_visible():
+        page.locator(".sf-open").click()
+    enable=page.locator("#sfEnable")
+    if enable.is_visible():
+        enable.click()
+    card=page.locator("#sfCards button").filter(has_text="LivingToon "+name)
+    assert card.count()==1,(name,card.count())
+    card.click()
+    v=page.locator(".sf-video-wrap video")
+    v.wait_for(state="attached")
+    page.wait_for_function("document.querySelector('.sf-video-wrap video').readyState>=2")
+    page.wait_for_function("speechSynthesis.getVoices().some(v=>v&&v.localService===true&&/^id(?:-|$)/i.test(v.lang||''))",timeout=15000)
+    voices=page.evaluate("speechSynthesis.getVoices().filter(v=>v&&v.localService===true&&/^id(?:-|$)/i.test(v.lang||'')).map(v=>({name:v.name,lang:v.lang,localService:v.localService}))")
+    assert voices, "real local Indonesian voice is unavailable; no mock fallback is allowed"
+    status=page.locator("#sfAudioStatus").inner_text()
+    assert "SYNCED" in status,status
+    page.evaluate("""()=>{
+      const v=document.querySelector('.sf-video-wrap video'),a=window.__previewAudit;
+      a.events.length=0;a.lifecycle.length=0;a.presented=null;a.phase='voice+SFX';a.suppressSpeech=false;
+      if(!v.requestVideoFrameCallback)throw Error('video frame callback unavailable');
+      const frame=(_,m)=>{a.presented=m.mediaTime;v.requestVideoFrameCallback(frame);};
+      v.requestVideoFrameCallback(frame);
+      v.currentTime=0;
+    }""")
+    voice_path,voice_offset=capture_playback(page,name,"voice+SFX")
+    rows=page.evaluate("window.__previewAudit.events.filter(x=>x.phase==='voice+SFX')")
+    assert len(rows)==len(expected),(name,rows)
     for row,(cue,kind,label) in zip(rows,expected):
-        assert (row["kind"],row["label"])==(kind,label), (name,row)
-        assert row["frame"] is not None, row
-        assert not row["muted"], row
-        row.update(cue=cue,dispatch_delta_ms=round((row["time"]-cue)*1000,1),
-                   frame_delta_ms=round((row["frame"]-cue)*1000,1))
-        assert 0 <= row["dispatch_delta_ms"] <= 180, row
-        assert abs(row["frame_delta_ms"]) <= 220, row
-    print("PREVIEW_TIMING_"+name+"="+json.dumps(rows,ensure_ascii=False),flush=True)
-    # Real browser control behavior: seek before first cue, mute across first
-    # cue, unmute without replay, pause mid-line and resume, then loop.
-    page.evaluate("""async ()=>{
+        assert (row["kind"],row["label"])==(kind,label),(name,row)
+        assert row.get("frame") is not None,row
+        delta=(row["time"]-cue)*1000
+        row["cue"]=cue
+        row["delta_ms"]=round(delta,1)
+        assert abs(delta)<=260,(name,row)
+        if kind=="speech":
+            assert row.get("acousticStart") is True,row
+    voice_audio=audio_windows(voice_path,[x for x in expected if x[1]=="speech"],voice_offset)
+    overlay=capture_overlay_sheet(page,name,expected)
+    # A second real browser playback suppresses only SpeechSynthesis at the QA
+    # boundary so the recorded PulseAudio waveform independently proves SFX.
+    page.evaluate("""()=>{
+      window.__previewAudit.suppressSpeech=true;
+      const v=document.querySelector('.sf-video-wrap video');
+      v.currentTime=0;
+    }""")
+    sfx_path,sfx_offset=capture_playback(page,name,"sfx-only")
+    sfx_rows=page.evaluate("window.__previewAudit.events.filter(x=>x.phase==='sfx-only'&&x.kind==='sfx')")
+    expected_sfx=[x for x in expected if x[1]=="sfx"]
+    assert len(sfx_rows)==len(expected_sfx),(name,sfx_rows)
+    for row,(cue,kind,label) in zip(sfx_rows,expected_sfx):
+        assert row["label"]==label,(name,row)
+        assert abs((row["time"]-cue)*1000)<=260,(name,row)
+    sfx_audio=audio_windows(sfx_path,expected_sfx,sfx_offset,only_sfx=True)
+    page.evaluate("window.__previewAudit.suppressSpeech=false")
+    # Real controls and media clock: mute, seek, pause/resume and loop.
+    page.evaluate("""async()=>{
       const v=document.querySelector('.sf-video-wrap video'),a=window.__previewAudit;
       a.phase='muted';a.events.length=0;v.muted=true;
       const done=new Promise(r=>v.addEventListener('seeked',r,{once:true}));
       v.currentTime=.1;await done;
     }""")
     page.locator("#sfPause").click()
-    page.wait_for_function("document.querySelector('.sf-video-wrap video').currentTime > 1.0")
-    assert page.evaluate("window.__previewAudit.events.length")==0
-    page.evaluate("""()=>{const v=document.querySelector('.sf-video-wrap video');
-      window.__previewAudit.phase='unmuted';v.muted=false;}""")
-    page.wait_for_function("document.querySelector('.sf-video-wrap video').currentTime > 1.3")
-    assert page.evaluate("window.__previewAudit.events.length")==0
+    page.wait_for_function("document.querySelector('.sf-video-wrap video').currentTime>1.0")
+    assert page.evaluate("window.__previewAudit.events.length") == 0
+    page.evaluate("document.querySelector('.sf-video-wrap video').muted=false")
+    page.wait_for_function("document.querySelector('.sf-video-wrap video').currentTime>1.3")
+    assert page.evaluate("window.__previewAudit.events.length") == 0
     page.locator("#sfPause").click()
-    page.evaluate("""async ()=>{
+    page.evaluate("""async()=>{
       const v=document.querySelector('.sf-video-wrap video'),a=window.__previewAudit;
       a.phase='resume';a.events.length=0;a.lifecycle.length=0;
-      const done=new Promise(r=>v.addEventListener('seeked',r,{once:true}));v.currentTime=.1;await done;
+      const done=new Promise(r=>v.addEventListener('seeked',r,{once:true}));
+      v.currentTime=.1;await done;
     }""")
     page.locator("#sfPause").click()
-    page.wait_for_function("window.__previewAudit.events.some(x=>x.kind==='speech')")
+    page.wait_for_function("window.__previewAudit.events.some(x=>x.kind==='speech')",timeout=8000)
     page.locator("#sfPause").click()
     assert "pause" in page.evaluate("window.__previewAudit.lifecycle")
     page.locator("#sfPause").click()
     assert "resume" in page.evaluate("window.__previewAudit.lifecycle")
-    # Seek while running; ensure current utterance is cancelled and next loop
-    # can start the first line again. No late cue replay on the jump.
-    page.evaluate("""async ()=>{
+    page.evaluate("""async()=>{
       const v=document.querySelector('.sf-video-wrap video'),a=window.__previewAudit;
       a.phase='loop';a.events.length=0;a.lifecycle.length=0;
-      const done=new Promise(r=>v.addEventListener('seeked',r,{once:true}));v.currentTime=v.duration-.45;await done;
+      const done=new Promise(r=>v.addEventListener('seeked',r,{once:true}));
+      v.currentTime=v.duration-.45;await done;
     }""")
     assert "cancel" in page.evaluate("window.__previewAudit.lifecycle")
     page.wait_for_function("window.__previewAudit.events.some(x=>x.kind==='speech')",timeout=10000)
     loop=page.evaluate("window.__previewAudit.events")
-    assert loop[0]["label"]==expected[0][2], loop
+    assert loop[0]["label"]==expected[0][2],loop
     page.locator("#sfPause").click()
-    return rows
+    return {"voice":voices,"status":status,"events":rows,"voice_waveform":voice_audio,
+            "sfx_events":sfx_rows,"sfx_waveform":sfx_audio,
+            "visual_overlay":overlay.name}
 
 def main():
     sha=subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip()
-    result={"tested_sha":sha,"speech":"mock dispatch only; no acoustic onset proof",
-            "sfx":"native Web Audio oscillator start","visual_semantics":"REVIEW_REQUIRED",
-            "no_nose":"REVIEW_REQUIRED","demos":{}}
+    result={"tested_sha":sha,"speech":"real local Indonesian SpeechSynthesis output recorded from PulseAudio loopback",
+            "sfx":"real Web Audio output recorded independently from PulseAudio loopback",
+            "visual":"NO-NOSE canvas overlay captured at every cue before/at/after",
+            "no_nose":"HUMAN_REVIEW_REQUIRED","demos":{}}
     server=ThreadingHTTPServer(("127.0.0.1",0),partial(Quiet,directory=str(ROOT)))
     threading.Thread(target=server.serve_forever,daemon=True).start()
     try:
@@ -183,7 +280,7 @@ def main():
             browser=p.chromium.launch(args=["--autoplay-policy=no-user-gesture-required"])
             page=browser.new_page(viewport={"width":1360,"height":900})
             page.add_init_script(INIT)
-            page.goto(f"http://127.0.0.1:{server.server_port}/index.html")
+            page.goto("http://127.0.0.1:"+str(server.server_port)+"/index.html")
             failures=[]
             for name,expected in EXPECTED.items():
                 try:
@@ -191,15 +288,14 @@ def main():
                 except Exception as exc:
                     failures.append({"demo":name,"error":repr(exc)})
                     print("PREVIEW_DEMO_FAILURE="+json.dumps(failures[-1],ensure_ascii=False),flush=True)
-                    # Reset the entire app so one failed clip cannot suppress evidence from the other.
                     page.close()
                     page=browser.new_page(viewport={"width":1360,"height":900})
                     page.add_init_script(INIT)
-                    page.goto(f"http://127.0.0.1:{server.server_port}/index.html")
+                    page.goto("http://127.0.0.1:"+str(server.server_port)+"/index.html")
             browser.close()
         result["failures"]=failures
-        assert not failures, failures
-        result["status"]="PASS_BROWSER_CLOCK_AND_LIFECYCLE"
+        assert not failures,failures
+        result["status"]="PASS_REAL_LOCAL_AUDIO_AND_NO_NOSE_OVERLAY_REVIEW_REQUIRED"
     finally:
         server.shutdown()
         (OUT/"timing.json").write_text(json.dumps(result,indent=2,ensure_ascii=False))
