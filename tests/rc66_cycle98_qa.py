@@ -186,6 +186,49 @@ try:
                 record(label,dialogs=len(dialogs),downloads=downloads,writes=page.evaluate("qaWrites.length"))
                 context.close()
 
+            # Backup download failure must abort before any durable reset write.
+            context,page=launch_page(browser,origin,"after",probe=True)
+            before=make_active(page,"Download failure")
+            page.evaluate("""()=>{
+              const native=HTMLAnchorElement.prototype.click;
+              HTMLAnchorElement.prototype.click=function(){
+                if((this.download||'').endsWith('-backup.json'))throw new Error('QA simulated backup download failure');
+                return native.call(this);
+              };
+            }""")
+            dialogs,downloads=reset_via_ui(page,[True])
+            assert len(dialogs)==1 and not downloads
+            assert raw_project(page)==before and page.evaluate("qaWrites.length===0")
+            assert page.locator("#creativeBrief").input_value()=="Download failure"
+            assert "gagal" in page.locator("#toast").inner_text().lower()
+            record("backup download failure preserves old project and storage")
+            context.close()
+
+            # A quota failure at the single commit point must restore the old view
+            # and never write a rollback value over the original bytes.
+            context,page=launch_page(browser,origin,"after",probe=True)
+            before=make_active(page,"Quota failure")
+            page.evaluate("""()=>{
+              const native=Storage.prototype.setItem;window.qaQuotaAttempts=0;
+              Storage.prototype.setItem=function(k,v){
+                if(k==='framecraft-v45-creative'){
+                  window.qaQuotaAttempts++;
+                  throw new DOMException('QA quota failure','QuotaExceededError');
+                }
+                return native.call(this,k,v);
+              };
+            }""")
+            dialogs,downloads=reset_via_ui(page,[True,True])
+            assert len(dialogs)==2 and len(downloads)==1,(dialogs,downloads)
+            assert raw_project(page)==before
+            assert page.evaluate("qaQuotaAttempts===1")
+            assert page.locator("#creativeBrief").input_value()=="Quota failure"
+            assert page.locator("#newProjectBtn").is_visible()
+            assert "gagal" in page.locator("#toast").inner_text().lower()
+            record("quota failure at reset commit restores old project without rollback write",
+                   dialogs=len(dialogs),downloads=downloads,quota_attempts=page.evaluate("qaQuotaAttempts"))
+            context.close()
+
             # Corrupt raw backup remains byte-identical; reset fails closed.
             context,page=launch_page(browser,origin,"after",probe=True)
             page.evaluate("localStorage.setItem('framecraft-v45-creative','{corrupt')")
