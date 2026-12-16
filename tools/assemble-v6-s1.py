@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v140)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v141)."""
 import argparse
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
+# v141: gallery closed by default, export busy null-guard.
 # v140: pause cancels and replays the preview line instead of synth.pause (wedges local speech).
 # v139: resume local SpeechSynthesis after queue cancellation to recover sequential style previews.
 # v134: include the expanded SS5 synchronized Style Studio preview lifecycle source fragment.
@@ -154,7 +155,7 @@ ORDER = (
     ("js/video-export.js", 131),
     ("js/muxer.js", 4108),
     ("js/core.js", 755),
-    ("js/video-export.js", 17157),
+    ("js/video-export.js", 17175),
     ("js/narration.js", 32773),
     ("js/runtime-sources.js", 39934),
     ("js/narration.js", 10727),
@@ -175,8 +176,8 @@ ORDER = (
     ("js/style-media.js", 100100),
     ("js/style-gallery.js", 0),
     ("js/style-media.js", 92189),
-    ("js/style-gallery.js", 75376),
-    ("js/device-audit.js", 6796),
+    ("js/style-gallery.js", 75445),
+    ("js/device-audit.js", 6814),
     ("js/project-flow.js", 8924),
     # SS1 foundation: append declarations in dependency order before closing script.
     ("js/project-model.js", 9209),

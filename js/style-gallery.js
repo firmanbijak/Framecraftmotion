@@ -790,7 +790,7 @@ $('sfApply').onclick=()=>{
 };
 const sfRefresh=refreshCreative;
 refreshCreative=function(){sfRefresh();renderStyleGallery();};
-renderStyleGallery();
+renderStyleGallery();if(styleActive()){gallery.hidden=true;styleGalleryOpen.hidden=false;}
 
 
 
