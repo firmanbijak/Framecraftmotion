@@ -180,9 +180,8 @@ try:
         download=download_info.value
         path=out/("chromium-export."+args.format)
         download.save_as(path)
-        page.wait_for_function("!document.getElementById('cancelVideoBtn').hidden && false || document.getElementById('cancelVideoBtn').hidden",timeout=10000)
-        page.wait_for_function("!document.getElementById('videoProgress').hidden",timeout=1000) if False else None
-        page.wait_for_timeout(300)
+        page.wait_for_function("document.getElementById('videoStatus').textContent.toLowerCase().includes('selesai')",timeout=120000)
+        page.wait_for_function("document.getElementById('cancelVideoBtn').hidden",timeout=10000)
         status=page.locator("#videoStatus").inner_text()
         assert "Ekspor gagal:" not in status and "dibatalkan" not in status.lower(),status
         assert page.evaluate("localStorage.getItem('framecraft-v45-creative')") == before,"export mutated project storage"
