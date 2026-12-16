@@ -5065,7 +5065,7 @@ for(const event of ['play','pause','volumechange','loadedmetadata','emptied','er
 function syncStylePreviewControls(){
  const available=stylePreviewAllowed()&&!stylePreviewWrap.hidden&&stylePreviewVideo.hasAttribute('src');
  const play=$('sfPause'),mute=$('sfMute');
- play.disabled=!available||!stylePreviewSpeechWarmReady;mute.disabled=!available;
+ play.disabled=!available;mute.disabled=!available;
  play.textContent=available&&!stylePreviewVideo.paused?'Jeda':'Putar';
  play.setAttribute('aria-label',available&&!stylePreviewVideo.paused?'Jeda preview':'Putar preview');
  mute.textContent=stylePreviewVideo.muted?'Bunyikan':'Bisukan';
@@ -5075,7 +5075,7 @@ function syncStylePreviewControls(){
  if(available)$('sfPreviewNote').textContent=stylePreviewNoteBase+(stylePreviewPlayNotice?' '+stylePreviewPlayNotice:'');
 }
 function requestStylePreviewPlay(){
- if(!stylePreviewSpeechWarmReady){warmStylePreviewSpeech();return;}
+ warmStylePreviewSpeech();
  const generation=++stylePreviewPlayGeneration;
  stylePreviewPlayNotice='';
  unlockStylePreviewAudio();
@@ -5083,7 +5083,8 @@ function requestStylePreviewPlay(){
   if(generation!==stylePreviewPlayGeneration||!stylePreviewAllowed()||stylePreviewWrap.hidden||!stylePreviewVideo.hasAttribute('src')||!stylePreviewVideo.paused)return;
   stopStylePreviewPlaybackAudio(false);
   if(error&&error.name==='AbortError')return;
-  stylePreviewPlayNotice=error&&error.name==='NotAllowedError'?'Autoplay diblokir browser. Klik Putar untuk memulai preview.':'Preview gagal diputar. Klik Putar untuk mencoba lagi.';
+  if(error&&error.name==='NotAllowedError'&&!stylePreviewVideo.muted){stylePreviewVideo.muted=true;stylePreviewPlayNotice='Preview jalan otomatis tanpa suara. Klik Bunyikan untuk suara sinkron.';stylePreviewVideo.play().catch(()=>{});syncStylePreviewControls();return;}
+  stylePreviewPlayNotice='Preview gagal diputar. Klik Putar untuk mencoba lagi.';
   syncStylePreviewControls();
  });
 }
@@ -5113,10 +5114,10 @@ function showStylePreview(id,autoplay=true){
  }
  stylePreviewWrap.hidden=false;stylePreviewAudioStyleId=id;drawStylePreviewCanvas();warmStylePreviewSpeech();
  stylePreviewNoteBase=id==='livingtoon-classic@2'?'Demo 9 detik: paket tertinggal ditemukan dan diambil. Dialog karakter dan SFX mengikuti gerakan yang terlihat.':'Demo 9 detik: karakter mendengar suara, menoleh, lalu mengecek ponsel. Dialog karakter dan SFX mengikuti gerakan yang terlihat.';
- stylePreviewNoteBase+=' Visual 2D ekspresif tanpa hidung; dialog karakter Indonesia lokal dan SFX mengikuti gerakan. Putar aktif setelah suara lokal siap (tanpa TTS online).';
+ stylePreviewNoteBase+=' Visual 2D ekspresif tanpa hidung; dialog karakter Indonesia lokal dan SFX mengikuti gerakan. Preview jalan otomatis; suara sinkron aktif setelah izin browser (tanpa TTS online).';
  stylePreviewFiredCues.clear();stylePreviewLastTime=stylePreviewVideo.currentTime-.05;
  syncStylePreviewAudioStatus();syncStylePreviewControls();
- // No autoplay: Play is the permission for synchronized character dialogue and sound effects.
+ if(autoplay&&stylePreviewVideo.paused)requestStylePreviewPlay();
  return true;
 }
 function styleNoNoseThumb(id,portrait=false){
@@ -5243,7 +5244,7 @@ $('sfApply').onclick=()=>{
 };
 const sfRefresh=refreshCreative;
 refreshCreative=function(){sfRefresh();renderStyleGallery();};
-renderStyleGallery();if(styleActive()){gallery.hidden=true;styleGalleryOpen.hidden=false;}
+renderStyleGallery();
 
 
 

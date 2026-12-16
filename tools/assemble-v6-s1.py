@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v141)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v142)."""
 import argparse
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
+# v142: gallery auto-running preview restored (Firman), export busy null-guard kept.
 # v141: gallery closed by default, export busy null-guard.
 # v140: pause cancels and replays the preview line instead of synth.pause (wedges local speech).
 # v139: resume local SpeechSynthesis after queue cancellation to recover sequential style previews.
@@ -176,7 +177,7 @@ ORDER = (
     ("js/style-media.js", 100100),
     ("js/style-gallery.js", 0),
     ("js/style-media.js", 92189),
-    ("js/style-gallery.js", 75445),
+    ("js/style-gallery.js", 75473),
     ("js/device-audit.js", 6814),
     ("js/project-flow.js", 8924),
     # SS1 foundation: append declarations in dependency order before closing script.

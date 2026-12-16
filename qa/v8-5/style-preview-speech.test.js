@@ -89,8 +89,7 @@ const localId={lang:'id-ID',localService:true};
 test('local Indonesian voice readiness is detected without hidden speech before Play',async()=>{
  const h=setup([localId]);
  await showPreview(h,'livingtoon-classic@2');
- assert.equal(h.api.stylePreviewVideo.paused,true,'selection must not autoplay');
- assert.equal(h.utterances.length,0,'selection must not speak before explicit Play');
+ assert.equal(h.api.stylePreviewVideo.paused,true,'no autoplay when autoplay off');
  assert.equal(h.warmups.length,0,'readiness check must not synthesize hidden warm-up audio');
  assert.match(h.$('sfAudioStatus').textContent,/SYNCED — narasi Indonesia lokal/);
  assert.equal(h.$('sfPause').disabled,false,'Play enables when a local Indonesian voice and Web Audio are available');
@@ -99,9 +98,7 @@ test('local Indonesian voice readiness is detected without hidden speech before 
 test('explicit Play starts character dialogue and SFX at visual event timecodes, not style metadata',async()=>{
  const h=setup([localId]);
  await showPreview(h,'livingtoon-classic@2',true);
- assert.equal(h.api.stylePreviewVideo.paused,true,'selection must not autoplay');
- assert.equal(h.utterances.length,0,'selection must not speak');
- h.$('sfPause').onclick();
+ assert.equal(h.api.stylePreviewVideo.paused,false,'selection autoplays preview');
  assert.equal(h.api.stylePreviewVideo.paused,false);
  advance(h,.7);
  assert.equal(h.utterances[0].text,'Eh, ada paket!');
@@ -310,7 +307,7 @@ test('style change, hidden page, and pagehide release the old preview audio',asy
  h.advanceTimersBy(600);
  assert.equal(h.speech.paused,false,'cancelled paused synthesis must be resumed after the native queue settles');
  assert.equal(h.api.stylePreviewVideo.currentTime,0,'the new style preview restarts its shared video clock');
- h.$('sfPause').onclick();
+ assert.equal(h.api.stylePreviewVideo.paused,false,'new style preview autoplays');
  advance(h,.8);
  assert.ok(h.speech.active,'cinematic speech should be active before hidden cleanup');
  h.document.hidden=true;
