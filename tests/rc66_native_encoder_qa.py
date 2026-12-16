@@ -144,8 +144,9 @@ try:
         # Use the visible demo action to create a real two-scene project; no private state access.
         dialogs=[]
         page.on("dialog",lambda dialog:(dialogs.append(dialog.message),dialog.accept()))
-        page.locator(".project-menu summary").click()
-        page.locator("#demoBtn").click()
+        # Trigger the real Demo button handler; the details summary is intentionally
+        # not a visible navigation affordance in the compact host header.
+        page.locator("#demoBtn").dispatch_event("click")
         page.wait_for_function("document.getElementById('projectName').value.includes('Saturn')",timeout=10000)
         page.locator("#stepNav button").nth(0).click()
         page.locator("#ratio").select_option("9:16")
