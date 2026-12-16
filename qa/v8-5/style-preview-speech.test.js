@@ -78,20 +78,20 @@ test('explicit Play starts character dialogue and SFX at visual event timecodes,
  h.$('sfPause').onclick();
  assert.equal(h.api.stylePreviewVideo.paused,false);
  advance(h,.7);
- assert.equal(h.utterances[0].text,'Paketnya sudah siap!');
+ assert.equal(h.utterances[0].text,'Eh, ada paket!');
  assert.match(h.$('sfAudioStatus').textContent,/SYNCED — narasi Indonesia lokal/);
  assert.notEqual(h.utterances[0].text,'LivingToon Classic');
  advance(h,1.8);
- assert.ok(h.audioEvents.includes('sfx-start'),'parcel movement cue must generate a local sound effect');
+ assert.ok(h.audioEvents.includes('sfx-start'),'character approach cue must generate a local sound effect');
  advance(h,4.3);
- assert.equal(h.utterances[1].text,'Terima kasih!');
+ assert.equal(h.utterances[1].text,'Sudah kuambil!');
 });
 test('cinematic timeline has character lines and movement SFX; mute skips past cues and pause stops active audio',()=>{
  const h=setup([localId]);
  h.api.showStylePreview('livingtoon-cinematic@2');
  h.$('sfPause').onclick();
  advance(h,.7);
- assert.equal(h.utterances[0].text,'Siap, berangkat!');
+ assert.equal(h.utterances[0].text,'Ada suara!');
  h.$('sfMute').onclick();
  h.api.stylePreviewVideo.emit('volumechange');
  assert.equal(h.speech.active,null,'mute cancels the active character voice');
@@ -102,7 +102,7 @@ test('cinematic timeline has character lines and movement SFX; mute skips past c
  h.api.stylePreviewVideo.emit('volumechange');
  advance(h,5.5);
  assert.equal(h.audioEvents.filter(x=>x==='sfx-start').length,starts,'SFX events crossed while muted must not replay late after unmute');
- assert.equal(h.utterances[1].text,'Paket sampai!','later character dialogue remains synchronized after unmute');
+ assert.equal(h.utterances[1].text,'Siapa di sana?','later character dialogue remains synchronized after unmute');
  advance(h,7.1);
  assert.ok(h.audioEvents.filter(x=>x==='sfx-start').length>starts,'a later visual SFX cue may play after unmute');
  h.$('sfPause').onclick();
@@ -115,7 +115,7 @@ test('local dialogue remains available but missing Web Audio is reported as part
  assert.match(h.$('sfAudioStatus').textContent,/narasi Indonesia lokal tersedia; SFX Web Audio tidak tersedia/);
  h.$('sfPause').onclick();
  advance(h,.8);
- assert.equal(h.utterances[0].text,'Paketnya sudah siap!');
+ assert.equal(h.utterances[0].text,'Eh, ada paket!');
  assert.equal(h.audioEvents.length,0,'missing Web Audio must not claim or emit SFX');
 });
 test('missing local speech and Web Audio reports incomplete rather than synced',()=>{
@@ -195,7 +195,7 @@ test('loop boundary cancels active dialogue and starts a clean cue pass',()=>{
  h.api.showStylePreview('livingtoon-cinematic@2');
  h.$('sfPause').onclick();
  advance(h,5.6);
- assert.equal(h.speech.active.text,'Paket sampai!','the later character line should be active before loop');
+ assert.equal(h.speech.active.text,'Siapa di sana?','the later character line should be active before loop');
  const cancels=h.speech.cancels;
  h.api.stylePreviewVideo.currentTime=.05;
  h.api.tickStylePreviewAudio();
@@ -203,7 +203,7 @@ test('loop boundary cancels active dialogue and starts a clean cue pass',()=>{
  assert.ok(h.speech.cancels>cancels,'loop wrap must cancel the old utterance');
  advance(h,.8);
  assert.equal(h.utterances.length,3,'the first line may play again on the next loop');
- assert.equal(h.utterances[2].text,'Siap, berangkat!');
+ assert.equal(h.utterances[2].text,'Ada suara!');
 });
 test('volume zero is muted and cannot emit speech or SFX late after unmute',()=>{
  const h=setup([localId]);
@@ -275,4 +275,14 @@ test('export busy transition releases Style Studio preview before export',()=>{
  assert.equal(context.setBusy(false),false,'export completion must preserve the host setter result');
  assert.equal(releases,1,'ending export must not release a second time');
  assert.deepEqual(calls,[true,false],'host export setter must be called once for each state');
+});
+
+test('muted loop clears old cue admission without replaying muted events',()=>{
+ const h=setup([localId]);
+ h.api.showStylePreview('livingtoon-classic@2');h.$('sfPause').onclick();
+ advance(h,.8);assert.equal(h.utterances.length,1);
+ h.$('sfMute').onclick();advance(h,7.8);
+ h.api.stylePreviewVideo.currentTime=.05;h.api.tickStylePreviewAudio();
+ advance(h,.2);h.$('sfMute').onclick();advance(h,.8);
+ assert.equal(h.utterances.length,2,'new loop may speak after unmute before the next cue');
 });
