@@ -130,13 +130,13 @@ test('explicit per-dialogue dispatchAt compensates local speech startup latency'
 test('local voice readiness waits for the native speech queue to drain after a style switch',async()=>{
  const h=setup([localId]);
  await showPreview(h,'livingtoon-classic@2');
- h.advanceTimersTo(50);
+ h.advanceTimersTo(500);
  h.speech.active={orphaned:true};
  const ready=await h.api.warmStylePreviewSpeech();
  assert.equal(ready,false,'an orphan native utterance must keep preview readiness fail-closed');
  assert.match(h.$('sfAudioStatus').textContent,/LOADING/,'Play remains unavailable while the native queue is busy');
  h.speech.active=null;
- h.advanceTimersTo(300);
+ h.advanceTimersTo(750);
  assert.match(h.$('sfAudioStatus').textContent,/SYNCED/,'readiness returns only after the native queue is idle');
 });
 
@@ -150,7 +150,7 @@ test('first dialogue dispatchAt matches measured local voice onset for both styl
 test('Play resumes native local synthesis when no utterance is tracked',async()=>{
  const h=setup([localId]);
  await showPreview(h,'livingtoon-cinematic@2');
- h.advanceTimersTo(50);
+ h.advanceTimersTo(500);
  h.speech.paused=true;
  const before=h.speech.resumes;
  h.$('sfPause').onclick();
@@ -305,7 +305,7 @@ test('style change, hidden page, and pagehide release the old preview audio',asy
  assert.equal(h.speech.paused,true,'the previous local utterance is paused before switching styles');
  h.api.showStylePreview('livingtoon-cinematic@2');
  assert.equal(h.speech.active,null,'changing preview source must cancel old speech');
- h.advanceTimersTo(50);
+ h.advanceTimersTo(500);
  assert.equal(h.speech.paused,false,'cancelled paused synthesis must be resumed after the native queue settles');
  assert.equal(h.api.stylePreviewVideo.currentTime,0,'the new style preview restarts its shared video clock');
  h.$('sfPause').onclick();
@@ -374,7 +374,7 @@ test('release clears a stale native speech queue even when no utterance is track
  const before=h.speech.cancels;
  h.api.releaseStylePreview();
  assert.ok(h.speech.cancels>before,'release must cancel native speech even without a tracked utterance');
- h.advanceTimersTo(50);
+ h.advanceTimersTo(500);
  assert.equal(h.speech.paused,false,'release must resume native synthesis for the next style');
 });
 
@@ -386,7 +386,7 @@ test('release resumes the native speech engine after clearing an unpaused orphan
  const before=h.speech.resumes,cancels=h.speech.cancels;
  h.api.releaseStylePreview();
  assert.equal(h.speech.cancels,cancels+1,'release must cancel a real native queue even without a tracked utterance');
- h.advanceTimersTo(50);
+ h.advanceTimersTo(500);
  assert.ok(h.speech.resumes>before,'release must resume SpeechSynthesis after clearing its queue');
 });
 

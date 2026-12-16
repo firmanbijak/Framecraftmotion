@@ -406,7 +406,7 @@ function stopStylePreviewSpeech(force=false){
     stylePreviewSpeechCancelTimer=0;
     try{if(synth&&typeof synth.resume==='function')synth.resume();}catch(_){}
     if(!stylePreviewWrap.hidden)warmStylePreviewSpeech();
-   },50);
+   },500);
   }else if(!stylePreviewSpeechCancelTimer){
    try{if(synth&&typeof synth.resume==='function')synth.resume();}catch(_){}
   }
