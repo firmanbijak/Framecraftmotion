@@ -60,7 +60,7 @@ INIT = r"""
   const start = OscillatorNode.prototype.start;
   OscillatorNode.prototype.start = function(...args) {
     const frequency = scheduled.get(this.frequency);
-    const name = {125:'step',330:'turn',480:'whoosh',310:'box',980:'sparkle'}[frequency];
+    const name = {220:'step',330:'turn',480:'whoosh',310:'box',980:'sparkle'}[frequency];
     if (name && audit.suppressSfx) { audit.lifecycle.push('sfx-suppressed:'+name); return; }
     const result = start.apply(this,args);
     const v = video();
@@ -230,7 +230,7 @@ def run(page,name,expected):
     voices=page.evaluate("speechSynthesis.getVoices().filter(v=>v&&v.localService===true&&/^id(?:-|$)/i.test(v.lang||'')).map(v=>({name:v.name,lang:v.lang,localService:v.localService}))")
     assert voices,"real local Indonesian voice is unavailable; no mock or embedded voice-pack fallback is allowed"
     page.wait_for_function("document.getElementById('sfAudioStatus').textContent.includes('SYNCED')",timeout=5000)
-    status=page.locator("#sfAudioStatus").inner_text()
+    status=page.locator("#sfAudioStatus").text_content() or ""
     assert "SYNCED" in status,status
     page.evaluate("""()=>{
       const v=document.querySelector('.sf-video-wrap video'),a=window.__previewAudit;
