@@ -4748,7 +4748,7 @@ let stylePreviewPageActive=true,stylePreviewManualPause=false,stylePreviewAutoAt
 let stylePreviewPlayGeneration=0,stylePreviewPlayNotice='',stylePreviewNoteBase='';
 let stylePreviewAudioStyleId='',stylePreviewSpeech=null,stylePreviewAudioContext=null,stylePreviewAudioMaster=null;
 let stylePreviewAudioRaf=0,stylePreviewLastTime=0,stylePreviewFiredCues=new Set(),stylePreviewSfxNodes=new Set();
-let stylePreviewSpeechCueIndex=-1,stylePreviewSpeechPaused=false,stylePreviewResumeSpeechCue=-1;
+let stylePreviewSpeechCueIndex=-1,stylePreviewSpeechPaused=false,stylePreviewResumeSpeechCue=-1,stylePreviewSpeechMouthTimer=0,stylePreviewSpeechMouthPending=false;
 let stylePreviewSpeechWarmPromise=null,stylePreviewSpeechWarmReady=false,stylePreviewSpeechWarmGeneration=0,stylePreviewSpeechWarmRetryTimer=0;
 let stylePreviewSpeechActive=false;
 const stylePreviewAudioTimelines=Object.freeze({
@@ -4756,14 +4756,14 @@ const stylePreviewAudioTimelines=Object.freeze({
   Object.freeze({at:.62,kind:'speech',action:'karakter melihat paket tertinggal',text:'Eh, ada paket!'}),
   Object.freeze({at:1.72,kind:'sfx',action:'karakter melangkah mendekati paket',effect:'step'}),
   Object.freeze({at:3.05,kind:'sfx',action:'karakter mengangkat paket',effect:'box'}),
-  Object.freeze({at:4.22,dispatchAt:3.89,kind:'speech',action:'karakter sudah memegang paket',text:'Sudah kuambil!'}),
+  Object.freeze({at:4.22,dispatchAt:4.06,kind:'speech',action:'karakter sudah memegang paket',text:'Sudah kuambil!'}),
   Object.freeze({at:6.35,kind:'sfx',action:'teman kembali tersenyum',effect:'sparkle'})
  ]),
  'livingtoon-cinematic@2':Object.freeze([
   Object.freeze({at:.58,kind:'speech',action:'karakter mendengar suara dari samping',text:'Ada suara!'}),
   Object.freeze({at:1.55,kind:'sfx',action:'karakter menoleh ke samping',effect:'turn'}),
   Object.freeze({at:3.25,kind:'sfx',action:'kamera mendekat ke karakter',effect:'whoosh'}),
-  Object.freeze({at:5.35,dispatchAt:5.02,kind:'speech',action:'karakter mencari sumber suara',text:'Siapa di sana?'}),
+  Object.freeze({at:5.35,dispatchAt:5.19,kind:'speech',action:'karakter mencari sumber suara',text:'Siapa di sana?'}),
   Object.freeze({at:6.95,kind:'sfx',action:'karakter mengecek ponsel',effect:'sparkle'})
  ])
 });
@@ -4817,7 +4817,19 @@ if(window.speechSynthesis&&typeof window.speechSynthesis.addEventListener==='fun
   syncStylePreviewAudioStatus();syncStylePreviewControls();
  });
 }
+const STYLE_PREVIEW_MOUTH_START_DELAY_MS=120;
+function clearStylePreviewMouthTimer(){if(stylePreviewSpeechMouthTimer){window.clearTimeout(stylePreviewSpeechMouthTimer);stylePreviewSpeechMouthTimer=0;}}
+function scheduleStylePreviewMouthStart(utterance){
+ clearStylePreviewMouthTimer();stylePreviewSpeechMouthPending=true;
+ stylePreviewSpeechMouthTimer=window.setTimeout(()=>{
+  stylePreviewSpeechMouthTimer=0;
+  if(stylePreviewSpeech===utterance&&!stylePreviewSpeechPaused&&stylePreviewAllowed()){
+   stylePreviewSpeechMouthPending=false;stylePreviewSpeechActive=true;drawStylePreviewCanvas();
+  }
+ },STYLE_PREVIEW_MOUTH_START_DELAY_MS);
+}
 function stopStylePreviewSpeech(){
+ clearStylePreviewMouthTimer();stylePreviewSpeechMouthPending=false;
  const hadSpeech=!!stylePreviewSpeech||stylePreviewSpeechPaused,hadWarm=!!stylePreviewSpeechWarmPromise;
  stylePreviewSpeechActive=false;
  stylePreviewSpeech=null;stylePreviewSpeechCueIndex=-1;stylePreviewSpeechPaused=false;stylePreviewResumeSpeechCue=-1;
@@ -4829,9 +4841,10 @@ function stopStylePreviewSpeech(){
 }
 function pauseStylePreviewSpeech(){
  if(!stylePreviewSpeech)return;
- const synth=window.speechSynthesis;
+ const synth=window.speechSynthesis,mouthPending=stylePreviewSpeechMouthPending;
+ clearStylePreviewMouthTimer();
  try{
-  if(synth&&typeof synth.pause==='function'){synth.pause();stylePreviewSpeechPaused=true;stylePreviewSpeechActive=false;drawStylePreviewCanvas();return;}
+  if(synth&&typeof synth.pause==='function'){synth.pause();stylePreviewSpeechPaused=true;stylePreviewSpeechActive=false;stylePreviewSpeechMouthPending=mouthPending;drawStylePreviewCanvas();return;}
  }catch(_){}
  const cueIndex=stylePreviewSpeechCueIndex;
  stopStylePreviewSpeech();
@@ -4841,7 +4854,7 @@ function resumeStylePreviewSpeech(){
  const synth=window.speechSynthesis;
  if(stylePreviewSpeechPaused){
   try{
-   if(synth&&typeof synth.resume==='function'){synth.resume();stylePreviewSpeechPaused=false;stylePreviewSpeechActive=true;drawStylePreviewCanvas();return;}
+   if(synth&&typeof synth.resume==='function'){synth.resume();stylePreviewSpeechPaused=false;if(stylePreviewSpeechMouthPending)scheduleStylePreviewMouthStart(stylePreviewSpeech);else{stylePreviewSpeechActive=true;drawStylePreviewCanvas();}return;}
   }catch(_){}
   const cueIndex=stylePreviewSpeechCueIndex;
   stopStylePreviewSpeech();
@@ -4895,10 +4908,10 @@ function speakStylePreviewLine(text,cueIndex=-1){
   utterance.rate=1.04;utterance.pitch=1.08;
   utterance.volume=Math.max(0,Math.min(1,stylePreviewVideo.volume));
   stylePreviewSpeech=utterance;stylePreviewSpeechCueIndex=cueIndex;stylePreviewSpeechPaused=false;stylePreviewSpeechActive=false;
-  utterance.onstart=()=>{if(stylePreviewSpeech===utterance){stylePreviewSpeechActive=true;drawStylePreviewCanvas();}};
-  utterance.onpause=()=>{if(stylePreviewSpeech===utterance){stylePreviewSpeechActive=false;drawStylePreviewCanvas();}};
-  utterance.onresume=()=>{if(stylePreviewSpeech===utterance){stylePreviewSpeechActive=true;drawStylePreviewCanvas();}};
-  utterance.onend=utterance.onerror=()=>{if(stylePreviewSpeech===utterance){stylePreviewSpeechActive=false;stylePreviewSpeech=null;stylePreviewSpeechCueIndex=-1;stylePreviewSpeechPaused=false;drawStylePreviewCanvas();}};
+  utterance.onstart=()=>{if(stylePreviewSpeech===utterance){stylePreviewSpeechActive=false;scheduleStylePreviewMouthStart(utterance);drawStylePreviewCanvas();}};
+  utterance.onpause=()=>{if(stylePreviewSpeech===utterance){const pending=stylePreviewSpeechMouthPending;clearStylePreviewMouthTimer();stylePreviewSpeechActive=false;stylePreviewSpeechMouthPending=pending;drawStylePreviewCanvas();}};
+  utterance.onresume=()=>{if(stylePreviewSpeech===utterance&&!stylePreviewSpeechMouthPending){stylePreviewSpeechActive=true;drawStylePreviewCanvas();}};
+  utterance.onend=utterance.onerror=()=>{if(stylePreviewSpeech===utterance){clearStylePreviewMouthTimer();stylePreviewSpeechMouthPending=false;stylePreviewSpeechActive=false;stylePreviewSpeech=null;stylePreviewSpeechCueIndex=-1;stylePreviewSpeechPaused=false;drawStylePreviewCanvas();}};
   synth.speak(utterance);
  }catch(_){stylePreviewSpeech=null;}
 }
@@ -4954,7 +4967,7 @@ function tickStylePreviewAudio(){
  const cues=stylePreviewAudioCues(stylePreviewAudioStyleId);
  // Honor per-dialogue lead-ins to compensate for local speech startup latency.
  for(let i=0;i<cues.length;i++){
-  const cue=cues[i],dispatchAt=cue.kind==='speech'?(Number.isFinite(cue.dispatchAt)?cue.dispatchAt:Math.max(0,cue.at-.28)):cue.at;
+  const cue=cues[i],dispatchAt=cue.kind==='speech'?(Number.isFinite(cue.dispatchAt)?cue.dispatchAt:Math.max(0,cue.at-.16)):cue.at;
   if(!stylePreviewFiredCues.has(i)&&dispatchAt>stylePreviewLastTime&&dispatchAt<=now){
    stylePreviewFiredCues.add(i);
       fireStylePreviewCue(cue,i);

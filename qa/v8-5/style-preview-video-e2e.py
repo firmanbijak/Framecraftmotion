@@ -24,8 +24,15 @@ OUT.mkdir(exist_ok=True)
 PULSE_SOURCE = os.environ.get("FC_QA_PULSE_SOURCE", "default")
 INIT = r"""
 (() => {
-  const audit={events:[],lifecycle:[],presented:null,phase:'idle',suppressSpeech:false,suppressSfx:false,playEpochMs:null};
+  const audit={events:[],lifecycle:[],mouthFrames:[],presented:null,phase:'idle',suppressSpeech:false,suppressSfx:false,playEpochMs:null};
   const video=()=>document.querySelector('.sf-video-wrap video');
+  const nativeEllipse=CanvasRenderingContext2D.prototype.ellipse;
+  CanvasRenderingContext2D.prototype.ellipse=function(x,y,rx,ry,...args){
+    if(x===0&&y>-205&&y<-180&&rx>=8&&rx<=10&&ry>2&&ry<14){
+      const v=video();if(v&&!v.paused)audit.mouthFrames.push({time:Number(v.currentTime.toFixed(3)),ry:Number(ry.toFixed(2)),phase:audit.phase});
+    }
+    return nativeEllipse.apply(this,[x,y,rx,ry,...args]);
+  };
   const synth=window.speechSynthesis;
   if(synth){
     const speak=synth.speak.bind(synth),cancel=synth.cancel.bind(synth),pause=synth.pause.bind(synth),resume=synth.resume.bind(synth);
@@ -112,7 +119,7 @@ def capture_playback(page,name,phase):
       v.pause();
       if(Math.abs(v.currentTime)>.0005){const done=new Promise(r=>v.addEventListener('seeked',r,{once:true}));v.currentTime=0;await done;}
       v.muted=false;v.volume=1;
-      a.phase=phase;a.events.length=0;a.lifecycle.length=0;a.presented=null;a.playEpochMs=null;
+      a.phase=phase;a.events.length=0;a.lifecycle.length=0;a.mouthFrames.length=0;a.presented=null;a.playEpochMs=null;
       a.suppressSpeech=phase==='sfx-only';a.suppressSfx=phase==='speech-only';
       v.addEventListener('play',()=>{
         const now=performance.timeOrigin+performance.now();
@@ -132,7 +139,7 @@ def capture_playback(page,name,phase):
       if(capture.playEpochMs===null||capture.startEpochMs===null)throw Error('audio/video capture clock missing');
       const blob=new Blob(capture.chunks,{type:capture.mime}),bytes=new Uint8Array(await blob.arrayBuffer());let binary='';
       for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,Math.min(bytes.length,i+0x8000)));
-      return {base64:btoa(binary),offset:(capture.playEpochMs-capture.startEpochMs)/1000,mime:capture.mime};
+      return {base64:btoa(binary),offset:(capture.playEpochMs-capture.startEpochMs)/1000,mime:capture.mime,mouthFrames:window.__previewAudit.mouthFrames.slice()};
     }""")
     try:process.wait(timeout=15)
     except subprocess.TimeoutExpired:
@@ -150,7 +157,7 @@ def capture_playback(page,name,phase):
     else:
         web_wav_path=None
     page.evaluate("window.__previewAudit.suppressSpeech=false;window.__previewAudit.suppressSfx=false")
-    return pulse_path,pulse_offset,web_wav_path,recorded["offset"]
+    return pulse_path,pulse_offset,web_wav_path,recorded["offset"],recorded["mouthFrames"]
 
 def audio_windows(path,expected,offset,only_sfx=False):
     with wave.open(str(path),"rb") as wf:
@@ -262,7 +269,7 @@ def run(page,name,expected):
     page.wait_for_function("document.getElementById('sfAudioStatus').textContent.includes('SYNCED')",timeout=15000)
     status=page.locator("#sfAudioStatus").text_content() or "";assert "SYNCED" in status,status
 
-    combined_path,combined_offset,combined_web,combined_web_offset=capture_playback(page,name,"voice+SFX")
+    combined_path,combined_offset,combined_web,combined_web_offset,combined_mouth=capture_playback(page,name,"voice+SFX")
     rows=page.evaluate("window.__previewAudit.events.filter(x=>x.phase==='voice+SFX')");rows.sort(key=lambda x:x.get("time",0))
     assert len(rows)==len(expected),(name,rows)
     speech_index=0
@@ -271,7 +278,7 @@ def run(page,name,expected):
         assert row.get("frame") is not None,row
         dispatch_at=cue
         if kind=="speech":
-            dispatch_at=cue-(.28 if speech_index==0 else .33)
+            dispatch_at=cue-.16
             speech_index+=1
         row["cue"]=cue;row["expected_dispatch_at"]=round(dispatch_at,3)
         if kind=="speech":
@@ -287,13 +294,27 @@ def run(page,name,expected):
         if kind=="speech":assert row.get("synthesisStart") is True,row
 
     expected_speech=[x for x in expected if x[1]=="speech"]
-    speech_path,speech_offset,speech_web,speech_web_offset=capture_playback(page,name,"speech-only")
+    speech_path,speech_offset,speech_web,speech_web_offset,speech_mouth=capture_playback(page,name,"speech-only")
     speech_rows=page.evaluate("window.__previewAudit.events.filter(x=>x.phase==='speech-only'&&x.kind==='speech')")
     assert len(speech_rows)==len(expected_speech),(name,speech_rows)
     speech_audio=audio_windows(speech_path,expected_speech,speech_offset)
+    combined_speech_audio=audio_windows(combined_path,expected_speech,combined_offset)
+    mouth_sync=[]
+    for (cue,kind,label),acoustic in zip(expected_speech,speech_audio):
+        samples=[x for x in speech_mouth if x["phase"]=="speech-only" and cue-.15<=x["time"]<=cue+1.5]
+        assert len(samples)>=3,(name,label,"rendered mouth samples missing",samples[:5])
+        mouth_onset=min(x["time"] for x in samples)
+        mouth_delta=(mouth_onset-acoustic["waveform_onset_video_seconds"])*1000
+        pulse_range=max(x["ry"] for x in samples)-min(x["ry"] for x in samples)
+        assert abs(mouth_delta)<=100,(name,label,"rendered mouth/audio onset outside +/-100ms",mouth_onset,acoustic,mouth_delta)
+        assert pulse_range>=1.0,(name,label,"mouth aperture did not animate",pulse_range)
+        mouth_sync.append({"label":label,"mouth_onset_video_seconds":round(mouth_onset,3),
+                           "audio_onset_video_seconds":acoustic["waveform_onset_video_seconds"],
+                           "mouth_audio_delta_ms":round(mouth_delta,1),"mouth_aperture_range_px":round(pulse_range,2),
+                           "rendered_mouth_frames":len(samples)})
 
     expected_sfx=[x for x in expected if x[1]=="sfx"]
-    sfx_path,sfx_offset,sfx_web,sfx_web_offset=capture_playback(page,name,"sfx-only")
+    sfx_path,sfx_offset,sfx_web,sfx_web_offset,sfx_mouth=capture_playback(page,name,"sfx-only")
     sfx_rows=page.evaluate("window.__previewAudit.events.filter(x=>x.phase==='sfx-only'&&x.kind==='sfx')")
     assert len(sfx_rows)==len(expected_sfx),(name,sfx_rows)
     sfx_audio=audio_windows(sfx_path,expected_sfx,sfx_offset,only_sfx=True)
@@ -326,6 +347,8 @@ def run(page,name,expected):
     page.locator("#sfPause").click()
     return {"voice":voices,"status":status,"events":rows,"combined_recording":combined_path.name,
             "speech_only_recording":speech_path.name,"speech_waveform":speech_audio,
+            "combined_speech_waveform":combined_speech_audio,"mouth_sync":mouth_sync,
+            "mouth_frames_combined":len(combined_mouth),"mouth_frames_speech_only":len(speech_mouth),
             "sfx_only_recording":sfx_path.name,"sfx_waveform":sfx_audio,
             "pulse_capture_offsets_seconds":{"combined":round(combined_offset,4),"speech_only":round(speech_offset,4),"sfx_only":round(sfx_offset,4)},
             "sfx_graph_waveform_secondary":sfx_graph_audio,"visual_overlay":overlay,

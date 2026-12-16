@@ -54,7 +54,12 @@ function setup(voices=[],audioContext=true) {
  const windowListeners=new Map(),documentListeners=new Map();
  const listen=(store,name,fn)=>{if(!store.has(name))store.set(name,[]);store.get(name).push(fn);};
  const emit=(store,name)=>{for(const fn of store.get(name)||[])fn();};
- const windowObject={speechSynthesis:speech,SpeechSynthesisUtterance:function(text){this.text=text;},addEventListener(name,fn){listen(windowListeners,name,fn);}};
+ let timerNow=0,timerId=0;const timers=new Map();
+ const windowObject={speechSynthesis:speech,SpeechSynthesisUtterance:function(text){this.text=text;},
+  setTimeout(fn,delay){const id=++timerId;timers.set(id,{at:timerNow+delay,fn});return id;},
+  clearTimeout(id){timers.delete(id);},
+  addEventListener(name,fn){listen(windowListeners,name,fn);}};
+ function advanceTimersTo(ms){timerNow=ms;let due=true;while(due){due=false;for(const [id,timer] of [...timers].sort((a,b)=>a[1].at-b[1].at)){if(timer.at<=timerNow){timers.delete(id);timer.fn();due=true;break;}}}}
  if(audioContext)windowObject.AudioContext=FakeAudioContext;
  const documentObject={createElement:element,hidden:false,addEventListener(name,fn){listen(documentListeners,name,fn);}};
  const context={
@@ -68,12 +73,12 @@ function setup(voices=[],audioContext=true) {
  };
  vm.createContext(context);
  vm.runInContext(section+'\n'+lifecycleSection+'\nthis.api={showStylePreview,releaseStylePreview,stylePreviewVideo,tickStylePreviewAudio,stylePreviewAudioCues,warmStylePreviewSpeech,drawNoNoseCharacter,isSpeaking:()=>stylePreviewSpeechActive};',context);
- return {api:context.api,$,speech,utterances,warmups,audioEvents,rafs,document:documentObject,emitWindow:name=>emit(windowListeners,name),emitDocument:name=>emit(documentListeners,name)};
+ return {api:context.api,$,speech,utterances,warmups,audioEvents,rafs,document:documentObject,advanceTimersTo,emitWindow:name=>emit(windowListeners,name),emitDocument:name=>emit(documentListeners,name)};
 }
 function advance(h, to, step=.1) {
  const video=h.api.stylePreviewVideo;
- while(video.currentTime+step<to){video.currentTime+=step;h.api.tickStylePreviewAudio();}
- video.currentTime=to;h.api.tickStylePreviewAudio();
+ while(video.currentTime+step<to){video.currentTime+=step;h.advanceTimersTo(video.currentTime*1000);h.api.tickStylePreviewAudio();}
+ video.currentTime=to;h.advanceTimersTo(video.currentTime*1000);h.api.tickStylePreviewAudio();
 }
 async function showPreview(h,id,autoplay=false){
  h.api.showStylePreview(id,autoplay);
@@ -110,16 +115,16 @@ test('explicit per-dialogue dispatchAt compensates local speech startup latency'
  const classic=setup([localId]);
  await showPreview(classic,'livingtoon-classic@2');
  classic.$('sfPause').onclick();
- advance(classic,3.95);
+ advance(classic,4.25);
  assert.equal(classic.utterances[1].text,'Sudah kuambil!','Classic second line must dispatch before its visible 4.22s cue');
- assert.equal(classic.api.stylePreviewAudioCues('livingtoon-classic@2')[3].dispatchAt,3.89);
+ assert.equal(classic.api.stylePreviewAudioCues('livingtoon-classic@2')[3].dispatchAt,4.06);
 
  const cinematic=setup([localId]);
  await showPreview(cinematic,'livingtoon-cinematic@2');
  cinematic.$('sfPause').onclick();
- advance(cinematic,5.08);
+ advance(cinematic,5.4);
  assert.equal(cinematic.utterances[1].text,'Siapa di sana?','Cinematic second line must dispatch before its visible 5.35s cue');
- assert.equal(cinematic.api.stylePreviewAudioCues('livingtoon-cinematic@2')[3].dispatchAt,5.02);
+ assert.equal(cinematic.api.stylePreviewAudioCues('livingtoon-cinematic@2')[3].dispatchAt,5.19);
 });
 
 test('cinematic timeline has character lines and movement SFX; mute skips past cues and pause stops active audio',async()=>{
@@ -337,8 +342,12 @@ test('rendered mouth pulses only while local speech is active, including pause a
  assert.equal(h.api.isSpeaking(),false,'mouth closed before dialogue');
  assert.equal(mouthHeight(0,h.api.isSpeaking()),0,'closed speech state renders a closed smile');
  h.$('sfPause').onclick();
- advance(h,.8);
- assert.equal(h.api.isSpeaking(),true,'mouth opens on actual local utterance start');
+ advance(h,.5);
+ assert.equal(h.api.isSpeaking(),false,'mouth stays closed during the measured local voice pre-roll');
+ advance(h,.6);
+ assert.equal(h.api.isSpeaking(),false,'mouth remains closed until the acoustic lead-in elapses');
+ advance(h,.7);
+ assert.equal(h.api.isSpeaking(),true,'mouth opens at the measured acoustic onset');
  assert.notEqual(mouthHeight(0,true),mouthHeight(.1,true),'mouth geometry must animate during speech');
  h.api.stylePreviewVideo.pause();
  assert.equal(h.api.isSpeaking(),false,'pause closes mouth');

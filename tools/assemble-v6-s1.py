@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v137)."""
+"""Assemble V6 S1–S9 source fragments in their original byte order (assembler v136)."""
 import argparse
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
-# v137: honor per-dialogue lead-ins; validate rendered mouth, real loopback and NO-NOSE frames.
+# v136: second-utterance latency compensation, speech-driven mouth, NO-NOSE cards and full-frame loopback QA.
 # v134: include the expanded SS5 synchronized Style Studio preview lifecycle source fragment.
 # v129: append the same-origin email-verification fragment handler to the auth UI source pack.
 # v127: add fail-closed V8-5 provider status adapter to the source pack.
@@ -174,7 +174,7 @@ ORDER = (
     ("js/style-media.js", 100100),
     ("js/style-gallery.js", 0),
     ("js/style-media.js", 92189),
-    ("js/style-gallery.js", 72296),
+    ("js/style-gallery.js", 73541),
     ("js/device-audit.js", 6796),
     ("js/project-flow.js", 8924),
     # SS1 foundation: append declarations in dependency order before closing script.
