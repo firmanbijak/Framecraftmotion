@@ -66,6 +66,16 @@ jobs:
           .qa-venv/bin/playwright install chromium
       - name: Run real-browser BFCache autosave E2E
         run: xvfb-run -a .qa-venv/bin/python qa/v8-5/pagehide-e2e.py
+      - name: Style Studio actual video frames and browser cue timing
+        run: xvfb-run -a .qa-venv/bin/python qa/v8-5/style-preview-video-e2e.py
+      - name: Preserve Style Studio frame evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: style-preview-frame-timing-${{ github.event.pull_request.head.sha || github.sha }}
+          path: style-preview-evidence/
+          if-no-files-found: warn
+          retention-days: 14
       - name: Check syntax and run focused tests
         shell: bash
         run: |
