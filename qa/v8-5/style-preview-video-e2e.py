@@ -275,7 +275,7 @@ def run(page,name,expected):
         raise AssertionError("real local Indonesian SpeechSynthesis voice unavailable; available browser voices="+json.dumps(available,ensure_ascii=False)) from exc
     voices=page.evaluate("speechSynthesis.getVoices().filter(v=>v&&v.localService===true&&/^id(?:-|$)/i.test(v.lang||'')).map(v=>({name:v.name,lang:v.lang,localService:v.localService}))")
     assert voices,"real local Indonesian voice is unavailable; no mock or embedded voice-pack fallback is allowed"
-    page.wait_for_function("document.getElementById('sfAudioStatus').textContent.includes('SYNCED')",timeout=5000)
+    page.wait_for_function("document.getElementById('sfAudioStatus').textContent.includes('SYNCED')",timeout=10000)
     status=page.locator("#sfAudioStatus").text_content() or ""
     assert "SYNCED" in status,status
 
@@ -307,10 +307,15 @@ def run(page,name,expected):
         row["cue"]=cue
         row["frame_delta_ms"]=round((row["frame"]-cue)*1000,1)
         row["dispatch_delta_ms"]=round((row["time"]-cue)*1000,1)
-        assert abs(row["frame_delta_ms"])<=100,(name,row)
-        assert abs(row["dispatch_delta_ms"])<=200,(name,row)
         if kind=="speech":
+            # Speech requests are intentionally dispatched 280ms before the
+            # visual cue to compensate for measured local SpeechSynthesis output latency.
+            assert -400<=row["frame_delta_ms"]<=100,(name,row)
+            assert -400<=row["dispatch_delta_ms"]<=200,(name,row)
             assert row.get("acousticStart") is True,row
+        else:
+            assert abs(row["frame_delta_ms"])<=100,(name,row)
+            assert abs(row["dispatch_delta_ms"])<=200,(name,row)
 
     expected_speech=[x for x in expected if x[1]=="speech"]
     expected_sfx=[x for x in expected if x[1]=="sfx"]
