@@ -176,7 +176,20 @@ try:
                 assert st["iframeCount"]==1 and st["markers"]==[1],st
                 page.locator("#stopBtn").click()
                 page.wait_for_function("document.querySelectorAll('#stage iframe').length===0")
-                record(kind+" manual scene preview executes only after user action")
+                record(kind+" manual first-scene preview executes only after user action")
+                # A second scene reference in compact storage must remain distinct
+                # and equally inert until the user deliberately starts it.
+                page.evaluate("window.qaImportMarkers=[]")
+                page.locator("#scenePick5").select_option(index=1)
+                page.wait_for_timeout(250)
+                st=marker_state(page)
+                assert st["step"]==5 and st["iframeCount"]==0 and not st["markers"],st
+                page.locator("#scenePlayBtn").click()
+                page.wait_for_function("window.qaImportMarkers.includes(2)",timeout=10000)
+                assert marker_state(page)["markers"]==[2]
+                page.locator("#stopBtn").click()
+                page.wait_for_function("document.querySelectorAll('#stage iframe').length===0")
+                record(kind+" manual second-scene preview preserves scene identity")
 
         if args.mode=="candidate":
             # A cancelled import must leave both visible project and durable bytes untouched.
