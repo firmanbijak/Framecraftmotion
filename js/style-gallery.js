@@ -159,6 +159,7 @@ let stylePreviewPageActive=true,stylePreviewManualPause=false,stylePreviewAutoAt
 let stylePreviewPlayGeneration=0,stylePreviewPlayNotice='',stylePreviewNoteBase='';
 let stylePreviewAudioStyleId='',stylePreviewSpeech=null,stylePreviewAudioContext=null,stylePreviewAudioMaster=null;
 let stylePreviewAudioRaf=0,stylePreviewLastTime=0,stylePreviewFiredCues=new Set(),stylePreviewSfxNodes=new Set();
+let stylePreviewSpeechCueIndex=-1,stylePreviewSpeechPaused=false,stylePreviewResumeSpeechCue=-1;
 const stylePreviewAudioTimelines=Object.freeze({
  'livingtoon-classic@2':Object.freeze([
   Object.freeze({at:.62,kind:'speech',action:'menunjukkan paket',text:'Paketnya sudah siap!'}),
@@ -201,9 +202,37 @@ function syncStylePreviewAudioStatus(){
  else status.textContent='INCOMPLETE / WARNING — narasi lokal dan SFX Web Audio tidak tersedia di perangkat.';
 }
 function stopStylePreviewSpeech(){
- if(!stylePreviewSpeech)return;
- stylePreviewSpeech=null;
+ const hadSpeech=!!stylePreviewSpeech||stylePreviewSpeechPaused;
+ stylePreviewSpeech=null;stylePreviewSpeechCueIndex=-1;stylePreviewSpeechPaused=false;stylePreviewResumeSpeechCue=-1;
+ if(!hadSpeech)return;
  try{if(window.speechSynthesis)window.speechSynthesis.cancel();}catch(_){}
+}
+function pauseStylePreviewSpeech(){
+ if(!stylePreviewSpeech)return;
+ const synth=window.speechSynthesis;
+ try{
+  if(synth&&typeof synth.pause==='function'){synth.pause();stylePreviewSpeechPaused=true;return;}
+ }catch(_){}
+ const cueIndex=stylePreviewSpeechCueIndex;
+ stopStylePreviewSpeech();
+ if(cueIndex>=0)stylePreviewResumeSpeechCue=cueIndex;
+}
+function resumeStylePreviewSpeech(){
+ const synth=window.speechSynthesis;
+ if(stylePreviewSpeechPaused){
+  try{
+   if(synth&&typeof synth.resume==='function'){synth.resume();stylePreviewSpeechPaused=false;return;}
+  }catch(_){}
+  const cueIndex=stylePreviewSpeechCueIndex;
+  stopStylePreviewSpeech();
+  if(cueIndex>=0)stylePreviewResumeSpeechCue=cueIndex;
+ }
+ if(stylePreviewResumeSpeechCue>=0){
+  const cueIndex=stylePreviewResumeSpeechCue;
+  stylePreviewResumeSpeechCue=-1;
+  const cue=stylePreviewAudioCues(stylePreviewAudioStyleId)[cueIndex];
+  if(cue&&cue.kind==='speech')speakStylePreviewLine(cue.text,cueIndex);
+ }
 }
 function stopStylePreviewSfx(){
  for(const node of stylePreviewSfxNodes){
@@ -231,7 +260,7 @@ function unlockStylePreviewAudio(){
   if(stylePreviewAudioContext&&stylePreviewAudioContext.state==='suspended')stylePreviewAudioContext.resume().catch(()=>{});
  }catch(_){}
 }
-function speakStylePreviewLine(text){
+function speakStylePreviewLine(text,cueIndex=-1){
  if(!text||stylePreviewAudioMuted()||!stylePreviewAllowed())return;
  const synth=window.speechSynthesis,Utterance=window.SpeechSynthesisUtterance;
  if(!synth||typeof Utterance!=='function')return;
@@ -240,13 +269,13 @@ function speakStylePreviewLine(text){
  if(!voice){syncStylePreviewAudioStatus();return;}
  syncStylePreviewAudioStatus();
  try{
-  if(stylePreviewSpeech)synth.cancel();
+  if(stylePreviewSpeech)stopStylePreviewSpeech();
   const utterance=new Utterance(text);
   utterance.lang=voice.lang||'id-ID';utterance.voice=voice;
   utterance.rate=1.04;utterance.pitch=1.08;
   utterance.volume=Math.max(0,Math.min(1,stylePreviewVideo.volume));
-  stylePreviewSpeech=utterance;
-  utterance.onend=utterance.onerror=()=>{if(stylePreviewSpeech===utterance)stylePreviewSpeech=null;};
+  stylePreviewSpeech=utterance;stylePreviewSpeechCueIndex=cueIndex;stylePreviewSpeechPaused=false;
+  utterance.onend=utterance.onerror=()=>{if(stylePreviewSpeech===utterance){stylePreviewSpeech=null;stylePreviewSpeechCueIndex=-1;stylePreviewSpeechPaused=false;}};
   synth.speak(utterance);
  }catch(_){stylePreviewSpeech=null;}
 }
@@ -275,8 +304,8 @@ function playStylePreviewSfx(effect){
   osc.start(now);osc.stop(now+preset.duration);
  }catch(_){}
 }
-function fireStylePreviewCue(cue){
- if(cue.kind==='speech')speakStylePreviewLine(cue.text);
+function fireStylePreviewCue(cue,index){
+ if(cue.kind==='speech')speakStylePreviewLine(cue.text,index);
  else if(cue.kind==='sfx')playStylePreviewSfx(cue.effect);
 }
 function tickStylePreviewAudio(){
@@ -288,6 +317,8 @@ function tickStylePreviewAudio(){
   return;
  }
  if(now<stylePreviewLastTime-.25){
+  // A backward clock jump is either a loop boundary or a seek; never let old audio cross it.
+  stopStylePreviewSpeech();stopStylePreviewSfx();
   stylePreviewFiredCues.clear();
   stylePreviewLastTime=now;
   return;
@@ -301,7 +332,7 @@ function tickStylePreviewAudio(){
   const cue=cues[i];
   if(!stylePreviewFiredCues.has(i)&&cue.at>stylePreviewLastTime&&cue.at<=now){
    stylePreviewFiredCues.add(i);
-   fireStylePreviewCue(cue);
+   fireStylePreviewCue(cue,i);
   }
  }
  stylePreviewLastTime=now;
@@ -310,6 +341,11 @@ function stopStylePreviewPlaybackAudio(reset=false){
  if(stylePreviewAudioRaf){cancelAnimationFrame(stylePreviewAudioRaf);stylePreviewAudioRaf=0;}
  stopStylePreviewSpeech();stopStylePreviewSfx();
  if(reset){stylePreviewFiredCues.clear();stylePreviewLastTime=0;}
+ if(stylePreviewAudioContext&&stylePreviewAudioContext.state==='running')stylePreviewAudioContext.suspend().catch(()=>{});
+}
+function pauseStylePreviewPlaybackAudio(){
+ if(stylePreviewAudioRaf){cancelAnimationFrame(stylePreviewAudioRaf);stylePreviewAudioRaf=0;}
+ pauseStylePreviewSpeech();stopStylePreviewSfx();
  if(stylePreviewAudioContext&&stylePreviewAudioContext.state==='running')stylePreviewAudioContext.suspend().catch(()=>{});
 }
 function startStylePreviewAudioClock(){
@@ -333,19 +369,22 @@ function releaseStylePreview(){
  syncStylePreviewControls();
 }
 stylePreviewVideo.addEventListener('pause',()=>{
- stopStylePreviewPlaybackAudio(false);
+ pauseStylePreviewPlaybackAudio();
  if(stylePreviewAllowed()&&!stylePreviewWrap.hidden&&stylePreviewVideo.hasAttribute('src')&&stylePreviewVideo.readyState>0&&stylePreviewVideo.paused)stylePreviewManualPause=true;
 });
 stylePreviewVideo.addEventListener('play',()=>{
  if(!stylePreviewAllowed()||stylePreviewWrap.hidden||!stylePreviewVideo.hasAttribute('src')){releaseStylePreview();return;}
  if(!stylePreviewVideo.paused){
   stylePreviewManualPause=false;stylePreviewAutoAttempted=true;stylePreviewPlayNotice='';
-  unlockStylePreviewAudio();startStylePreviewAudioClock();syncStylePreviewControls();
+  unlockStylePreviewAudio();resumeStylePreviewSpeech();startStylePreviewAudioClock();syncStylePreviewControls();
  }
 });
 stylePreviewVideo.addEventListener('seeking',()=>{
  const now=stylePreviewVideo.currentTime;
- if(now<stylePreviewLastTime-.25)stylePreviewFiredCues.clear();
+ const backwards=now<stylePreviewLastTime-.25;
+ // Seeking changes the visible action immediately; stop all audio from the old position.
+ stopStylePreviewSpeech();stopStylePreviewSfx();
+ if(backwards)stylePreviewFiredCues.clear();
  stylePreviewLastTime=now;
 });
 stylePreviewVideo.addEventListener('timeupdate',tickStylePreviewAudio);
