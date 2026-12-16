@@ -11,6 +11,9 @@ const lifecycleEnd = source.indexOf('\nconst stylePreviewStep=goStep;', lifecycl
 const lifecycleSection = lifecycleStart < 0 || lifecycleEnd < 0 ? '' : source.slice(lifecycleStart, lifecycleEnd);
 const section = source.slice(start,end);
 assert.ok(section.length > 0);
+assert.ok(section.includes("sf-no-nose-overlay"),'video must be covered by the nose-free animated canvas');
+assert.ok(section.includes("drawNoNoseCharacter"),'preview faces must use the explicit no-nose vector actor');
+assert.ok(source.includes('id=\\\"sfSeek\\\"'),'preview must retain an accessible seek control');
 assert.ok(lifecycleSection.includes("window.addEventListener('pagehide'"),'preview lifecycle listeners must be available to the test harness');
 for (const path of ['index.html','dist/index.html']) {
  const html = fs.readFileSync(path,'utf8');
