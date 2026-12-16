@@ -780,6 +780,50 @@ Object.assign(arts,{"stikman-3d-hidup@1": "<rect width=\"160\" height=\"94\" fil
   if(typeof renderStyleGallery==='function')renderStyleGallery();
  };
 })();
+// Perpustakaan suara lingkungan + efek, dibuat langsung di browser.
+(function(){
+ let ctx=null,master=null,loops=[];
+ function ac(){if(!ctx){ctx=new (window.AudioContext||window.webkitAudioContext)();master=ctx.createGain();master.gain.value=.8;master.connect(ctx.destination);}if(ctx.state==='suspended')ctx.resume();return ctx;}
+ function noiseBuf(){const c=ac(),b=c.createBuffer(1,c.sampleRate*2,c.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;return b;}
+ function noise(dur,freq,type,vol,loop){const c=ac(),src=c.createBufferSource();src.buffer=noiseBuf();src.loop=!!loop;const f=c.createBiquadFilter();f.type=type||'lowpass';f.frequency.value=freq;const g=c.createGain();g.gain.value=vol;src.connect(f);f.connect(g);g.connect(master);src.start();if(!loop){g.gain.setValueAtTime(vol,c.currentTime);g.gain.exponentialRampToValueAtTime(.001,c.currentTime+dur);src.stop(c.currentTime+dur+.1);}else loops.push(src);return{g,f,src};}
+ function tone(freq,dur,type,vol,slide,delay){const c=ac(),o=c.createOscillator(),g=c.createGain(),t=c.currentTime+(delay||0);o.type=type||'sine';o.frequency.setValueAtTime(freq,t);if(slide)o.frequency.exponentialRampToValueAtTime(slide,t+dur);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.02);g.gain.exponentialRampToValueAtTime(.001,t+dur);o.connect(g);g.connect(master);o.start(t);o.stop(t+dur+.1);}
+ function thump(delay,vol){tone(58,.18,'sine',vol||.7,40,delay);tone(90,.1,'sine',(vol||.7)*.5,55,delay);}
+ const S={
+  'Deg-degan':()=>{for(let i=0;i<6;i++){thump(i*.75,.8);thump(i*.75+.22,.5);}},
+  'Helaan napas':()=>{const n=noise(1.6,900,'bandpass',0);n.g.gain.setValueAtTime(0,ctx.currentTime);n.g.gain.linearRampToValueAtTime(.35,ctx.currentTime+.6);n.g.gain.linearRampToValueAtTime(0,ctx.currentTime+1.6);},
+  'Tok tok pintu':()=>{[0,.35,.9].forEach(d=>{tone(180,.09,'triangle',.6,90,d);noise(.05,1200,'bandpass',.2);});},
+  'Berlari':()=>{for(let i=0;i<10;i++)setTimeout(()=>noise(.09,500,'lowpass',.5),i*260);},
+  'Langkah kaki':()=>{for(let i=0;i<6;i++)setTimeout(()=>noise(.1,420,'lowpass',.4),i*480);},
+  'Burung pagi':()=>{for(let i=0;i<7;i++)tone(2400+Math.random()*900,.16,'sine',.12,3200,i*.42);},
+  'Hutan':()=>{noise(4,700,'lowpass',.12,true);for(let i=0;i<5;i++)tone(2000+Math.random()*700,.2,'sine',.07,2800,.5+i*.8);setTimeout(stopAll,4200);},
+  'Mengerikan':()=>{tone(55,3.5,'sawtooth',.16,48);tone(58.5,3.5,'sawtooth',.12,52);tone(1200,2.8,'sine',.05,700,.4);},
+  'Hujan':()=>{noise(4,1600,'lowpass',.28,true);setTimeout(stopAll,4200);},
+  'Petir jauh':()=>{noise(2.2,160,'lowpass',.7);tone(45,2,'sine',.5,32);},
+  'Angin':()=>{const n=noise(4,500,'bandpass',.2,true);n.f.frequency.linearRampToValueAtTime(900,ctx.currentTime+2);n.f.frequency.linearRampToValueAtTime(400,ctx.currentTime+4);setTimeout(stopAll,4200);},
+  'Jangkrik malam':()=>{for(let i=0;i<24;i++)tone(4300,.05,'sine',.05,null,i*.16);},
+  'Ombak':()=>{const n=noise(4,600,'lowpass',.05,true);n.g.gain.linearRampToValueAtTime(.35,ctx.currentTime+1.4);n.g.gain.linearRampToValueAtTime(.05,ctx.currentTime+3);setTimeout(stopAll,4200);},
+  'Kota':()=>{noise(4,900,'lowpass',.14,true);tone(880,.3,'sine',.05,660,1);tone(990,.3,'sine',.04,740,2.2);setTimeout(stopAll,4200);},
+  'Pintu berderit':()=>tone(320,1.1,'sawtooth',.08,180),
+  'Cipratan air':()=>noise(.5,2200,'highpass',.35),
+  'Lonceng':()=>{tone(1560,1.6,'sine',.18);tone(2340,1.2,'sine',.08);},
+  'Telepon':()=>{[0,.5].forEach(d=>{tone(1046,.18,'sine',.15,null,d);tone(1318,.18,'sine',.15,null,d+.2);});},
+  'Ketik keyboard':()=>{for(let i=0;i<14;i++)setTimeout(()=>noise(.03,2600,'highpass',.18),i*110);},
+  'Tawa kecil':()=>{for(let i=0;i<4;i++)tone(620-i*40,.12,'triangle',.16,480,i*.17);},
+  'Kaget':()=>tone(700,.35,'sine',.25,1400),
+  'Kilau ajaib':()=>{[1560,2090,2630,3130].forEach((f,i)=>tone(f,.5,'sine',.1,null,i*.12));},
+  'Desir lewat':()=>{const n=noise(.7,600,'bandpass',0);n.g.gain.linearRampToValueAtTime(.4,ctx.currentTime+.3);n.g.gain.linearRampToValueAtTime(0,ctx.currentTime+.7);n.f.frequency.linearRampToValueAtTime(2400,ctx.currentTime+.7);}
+ };
+ function stopAll(){loops.forEach(s=>{try{s.stop()}catch(e){}});loops=[];}
+ window.FCSfx={play:name=>{ac();if(S[name])S[name]();},stop:stopAll,list:Object.keys(S)};
+ const btn=document.createElement('button');btn.type='button';btn.className='primary';btn.textContent='Suara lingkungan';
+ const panel=document.createElement('section');panel.className='section panel';panel.hidden=true;
+ panel.innerHTML='<h2>Suara lingkungan & efek</h2><p class="note">Klik buat dengar. Suara dibuat langsung, tanpa file. Nanti nempel otomatis ke adegan sesuai suasana.</p><div id="fcSfxGrid" style="display:flex;flex-wrap:wrap;gap:8px"></div><div style="margin-top:8px"><button type="button" id="fcSfxStop">Berhenti</button></div>';
+ styleGalleryOpen.before(btn,panel);
+ const grid=panel.querySelector('#fcSfxGrid');
+ Object.keys(S).forEach(name=>{const b=document.createElement('button');b.type='button';b.textContent=name;b.onclick=()=>window.FCSfx.play(name);grid.appendChild(b);});
+ panel.querySelector('#fcSfxStop').onclick=stopAll;
+ btn.onclick=()=>panel.hidden=!panel.hidden;
+})();
 function renderStyleCards(ids){
  const grid=$('sfCards');grid.replaceChildren();
  const term=styleSearchValue;
