@@ -383,7 +383,7 @@ function stopStylePreviewSpeech(force=false){
  if(hadWarm){stylePreviewSpeechWarmGeneration++;stylePreviewSpeechWarmPromise=null;stylePreviewSpeechWarmReady=false;}
  if(stylePreviewSpeechWarmRetryTimer){window.clearTimeout(stylePreviewSpeechWarmRetryTimer);stylePreviewSpeechWarmRetryTimer=0;}
  if(!hadSpeech&&!hadWarm&&!force){drawStylePreviewCanvas();return;}
- try{const synth=window.speechSynthesis;if(synth){synth.cancel();if(synth.paused&&typeof synth.resume==='function')synth.resume();}}catch(_){}
+ try{const synth=window.speechSynthesis;if(synth){synth.cancel();if(typeof synth.resume==='function')synth.resume();}}catch(_){}
  drawStylePreviewCanvas();
 }
 function pauseStylePreviewSpeech(){

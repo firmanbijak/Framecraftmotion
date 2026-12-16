@@ -349,6 +349,15 @@ test('release clears a stale native speech queue even when no utterance is track
  assert.equal(h.speech.paused,false,'release must resume native synthesis for the next style');
 });
 
+test('release resumes the native speech engine after cancel even when it is not marked paused',async()=>{
+ const h=setup([localId]);
+ await showPreview(h,'livingtoon-classic@2');
+ h.speech.paused=false;
+ const before=h.speech.resumes;
+ h.api.releaseStylePreview();
+ assert.ok(h.speech.resumes>before,'release must nudge SpeechSynthesis after clearing its queue');
+});
+
 test('rendered mouth pulses only while local speech is active, including pause and resume',async()=>{
  const h=setup([localId]);
  const mouthHeight=(time,talking)=>{
