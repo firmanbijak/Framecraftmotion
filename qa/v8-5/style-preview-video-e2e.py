@@ -90,8 +90,8 @@ def capture_playback(page,name,phase):
              "-f","pulse","-i",PULSE_SOURCE,"-t","9.4","-ac","1","-ar","48000",
              "-c:a","pcm_s16le",str(pulse_path)]
     process=subprocess.Popen(command,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE)
+    capture_started=time.time()  # WAV t=0 is before the 300ms recorder warm-up.
     time.sleep(.30)
-    capture_started=time.time()
     page.evaluate("""async phase=>{
       const a=window.__previewAudit,v=document.querySelector('.sf-video-wrap video');
       if(!v)throw Error('preview video missing before audio capture');
@@ -327,6 +327,7 @@ def run(page,name,expected):
     return {"voice":voices,"status":status,"events":rows,"combined_recording":combined_path.name,
             "speech_only_recording":speech_path.name,"speech_waveform":speech_audio,
             "sfx_only_recording":sfx_path.name,"sfx_waveform":sfx_audio,
+            "pulse_capture_offsets_seconds":{"combined":round(combined_offset,4),"speech_only":round(speech_offset,4),"sfx_only":round(sfx_offset,4)},
             "sfx_graph_waveform_secondary":sfx_graph_audio,"visual_overlay":overlay,
             "decoded_clock_frames":len(frame_pts)}
 
