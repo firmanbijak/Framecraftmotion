@@ -40,7 +40,8 @@ def marker_state(page):
       markers: window.qaImportMarkers.slice(),
       playing: document.querySelector('#playBtn')?.textContent.includes('Pause') ||
                document.querySelector('#scenePlayBtn')?.textContent.includes('Pause'),
-      projectName: document.querySelector('#projectName')?.value || ''
+      projectName: document.querySelector('#projectName')?.value || '',
+      brief: document.querySelector('#creativeBrief')?.value || ''
     })""")
 
 def seed_project():
@@ -180,12 +181,12 @@ try:
         if args.mode=="candidate":
             # A cancelled import must leave both visible project and durable bytes untouched.
             page.locator("#stepNav button").nth(0).click()
-            page.locator("#projectName").fill("Original project")
-            page.wait_for_function("JSON.parse(localStorage.getItem('framecraft-v45-creative')||'{}').name==='Original project'")
+            page.locator("#creativeBrief").fill("Original project")
+            page.wait_for_function("JSON.parse(localStorage.getItem('framecraft-v45-creative')||'{}').creative.brief==='Original project'")
             before=page.evaluate("localStorage.getItem('framecraft-v45-creative')")
             cancelled=make_fixture(seed,"Cancelled import","expanded")
             dialogs,st=do_import(page,cancelled,out,accept=False,valid=False)
-            assert len(dialogs)==1 and st["projectName"]=="Original project",st
+            assert len(dialogs)==1 and st["brief"]=="Original project",st
             assert page.evaluate("localStorage.getItem('framecraft-v45-creative')") == before
             assert st["iframeCount"]==0 and not st["markers"]
             record("cancelled import preserves visible project, raw storage and preview")
