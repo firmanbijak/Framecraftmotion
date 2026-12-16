@@ -148,7 +148,7 @@ try:
                         hover=style(page,"#copyStoryboard")
                         assert hover["transform"]=="matrix(1, 0, 0, 1, 0, -2)",hover
                         page.mouse.down()
-                        page.wait_for_timeout(100)
+                        page.wait_for_timeout(250)  # let the 120–180ms press transition settle
                         pressed=style(page,"#copyStoryboard")
                         page.mouse.up()
                         assert pressed["transform"] in ("matrix(1, 0, 0, 1, 0, 0)","none"),pressed
