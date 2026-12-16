@@ -399,6 +399,7 @@ function pauseStylePreviewSpeech(){
 }
 function resumeStylePreviewSpeech(){
  const synth=window.speechSynthesis;
+ if(!stylePreviewSpeechPaused){try{if(synth&&typeof synth.resume==='function')synth.resume();}catch(_){}}
  if(stylePreviewSpeechPaused){
   try{
    if(synth&&typeof synth.resume==='function'){synth.resume();stylePreviewSpeechPaused=false;if(stylePreviewSpeechMouthPending)scheduleStylePreviewMouthStart(stylePreviewSpeech);else{stylePreviewSpeechActive=true;drawStylePreviewCanvas();}return;}

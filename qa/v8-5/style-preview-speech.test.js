@@ -134,6 +134,18 @@ test('first dialogue dispatchAt matches measured local voice onset for both styl
  assert.equal(cinematic.api.stylePreviewAudioCues('livingtoon-cinematic@2')[0].dispatchAt,.54);
 });
 
+test('Play resumes native local synthesis when no utterance is tracked',async()=>{
+ const h=setup([localId]);
+ await showPreview(h,'livingtoon-cinematic@2');
+ h.speech.paused=true;
+ const before=h.speech.resumes;
+ h.$('sfPause').onclick();
+ assert.equal(h.speech.paused,false,'Play must unpause native synthesis after preview reset');
+ assert.equal(h.speech.resumes,before+1,'Play should issue one native resume when no utterance is tracked');
+ advance(h,.7);
+ assert.equal(h.utterances[0].text,'Ada suara!','Cinematic dialogue should start after Play');
+});
+
 test('cinematic timeline has character lines and movement SFX; mute skips past cues and pause stops active audio',async()=>{
  const h=setup([localId]);
  await showPreview(h,'livingtoon-cinematic@2');
